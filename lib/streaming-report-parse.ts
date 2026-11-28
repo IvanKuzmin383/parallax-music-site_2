@@ -9,7 +9,7 @@ export type ParsedStreamingReportFile = {
   artistsFromContent: string[]
 }
 
-const RUR_TOTAL_RE = /RUR:\s*([\d]+(?:[.,]\d+)?)/i
+const RUR_TOTAL_RE = /RU[RB]:\s*([\d]+(?:[.,]\d+)?)/i
 const USD_TOTAL_RE = /USD:\s*([\d]+(?:[.,]\d+)?)/i
 const EUR_TOTAL_RE = /EUR:\s*([\d]+(?:[.,]\d+)?)/i
 
@@ -94,7 +94,7 @@ function extractArtistsFromRows(rows: string[][]): string[] {
     const row = rows[i] ?? []
     const first = `${row[0] ?? ""}`.trim()
     // Skip totals / empty
-    if (!first || /^RUR:|^USD:|^EUR:/i.test(first)) continue
+    if (!first || /^RU[RB]:|^USD:|^EUR:/i.test(first)) continue
     const artist = `${row[artistCol] ?? ""}`.trim()
     if (!artist) continue
     counts.set(artist, (counts.get(artist) ?? 0) + 1)
@@ -119,7 +119,7 @@ function countDataRows(rows: string[][]): number {
   let n = 0
   for (let i = headerIdx + 1; i < rows.length; i++) {
     const first = `${rows[i]?.[0] ?? ""}`.trim()
-    if (!first || /^RUR:|^USD:|^EUR:/i.test(first)) continue
+    if (!first || /^RU[RB]:|^USD:|^EUR:/i.test(first)) continue
     n++
   }
   return n
