@@ -535,7 +535,6 @@ export function AiTracksStudioClient() {
       group: "mood" | "direction" | "vocal",
       nextId: AiTracksMoodId | AiTracksDirectionId | AiTracksVocalId | null,
     ) => {
-      let openStyle = false
       setDraft((prev) => {
         const catalog =
           group === "mood"
@@ -548,7 +547,6 @@ export function AiTracksStudioClient() {
             ? null
             : catalog.find((item) => item.id === nextId)?.promptHint ?? null
         const fieldKey = prev.mode === "advanced" ? "style" : "idea"
-        openStyle = fieldKey === "style"
         const maxLen =
           fieldKey === "style"
             ? (status?.limits.styleMax ?? AI_TRACKS_LIMITS.styleMax)
@@ -570,7 +568,6 @@ export function AiTracksStudioClient() {
           [fieldKey]: rewritten,
         }
       })
-      if (openStyle) setStyleOpen(true)
     },
     [status?.limits.ideaMax, status?.limits.styleMax],
   )
