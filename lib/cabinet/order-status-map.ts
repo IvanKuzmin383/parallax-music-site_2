@@ -49,6 +49,32 @@ export function matchesOrderFilter(status: OrderDisplayStatus, filter: OrderFilt
   return true
 }
 
+/** Клиентский поиск по заказам: услуга, трек, артист, id, доп.услуги. */
+export function matchesOrderSearch(
+  order: {
+    id: string
+    serviceName: string
+    trackName?: string
+    artistName?: string
+    addonLines?: string[]
+  },
+  query: string,
+): boolean {
+  const q = query.trim().toLowerCase()
+  if (!q) return true
+  const haystack = [
+    order.id,
+    order.serviceName,
+    order.trackName,
+    order.artistName,
+    ...(order.addonLines ?? []),
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase()
+  return haystack.includes(q)
+}
+
 export const ORDER_TIMELINE_STEPS = [
   { key: "created", label: "Заказ создан" },
   { key: "awaiting_payment", label: "Ожидает оплаты" },

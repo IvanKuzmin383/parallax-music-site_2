@@ -212,52 +212,55 @@ export function CabinetSubscriptionHub() {
 
       <CabinetSubscriptionExpiredBanner />
 
-      <Card className="gap-0 border-primary/25 bg-primary/[0.04] py-0">
-        <CardContent className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-          {loading ? (
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Loader2 className="h-4 w-4 animate-spin" />
-              Загрузка…
-            </div>
-          ) : (
-            <>
-              <div className="min-w-0">
-                <p className="flex items-center gap-2 text-sm font-semibold leading-none">
-                  <Crown className="h-4 w-4 shrink-0 text-primary" />
-                  <span className="truncate">
-                    {user?.subscriptionName
-                      ? `Тариф ${user.subscriptionName}`
-                      : "Тариф не выбран"}
-                  </span>
-                </p>
-                {expiresLabel ? (
-                  <p className="mt-1.5 pl-6 text-xs text-muted-foreground">
-                    Действует до {expiresLabel}
-                  </p>
-                ) : user?.subscriptionName === "Fix" ? (
-                  <p className="mt-1.5 pl-6 text-xs text-muted-foreground">
-                    Пакет Fix - без календарной подписки
-                  </p>
-                ) : (
-                  <p className="mt-1.5 pl-6 text-xs text-muted-foreground">
-                    Выберите тариф ниже, чтобы загружать релизы
-                  </p>
-                )}
+      <div className="grid gap-3 md:grid-cols-2 md:items-stretch">
+        <Card className="h-full gap-0 border-0 bg-muted/20 py-0 shadow-none">
+          <CardContent className="flex h-full flex-wrap items-center justify-between gap-3 px-4 py-3">
+            {loading ? (
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Загрузка…
               </div>
-              {renewPlanId ? (
-                <Button type="button" size="sm" onClick={() => startCheckout(renewPlanId)}>
-                  Продлить
-                </Button>
-              ) : null}
-            </>
-          )}
-        </CardContent>
-      </Card>
+            ) : (
+              <>
+                <div className="min-w-0">
+                  <p className="flex items-center gap-2 text-sm font-semibold leading-none">
+                    <Crown className="h-4 w-4 shrink-0 text-primary" />
+                    <span className="truncate">
+                      {user?.subscriptionName
+                        ? `Тариф ${user.subscriptionName}`
+                        : "Тариф не выбран"}
+                    </span>
+                  </p>
+                  {expiresLabel ? (
+                    <p className="mt-1.5 pl-6 text-xs text-muted-foreground">
+                      Действует до {expiresLabel}
+                    </p>
+                  ) : user?.subscriptionName === "Fix" ? (
+                    <p className="mt-1.5 pl-6 text-xs text-muted-foreground">
+                      Пакет Fix - без календарной подписки
+                    </p>
+                  ) : (
+                    <p className="mt-1.5 pl-6 text-xs text-muted-foreground">
+                      Выберите тариф ниже, чтобы загружать релизы
+                    </p>
+                  )}
+                </div>
+                {renewPlanId ? (
+                  <Button type="button" size="sm" onClick={() => startCheckout(renewPlanId)}>
+                    Продлить
+                  </Button>
+                ) : null}
+              </>
+            )}
+          </CardContent>
+        </Card>
 
-      <CabinetSubscriptionAutopayPanel
-        subscriptionName={user?.subscriptionName}
-        variant="card"
-      />
+        <CabinetSubscriptionAutopayPanel
+          subscriptionName={user?.subscriptionName}
+          variant="card"
+          className="h-full"
+        />
+      </div>
 
       <div>
         <h2 className="text-lg font-semibold">Тарифы</h2>

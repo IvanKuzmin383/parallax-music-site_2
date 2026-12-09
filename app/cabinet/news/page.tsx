@@ -71,7 +71,7 @@ export default function CabinetNewsPage() {
           return (
             <article
               key={item.id}
-              className="rounded-xl border border-border/60 bg-card/70 px-4 py-3.5 sm:px-5"
+              className="rounded-xl bg-muted/20 px-4 py-3.5 sm:px-5"
             >
               <header className="mb-2 space-y-1">
                 <h2 className="text-base font-semibold leading-snug sm:text-lg">{item.title}</h2>

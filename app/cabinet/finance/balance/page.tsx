@@ -431,10 +431,10 @@ export default function FinanceBalancePage() {
             icon={Receipt}
           />
         ) : (
-          <div className="cabinet-scroll max-h-[min(28rem,55vh)] overflow-auto overscroll-contain rounded-xl border border-border">
+          <div className="cabinet-scroll max-h-[min(28rem,55vh)] overflow-auto overscroll-contain rounded-xl bg-muted/15">
             <table className="w-full min-w-[28rem] text-sm">
-              <thead className="sticky top-0 z-10 bg-card">
-                <tr className="border-b border-border bg-muted/30 text-left text-muted-foreground">
+              <thead className="sticky top-0 z-10 bg-sidebar">
+                <tr className="border-b border-border/40 bg-muted/20 text-left text-muted-foreground">
                   <th className="px-4 py-3 font-medium">Дата</th>
                   <th className="px-4 py-3 font-medium">Операция</th>
                   <th className="px-4 py-3 font-medium text-right">Сумма</th>

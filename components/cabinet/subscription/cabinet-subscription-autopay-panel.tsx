@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dialog"
 import { useCabinetSubscription } from "@/components/cabinet/subscription/cabinet-subscription-provider"
 import { subscriptionNameToPlanId } from "@/lib/plan-pricing"
+import { cn } from "@/lib/utils"
 
 type AutopayInfo = {
   autopayEnabled: boolean
@@ -28,11 +29,13 @@ type Props = {
   subscriptionName?: string | null
   /** Компактная строка в профиле или полный блок на хабе */
   variant?: "row" | "card"
+  className?: string
 }
 
 export function CabinetSubscriptionAutopayPanel({
   subscriptionName,
   variant = "card",
+  className,
 }: Props) {
   const { openCheckout } = useCabinetSubscription()
   const [info, setInfo] = useState<AutopayInfo | null>(null)
@@ -73,8 +76,8 @@ export function CabinetSubscriptionAutopayPanel({
   if (!subscriptionName || subscriptionName === "Fix") return null
 
   const row = (
-    <Card className="border-border py-0 gap-0">
-      <CardContent className="flex items-center gap-3 py-3 px-4">
+    <Card className={cn("gap-0 border-0 bg-muted/20 py-0 shadow-none", className)}>
+      <CardContent className="flex items-center gap-3 px-4 py-3">
         {info == null ? (
           <Loader2 className="h-5 w-5 shrink-0 animate-spin text-muted-foreground" aria-hidden />
         ) : info.autopayEnabled ? (
@@ -103,8 +106,8 @@ export function CabinetSubscriptionAutopayPanel({
       {variant === "row" ? (
         row
       ) : (
-        <Card className="gap-0 py-0">
-          <CardContent className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+        <Card className={cn("h-full gap-0 border-0 bg-muted/20 py-0 shadow-none", className)}>
+          <CardContent className="flex h-full flex-wrap items-center justify-between gap-3 px-4 py-3">
             <div className="min-w-0">
               <p className="text-sm font-semibold leading-none">Автопродление</p>
               <p className="mt-1.5 text-xs text-muted-foreground">

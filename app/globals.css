@@ -717,10 +717,11 @@
   color: #000 !important;
 }
 
-/* Табы / переключатели: активный пункт цветом primary */
+/* Табы / переключатели: активный пункт цветом primary, без рамки */
 .cabinet-theme [data-slot="tabs-list"] {
-  background-color: var(--muted);
-  border: 1px solid var(--border);
+  background-color: color-mix(in oklab, var(--muted) 55%, transparent);
+  border: 0;
+  box-shadow: none;
 }
 
 .cabinet-theme [data-slot="tabs-trigger"] {

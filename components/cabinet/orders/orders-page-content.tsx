@@ -1,18 +1,19 @@
 "use client"
 
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import Link from "next/link"
 import { format } from "date-fns"
 import { ru } from "date-fns/locale"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { PageHeader } from "@/components/cabinet/shared/page-header"
 import { StatusBadge } from "@/components/cabinet/shared/status-badge"
 import { EmptyState } from "@/components/cabinet/shared/empty-state"
 import { useCabinetOrders } from "@/lib/cabinet/hooks/use-cabinet-orders"
-import type { OrderFilterKey } from "@/lib/cabinet/order-status-map"
-import { ClipboardList, Download } from "lucide-react"
+import { matchesOrderSearch, type OrderFilterKey } from "@/lib/cabinet/order-status-map"
+import { ClipboardList, Download, Search } from "lucide-react"
 import { Spinner } from "@/components/ui/spinner"
 
 const FILTERS: { key: OrderFilterKey; label: string }[] = [
@@ -26,33 +27,80 @@ const FILTERS: { key: OrderFilterKey; label: string }[] = [
 
 export function OrdersPageContent() {
   const [filter, setFilter] = useState<OrderFilterKey>("all")
+  const [query, setQuery] = useState("")
   const { orders, loading } = useCabinetOrders(filter)
+
+  const filtered = useMemo(
+    () => orders.filter((order) => matchesOrderSearch(order, query)),
+    [orders, query],
+  )
+
+  const hasQuery = query.trim().length > 0
+  const resetSearch = () => setQuery("")
 
   return (
     <div className="w-full max-w-none space-y-6">
       <PageHeader title="Заказы" />
 
-      <div className="flex flex-wrap gap-2">
-        {FILTERS.map((f) => (
-          <Button
-            key={f.key}
-            size="sm"
-            variant={filter === f.key ? "default" : "outline"}
-            onClick={() => setFilter(f.key)}
-          >
-            {f.label}
-          </Button>
-        ))}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap gap-2">
+          {FILTERS.map((f) => (
+            <Button
+              key={f.key}
+              size="sm"
+              variant={filter === f.key ? "default" : "ghost"}
+              className={
+                filter === f.key ? undefined : "border-0 bg-muted/25 hover:bg-muted/40"
+              }
+              onClick={() => setFilter(f.key)}
+            >
+              {f.label}
+            </Button>
+          ))}
+        </div>
+        <div className="relative w-full sm:w-[16rem] sm:shrink-0">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Поиск по заказам…"
+            className="h-9 border-0 bg-muted/25 pl-9 shadow-none focus-visible:ring-0"
+            aria-label="Поиск заказов"
+          />
+        </div>
       </div>
 
       {loading ? (
-        <div className="flex justify-center py-16"><Spinner className="h-8 w-8" /></div>
+        <div className="flex justify-center py-16">
+          <Spinner className="h-8 w-8" />
+        </div>
       ) : orders.length === 0 ? (
-        <EmptyState title="Заказов нет" description="Оформите услугу в каталоге - заказ появится здесь" icon={ClipboardList} />
+        <EmptyState
+          title="Заказов нет"
+          description="Оформите услугу в каталоге - заказ появится здесь"
+          icon={ClipboardList}
+        />
+      ) : filtered.length === 0 ? (
+        <EmptyState
+          title="Ничего не найдено"
+          description={
+            hasQuery
+              ? "Попробуйте другой запрос или сбросьте поиск"
+              : "В этом статусе заказов нет"
+          }
+          icon={Search}
+          action={
+            hasQuery ? (
+              <Button type="button" variant="outline" size="sm" onClick={resetSearch}>
+                Сбросить поиск
+              </Button>
+            ) : undefined
+          }
+        />
       ) : (
         <>
           <div className="hidden md:block">
-            <Card>
+            <Card className="border-0 shadow-none">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -66,7 +114,7 @@ export function OrdersPageContent() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {orders.map((order) => (
+                  {filtered.map((order) => (
                     <TableRow key={order.id}>
                       <TableCell className="font-mono text-xs">{order.id.slice(0, 8)}…</TableCell>
                       <TableCell>
@@ -93,14 +141,21 @@ export function OrdersPageContent() {
                         </div>
                       </TableCell>
                       <TableCell className="capitalize">{order.category}</TableCell>
-                      <TableCell>{format(new Date(order.createdAt), "d MMM yyyy", { locale: ru })}</TableCell>
+                      <TableCell>
+                        {format(new Date(order.createdAt), "d MMM yyyy", { locale: ru })}
+                      </TableCell>
                       <TableCell>{order.amount.toLocaleString("ru-RU")} ₽</TableCell>
-                      <TableCell><StatusBadge status={order.status} /></TableCell>
+                      <TableCell>
+                        <StatusBadge status={order.status} />
+                      </TableCell>
                       <TableCell>
                         <div className="flex flex-wrap justify-end gap-1.5">
                           {order.kind === "mastering_file" && order.downloadHref ? (
                             <Button size="sm" variant="secondary" asChild>
-                              <a href={order.downloadHref} download={order.trackName || "master.wav"}>
+                              <a
+                                href={order.downloadHref}
+                                download={order.trackName || "master.wav"}
+                              >
                                 <Download className="mr-1.5 h-3.5 w-3.5" />
                                 Скачать
                               </a>
@@ -117,11 +172,11 @@ export function OrdersPageContent() {
               </Table>
             </Card>
           </div>
-          <div className="md:hidden space-y-3">
-            {orders.map((order) => (
-              <Card key={order.id}>
-                <CardContent className="pt-4 space-y-2">
-                  <div className="flex justify-between items-start gap-2">
+          <div className="space-y-3 md:hidden">
+            {filtered.map((order) => (
+              <Card key={order.id} className="border-0 shadow-none">
+                <CardContent className="space-y-2 pt-4">
+                  <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="font-medium">{order.serviceName}</p>
                       {order.trackName ? (
@@ -140,7 +195,8 @@ export function OrdersPageContent() {
                     <StatusBadge status={order.status} />
                   </div>
                   <p className="text-sm text-muted-foreground">
-                    {format(new Date(order.createdAt), "d MMM yyyy", { locale: ru })} · {order.amount.toLocaleString("ru-RU")} ₽
+                    {format(new Date(order.createdAt), "d MMM yyyy", { locale: ru })} ·{" "}
+                    {order.amount.toLocaleString("ru-RU")} ₽
                   </p>
                   <div className="flex flex-col gap-2">
                     {order.kind === "mastering_file" && order.downloadHref ? (
