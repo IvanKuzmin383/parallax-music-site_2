@@ -4,7 +4,7 @@ import { useState } from "react"
 import Link from "next/link"
 import Image from "next/image"
 import { useRouter } from "next/navigation"
-import { Link2, Megaphone, Music, Trash2, Undo2 } from "lucide-react"
+import { Link2, Megaphone, MoreHorizontal, Music, Trash2, Undo2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
@@ -17,8 +17,14 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import type { ReleaseView } from "@/lib/cabinet/types"
 import {
   formatReleaseKindMeta,
@@ -203,8 +209,11 @@ export function ReleaseListCard({
     }
   }
 
+  const hasMenu =
+    canDelete || canRecall || canPromote || canShowSmartlink || showAiAnalysis
+
   return (
-    <article className="relative flex items-center gap-3 rounded-xl bg-card/70 p-3 sm:gap-4 sm:p-3.5">
+    <article className="relative flex items-center gap-3 rounded-xl bg-muted/15 p-3 sm:gap-4 sm:p-3.5">
       {showAiAnalysis ? (
         <div className="absolute right-3 top-3 z-10 sm:static sm:order-last sm:self-start sm:pt-0.5">
           <AiAnalysisBadge onClick={() => setAiOpen(true)} />
@@ -263,14 +272,14 @@ export function ReleaseListCard({
                 type="button"
                 disabled={continueBusy}
                 onClick={() => void goWizardOrBlock()}
-                className="font-semibold text-base sm:text-lg leading-tight hover:underline line-clamp-1 text-left"
+                className="line-clamp-1 text-left text-sm font-medium leading-tight hover:underline sm:text-base"
               >
                 {release.title || "Без названия"}
               </button>
             ) : (
               <Link
                 href={href}
-                className="font-semibold text-base sm:text-lg leading-tight hover:underline line-clamp-1"
+                className="line-clamp-1 text-sm font-medium leading-tight hover:underline sm:text-base"
               >
                 {release.title || "Без названия"}
               </Link>
@@ -342,21 +351,103 @@ export function ReleaseListCard({
         </Dialog>
       ) : null}
 
-      <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
-        {canDelete ? (
-          <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-            <AlertDialogTrigger asChild>
+      <div className="flex shrink-0 items-center justify-end gap-1.5">
+        {wizard ? (
+          <Button
+            type="button"
+            size="sm"
+            variant={primary ? "default" : "ghost"}
+            disabled={continueBusy}
+            className={
+              primary
+                ? "shadow-none hover:shadow-none"
+                : "border-0 bg-muted/25 hover:bg-muted/40"
+            }
+            onClick={() => void goWizardOrBlock()}
+          >
+            {continueBusy ? <Spinner className="mr-1.5 h-4 w-4" /> : null}
+            {actionLabel}
+          </Button>
+        ) : (
+          <Button
+            size="sm"
+            variant={primary ? "default" : "ghost"}
+            className={
+              primary
+                ? "shadow-none hover:shadow-none"
+                : "border-0 bg-muted/25 hover:bg-muted/40"
+            }
+            asChild
+          >
+            <Link href={href}>{actionLabel}</Link>
+          </Button>
+        )}
+
+        {hasMenu ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
               <Button
                 type="button"
-                size="sm"
-                variant="outline"
-                disabled={deleting}
-                className="border-destructive/50 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                size="icon"
+                variant="ghost"
+                className="h-8 w-8 border-0 bg-muted/25 hover:bg-muted/40"
+                aria-label="Ещё действия"
               >
-                {deleting ? <Spinner className="h-4 w-4" /> : <Trash2 className="h-4 w-4" />}
-                <span className="ml-1.5 hidden lg:inline">Удалить</span>
+                <MoreHorizontal className="h-4 w-4" />
               </Button>
-            </AlertDialogTrigger>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48">
+              {canRecall ? (
+                <DropdownMenuItem
+                  disabled={recalling}
+                  onSelect={() => setRecallConfirmOpen(true)}
+                >
+                  <Undo2 className="mr-2 h-4 w-4" />
+                  Редактировать
+                </DropdownMenuItem>
+              ) : null}
+              {canShowSmartlink ? (
+                <DropdownMenuItem asChild>
+                  <Link href={smartlinkEditHref}>
+                    <Link2 className="mr-2 h-4 w-4" />
+                    Смартлинк
+                  </Link>
+                </DropdownMenuItem>
+              ) : null}
+              {canPromote ? (
+                <DropdownMenuItem asChild>
+                  <Link href="/cabinet/promotion">
+                    <Megaphone className="mr-2 h-4 w-4" />
+                    Продвижение
+                  </Link>
+                </DropdownMenuItem>
+              ) : null}
+              {showAiAnalysis ? (
+                <DropdownMenuItem onSelect={() => setAiOpen(true)}>
+                  AI-анализ
+                </DropdownMenuItem>
+              ) : null}
+              {canDelete ? (
+                <>
+                  {(canRecall || canShowSmartlink || canPromote || showAiAnalysis) && (
+                    <DropdownMenuSeparator />
+                  )}
+                  <DropdownMenuItem
+                    disabled={deleting}
+                    className="text-destructive focus:text-destructive"
+                    onSelect={() => setConfirmOpen(true)}
+                  >
+                    <Trash2 className="mr-2 h-4 w-4" />
+                    Удалить
+                  </DropdownMenuItem>
+                </>
+              ) : null}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : null}
+
+        {canDelete ? (
+          <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
             <AlertDialogContent>
               <AlertDialogHeader>
                 <AlertDialogTitle>Удалить черновик?</AlertDialogTitle>
@@ -373,21 +464,16 @@ export function ReleaseListCard({
                   disabled={deleting}
                   onClick={() => void handleDelete()}
                 >
-                  {deleting ? <Spinner className="h-4 w-4 mr-1" /> : null}
+                  {deleting ? <Spinner className="mr-1 h-4 w-4" /> : null}
                   Удалить
                 </Button>
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
         ) : null}
+
         {canRecall ? (
           <AlertDialog open={recallConfirmOpen} onOpenChange={setRecallConfirmOpen}>
-            <AlertDialogTrigger asChild>
-              <Button type="button" size="sm" variant="outline" disabled={recalling}>
-                {recalling ? <Spinner className="h-4 w-4" /> : <Undo2 className="h-4 w-4" />}
-                <span className="ml-1.5 hidden sm:inline">Редактировать</span>
-              </Button>
-            </AlertDialogTrigger>
             <AlertDialogContent>
               <AlertDialogHeader>
                 <AlertDialogTitle>Вернуть на редактирование?</AlertDialogTitle>
@@ -399,50 +485,14 @@ export function ReleaseListCard({
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel disabled={recalling}>Отмена</AlertDialogCancel>
-                <Button
-                  type="button"
-                  disabled={recalling}
-                  onClick={() => void handleRecall()}
-                >
-                  {recalling ? <Spinner className="h-4 w-4 mr-1" /> : null}
+                <Button type="button" disabled={recalling} onClick={() => void handleRecall()}>
+                  {recalling ? <Spinner className="mr-1 h-4 w-4" /> : null}
                   Редактировать
                 </Button>
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
         ) : null}
-        {canPromote ? (
-          <Button size="sm" variant="default" asChild>
-            <Link href="/cabinet/promotion">
-              <Megaphone className="h-4 w-4" />
-              <span className="ml-1.5 hidden lg:inline">Продвижение</span>
-            </Link>
-          </Button>
-        ) : null}
-        {canShowSmartlink ? (
-          <Button size="sm" variant="outline" asChild>
-            <Link href={smartlinkEditHref}>
-              <Link2 className="h-4 w-4" />
-              <span className="ml-1.5 hidden sm:inline">Смартлинк</span>
-            </Link>
-          </Button>
-        ) : null}
-        {wizard ? (
-          <Button
-            type="button"
-            size="sm"
-            variant={primary ? "default" : "outline"}
-            disabled={continueBusy}
-            onClick={() => void goWizardOrBlock()}
-          >
-            {continueBusy ? <Spinner className="h-4 w-4 mr-1.5" /> : null}
-            {actionLabel}
-          </Button>
-        ) : (
-          <Button size="sm" variant={primary ? "default" : "outline"} asChild>
-            <Link href={href}>{actionLabel}</Link>
-          </Button>
-        )}
       </div>
     </article>
   )

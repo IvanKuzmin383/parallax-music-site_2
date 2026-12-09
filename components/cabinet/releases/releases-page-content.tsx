@@ -58,14 +58,14 @@ const COUNT_TONE: Record<ReleaseFilterKey, string> = {
 }
 
 const STAT_ACTIVE_BG: Record<ReleaseFilterKey, string> = {
-  all: "bg-primary/20 ring-1 ring-primary/50",
-  draft: "bg-muted ring-1 ring-border",
-  awaiting_payment: "bg-amber-500/20 ring-1 ring-amber-500/50",
-  upload_pending: "bg-red-500/20 ring-1 ring-red-500/50",
-  on_moderation: "bg-blue-500/20 ring-1 ring-blue-500/50",
-  on_platforms: "bg-violet-500/20 ring-1 ring-violet-500/50",
-  released: "bg-emerald-500/20 ring-1 ring-emerald-500/50",
-  rejected: "bg-zinc-500/20 ring-1 ring-zinc-500/50",
+  all: "bg-primary/15 text-foreground",
+  draft: "bg-muted/40 text-foreground",
+  awaiting_payment: "bg-amber-500/15 text-foreground",
+  upload_pending: "bg-red-500/15 text-foreground",
+  on_moderation: "bg-blue-500/15 text-foreground",
+  on_platforms: "bg-violet-500/15 text-foreground",
+  released: "bg-emerald-500/15 text-foreground",
+  rejected: "bg-zinc-500/15 text-foreground",
 }
 
 type SortKey = "newest" | "oldest" | "title"
@@ -202,19 +202,19 @@ export function MusicReleasesPageContent() {
     <div className="w-full max-w-none space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-bold tracking-tight leading-none md:text-3xl">
+          <h1 className="text-xl font-semibold tracking-tight leading-none md:text-2xl">
             Дистрибуция
           </h1>
           <DistributionSectionTabs active="releases" />
         </div>
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <div className="relative w-full sm:w-[16rem]">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <div className="relative w-full sm:w-[15rem]">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Поиск по названию или артисту"
-              className="pl-9 h-9"
+              className="h-9 border-0 bg-muted/25 pl-9 shadow-none focus-visible:ring-0"
               aria-label="Поиск релизов"
             />
           </div>
@@ -223,7 +223,7 @@ export function MusicReleasesPageContent() {
       </div>
 
       {!loading && artistScoped.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-1 rounded-xl bg-card/40 p-1.5">
+        <div className="flex flex-wrap items-center gap-1">
           {RELEASE_FILTERS.map((f) => {
             const active = filter === f.key
             return (
@@ -232,31 +232,24 @@ export function MusicReleasesPageContent() {
                 type="button"
                 onClick={() => setFilter(f.key)}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-left transition-colors",
-                  active ? STAT_ACTIVE_BG[f.key] : "hover:bg-muted/50"
+                  "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-left text-xs transition-colors",
+                  active ? STAT_ACTIVE_BG[f.key] : "text-muted-foreground hover:bg-muted/30 hover:text-foreground",
                 )}
               >
                 <span
                   className={cn(
-                    "text-sm font-semibold tabular-nums leading-none",
-                    COUNT_TONE[f.key]
+                    "font-semibold tabular-nums leading-none",
+                    active ? "text-foreground" : COUNT_TONE[f.key],
                   )}
                 >
                   {counts[f.key]}
                 </span>
-                <span
-                  className={cn(
-                    "text-sm leading-none",
-                    active ? "text-foreground" : "text-muted-foreground"
-                  )}
-                >
-                  {STAT_LABELS[f.key]}
-                </span>
+                <span className="leading-none">{STAT_LABELS[f.key]}</span>
               </button>
             )
           })}
           <Select value={sort} onValueChange={(v) => setSort(v as SortKey)}>
-            <SelectTrigger className="ml-auto h-8 w-full sm:w-[11.5rem]">
+            <SelectTrigger className="ml-auto h-8 w-full border-0 bg-muted/25 shadow-none sm:w-[11rem]">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -305,8 +298,8 @@ export function MusicReleasesPageContent() {
         <div className="space-y-8">
           {groupedForAllArtists.map((group) => (
             <section key={group.artist} className="space-y-3">
-              <h2 className="text-base font-semibold">{group.artist}</h2>
-              <div className="grid gap-3 md:grid-cols-2">
+              <h2 className="text-sm font-medium text-muted-foreground">{group.artist}</h2>
+              <div className="grid gap-2 md:grid-cols-2">
                 {group.items.map((release) => (
                   <ReleaseListCard
                     key={release.id}
@@ -319,7 +312,7 @@ export function MusicReleasesPageContent() {
           ))}
         </div>
       ) : (
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid gap-2 md:grid-cols-2">
           {filtered.map((release) => (
             <ReleaseListCard key={release.id} release={release} onDeleted={() => void reload()} />
           ))}
