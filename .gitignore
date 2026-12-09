@@ -44,6 +44,9 @@ lib/parallax-admin-api.ts
 lib/parallax-admin-playwright.ts
 scripts/_tmp-*.ts
 
+# Разовые серверные/диагностические скрипты (не часть приложения)
+tmp-*.py
+
 # Локальные выгрузки стримингов (Excel/CSV)
 streaming-releases*
 streaming-tracks*
