@@ -639,6 +639,17 @@
   background-size: 180px 180px;
 }
 
+/* Дашборд: плоский фон как у сайдбара, без атмосферы */
+.cabinet-theme .cabinet-shell-main.cabinet-shell-main--flat {
+  background: var(--sidebar);
+}
+
+.cabinet-theme .cabinet-shell-main.cabinet-shell-main--flat::before,
+.cabinet-theme .cabinet-shell-main.cabinet-shell-main--flat::after {
+  content: none;
+  display: none;
+}
+
 .cabinet-theme[data-cabinet-theme="light"] .cabinet-shell-main::before {
   background:
     radial-gradient(900px 420px at 10% -10%, var(--cabinet-glow), transparent 60%),
