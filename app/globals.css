@@ -609,56 +609,11 @@
   color-scheme: light;
 }
 
-/* Атмосфера кабинета в духе prllx.link */
+/* Кабинет: единый плоский холст как у сайдбара (без бликов/зерна) */
 .cabinet-theme .cabinet-shell-main {
   position: relative;
   isolation: isolate;
-}
-
-.cabinet-theme .cabinet-shell-main::before {
-  content: "";
-  pointer-events: none;
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background:
-    radial-gradient(900px 480px at 8% -6%, color-mix(in oklab, var(--primary) 22%, transparent), transparent 62%),
-    radial-gradient(720px 420px at 96% 8%, rgba(79, 140, 255, 0.1), transparent 58%),
-    radial-gradient(800px 500px at 48% 110%, color-mix(in oklab, var(--primary) 8%, transparent), transparent 60%);
-}
-
-.cabinet-theme .cabinet-shell-main::after {
-  content: "";
-  pointer-events: none;
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  opacity: 0.28;
-  mix-blend-mode: overlay;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  background-size: 180px 180px;
-}
-
-/* Дашборд: плоский фон как у сайдбара, без атмосферы */
-.cabinet-theme .cabinet-shell-main.cabinet-shell-main--flat {
   background: var(--sidebar);
-}
-
-.cabinet-theme .cabinet-shell-main.cabinet-shell-main--flat::before,
-.cabinet-theme .cabinet-shell-main.cabinet-shell-main--flat::after {
-  content: none;
-  display: none;
-}
-
-.cabinet-theme[data-cabinet-theme="light"] .cabinet-shell-main::before {
-  background:
-    radial-gradient(900px 420px at 10% -10%, var(--cabinet-glow), transparent 60%),
-    radial-gradient(700px 360px at 100% 0%, color-mix(in oklab, oklch(0.55 0.22 25) 10%, transparent), transparent 55%);
-  opacity: 0.85;
-}
-
-.cabinet-theme[data-cabinet-theme="light"] .cabinet-shell-main::after {
-  opacity: 0.12;
 }
 
 /* Активный пункт сайдбара: полоска + мягкая заливка */
@@ -1005,8 +960,7 @@ audio.admin-audio-compact::-webkit-media-controls-enclosure {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sl-film-grain,
-  .cabinet-theme .cabinet-shell-main::after {
+  .sl-film-grain {
     opacity: 0 !important;
   }
 }

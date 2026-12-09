@@ -18,9 +18,9 @@ export function CabinetThemeToggle() {
   return (
     <Button
       type="button"
-      variant="outline"
+      variant="ghost"
       size="icon"
-      className="h-9 w-9 rounded-lg"
+      className="h-9 w-9 rounded-lg border-0 bg-muted/25 hover:bg-muted/40"
       onClick={toggleTheme}
       aria-label={
         !mounted

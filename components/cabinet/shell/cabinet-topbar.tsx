@@ -229,7 +229,7 @@ export function CabinetTopbar() {
   }, [loadInbox, news, unreadEvents])
 
   return (
-    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b border-border/50 bg-background/90 px-3 backdrop-blur-xl supports-[backdrop-filter]:bg-background/75 sm:px-4 md:px-6">
+    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 bg-sidebar px-3 sm:px-4 md:px-6">
       <div className="flex shrink-0 items-center md:hidden">
         <SidebarTrigger />
       </div>
@@ -245,9 +245,9 @@ export function CabinetTopbar() {
           <DropdownMenuTrigger asChild>
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               size="icon"
-              className="relative h-9 w-9 rounded-lg"
+              className="relative h-9 w-9 rounded-lg border-0 bg-muted/25 hover:bg-muted/40"
               aria-label={
                 badgeCount > 0
                   ? `Уведомления, непрочитанных: ${badgeCount}`
@@ -392,18 +392,17 @@ export function CabinetTopbar() {
           <DropdownMenuTrigger asChild>
             <Button
               type="button"
-              variant="secondary"
+              variant="ghost"
               className={cn(
-                "h-9 gap-2 rounded-full pl-1 pr-2.5 sm:pr-3",
-                "bg-muted/70 text-foreground ring-1 ring-inset ring-border/60",
-                "hover:bg-muted",
+                "h-9 gap-2 rounded-full border-0 pl-1 pr-2.5 sm:pr-3",
+                "bg-muted/25 text-foreground hover:bg-muted/40",
               )}
               aria-label={`Меню аккаунта, баланс ${formatRub(walletBalance)}`}
             >
               <span
                 className={cn(
                   "flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-semibold",
-                  "bg-primary/15 text-foreground ring-1 ring-inset ring-primary/30",
+                  "bg-primary/15 text-foreground",
                 )}
               >
                 {initial}

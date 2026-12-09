@@ -60,9 +60,9 @@ export function ArtistProjectSwitcher({
       <DropdownMenuTrigger asChild>
         <Button
           type="button"
-          variant="outline"
+          variant="ghost"
           className={cn(
-            "h-9 min-w-0 justify-between gap-2 border-border/70 bg-muted/30 px-3 font-normal",
+            "h-9 min-w-0 justify-between gap-2 border-0 bg-muted/25 px-3 font-normal shadow-none hover:bg-muted/40",
             compact ? "max-w-[11rem] sm:max-w-[14rem]" : "max-w-full sm:max-w-xs",
             className,
           )}

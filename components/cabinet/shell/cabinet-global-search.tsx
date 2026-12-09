@@ -260,7 +260,7 @@ export function CabinetGlobalSearch({ className }: { className?: string }) {
           onFocus={() => setOpen(true)}
           onKeyDown={onKeyDown}
           placeholder="Поиск по кабинету…"
-          className="h-9 border-border/70 bg-muted/30 pl-9 pr-3 text-sm"
+          className="h-9 border-0 bg-muted/25 pl-9 pr-3 text-sm shadow-none focus-visible:ring-0"
           aria-label="Поиск по кабинету"
           aria-expanded={open}
           aria-controls="cabinet-global-search-list"
