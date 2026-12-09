@@ -189,7 +189,7 @@ export function DashboardMetricCards({
             <p className="text-2xl font-semibold tabular-nums leading-tight">{releasesCount}</p>
           </div>
         </div>
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border/80 text-muted-foreground transition-colors group-hover:border-primary/40 group-hover:text-primary">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted/30 text-muted-foreground transition-colors group-hover:bg-muted/45 group-hover:text-primary">
           <ArrowUpRight className="h-4 w-4" />
         </span>
       </Link>
@@ -206,7 +206,7 @@ export function DashboardMetricCards({
             </p>
           </div>
         </div>
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border/80 text-muted-foreground transition-colors group-hover:border-primary/40 group-hover:text-primary">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted/30 text-muted-foreground transition-colors group-hover:bg-muted/45 group-hover:text-primary">
           <ArrowUpRight className="h-4 w-4" />
         </span>
       </Link>
@@ -226,7 +226,7 @@ export function DashboardMetricCards({
             </p>
           </div>
         </div>
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border/80 text-muted-foreground transition-colors group-hover:border-primary/40 group-hover:text-primary">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted/30 text-muted-foreground transition-colors group-hover:bg-muted/45 group-hover:text-primary">
           <ArrowUpRight className="h-4 w-4" />
         </span>
       </Link>

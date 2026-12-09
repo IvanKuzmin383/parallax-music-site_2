@@ -207,7 +207,7 @@ export function CabinetSubscriptionHub() {
       </div>
 
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Подписка и тарифы</h1>
+        <h1 className="text-xl font-semibold tracking-tight md:text-2xl">Подписка и тарифы</h1>
       </div>
 
       <CabinetSubscriptionExpiredBanner />
@@ -279,11 +279,10 @@ export function CabinetSubscriptionHub() {
             <Card
               key={plan.id}
               className={cn(
-                "relative flex flex-col transition-all duration-300",
-                "motion-safe:hover:-translate-y-1 hover:border-primary/45",
-                "hover:shadow-[0_16px_40px_rgba(0,0,0,0.35)]",
-                plan.popular && "border-primary/50",
-                isCurrent && "ring-1 ring-primary/40",
+                "relative flex flex-col border-0 shadow-none transition-colors duration-200",
+                "hover:bg-muted/30",
+                plan.popular && "bg-primary/[0.06]",
+                isCurrent && "bg-primary/10",
                 planBlock && "opacity-80"
               )}
             >
@@ -332,10 +331,9 @@ export function CabinetSubscriptionHub() {
 
         <Card
           className={cn(
-            "relative flex flex-col transition-all duration-300",
-            "motion-safe:hover:-translate-y-1 hover:border-primary/45",
-            "hover:shadow-[0_16px_40px_rgba(0,0,0,0.35)]",
-            isOnFix && "ring-1 ring-primary/40"
+            "relative flex flex-col border-0 shadow-none transition-colors duration-200",
+            "hover:bg-muted/30",
+            isOnFix && "bg-primary/10",
           )}
         >
           <CardHeader className="pb-2 pt-5">

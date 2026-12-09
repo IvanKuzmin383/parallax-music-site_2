@@ -32,11 +32,9 @@ import {
   releaseContinueLabel,
   releaseIsRejected,
   releaseNeedsRevision,
-  releaseStatusHint,
 } from "@/lib/cabinet/adapters/map-track-to-release"
 import { releaseDetailHref } from "@/lib/cabinet/release-presenters"
 import {
-  AiAnalysisBadge,
   AiAnalysisDialog,
   hasAiAnalysisText,
 } from "@/components/cabinet/releases/release-ai-analysis"
@@ -64,7 +62,6 @@ function usesWizardAction(release: ReleaseView): boolean {
 }
 
 function isDraftRelease(release: ReleaseView): boolean {
-  // Только реальный статус draft - не kind "draft" (туда попадают awaiting_payment и др.).
   return (
     release.releaseStatus === "draft" ||
     (!release.releaseStatus && release.status === "Черновик")
@@ -79,20 +76,13 @@ function isOnModerationRelease(release: ReleaseView): boolean {
 }
 
 function isReleasedRelease(release: ReleaseView): boolean {
-  return (
-    release.releaseStatus === "released" ||
-    release.status === "Выпущен"
-  )
+  return release.releaseStatus === "released" || release.status === "Выпущен"
 }
 
 /** Статусы, где можно включить бесплатный промо-смартлинк до релиза. */
 function isPromoSmartlinkEligible(release: ReleaseView): boolean {
   const s = release.releaseStatus ?? ""
-  if (
-    s === "on_moderation" ||
-    s === "sent_to_platforms" ||
-    s === "approved_by_platforms"
-  ) {
+  if (s === "on_moderation" || s === "sent_to_platforms" || s === "approved_by_platforms") {
     return true
   }
   const label = release.status.toLowerCase()
@@ -101,6 +91,11 @@ function isPromoSmartlinkEligible(release: ReleaseView): boolean {
     label.includes("площадк") ||
     label.includes("отправл")
   )
+}
+
+/** Продвижение как sales CTA: модерация / площадки / выпущен. */
+function isPromoteEligible(release: ReleaseView): boolean {
+  return isReleasedRelease(release) || isPromoSmartlinkEligible(release)
 }
 
 export function ReleaseListCard({
@@ -114,14 +109,14 @@ export function ReleaseListCard({
   const wizard = usesWizardAction(release)
   const href = wizard ? releaseContinueHref(release) : releaseDetailHref(release)
   const actionLabel = wizard ? releaseContinueLabel(release) : "Открыть"
-  const primary = actionLabel === "Исправить" || actionLabel === "Оплатить" || actionLabel === "Продолжить"
+  const urgentAction =
+    actionLabel === "Исправить" || actionLabel === "Оплатить" || actionLabel === "Продолжить"
   const canDelete = isDraftRelease(release)
   const canRecall = isOnModerationRelease(release)
   const router = useRouter()
   const { handleUploadBlock } = useCabinetSubscription()
-  const canPromote = isReleasedRelease(release)
-  const canShowSmartlink =
-    isReleasedRelease(release) || isPromoSmartlinkEligible(release)
+  const canPromote = isPromoteEligible(release)
+  const canShowSmartlink = isReleasedRelease(release) || isPromoSmartlinkEligible(release)
   const smartlinkEditHref = `/cabinet/distribution/music/${release.id}/smartlink`
   const aiAnalysis = release.aiAnalysisText?.trim() || ""
   const showAiAnalysis = hasAiAnalysisText(aiAnalysis)
@@ -133,10 +128,12 @@ export function ReleaseListCard({
   const [moderationOpen, setModerationOpen] = useState(false)
   const [continueBusy, setContinueBusy] = useState(false)
 
-  const kindParts = kindMeta?.split(" · ") ?? []
+  const metaLine = [release.artist?.trim() || null, kindMeta].filter(Boolean).join(" · ")
   const showModerationStatusClick =
     releaseNeedsRevision(release) || releaseIsRejected(release)
   const moderationNote = release.moderationNote?.trim() || ""
+
+  const hasMenu = canDelete || canRecall || canShowSmartlink || showAiAnalysis
 
   const goWizardOrBlock = async () => {
     if (continueBusy) return
@@ -209,23 +206,17 @@ export function ReleaseListCard({
     }
   }
 
-  const hasMenu =
-    canDelete || canRecall || canPromote || canShowSmartlink || showAiAnalysis
+  const coverClass =
+    "relative h-20 w-20 shrink-0 overflow-hidden rounded-[0.7rem] bg-muted sm:h-[5.25rem] sm:w-[5.25rem]"
 
   return (
-    <article className="relative flex items-center gap-3 rounded-xl bg-muted/15 p-3 sm:gap-4 sm:p-3.5">
-      {showAiAnalysis ? (
-        <div className="absolute right-3 top-3 z-10 sm:static sm:order-last sm:self-start sm:pt-0.5">
-          <AiAnalysisBadge onClick={() => setAiOpen(true)} />
-        </div>
-      ) : null}
-
+    <article className="relative flex items-center gap-3 rounded-xl bg-muted/15 p-1.5 pr-2.5 sm:gap-3.5 sm:pr-3">
       {wizard ? (
         <button
           type="button"
           disabled={continueBusy}
           onClick={() => void goWizardOrBlock()}
-          className="relative h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-muted text-left sm:h-20 sm:w-20"
+          className={`${coverClass} text-left`}
         >
           {release.coverUrl ? (
             <Image
@@ -234,7 +225,7 @@ export function ReleaseListCard({
               fill
               className="object-cover"
               unoptimized
-              sizes="80px"
+              sizes="84px"
             />
           ) : (
             <div className="flex h-full w-full items-center justify-center">
@@ -243,10 +234,7 @@ export function ReleaseListCard({
           )}
         </button>
       ) : (
-        <Link
-          href={href}
-          className="relative h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-muted sm:h-20 sm:w-20"
-        >
+        <Link href={href} className={coverClass}>
           {release.coverUrl ? (
             <Image
               src={release.coverUrl}
@@ -254,7 +242,7 @@ export function ReleaseListCard({
               fill
               className="object-cover"
               unoptimized
-              sizes="80px"
+              sizes="84px"
             />
           ) : (
             <div className="flex h-full w-full items-center justify-center">
@@ -264,64 +252,49 @@ export function ReleaseListCard({
         </Link>
       )}
 
-      <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
-        <div className="space-y-1">
-          <div>
-            {wizard ? (
-              <button
-                type="button"
-                disabled={continueBusy}
-                onClick={() => void goWizardOrBlock()}
-                className="line-clamp-1 text-left text-sm font-medium leading-tight hover:underline sm:text-base"
-              >
-                {release.title || "Без названия"}
-              </button>
-            ) : (
-              <Link
-                href={href}
-                className="line-clamp-1 text-sm font-medium leading-tight hover:underline sm:text-base"
-              >
-                {release.title || "Без названия"}
-              </Link>
-            )}
-            <p className="text-sm text-muted-foreground truncate">{release.artist || "-"}</p>
-          </div>
-          {kindMeta ? (
-            <p className="text-xs text-muted-foreground">
-              {kindParts.length > 1 ? (
-                <>
-                  <span className="font-medium text-foreground/90">{kindParts[0]}</span>
-                  {" · "}
-                  {kindParts.slice(1).join(" · ")}
-                </>
-              ) : (
-                kindMeta
-              )}
-            </p>
-          ) : null}
-          <div className="flex flex-wrap items-center gap-1.5">
-            {showModerationStatusClick ? (
-              <button
-                type="button"
-                onClick={() => setModerationOpen(true)}
-                className="inline-flex rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                aria-label="Показать комментарий модерации"
-              >
-                <StatusBadge
-                  status={release.status}
-                  kind="generic"
-                  withIcon
-                  className="cursor-pointer text-[11px] hover:opacity-90"
-                />
-              </button>
-            ) : (
+      <div className="flex min-w-0 flex-1 flex-col justify-center gap-1.5">
+        {wizard ? (
+          <button
+            type="button"
+            disabled={continueBusy}
+            onClick={() => void goWizardOrBlock()}
+            className="line-clamp-1 text-left text-base font-semibold leading-tight hover:underline"
+          >
+            {release.title || "Без названия"}
+          </button>
+        ) : (
+          <Link
+            href={href}
+            className="line-clamp-1 text-base font-semibold leading-tight hover:underline"
+          >
+            {release.title || "Без названия"}
+          </Link>
+        )}
+        {metaLine ? (
+          <p className="truncate text-[13px] leading-none text-muted-foreground">{metaLine}</p>
+        ) : null}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {showModerationStatusClick ? (
+            <button
+              type="button"
+              onClick={() => setModerationOpen(true)}
+              className="inline-flex rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              aria-label="Показать комментарий модерации"
+              title={moderationNote || "Комментарий модерации"}
+            >
+              <StatusBadge
+                status={release.status}
+                kind="generic"
+                withIcon
+                className="cursor-pointer text-[11px] hover:opacity-90"
+              />
+            </button>
+          ) : (
+            <span title={release.status}>
               <StatusBadge status={release.status} kind="generic" withIcon className="text-[11px]" />
-            )}
-          </div>
+            </span>
+          )}
         </div>
-        <p className="text-xs text-muted-foreground leading-snug line-clamp-1">
-          {releaseStatusHint(release)}
-        </p>
       </div>
 
       {showAiAnalysis ? (
@@ -339,12 +312,10 @@ export function ReleaseListCard({
             <DialogHeader>
               <DialogTitle>Комментарий модерации</DialogTitle>
               <DialogDescription className="text-left">
-                {release.title
-                  ? `По релизу "${release.title}"`
-                  : "Комментарий по релизу"}
+                {release.title ? `По релизу "${release.title}"` : "Комментарий по релизу"}
               </DialogDescription>
             </DialogHeader>
-            <p className="text-sm leading-relaxed whitespace-pre-wrap text-foreground">
+            <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">
               {moderationNote || "Модератор пока не оставил комментарий."}
             </p>
           </DialogContent>
@@ -356,12 +327,12 @@ export function ReleaseListCard({
           <Button
             type="button"
             size="sm"
-            variant={primary ? "default" : "ghost"}
+            variant={urgentAction ? "default" : "ghost"}
             disabled={continueBusy}
             className={
-              primary
-                ? "shadow-none hover:shadow-none"
-                : "border-0 bg-muted/25 hover:bg-muted/40"
+              urgentAction
+                ? "h-9 shadow-none hover:shadow-none"
+                : "h-9 border-0 bg-muted/25 hover:bg-muted/40"
             }
             onClick={() => void goWizardOrBlock()}
           >
@@ -371,17 +342,22 @@ export function ReleaseListCard({
         ) : (
           <Button
             size="sm"
-            variant={primary ? "default" : "ghost"}
-            className={
-              primary
-                ? "shadow-none hover:shadow-none"
-                : "border-0 bg-muted/25 hover:bg-muted/40"
-            }
+            variant="ghost"
+            className="h-9 border-0 bg-muted/25 hover:bg-muted/40"
             asChild
           >
-            <Link href={href}>{actionLabel}</Link>
+            <Link href={href}>Открыть</Link>
           </Button>
         )}
+
+        {canPromote ? (
+          <Button size="sm" className="h-9 shadow-none hover:shadow-none" asChild>
+            <Link href="/cabinet/promotion">
+              <Megaphone className="h-4 w-4" />
+              <span className="hidden sm:inline">Продвижение</span>
+            </Link>
+          </Button>
+        ) : null}
 
         {hasMenu ? (
           <DropdownMenu>
@@ -390,7 +366,7 @@ export function ReleaseListCard({
                 type="button"
                 size="icon"
                 variant="ghost"
-                className="h-8 w-8 border-0 bg-muted/25 hover:bg-muted/40"
+                className="h-9 w-9 border-0 bg-muted/25 hover:bg-muted/40"
                 aria-label="Ещё действия"
               >
                 <MoreHorizontal className="h-4 w-4" />
@@ -414,24 +390,12 @@ export function ReleaseListCard({
                   </Link>
                 </DropdownMenuItem>
               ) : null}
-              {canPromote ? (
-                <DropdownMenuItem asChild>
-                  <Link href="/cabinet/promotion">
-                    <Megaphone className="mr-2 h-4 w-4" />
-                    Продвижение
-                  </Link>
-                </DropdownMenuItem>
-              ) : null}
               {showAiAnalysis ? (
-                <DropdownMenuItem onSelect={() => setAiOpen(true)}>
-                  AI-анализ
-                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setAiOpen(true)}>AI-анализ</DropdownMenuItem>
               ) : null}
               {canDelete ? (
                 <>
-                  {(canRecall || canShowSmartlink || canPromote || showAiAnalysis) && (
-                    <DropdownMenuSeparator />
-                  )}
+                  {(canRecall || canShowSmartlink || showAiAnalysis) && <DropdownMenuSeparator />}
                   <DropdownMenuItem
                     disabled={deleting}
                     className="text-destructive focus:text-destructive"

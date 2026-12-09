@@ -51,9 +51,10 @@ export default function CabinetSettingsPage() {
         }}
       >
         <div className="mb-5 flex flex-col gap-3 sm:mb-6 sm:flex-row sm:items-center sm:gap-4">
-          <h1 className="shrink-0 text-2xl font-bold tracking-tight md:text-[1.75rem] md:leading-tight">
+          <h1 className="shrink-0 text-xl font-semibold tracking-tight md:text-2xl md:leading-tight">
             {tab === "achievements" ? "Достижения и бонусы" : "Настройки"}
           </h1>
+
           <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
             <TabsList className="grid w-full grid-cols-2 sm:grid-cols-4 sm:w-auto sm:min-w-[28rem]">
               <TabsTrigger value="profile">Профиль</TabsTrigger>
@@ -68,7 +69,7 @@ export default function CabinetSettingsPage() {
                   const el = document.getElementById("achievements-coupons")
                   el?.scrollIntoView({ behavior: "smooth", block: "start" })
                 }}
-                className="inline-flex shrink-0 items-center justify-center gap-2 self-end rounded-full border border-primary/35 bg-primary/15 px-3.5 py-1.5 text-sm font-medium text-primary shadow-[0_0_24px_rgba(240,31,67,0.2)] transition-colors hover:bg-primary/25 sm:self-auto"
+                className="inline-flex shrink-0 items-center justify-center gap-2 self-end rounded-full bg-primary/15 px-3.5 py-1.5 text-sm font-medium text-primary transition-colors hover:bg-primary/25 sm:self-auto"
               >
                 <Gift className="h-4 w-4" />
                 {availableBonuses} {bonusesLabel(availableBonuses)}

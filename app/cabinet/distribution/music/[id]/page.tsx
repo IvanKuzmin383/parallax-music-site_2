@@ -258,7 +258,7 @@ export default function ReleaseDetailPage({ params }: { params: Promise<{ id: st
                   <p className="text-xs sm:text-sm text-muted-foreground uppercase tracking-widest">
                     {isAlbum ? "Альбом" : "Сингл"}
                   </p>
-                  <h1 className="text-xl min-[380px]:text-2xl sm:text-3xl font-bold tracking-tight leading-tight">
+                  <h1 className="text-xl font-semibold tracking-tight leading-tight min-[380px]:text-2xl sm:text-2xl md:text-3xl">
                     {title}
                   </h1>
                   <p className="text-base sm:text-lg text-muted-foreground mt-0.5 sm:mt-1">{artist}</p>
@@ -269,7 +269,7 @@ export default function ReleaseDetailPage({ params }: { params: Promise<{ id: st
                     <AiAnalysisBadge onClick={() => setAiOpen(true)} />
                   ) : null}
                   {kindMeta ? (
-                    <span className="text-xs rounded-md border border-border px-2 py-0.5 text-muted-foreground">
+                    <span className="rounded-md bg-muted/30 px-2 py-0.5 text-xs text-muted-foreground">
                       {kindMeta}
                     </span>
                   ) : null}
@@ -336,7 +336,7 @@ export default function ReleaseDetailPage({ params }: { params: Promise<{ id: st
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           <Link
             href={`/cabinet/distribution/music/${id}/smartlink`}
-            className="group relative overflow-hidden rounded-xl border border-border p-4 hover:border-primary/40 transition-all"
+            className="group relative overflow-hidden rounded-xl bg-muted/15 p-4 transition-colors hover:bg-muted/25"
           >
             <div
               className={cn(
@@ -345,7 +345,7 @@ export default function ReleaseDetailPage({ params }: { params: Promise<{ id: st
               )}
             />
             <div className="relative flex gap-3 items-start">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-background/70 border border-border/60">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-muted/30">
                 <Link2 className="h-5 w-5 text-primary" />
               </div>
               <div>
@@ -364,7 +364,7 @@ export default function ReleaseDetailPage({ params }: { params: Promise<{ id: st
             <Link
               key={action.id}
               href={action.href}
-              className="group relative overflow-hidden rounded-xl border border-border p-4 hover:border-primary/40 transition-all"
+              className="group relative overflow-hidden rounded-xl bg-muted/15 p-4 transition-colors hover:bg-muted/25"
             >
               <div
                 className={cn(
@@ -373,7 +373,7 @@ export default function ReleaseDetailPage({ params }: { params: Promise<{ id: st
                 )}
               />
               <div className="relative flex gap-3 items-start">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-background/70 border border-border/60">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-muted/30">
                   <action.icon className="h-5 w-5 text-primary" />
                 </div>
                 <div>

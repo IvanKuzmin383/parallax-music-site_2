@@ -298,8 +298,18 @@ export function MusicReleasesPageContent() {
         <div className="space-y-8">
           {groupedForAllArtists.map((group) => (
             <section key={group.artist} className="space-y-3">
-              <h2 className="text-sm font-medium text-muted-foreground">{group.artist}</h2>
-              <div className="grid gap-2 md:grid-cols-2">
+              <h2 className="text-sm font-medium text-muted-foreground">
+                {group.artist}
+                <span className="ml-2 font-normal tabular-nums text-muted-foreground/80">
+                  {group.items.length}{" "}
+                  {group.items.length === 1
+                    ? "релиз"
+                    : group.items.length < 5
+                      ? "релиза"
+                      : "релизов"}
+                </span>
+              </h2>
+              <div className="flex flex-col gap-2">
                 {group.items.map((release) => (
                   <ReleaseListCard
                     key={release.id}
@@ -312,7 +322,7 @@ export function MusicReleasesPageContent() {
           ))}
         </div>
       ) : (
-        <div className="grid gap-2 md:grid-cols-2">
+        <div className="flex flex-col gap-2">
           {filtered.map((release) => (
             <ReleaseListCard key={release.id} release={release} onDeleted={() => void reload()} />
           ))}

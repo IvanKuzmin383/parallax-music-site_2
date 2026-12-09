@@ -77,7 +77,7 @@ function MetaSection({
   const items = Children.toArray(children).filter(Boolean)
   if (items.length === 0) return null
   return (
-    <section className="rounded-xl border border-border/60 bg-muted/15 px-3.5 py-3">
+    <section className="rounded-xl bg-muted/15 px-3.5 py-3">
       <h3 className="mb-2.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
         {title}
       </h3>
@@ -117,7 +117,7 @@ function MetaTextBlock({
   return (
     <div className="space-y-1.5 text-sm">
       <p className="text-muted-foreground">{label}</p>
-      <div className="max-h-36 overflow-y-auto whitespace-pre-wrap rounded-lg border border-border/50 bg-background/50 px-3 py-2.5 leading-relaxed text-foreground">
+      <div className="max-h-36 overflow-y-auto whitespace-pre-wrap rounded-lg bg-muted/20 px-3 py-2.5 leading-relaxed text-foreground">
         {value}
       </div>
     </div>
@@ -420,7 +420,7 @@ export function ReleaseTrackListPlayer({
 
   return (
     <>
-      <ol className="rounded-xl border border-border divide-y divide-border overflow-hidden">
+      <ol className="divide-y divide-border/40 overflow-hidden rounded-xl bg-muted/15">
         {ordered.map((track, i) => {
           const active = playingTrackId === track.id
           const title = track.trackName.trim() || "Без названия"

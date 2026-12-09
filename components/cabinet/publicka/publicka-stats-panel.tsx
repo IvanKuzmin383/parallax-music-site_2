@@ -78,7 +78,7 @@ export function PublickaStatsPanel() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3 sm:justify-between">
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-bold">Статистика</h1>
+          <h1 className="text-xl font-semibold tracking-tight md:text-2xl">Статистика</h1>
           <StatsSectionTabs active="publicka" />
         </div>
         <Button variant="outline" asChild>

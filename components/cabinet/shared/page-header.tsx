@@ -16,7 +16,7 @@ export function PageHeader({ title, description, children, className }: PageHead
       )}
     >
       <div className="min-w-0 space-y-1">
-        <h1 className="text-2xl font-bold tracking-tight text-foreground md:text-[1.75rem] md:leading-tight">
+        <h1 className="text-xl font-semibold tracking-tight text-foreground md:text-2xl md:leading-tight">
           {title}
         </h1>
         {description ? (

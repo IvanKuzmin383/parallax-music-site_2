@@ -628,10 +628,18 @@
   color: var(--primary);
 }
 
+/* Типографика: спокойный semibold вместо тяжёлого extrabold */
+.cabinet-theme h1,
+.cabinet-theme h2,
+.cabinet-theme h3 {
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
 .cabinet-theme [data-slot="card"] {
   border-width: 0;
   border-color: transparent;
-  background: color-mix(in oklab, var(--muted) 20%, transparent);
+  background: color-mix(in oklab, var(--muted) 18%, transparent);
   box-shadow: none;
   backdrop-filter: none;
 }
@@ -644,7 +652,7 @@
 .cabinet-theme [data-slot="input"],
 .cabinet-theme [data-slot="textarea"],
 .cabinet-theme [data-slot="select-trigger"] {
-  background-color: var(--input);
+  background-color: color-mix(in oklab, var(--muted) 35%, transparent);
   border-color: transparent;
   color: var(--foreground);
   box-shadow: none;
@@ -668,20 +676,34 @@
   margin-bottom: 0.5rem;
 }
 
-/* Outline-кнопки: сплошной фон поля (не трогаем табы, toggle и checkbox) */
+/* Кнопки: без glow и без «картонных» outline-рамок */
+.cabinet-theme [data-slot="button"] {
+  box-shadow: none !important;
+}
+
 .cabinet-theme button.border:not([data-slot="tabs-trigger"]):not([data-slot="checkbox"]):not([data-state="on"]),
 .cabinet-theme a.border:not([data-slot="tabs-trigger"]) {
-  background-color: var(--input);
-  border-color: var(--border);
+  background-color: color-mix(in oklab, var(--muted) 32%, transparent);
+  border-color: transparent;
+  color: var(--foreground);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.cabinet-theme button.border:not([data-slot="tabs-trigger"]):not([data-slot="checkbox"]):not([data-state="on"]):hover,
+.cabinet-theme a.border:not([data-slot="tabs-trigger"]):hover {
+  background-color: color-mix(in oklab, var(--muted) 48%, transparent);
+  border-color: transparent;
   color: var(--foreground);
 }
 
-/* Hover: не оставлять белый текст на светлом фоне (перебивает hover:text-accent-foreground) */
-.cabinet-theme button.border:not([data-slot="tabs-trigger"]):not([data-slot="checkbox"]):not([data-state="on"]):hover,
-.cabinet-theme a.border:not([data-slot="tabs-trigger"]):hover {
-  background-color: var(--muted);
-  border-color: color-mix(in oklab, var(--primary) 35%, var(--border));
-  color: var(--foreground);
+/* Таблицы и «коробки» со border - мягкий фон без рамки */
+.cabinet-theme .rounded-xl.border,
+.cabinet-theme .rounded-2xl.border,
+.cabinet-theme .rounded-lg.border,
+.cabinet-theme .rounded-md.border {
+  border-color: transparent;
+  box-shadow: none;
 }
 
 /* Чекбоксы в кабинете: рамка заметна на тёмном фоне */

@@ -89,7 +89,7 @@ function StreamingIcon({
 
 function VideoClipCard({ clip }: { clip: VideoClipView }) {
   return (
-    <div className="rounded-xl border border-border bg-card/40 p-3">
+    <div className="rounded-xl bg-muted/15 p-3">
       <div className="flex items-center gap-3">
         <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-muted">
           {clip.coverUrl ? (
@@ -204,19 +204,19 @@ export function VideoClipsPageContent() {
     <div className="w-full max-w-none space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-bold tracking-tight leading-none md:text-3xl">
+          <h1 className="text-xl font-semibold tracking-tight leading-none md:text-2xl">
             Дистрибуция
           </h1>
           <DistributionSectionTabs active="videos" />
         </div>
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <div className="relative w-full sm:w-[16rem]">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <div className="relative w-full sm:w-[15rem]">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Поиск по названию или артисту"
-              className="pl-9 h-9"
+              className="h-9 border-0 bg-muted/25 pl-9 shadow-none focus-visible:ring-0"
               aria-label="Поиск клипов"
             />
           </div>
@@ -256,7 +256,7 @@ export function VideoClipsPageContent() {
           }
         />
       ) : (
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid gap-2 md:grid-cols-2">
           {filtered.map((clip) => (
             <VideoClipCard key={clip.id} clip={clip} />
           ))}
