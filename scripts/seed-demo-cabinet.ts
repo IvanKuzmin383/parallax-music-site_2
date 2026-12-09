@@ -15,7 +15,7 @@ import sharp from "sharp"
 import type { PoolClient } from "pg"
 import { closePool, getPool } from "../lib/database"
 
-const STAGING_HOST = "fonozvuk.ru"
+const STAGING_HOST = "radioy.ru"
 const DEMO_ID_PREFIX = "de305eed-"
 const DEMO_ISRC_PREFIX = "QZDEM26"
 const STATS_END = process.env.DEMO_STATS_END ?? new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)
