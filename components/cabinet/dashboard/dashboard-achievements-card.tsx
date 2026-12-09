@@ -40,7 +40,7 @@ export function DashboardAchievementsCard() {
       href="/cabinet/settings?tab=achievements"
       className={cn(
         dashboardGlassPanelClass,
-        "block p-4 transition-colors hover:border-primary/35 hover:bg-card/55"
+        "block p-4 transition-colors hover:bg-white/[0.04]",
       )}
     >
       <div className="flex items-start gap-3">

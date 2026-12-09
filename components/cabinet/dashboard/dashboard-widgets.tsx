@@ -174,7 +174,7 @@ export function DashboardMetricCards({
 }) {
   const metricCardClass = cn(
     dashboardGlassPanelClass,
-    "group relative flex items-center justify-between gap-4 overflow-hidden px-4 py-3.5 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/35 hover:bg-card/55 hover:shadow-[0_12px_36px_rgba(0,0,0,0.22)]"
+    "group relative flex items-center justify-between gap-4 overflow-hidden px-4 py-3.5 transition-colors duration-200 hover:bg-white/[0.04]",
   )
 
   return (
@@ -460,7 +460,12 @@ export function DashboardNextRelease({ release }: { release: ReleaseView | null 
   }
 
   return (
-    <section className={cn(dashboardGlassPanelClass, "relative h-full min-h-[280px] overflow-hidden p-0")}>
+    <section
+      className={cn(
+        dashboardGlassPanelClass,
+        "relative h-full min-h-[280px] overflow-hidden rounded-2xl p-0",
+      )}
+    >
       <button
         type="button"
         onClick={open}
