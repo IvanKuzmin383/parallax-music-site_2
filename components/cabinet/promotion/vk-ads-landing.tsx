@@ -341,7 +341,7 @@ export function VkAdsLanding({ service }: { service: ServiceCatalogEntry }) {
       const successText =
         typeof data.message === "string" && data.message
           ? data.message
-          : "Заявку получили. Деньги не списаны - точную стоимость и условия согласуем перед оплатой."
+          : "Заявку получили. В ближайшее время менеджер свяжется с вами, чтобы уточнить детали."
       toast.success(successText)
       setStatusMessage(successText)
       setProjectName("")

@@ -393,14 +393,14 @@ export const LyricsSyncDemo = forwardRef<LyricsSyncDemoHandle, LyricsSyncDemoPro
           </div>
         </div>
 
-        <p className="mt-3 text-center text-xs text-muted-foreground">
+        <p className="mt-3 text-center text-xs font-medium text-zinc-700 [[data-cabinet-theme=dark]_&]:text-zinc-400">
           {audioError
             ? "Не удалось загрузить демо-аудио"
             : "Демонстрация подсветки со звуком"}
         </p>
 
         <div
-          className="mt-3 flex rounded-[12px] border border-border/80 bg-card/60 p-1"
+          className="mt-3 flex rounded-[12px] border border-zinc-300 bg-zinc-100 p-1 [[data-cabinet-theme=dark]_&]:border-border/80 [[data-cabinet-theme=dark]_&]:bg-card/60"
           role="radiogroup"
           aria-labelledby={modeId}
         >
@@ -421,10 +421,10 @@ export const LyricsSyncDemo = forwardRef<LyricsSyncDemoHandle, LyricsSyncDemoPro
                 role="radio"
                 aria-checked={selected}
                 className={cn(
-                  "h-10 min-h-10 flex-1 rounded-[10px] px-2 text-xs font-medium transition-colors",
+                  "h-10 min-h-10 flex-1 rounded-[10px] px-2 text-xs font-semibold transition-colors",
                   selected
-                    ? "bg-primary/15 text-foreground"
-                    : "text-muted-foreground hover:text-foreground",
+                    ? "bg-[#F21D43] text-white"
+                    : "text-zinc-700 hover:bg-zinc-200/80 hover:text-zinc-950 [[data-cabinet-theme=dark]_&]:text-zinc-300 [[data-cabinet-theme=dark]_&]:hover:bg-muted/40 [[data-cabinet-theme=dark]_&]:hover:text-zinc-100",
                 )}
                 onClick={() => setMode(opt.id)}
               >

@@ -6,7 +6,6 @@ import { usePathname } from "next/navigation"
 import { toast } from "sonner"
 import {
   ArrowLeft,
-  CheckCircle2,
   FileCheck2,
   Radio,
   Sparkles,
@@ -36,17 +35,17 @@ const INCLUDE_CARDS = [
   {
     icon: Sparkles,
     title: "Подготовка материалов",
-    body: "Уточним информацию о треке и подготовим материалы для размещения",
+    body: "Уточним информацию о треке и подготовим материалы для подачи на радиостанции",
   },
   {
     icon: Radio,
-    title: "Трек в радио-витрине",
-    body: "Разместим произведение в радио-витрине Parallax Music по согласованным условиям",
+    title: "Подача на ротацию",
+    body: "Отправим трек на согласованные радиостанции. Попадание в эфир не гарантируется",
   },
   {
     icon: FileCheck2,
-    title: "Подтверждение",
-    body: "Сообщим о выполнении размещения, чтобы вы могли проверить результат",
+    title: "Отчёт по результату",
+    body: "Если трек выйдет в эфир, покажем статистику проигрываний и станций",
   },
 ] as const
 
@@ -57,36 +56,40 @@ const PROCESS_STEPS = [
   },
   {
     title: "Уточним детали",
-    body: "Свяжемся с вами и обсудим условия, стоимость и сроки",
+    body: "Менеджер свяжется с вами и обсудит условия, стоимость и станции",
   },
   {
-    title: "Выполним размещение",
-    body: "Подготовим материалы и разместим трек по согласованным условиям",
+    title: "Подадим на ротацию",
+    body: "Подготовим материалы и отправим трек на согласованные радиостанции",
   },
   {
-    title: "Подтвердим результат",
-    body: "Сообщим о завершении работы",
+    title: "Сообщим о результате",
+    body: "Расскажем, чем закончилась подача. Гарантии эфира нет",
   },
 ] as const
 
 const PREPARE_ITEMS = [
   "Название релиза или проекта",
   "Ссылку на трек, если она есть",
-  "Пожелания к размещению и контакт для связи",
+  "Пожелания к ротации и контакт для связи",
 ] as const
 
 const FAQ_ITEMS = [
   {
+    q: "Это гарантированная ротация?",
+    a: "Нет. Это заявка на подачу трека на радиостанции. Решение о включении в эфир принимают станции. Гарантированного попадания нет",
+  },
+  {
     q: "Что входит в услугу?",
-    a: "Подготовка материалов, размещение трека в радио-витрине Parallax Music и подтверждение выполнения",
+    a: "Подготовка материалов, подача трека на согласованные радиостанции и отчёт, если трек вышел в эфир",
   },
   {
     q: "Нужно ли сейчас оплачивать?",
-    a: "Сейчас заявка предварительная и оплата не списывается. Мы свяжемся с вами для уточнения деталей",
+    a: "Сейчас заявка предварительная. Менеджер свяжется с вами, чтобы уточнить детали и условия",
   },
   {
-    q: "Какие сроки размещения?",
-    a: "Сроки определяются при согласовании условий по вашему треку. Конкретный срок должен быть указан перед оформлением размещения",
+    q: "Какие сроки?",
+    a: "Сроки зависят от станций и согласованных условий. Конкретный срок уточним перед оформлением",
   },
 ] as const
 
@@ -108,63 +111,92 @@ function scrollToId(id: string) {
   el.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" })
 }
 
-function RadioVitrineSample() {
+const STATS_TRACKS = [
+  { title: "Midnight Drive", plays: "1 248", stations: "14" },
+  { title: "Neon Horizon", plays: "892", stations: "9" },
+  { title: "City Lights", plays: "634", stations: "7" },
+] as const
+
+const STATS_STATIONS = [
+  { name: "Радио Energy", plays: "412" },
+  { name: "Новое Радио", plays: "287" },
+  { name: "DFM", plays: "196" },
+  { name: "Love Radio", plays: "154" },
+] as const
+
+function RadioRotationStatsSample() {
   return (
-    <div className="mx-auto w-full max-w-[22rem]">
-      <div className="relative overflow-visible px-2 py-3 sm:px-3">
-        <div
-          className={cn(
-            "relative origin-center rounded-[12px] border border-border bg-card p-4 text-foreground",
-            "shadow-[0_18px_40px_-18px_rgba(0,0,0,0.7)]",
-            "rotate-[1.5deg] sm:rotate-[2deg]",
-          )}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+    <div className="mx-auto w-full max-w-[26rem]">
+      <div
+        className={cn(
+          "overflow-hidden rounded-[12px] border border-zinc-200 bg-white text-zinc-900",
+          "shadow-[0_20px_48px_-20px_rgba(0,0,0,0.45)]",
+          "rotate-[0.6deg] sm:rotate-[1deg]",
+        )}
+      >
+        <div className="flex items-center justify-between gap-2 border-b border-zinc-100 px-4 py-3">
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-zinc-400">
               Parallax / Радио
             </p>
-            <span className="rounded-md border border-[#FFB4C3]/35 bg-[#F01F43]/12 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#FFB4C3]">
-              Образец
-            </span>
+            <p className="mt-0.5 text-sm font-semibold tracking-tight text-zinc-900">
+              Сводка по ротации
+            </p>
           </div>
+          <span className="shrink-0 rounded-md border border-[#F01F43]/20 bg-[#F01F43]/8 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#F01F43]">
+            Пример
+          </span>
+        </div>
 
-          <div className="relative mx-auto mt-4 flex aspect-square w-full max-w-[12.5rem] items-center justify-center overflow-hidden rounded-[12px] bg-gradient-to-br from-[#2A1A22] via-[#1A1218] to-[#0E0C10]">
-            <div
-              className="absolute inset-[14%] rounded-[18px] border border-[#FFB4C3]/20 bg-[#1C1218]/80"
-              aria-hidden
-            />
-            <div
-              className="absolute inset-0 bg-[radial-gradient(circle_at_50%_42%,rgba(240,31,67,0.22),transparent_58%)]"
-              aria-hidden
-            />
-            <Radio className="relative h-12 w-12 text-[#FFB4C3]" strokeWidth={1.5} aria-hidden />
-          </div>
-
-          <div className="mt-4 space-y-1">
-            <p className="truncate text-base font-semibold tracking-tight">Название трека</p>
-            <p className="truncate text-sm text-muted-foreground">Имя артиста</p>
-            <p className="text-xs text-muted-foreground/90">Радио-витрина Parallax Music</p>
-          </div>
-
-          <div
-            className={cn(
-              "absolute -bottom-4 left-3 right-3 rounded-[10px] border border-border bg-card px-3 py-2.5",
-              "shadow-[0_10px_24px_-16px_rgba(0,0,0,0.8)]",
-            )}
-          >
-            <div className="flex items-start gap-2.5">
-              <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#F01F43]/12 text-[#F01F43]">
-                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
+        <div className="space-y-4 px-4 py-4">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-zinc-400">
+              Сводка по трекам
+            </p>
+            <div className="mt-2 overflow-hidden rounded-lg border border-zinc-100">
+              <div className="grid grid-cols-[1fr_4.5rem_4.5rem] gap-2 bg-zinc-50 px-3 py-1.5 text-[10px] font-medium uppercase tracking-wide text-zinc-400">
+                <span>Трек</span>
+                <span className="text-right">Проигрывания</span>
+                <span className="text-right">Станции</span>
               </div>
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-foreground">Подтверждение размещения</p>
-                <p className="mt-0.5 text-[11px] text-muted-foreground">Трек · Условия · Результат</p>
+              {STATS_TRACKS.map((row) => (
+                <div
+                  key={row.title}
+                  className="grid grid-cols-[1fr_4.5rem_4.5rem] gap-2 border-t border-zinc-100 px-3 py-2 text-[12px]"
+                >
+                  <span className="truncate font-medium text-zinc-800">{row.title}</span>
+                  <span className="text-right tabular-nums text-zinc-600">{row.plays}</span>
+                  <span className="text-right tabular-nums text-zinc-600">{row.stations}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-zinc-400">
+              Сводка по станциям
+            </p>
+            <div className="mt-2 overflow-hidden rounded-lg border border-zinc-100">
+              <div className="grid grid-cols-[1fr_5rem] gap-2 bg-zinc-50 px-3 py-1.5 text-[10px] font-medium uppercase tracking-wide text-zinc-400">
+                <span>Станция</span>
+                <span className="text-right">Проигрывания</span>
               </div>
+              {STATS_STATIONS.map((row) => (
+                <div
+                  key={row.name}
+                  className="grid grid-cols-[1fr_5rem] gap-2 border-t border-zinc-100 px-3 py-2 text-[12px]"
+                >
+                  <span className="truncate font-medium text-zinc-800">{row.name}</span>
+                  <span className="text-right tabular-nums text-zinc-600">{row.plays}</span>
+                </div>
+              ))}
             </div>
           </div>
         </div>
       </div>
-      <p className="mt-8 text-center text-xs text-muted-foreground">Пример оформления результата</p>
+      <p className="mt-4 text-center text-xs text-muted-foreground">
+        Пример отчёта, если трек вышел в эфир
+      </p>
     </div>
   )
 }
@@ -248,7 +280,7 @@ export function RadioLanding({ service }: { service: ServiceCatalogEntry }) {
       const successText =
         typeof data.message === "string" && data.message
           ? data.message
-          : "Заявка отправлена. Мы свяжемся с вами для уточнения деталей. Оплата не списана."
+          : "Заявку получили. В ближайшее время менеджер свяжется с вами, чтобы уточнить детали."
       toast.success(successText)
       setStatusMessage(successText)
       setProjectName("")
@@ -273,7 +305,7 @@ export function RadioLanding({ service }: { service: ServiceCatalogEntry }) {
             </Link>
           </Button>
           <div className="flex flex-wrap gap-2">
-            <PromotionFreeConsultButton prefillMessage="Здравствуйте! Нужна бесплатная консультация по размещению на радио." />
+            <PromotionFreeConsultButton prefillMessage="Здравствуйте! Нужна бесплатная консультация по ротации на радио." />
             <Button type="button" variant="outline" size="sm" onClick={() => openCabinetSupportChat()}>
               Задать вопрос
             </Button>
@@ -282,19 +314,18 @@ export function RadioLanding({ service }: { service: ServiceCatalogEntry }) {
       </CabinetOnly>
 
       {/* A. Hero */}
-      <section className="grid items-center gap-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-10">
+      <section className="grid items-start gap-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-10">
         <div className="min-w-0 space-y-5">
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-            Радио-витрина Parallax Music
+            Ротация на радио
           </p>
           <h1 className="text-[2rem] font-bold leading-[1.08] tracking-tight break-words sm:text-4xl md:text-5xl lg:text-[3.25rem]">
-            <span className="text-foreground">Ваш трек - </span>
-            <span className="text-[#F01F43]">в радио-витрине </span>
-            <span className="text-foreground">Parallax Music.</span>
+            <span className="text-foreground">Подадим трек </span>
+            <span className="text-[#F01F43]">на радиостанции</span>
           </h1>
           <p className="max-w-xl text-[15px] leading-relaxed text-muted-foreground md:text-base">
-            Ещё одна точка знакомства с вашей музыкой. Подготовим материалы, разместим трек в
-            радио-витрине Parallax Music и подтвердим выполнение.
+            Подготовим материалы и отправим трек на согласованные станции. Это заявка на ротацию -
+            попадание в эфир не гарантируется. Если трек выйдет в эфир, покажем статистику
           </p>
           <div className="space-y-3">
             <div className="space-y-1">
@@ -321,12 +352,12 @@ export function RadioLanding({ service }: { service: ServiceCatalogEntry }) {
               </Button>
             </div>
             <p className="text-xs leading-relaxed text-muted-foreground">
-              Предварительная заявка. Оплата сейчас не списывается.
+              Предварительная заявка. Оплата сейчас не списывается. Гарантии эфира нет
             </p>
           </div>
         </div>
         <div className="min-w-0 overflow-x-hidden pt-1 lg:pt-0">
-          <RadioVitrineSample />
+          <RadioRotationStatsSample />
         </div>
       </section>
 
@@ -337,10 +368,10 @@ export function RadioLanding({ service }: { service: ServiceCatalogEntry }) {
             Что входит
           </p>
           <h2 className="text-2xl font-semibold tracking-tight md:text-[1.75rem]">
-            От подготовки до размещения
+            От подготовки до подачи
           </h2>
           <p className="max-w-2xl text-[15px] text-muted-foreground">
-            Понятный состав услуги и подтверждение выполненной работы.
+            Понятный состав услуги без обещания гарантированного эфира
           </p>
         </div>
         <div className="grid gap-3 md:grid-cols-3">
@@ -405,12 +436,12 @@ export function RadioLanding({ service }: { service: ServiceCatalogEntry }) {
         <aside className="rounded-[12px] border border-[#F01F43]/25 bg-card/80 p-5 shadow-sm lg:sticky lg:top-4">
           <div className="min-w-0">
             <h3 className="text-lg font-semibold tracking-tight text-foreground">
-              Размещение в радио-витрине
+              Ротация на радио
             </h3>
             <p className="mt-2 text-2xl font-bold text-[#F01F43]">
               <ServicePriceText priceKey={priceKey} fallback={priceFallback} />
             </p>
-            <p className="mt-1 text-sm text-muted-foreground">За один трек</p>
+            <p className="mt-1 text-sm text-muted-foreground">За один трек. Без гарантии эфира</p>
           </div>
 
           <ul className="mt-5 space-y-2 border-t border-border pt-4 text-sm text-muted-foreground">
@@ -428,8 +459,8 @@ export function RadioLanding({ service }: { service: ServiceCatalogEntry }) {
           <div id={formPanelId} className="mt-5 space-y-3 border-t border-border pt-5">
             <h4 className="text-base font-semibold text-foreground">Заявка на услугу</h4>
             <p className="text-xs leading-relaxed text-muted-foreground">
-              Сейчас собираем предварительные заявки. Оплата не списывается. Мы свяжемся с вами для
-              уточнения деталей.
+              Сейчас собираем предварительные заявки. После отправки менеджер свяжется с вами, чтобы
+              уточнить детали
             </p>
             <div className="space-y-1.5">
               <Label htmlFor="radio-project">Название релиза / проекта</Label>
@@ -470,7 +501,7 @@ export function RadioLanding({ service }: { service: ServiceCatalogEntry }) {
               {fieldErrors.trackLink ? (
                 <p className="text-xs text-[#F01F43]">{fieldErrors.trackLink}</p>
               ) : (
-                <p className="text-xs text-muted-foreground">Можно оставить пустым, если ссылки ещё нет.</p>
+                <p className="text-xs text-muted-foreground">Можно оставить пустым, если ссылки ещё нет</p>
               )}
             </div>
             <div className="space-y-1.5">
@@ -479,7 +510,7 @@ export function RadioLanding({ service }: { service: ServiceCatalogEntry }) {
                 id="radio-comment"
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}
-                placeholder="Пожелания к размещению"
+                placeholder="Пожелания к ротации"
                 rows={3}
                 className="text-base md:text-sm"
                 disabled={submitting}
@@ -494,7 +525,7 @@ export function RadioLanding({ service }: { service: ServiceCatalogEntry }) {
               {submitting ? "Отправляем…" : service.interestCtaLabel || "Отправить заявку"}
             </Button>
             <p className="text-xs leading-relaxed text-muted-foreground">
-              Это предварительная заявка. Оплата сейчас не списывается.
+              Это предварительная заявка. Оплата сейчас не списывается
             </p>
             <div id={statusId} role="status" aria-live="polite" className="sr-only">
               {statusMessage}

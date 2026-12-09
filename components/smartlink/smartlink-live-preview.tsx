@@ -32,12 +32,12 @@ const DEMO_LINKS: PlatformLinks = {
 export const SMARTLINK_LIVE_PRESETS: SmartlinkPreset[] = [
   "inkblot",
   "cassette",
-  "graffiti",
   "holo",
   "ticket",
   "vinyl",
   "rave",
-  "chrome",
+  "polaroid",
+  "vhs",
 ]
 
 const ROTATE_MS = 4200

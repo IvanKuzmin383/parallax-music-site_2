@@ -42,7 +42,6 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Slider } from "@/components/ui/slider"
-import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import {
@@ -137,16 +136,56 @@ function Chip({
       aria-pressed={Boolean(active)}
       onClick={onClick}
       className={cn(
-        "relative min-h-8 rounded-full border px-3 py-1 text-xs font-medium transition-all",
+        "h-8 rounded-full border px-3 text-[12px] font-medium leading-none transition-colors",
         active
-          ? "!border-primary !bg-primary !text-primary-foreground shadow-[0_0_0_2px_color-mix(in_srgb,var(--primary)_40%,transparent),0_0_16px_color-mix(in_srgb,var(--primary)_30%,transparent)]"
-          : "border-border/80 bg-muted/30 text-muted-foreground hover:border-primary/45 hover:bg-muted/50 hover:text-foreground",
-        disabled && "opacity-50",
+          ? "border-primary/50 bg-primary/15 text-foreground"
+          : "border-border/80 bg-muted/40 text-muted-foreground hover:border-border hover:bg-muted/60 hover:text-foreground",
+        disabled && "pointer-events-none opacity-50",
       )}
     >
-      {active ? <span className="mr-1 font-bold">✓</span> : null}
       {children}
     </button>
+  )
+}
+
+function Segmented<T extends string>({
+  value,
+  options,
+  onChange,
+  ariaLabel,
+}: {
+  value: T
+  options: { value: T; label: string }[]
+  onChange: (next: T) => void
+  ariaLabel: string
+}) {
+  return (
+    <div
+      className="inline-flex h-9 items-stretch rounded-lg border border-border bg-muted/30 p-0.5"
+      role="tablist"
+      aria-label={ariaLabel}
+    >
+      {options.map((opt) => {
+        const active = value === opt.value
+        return (
+          <button
+            key={opt.value}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            className={cn(
+              "min-w-[5.5rem] rounded-md px-3 text-[13px] font-medium transition-colors",
+              active
+                ? "bg-background text-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+            onClick={() => onChange(opt.value)}
+          >
+            {opt.label}
+          </button>
+        )
+      })}
+    </div>
   )
 }
 
@@ -473,7 +512,6 @@ export function AiTracksStudioClient() {
   const [playingId, setPlayingId] = useState<string | null>(null)
   const [soundOpen, setSoundOpen] = useState(false)
   const [lyricsOpen, setLyricsOpen] = useState(true)
-  const [styleOpen, setStyleOpen] = useState(true)
   const [favoriteBusy, setFavoriteBusy] = useState<string | null>(null)
   const [toReleaseTarget, setToReleaseTarget] = useState<AiTracksResultDto | null>(null)
   const [toReleaseTitle, setToReleaseTitle] = useState("")
@@ -806,11 +844,13 @@ export function AiTracksStudioClient() {
   const generationEnabled = status?.generationEnabled === true
   const canAfford = walletBalance >= priceRub
   const submitDisabled = submitting || Boolean(activeJob) || !generationEnabled
-  const ctaLabel = draft.instrumental
-    ? `Создать музыку · ${formatRub(priceRub)}`
-    : `Создать песню · ${formatRub(priceRub)}`
+  const ctaLabel = `Создать музыку · ${formatRub(priceRub)}`
   const modelOptions = status?.models?.length ? status.models : AI_TRACKS_MODELS
   const selectedModelHint = modelOptions.find((m) => m.id === draft.modelId)?.hint ?? null
+  const ideaMax = status?.limits.ideaMax ?? AI_TRACKS_LIMITS.ideaMax
+  const lyricsMax = status?.limits.lyricsMax ?? AI_TRACKS_LIMITS.lyricsMax
+  const styleMax = status?.limits.styleMax ?? AI_TRACKS_LIMITS.styleMax
+  const titleMax = status?.limits.titleMax ?? AI_TRACKS_LIMITS.titleMax
 
   const flatResults: Array<{ result: AiTracksResultDto; settings: AiTracksSettingsSnapshot }> = []
   for (const job of jobs) {
@@ -835,151 +875,161 @@ export function AiTracksStudioClient() {
       <div className="grid gap-5 lg:grid-cols-[minmax(0,55%)_minmax(0,45%)] lg:gap-6">
         <section
           ref={formRef}
-          className="rounded-[22px] border border-border bg-card p-6 sm:p-7"
+          className="rounded-[22px] border border-border bg-card p-5 sm:p-6"
         >
-          <div className="mb-5 flex items-end justify-between gap-3">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                01 / Идея
-              </p>
-              <h2 className="mt-1 text-lg font-semibold text-foreground">Создайте свою песню</h2>
-            </div>
-          </div>
+          <h2 className="text-2xl font-semibold tracking-tight text-foreground">
+            Генератор музыки
+          </h2>
 
-          <div className="mb-5 flex flex-wrap items-center gap-3">
-            <div
-              className="inline-flex rounded-full border border-border p-0.5"
-              role="tablist"
-              aria-label="Режим создания"
-            >
-              {(["simple", "advanced"] as const).map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  role="tab"
-                  aria-selected={draft.mode === mode}
-                  className={cn(
-                    "min-h-7 rounded-full px-3 text-xs",
-                    draft.mode === mode
-                      ? "bg-primary text-primary-foreground"
-                      : "text-muted-foreground hover:text-foreground"
-                  )}
-                  onClick={() => patchDraft({ mode })}
+          <div className="mt-4 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <Segmented
+                ariaLabel="Режим создания"
+                value={draft.mode}
+                options={[
+                  { value: "simple", label: "Простой" },
+                  { value: "advanced", label: "Расширенный" },
+                ]}
+                onChange={(mode) => patchDraft({ mode })}
+              />
+              <div className="flex min-w-[9.5rem] flex-1 items-center gap-1.5 sm:max-w-[13rem] sm:flex-none">
+                <Label htmlFor="ai-tracks-model" className="sr-only">
+                  Модель
+                </Label>
+                <Select
+                  value={draft.modelId}
+                  onValueChange={(value) => {
+                    if (isAiTracksModelId(value)) patchDraft({ modelId: value })
+                  }}
                 >
-                  {mode === "simple" ? "Простой" : "Расширенный"}
-                </button>
-              ))}
+                  <SelectTrigger id="ai-tracks-model" className="h-9 w-full">
+                    <SelectValue placeholder="Модель" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {modelOptions.map((m) => (
+                      <SelectItem key={m.id} value={m.id}>
+                        {m.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {selectedModelHint ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        className="inline-flex shrink-0 text-muted-foreground hover:text-foreground"
+                        aria-label="О модели"
+                      >
+                        <CircleHelp className="h-4 w-4" />
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom" className="max-w-xs text-balance">
+                      {selectedModelHint}
+                    </TooltipContent>
+                  </Tooltip>
+                ) : null}
+              </div>
             </div>
 
-            <div className="min-w-[9.5rem] flex-1 sm:max-w-[12rem] sm:flex-none">
-              <Label htmlFor="ai-tracks-model" className="sr-only">
-                Модель
-              </Label>
-              <Select
-                value={draft.modelId}
-                onValueChange={(value) => {
-                  if (isAiTracksModelId(value)) patchDraft({ modelId: value })
-                }}
-              >
-                <SelectTrigger id="ai-tracks-model" size="sm" className="w-full">
-                  <SelectValue placeholder="Модель" />
-                </SelectTrigger>
-                <SelectContent>
-                  {modelOptions.map((m) => (
-                    <SelectItem key={m.id} value={m.id}>
-                      {m.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          {selectedModelHint ? (
-            <p className="-mt-3 mb-5 text-xs text-muted-foreground">{selectedModelHint}</p>
-          ) : null}
-
-          <div className="space-y-5">
             <div className="space-y-2">
-              <Label htmlFor={titleId}>Название песни</Label>
-              <Input
-                id={titleId}
-                value={draft.title}
-                maxLength={status?.limits.titleMax ?? AI_TRACKS_LIMITS.titleMax}
-                placeholder="Необязательно"
-                className="h-11 bg-[color:var(--background)] text-base"
-                onChange={(e) => patchDraft({ title: e.target.value })}
+              <p className="text-[13px] font-medium text-foreground">Тип композиции</p>
+              <Segmented
+                ariaLabel="Тип композиции"
+                value={draft.instrumental ? "instrumental" : "vocal"}
+                options={[
+                  { value: "vocal", label: "С вокалом" },
+                  { value: "instrumental", label: "Инструментал" },
+                ]}
+                onChange={(next) => patchDraft({ instrumental: next === "instrumental" })}
               />
             </div>
 
+            {!draft.instrumental ? (
+              <div className="space-y-1.5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <p className="text-[13px] font-medium text-foreground">Вокал</p>
+                  <span className="text-[12px] text-muted-foreground">Необязательно</span>
+                </div>
+                <p className="text-[12px] text-muted-foreground">
+                  Пожелание, не гарантия точного исполнения.
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {AI_TRACKS_VOCALS.map((v) => (
+                    <Chip
+                      key={v.id}
+                      active={draft.vocal === v.id}
+                      onClick={() => applyChipToPromptField("vocal", v.id)}
+                    >
+                      {v.label}
+                    </Chip>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
             {draft.mode === "simple" ? (
-              <div className="space-y-2">
-                <Label htmlFor={ideaId}>О чём ваша песня?</Label>
+              <div className="space-y-1.5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <Label htmlFor={ideaId} className="text-[13px] font-medium">
+                    Описание музыки
+                  </Label>
+                  <span className="text-[12px] tabular-nums text-muted-foreground">
+                    {draft.idea.length}/{ideaMax}
+                  </span>
+                </div>
                 <Textarea
                   id={ideaId}
                   value={draft.idea}
-                  maxLength={status?.limits.ideaMax ?? AI_TRACKS_LIMITS.ideaMax}
-                  placeholder="Например: ночная поездка по городу, упругий бас и припев, который хочется повторять"
-                  className="min-h-28 bg-[color:var(--background)] text-base md:text-base"
+                  maxLength={ideaMax}
+                  placeholder="Опишите музыку, которую хотите создать: жанр, настроение, инструменты и характер звучания."
+                  className="min-h-[132px] bg-background text-sm md:text-sm"
                   onChange={(e) => patchDraft({ idea: e.target.value })}
                 />
-                <div className="flex justify-between gap-2 text-xs text-muted-foreground">
-                  <span>Добавьте тему, настроение и характер звучания.</span>
-                  <span className="tabular-nums">
-                    {draft.idea.length}/{status?.limits.ideaMax ?? AI_TRACKS_LIMITS.ideaMax}
-                  </span>
-                </div>
               </div>
             ) : (
               <>
                 {!draft.instrumental ? (
-                  <div className="rounded-2xl border border-border">
-                    <div className="flex min-h-10 items-stretch gap-0.5 px-2 py-1">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
                       <button
                         type="button"
-                        className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-xl px-2 py-1.5 text-left hover:bg-muted/40"
+                        className="flex min-w-0 items-center gap-1.5 text-left text-[13px] font-medium text-foreground"
                         onClick={() => setLyricsOpen((v) => !v)}
                         aria-expanded={lyricsOpen}
                       >
-                        <span className="min-w-0">
-                          <span className="block text-sm font-medium">Текст песни</span>
-                          {!lyricsOpen ? (
-                            <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                              {draft.lyrics.trim()
-                                ? draft.lyrics.trim().replace(/\s+/g, " ").slice(0, 80)
-                                : "Пусто - нажмите, чтобы добавить"}
-                            </span>
-                          ) : null}
-                        </span>
-                        <span className="flex shrink-0 items-center gap-1.5 text-xs tabular-nums text-muted-foreground">
-                          {draft.lyrics.length}/{status?.limits.lyricsMax ?? AI_TRACKS_LIMITS.lyricsMax}
-                          <ChevronDown
-                            className={cn(
-                              "h-4 w-4 transition-transform",
-                              lyricsOpen && "rotate-180"
-                            )}
-                          />
-                        </span>
+                        Текст песни
+                        <ChevronDown
+                          className={cn(
+                            "h-3.5 w-3.5 text-muted-foreground transition-transform",
+                            lyricsOpen && "rotate-180",
+                          )}
+                        />
                       </button>
-                      <button
-                        type="button"
-                        aria-label="Очистить текст песни"
-                        title="Очистить"
-                        disabled={!draft.lyrics.trim()}
-                        className={cn(
-                          "inline-flex h-9 w-9 shrink-0 self-center items-center justify-center rounded-lg transition-colors",
-                          draft.lyrics.trim()
-                            ? "text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                            : "opacity-35",
-                        )}
-                        onClick={() => patchDraft({ lyrics: "" })}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <span className="text-[12px] tabular-nums text-muted-foreground">
+                          {draft.lyrics.length}/{lyricsMax}
+                        </span>
+                        <button
+                          type="button"
+                          aria-label="Очистить текст песни"
+                          title="Очистить"
+                          disabled={!draft.lyrics.trim()}
+                          className={cn(
+                            "inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors",
+                            draft.lyrics.trim()
+                              ? "text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                              : "opacity-35",
+                          )}
+                          onClick={() => patchDraft({ lyrics: "" })}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </div>
                     {lyricsOpen ? (
-                      <div className="space-y-2 border-t border-border px-4 py-3">
-                        <div className="flex flex-wrap items-center justify-end gap-2">
+                      <div className="space-y-2">
+                        <div className="flex justify-end">
                           <Button
                             type="button"
                             variant="ghost"
@@ -993,88 +1043,70 @@ export function AiTracksStudioClient() {
                         <Textarea
                           id={lyricsId}
                           value={draft.lyrics}
-                          maxLength={status?.limits.lyricsMax ?? AI_TRACKS_LIMITS.lyricsMax}
+                          maxLength={lyricsMax}
                           placeholder="Текст песни"
-                          className="min-h-40 whitespace-pre-wrap bg-[color:var(--background)] text-base md:text-base"
+                          className="min-h-40 whitespace-pre-wrap bg-background text-sm md:text-sm"
                           onChange={(e) => patchDraft({ lyrics: e.target.value })}
                         />
-                        <p className="text-xs text-muted-foreground">
+                        <p className="text-[12px] text-muted-foreground">
                           Разделите текст на куплеты и припевы.
                         </p>
                       </div>
-                    ) : null}
+                    ) : (
+                      <p className="truncate text-[12px] text-muted-foreground">
+                        {draft.lyrics.trim()
+                          ? draft.lyrics.trim().replace(/\s+/g, " ").slice(0, 80)
+                          : "Пусто - нажмите заголовок, чтобы добавить"}
+                      </p>
+                    )}
                   </div>
                 ) : null}
 
-                <div className="rounded-2xl border border-border">
-                  <div className="flex min-h-10 items-stretch gap-0.5 px-2 py-1">
-                    <button
-                      type="button"
-                      className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-xl px-2 py-1.5 text-left hover:bg-muted/40"
-                      onClick={() => setStyleOpen((v) => !v)}
-                      aria-expanded={styleOpen}
-                    >
-                      <span className="min-w-0">
-                        <span className="block text-sm font-medium">Стиль звучания</span>
-                        {!styleOpen ? (
-                          <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                            {draft.style.trim()
-                              ? draft.style.trim().replace(/\s+/g, " ").slice(0, 80)
-                              : "Пусто - нажмите, чтобы описать"}
-                          </span>
-                        ) : null}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <Label htmlFor={styleId} className="text-[13px] font-medium">
+                      Стиль звучания
+                    </Label>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <span className="text-[12px] tabular-nums text-muted-foreground">
+                        {draft.style.length}/{styleMax}
                       </span>
-                      <span className="flex shrink-0 items-center gap-1.5 text-xs tabular-nums text-muted-foreground">
-                        {draft.style.length}/{status?.limits.styleMax ?? AI_TRACKS_LIMITS.styleMax}
-                        <ChevronDown
-                          className={cn(
-                            "h-4 w-4 transition-transform",
-                            styleOpen && "rotate-180"
-                          )}
-                        />
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Очистить стиль звучания"
-                      title="Очистить"
-                      disabled={!draft.style.trim()}
-                      className={cn(
-                        "inline-flex h-9 w-9 shrink-0 self-center items-center justify-center rounded-lg transition-colors",
-                        draft.style.trim()
-                          ? "text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                          : "opacity-35",
-                      )}
-                      onClick={() => patchDraft({ style: "" })}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                  {styleOpen ? (
-                    <div className="space-y-2 border-t border-border px-4 py-3">
-                      <Label htmlFor={styleId} className="sr-only">
-                        Как должна звучать музыка?
-                      </Label>
-                      <Textarea
-                        id={styleId}
-                        value={draft.style}
-                        maxLength={status?.limits.styleMax ?? AI_TRACKS_LIMITS.styleMax}
-                        placeholder="Жанр, инструменты, темп, характер вокала"
-                        className="min-h-24 bg-[color:var(--background)] text-base md:text-base"
-                        onChange={(e) => patchDraft({ style: e.target.value })}
-                      />
+                      <button
+                        type="button"
+                        aria-label="Очистить стиль звучания"
+                        title="Очистить"
+                        disabled={!draft.style.trim()}
+                        className={cn(
+                          "inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors",
+                          draft.style.trim()
+                            ? "text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                            : "opacity-35",
+                        )}
+                        onClick={() => patchDraft({ style: "" })}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
                     </div>
-                  ) : null}
+                  </div>
+                  <Textarea
+                    id={styleId}
+                    value={draft.style}
+                    maxLength={styleMax}
+                    placeholder="Жанр, инструменты, темп, характер вокала"
+                    className="min-h-[120px] bg-background text-sm md:text-sm"
+                    onChange={(e) => patchDraft({ style: e.target.value })}
+                  />
                 </div>
               </>
             )}
 
             {draft.mode === "simple" ? (
-              <div className="space-y-2">
+              <div className="space-y-1.5">
                 <div className="flex items-baseline justify-between gap-2">
-                  <p className="text-sm font-medium">Быстрые направления</p>
-                  <span className="text-xs font-medium text-primary">
-                    {AI_TRACKS_DIRECTIONS.find((d) => d.id === draft.direction)?.label ?? "Не выбрано"}
+                  <p className="text-[13px] font-medium text-foreground">Жанр</p>
+                  <span className="text-[12px] text-muted-foreground">
+                    {AI_TRACKS_DIRECTIONS.find((d) => d.id === draft.direction)?.label ??
+                      "Необязательно"}
                   </span>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -1096,11 +1128,11 @@ export function AiTracksStudioClient() {
               </div>
             ) : null}
 
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <div className="flex items-baseline justify-between gap-2">
-                <p className="text-sm font-medium">Настроение</p>
-                <span className="text-xs font-medium text-primary">
-                  {AI_TRACKS_MOODS.find((m) => m.id === draft.mood)?.label ?? "Не выбрано"}
+                <p className="text-[13px] font-medium text-foreground">Настроение</p>
+                <span className="text-[12px] text-muted-foreground">
+                  {AI_TRACKS_MOODS.find((m) => m.id === draft.mood)?.label ?? "Необязательно"}
                 </span>
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -1118,61 +1150,24 @@ export function AiTracksStudioClient() {
               </div>
             </div>
 
-            <div className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-[color:var(--background)] px-4 py-3">
-              <div>
-                <p className="text-sm font-medium">Инструментальная музыка</p>
-                <p className="text-xs text-muted-foreground">Создать музыку без вокала</p>
-              </div>
-              <Switch
-                checked={draft.instrumental}
-                onCheckedChange={(v) => patchDraft({ instrumental: v })}
-                aria-label="Инструментальная музыка"
-              />
-            </div>
-
-            {!draft.instrumental ? (
-              <div className="space-y-2">
-                <div className="flex items-baseline justify-between gap-2">
-                  <p className="text-sm font-medium">Вокал</p>
-                  <span className="text-xs font-medium text-primary">
-                    {AI_TRACKS_VOCALS.find((v) => v.id === draft.vocal)?.label ?? "-"}
-                  </span>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  Пожелание, не гарантия точного исполнения.
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {AI_TRACKS_VOCALS.map((v) => (
-                    <Chip
-                      key={v.id}
-                      active={draft.vocal === v.id}
-                      onClick={() => applyChipToPromptField("vocal", v.id)}
-                    >
-                      {v.label}
-                    </Chip>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-
-            <div className="rounded-2xl border border-border">
+            <div className="rounded-xl border border-border/80">
               <button
                 type="button"
-                className="flex min-h-11 w-full items-center justify-between px-4 py-3 text-left text-sm font-medium"
+                className="flex h-10 w-full items-center justify-between px-3 text-left text-[13px] font-medium"
                 onClick={() => setSoundOpen((v) => !v)}
                 aria-expanded={soundOpen}
               >
                 Настройки звучания
                 <ChevronDown
-                  className={cn("h-4 w-4 transition-transform", soundOpen && "rotate-180")}
+                  className={cn("h-4 w-4 text-muted-foreground transition-transform", soundOpen && "rotate-180")}
                 />
               </button>
               {soundOpen ? (
-                <div className="space-y-4 border-t border-border px-4 py-4">
+                <div className="grid gap-4 border-t border-border/80 px-3 py-3 sm:grid-cols-2">
                   {status?.capabilities.weirdness ? (
                     <div className="space-y-2">
-                      <div className="flex justify-between gap-2 text-sm">
-                        <span className="inline-flex items-center">
+                      <div className="flex justify-between gap-2 text-[13px]">
+                        <span className="inline-flex items-center font-medium">
                           Экспериментальность
                           <Tooltip>
                             <TooltipTrigger asChild>
@@ -1202,23 +1197,27 @@ export function AiTracksStudioClient() {
                         step={1}
                         onValueChange={(v) => patchDraft({ weirdnessPct: v[0] ?? 50 })}
                       />
+                      <div className="flex justify-between text-[11px] text-muted-foreground">
+                        <span>Предсказуемо</span>
+                        <span>Необычно</span>
+                      </div>
                     </div>
                   ) : (
-                    <p className="text-sm text-muted-foreground">
+                    <p className="text-[13px] text-muted-foreground">
                       Экспериментальность недоступна для текущей модели.
                     </p>
                   )}
                   {status?.capabilities.styleWeight ? (
                     <div className="space-y-2">
-                      <div className="flex justify-between gap-2 text-sm">
-                        <span className="inline-flex items-center">
-                          Следовать описанию стиля
+                      <div className="flex justify-between gap-2 text-[13px]">
+                        <span className="inline-flex items-center font-medium">
+                          Следование стилю
                           <Tooltip>
                             <TooltipTrigger asChild>
                               <button
                                 type="button"
                                 className="ml-1.5 inline-flex text-muted-foreground hover:text-foreground"
-                                aria-label="Подсказка: Следовать описанию стиля"
+                                aria-label="Подсказка: Следование стилю"
                               >
                                 <CircleHelp className="h-3.5 w-3.5" />
                               </button>
@@ -1241,14 +1240,35 @@ export function AiTracksStudioClient() {
                         step={1}
                         onValueChange={(v) => patchDraft({ styleWeightPct: v[0] ?? 65 })}
                       />
+                      <div className="flex justify-between text-[11px] text-muted-foreground">
+                        <span>Свободно</span>
+                        <span>Точно</span>
+                      </div>
                     </div>
                   ) : (
-                    <p className="text-sm text-muted-foreground">
-                      Параметр "следовать стилю" недоступен для текущей модели.
+                    <p className="text-[13px] text-muted-foreground">
+                      Параметр "следование стилю" недоступен для текущей модели.
                     </p>
                   )}
                 </div>
               ) : null}
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-baseline justify-between gap-2">
+                <Label htmlFor={titleId} className="text-[13px] font-medium">
+                  Название трека
+                </Label>
+                <span className="text-[12px] text-muted-foreground">Необязательно</span>
+              </div>
+              <Input
+                id={titleId}
+                value={draft.title}
+                maxLength={titleMax}
+                placeholder="Например: Midnight Drive"
+                className="h-10 bg-background text-sm"
+                onChange={(e) => patchDraft({ title: e.target.value })}
+              />
             </div>
 
             {fieldError ? (
@@ -1258,35 +1278,43 @@ export function AiTracksStudioClient() {
             ) : null}
 
             {!generationEnabled ? (
-              <p className="text-sm text-muted-foreground" role="status">
+              <p className="text-[13px] text-muted-foreground" role="status">
                 {status?.unavailableReason ?? AI_TRACKS_STATUS_MESSAGES.service_unavailable}
               </p>
             ) : null}
 
-            {generationEnabled && !canAfford ? (
-              <div className="space-y-2 text-sm">
-                <p role="status">{AI_TRACKS_STATUS_MESSAGES.insufficient_balance}</p>
-                <Button type="button" variant="outline" className="min-h-11" asChild>
-                  <Link href="/cabinet/finance/balance">Пополнить баланс</Link>
-                </Button>
+            <div className="space-y-2 border-t border-border/70 pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-muted-foreground">
+                <span>Стоимость: {formatRub(priceRub)}</span>
+                <span>Баланс: {formatRub(walletBalance)}</span>
               </div>
-            ) : null}
-
-            <Button
-              type="button"
-              className="min-h-12 w-full text-base"
-              disabled={submitDisabled || (generationEnabled && !canAfford)}
-              onClick={() => void submit()}
-            >
-              {submitting || activeJob ? (
+              {generationEnabled && !canAfford ? (
                 <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Создаём…
+                  <p className="text-[13px] text-muted-foreground" role="status">
+                    {AI_TRACKS_STATUS_MESSAGES.insufficient_balance}
+                  </p>
+                  <Button type="button" className="h-11 w-full text-[15px]" asChild>
+                    <Link href="/cabinet/finance/balance">Пополнить баланс</Link>
+                  </Button>
                 </>
               ) : (
-                ctaLabel
+                <Button
+                  type="button"
+                  className="h-11 w-full text-[15px]"
+                  disabled={submitDisabled}
+                  onClick={() => void submit()}
+                >
+                  {submitting || activeJob ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Создаём…
+                    </>
+                  ) : (
+                    ctaLabel
+                  )}
+                </Button>
               )}
-            </Button>
+            </div>
           </div>
         </section>
 

@@ -49,7 +49,7 @@ export {
   resolveSmartlinkVisualPack,
 } from "@/lib/smartlink-visuals"
 
-/** Базовые + характерные пресеты. Ключи ink/blur/... сохранены для совместимости. */
+/** Шаблоны в сетке редактора. Детальные форматы (фон/кнопки/обложка) живут отдельно. */
 export const SMARTLINK_PRESETS = [
   "ink",
   "blur",
@@ -57,45 +57,32 @@ export const SMARTLINK_PRESETS = [
   "signal",
   "glass",
   "neon",
-  "film",
   "ticket",
   "vinyl",
   "terminal",
   "poster",
   "inkblot",
   "carbon",
-  "sunset",
-  "cinema",
-  "capsule",
-  "grid",
   "cassette",
-  "graffiti",
-  "stage",
   "rave",
   "polaroid",
-  "arcade",
   "vhs",
-  "zine",
-  "chrome",
-  "noir",
   "orbit",
-  "stamp",
   "holo",
   "diary",
 ] as const
 export type SmartlinkPreset = (typeof SMARTLINK_PRESETS)[number]
 
 /**
- * Каркасы режима "Произвольный" (не отдельные пресеты в UI).
- * Старые смартлинки с этими ключами остаются валидными.
+ * Базовые спокойные шаблоны (раньше были каркасом "Произвольный").
+ * Теперь обычные стартовые наборы в сетке редактора.
  */
 export const SMARTLINK_PRESET_BASE = ["ink", "blur", "sheet", "signal", "glass"] as const
 export type SmartlinkCustomSurface = (typeof SMARTLINK_PRESET_BASE)[number]
 
-/** Готовые характеры в сетке редактора. */
+/** Характерные шаблоны (без базовых ink/blur/...). */
 export const SMARTLINK_PRESET_SIGNATURE = [
   "neon",
-  "film",
   "ticket",
   "vinyl",
   "cassette",
@@ -103,21 +90,10 @@ export const SMARTLINK_PRESET_SIGNATURE = [
   "poster",
   "inkblot",
   "carbon",
-  "sunset",
-  "cinema",
-  "capsule",
-  "grid",
-  "graffiti",
-  "stage",
   "rave",
   "polaroid",
-  "arcade",
   "vhs",
-  "zine",
-  "chrome",
-  "noir",
   "orbit",
-  "stamp",
   "holo",
   "diary",
 ] as const
@@ -175,7 +151,7 @@ export type SmartlinkTheme = {
   previewAudioEnabled: boolean
   /** Секунда старта хука в исходном треке. */
   previewAudioStartSec: number
-  /** Фон - в произвольном режиме выбирается отдельно от шаблона. */
+  /** Фон страницы (можно менять независимо от шаблона). */
   bgStyle: SmartlinkBgStyle
   /** Формат кнопок стримов (неон, капсула, дневник…). */
   buttonFormat: SmartlinkButtonFormat
@@ -219,42 +195,30 @@ export const SMARTLINK_PRESET_META: Record<
   signal: { label: "Контраст", description: "Жёсткие блоки и акцент" },
   glass: { label: "Иней", description: "Размытый фон без карточки" },
   neon: { label: "Неон", description: "Обводка и свечение акцента" },
-  film: { label: "Плёнка", description: "Зерно и матовые стикеры" },
   ticket: { label: "Билет", description: "Перфорация и штамп LISTEN" },
   vinyl: { label: "Винил", description: "Круглые значки вокруг обложки" },
   terminal: { label: "Терминал", description: "Mono-список со стрелками" },
   poster: { label: "Постер", description: "Крупный заголовок на обложке" },
-  inkblot: { label: "Чернила", description: "Кляксы в цветах площадок" },
+  inkblot: { label: "Скитлс", description: "Кляксы в цветах площадок" },
   carbon: { label: "Карбон", description: "Диагональная сетка, мат" },
-  sunset: { label: "Закат", description: "Градиент акцент → чёрный" },
-  cinema: { label: "Кино", description: "Letterbox и широкие кнопки" },
-  capsule: { label: "Капсула", description: "Вытянутые pills со стрелкой" },
-  grid: { label: "Сетка", description: "Значки в тонких рамках" },
   cassette: { label: "Кассета", description: "Обложка на корпусе, крутящиеся катушки" },
-  graffiti: { label: "Граффити", description: "Рэп / хип-хоп, жирные стикеры" },
-  stage: { label: "Сцена", description: "Рок-сцена и металл" },
   rave: { label: "Рейв", description: "Электроника, сетка и пульс" },
   polaroid: { label: "Полароид", description: "Белая рамка и подпись снизу" },
-  arcade: { label: "Аркада", description: "Пиксели и кнопки автомата" },
   vhs: { label: "VHS", description: "Scanlines и штамп PLAY" },
-  zine: { label: "Зин", description: "Коллаж, рваные края, панк-вырезки" },
-  chrome: { label: "Хром", description: "Зеркальный металл и блики" },
-  noir: { label: "Нуар", description: "Ч/б и одна линия акцента" },
   orbit: { label: "Орбита", description: "Площадки по кругу вокруг обложки" },
-  stamp: { label: "Штамп", description: "Почтовые марки с пунктиром" },
   holo: { label: "Голо", description: "Переливающийся градиент" },
   diary: { label: "Дневник", description: "Линованная бумага и скрепка" },
 }
 
-/** Короткие подписи каркаса в режиме "Произвольный". */
+/** @deprecated Подписи совпадают с SMARTLINK_PRESET_META; оставлено для старых импортов. */
 export const SMARTLINK_CUSTOM_SURFACE_META: Record<
   SmartlinkCustomSurface,
   { label: string; description: string }
 > = {
-  ink: { label: "Тёмный", description: "Спокойный тёмный фон" },
-  blur: { label: "Размытие", description: "Обложка размыта на фоне" },
-  sheet: { label: "Светлый", description: "Светлая карточка" },
-  signal: { label: "Контраст", description: "Жёсткие блоки" },
+  ink: { label: "Уголь", description: "Тёмный спокойный фон" },
+  blur: { label: "Фокус", description: "Размытая обложка на фоне" },
+  sheet: { label: "Лист", description: "Светлая карточка" },
+  signal: { label: "Контраст", description: "Жёсткие блоки и акцент" },
   glass: { label: "Стекло", description: "Размытый фон, контент без рамки" },
 }
 
@@ -264,12 +228,12 @@ export function isSmartlinkCustomSurfacePreset(
   return (SMARTLINK_PRESET_BASE as readonly string[]).includes(preset)
 }
 
-/** Режим произвольной сборки (не готовый характер). */
+/** @deprecated Режим "Произвольный" убран; шаблон = стартовый набор. */
 export function isSmartlinkCustomMode(preset: SmartlinkPreset): boolean {
   return isSmartlinkCustomSurfacePreset(preset)
 }
 
-/** Стартовый каркас для кнопки "Произвольный". */
+/** @deprecated */
 export const SMARTLINK_CUSTOM_DEFAULT_PRESET: SmartlinkCustomSurface = "ink"
 
 /** Рекомендуемые поля при выборе пресета в редакторе. */
@@ -346,15 +310,6 @@ const SMARTLINK_PRESET_LOOK_CORE: Record<
     font: "sans",
     platformLayout: "list",
   },
-  film: {
-    buttons: "soft",
-    buttonBorder: false,
-    buttonShadow: true,
-    cover: "soft",
-    coverShadow: false,
-    font: "serif",
-    platformLayout: "list",
-  },
   ticket: {
     buttons: "outline",
     buttonBorder: true,
@@ -409,42 +364,6 @@ const SMARTLINK_PRESET_LOOK_CORE: Record<
     font: "sans",
     platformLayout: "list",
   },
-  sunset: {
-    buttons: "solid",
-    buttonBorder: false,
-    buttonShadow: true,
-    cover: "rounded",
-    coverShadow: true,
-    font: "sans",
-    platformLayout: "list",
-  },
-  cinema: {
-    buttons: "solid",
-    buttonBorder: false,
-    buttonShadow: false,
-    cover: "square",
-    coverShadow: false,
-    font: "sans",
-    platformLayout: "list",
-  },
-  capsule: {
-    buttons: "solid",
-    buttonBorder: false,
-    buttonShadow: true,
-    cover: "soft",
-    coverShadow: true,
-    font: "rounded",
-    platformLayout: "list",
-  },
-  grid: {
-    buttons: "outline",
-    buttonBorder: true,
-    buttonShadow: false,
-    cover: "rounded",
-    coverShadow: true,
-    font: "sans",
-    platformLayout: "icons",
-  },
   cassette: {
     buttons: "soft",
     buttonBorder: false,
@@ -452,24 +371,6 @@ const SMARTLINK_PRESET_LOOK_CORE: Record<
     cover: "square",
     coverShadow: true,
     font: "mono",
-    platformLayout: "list",
-  },
-  graffiti: {
-    buttons: "solid",
-    buttonBorder: false,
-    buttonShadow: true,
-    cover: "square",
-    coverShadow: false,
-    font: "sans",
-    platformLayout: "list",
-  },
-  stage: {
-    buttons: "outline",
-    buttonBorder: true,
-    buttonShadow: true,
-    cover: "square",
-    coverShadow: true,
-    font: "sans",
     platformLayout: "list",
   },
   rave: {
@@ -490,15 +391,6 @@ const SMARTLINK_PRESET_LOOK_CORE: Record<
     font: "serif",
     platformLayout: "list",
   },
-  arcade: {
-    buttons: "solid",
-    buttonBorder: true,
-    buttonShadow: false,
-    cover: "square",
-    coverShadow: false,
-    font: "mono",
-    platformLayout: "list",
-  },
   vhs: {
     buttons: "outline",
     buttonBorder: true,
@@ -506,33 +398,6 @@ const SMARTLINK_PRESET_LOOK_CORE: Record<
     cover: "square",
     coverShadow: false,
     font: "mono",
-    platformLayout: "list",
-  },
-  zine: {
-    buttons: "solid",
-    buttonBorder: false,
-    buttonShadow: true,
-    cover: "square",
-    coverShadow: false,
-    font: "sans",
-    platformLayout: "list",
-  },
-  chrome: {
-    buttons: "solid",
-    buttonBorder: false,
-    buttonShadow: true,
-    cover: "soft",
-    coverShadow: true,
-    font: "sans",
-    platformLayout: "list",
-  },
-  noir: {
-    buttons: "outline",
-    buttonBorder: true,
-    buttonShadow: false,
-    cover: "square",
-    coverShadow: false,
-    font: "serif",
     platformLayout: "list",
   },
   orbit: {
@@ -543,15 +408,6 @@ const SMARTLINK_PRESET_LOOK_CORE: Record<
     coverShadow: true,
     font: "sans",
     platformLayout: "icons",
-  },
-  stamp: {
-    buttons: "outline",
-    buttonBorder: true,
-    buttonShadow: false,
-    cover: "square",
-    coverShadow: false,
-    font: "mono",
-    platformLayout: "list",
   },
   holo: {
     buttons: "glass",
@@ -580,6 +436,29 @@ export const SMARTLINK_PRESET_LOOK: Record<SmartlinkPreset, SmartlinkPresetLook>
       { ...SMARTLINK_PRESET_LOOK_CORE[preset], ...SMARTLINK_PRESET_VISUALS[preset] },
     ]),
   ) as Record<SmartlinkPreset, SmartlinkPresetLook>
+
+const PRESET_LOOK_COMPARE_KEYS = [
+  "buttons",
+  "buttonBorder",
+  "buttonShadow",
+  "cover",
+  "coverShadow",
+  "font",
+  "platformLayout",
+  "bgStyle",
+  "buttonFormat",
+  "coverFormat",
+  "hoverEffect",
+] as const satisfies ReadonlyArray<keyof SmartlinkPresetLook>
+
+/** Тема отличается от стартового набора выбранного шаблона. */
+export function isSmartlinkPresetModified(
+  theme: Pick<SmartlinkTheme, "preset" | "accent" | keyof SmartlinkPresetLook>,
+): boolean {
+  const look = SMARTLINK_PRESET_LOOK[theme.preset]
+  if (theme.accent.toUpperCase() !== DEFAULT_SMARTLINK_THEME.accent.toUpperCase()) return true
+  return PRESET_LOOK_COMPARE_KEYS.some((key) => theme[key] !== look[key])
+}
 
 export const SMARTLINK_FONT_META: Record<SmartlinkFont, { label: string; stack: string }> = {
   sans: {
@@ -631,8 +510,30 @@ export const SMARTLINK_ACCENT_SWATCHES = [
   "#FF8A3D",
 ] as const
 
+/** Нейтральный акцент - без фирменного цвета, только тон текста страницы. */
+export const SMARTLINK_ACCENT_NONE = "none" as const
+
 const HEX_RE = /^#([0-9a-fA-F]{6})$/
 const MAX_EXTRA_LINKS = 8
+
+export function isSmartlinkAccentNone(value: unknown): value is typeof SMARTLINK_ACCENT_NONE {
+  return value === SMARTLINK_ACCENT_NONE
+}
+
+/** Hex или `none`. */
+export function normalizeSmartlinkAccent(value: unknown): string | null {
+  if (isSmartlinkAccentNone(value)) return SMARTLINK_ACCENT_NONE
+  if (typeof value === "string" && value.trim().toLowerCase() === SMARTLINK_ACCENT_NONE) {
+    return SMARTLINK_ACCENT_NONE
+  }
+  return normalizeAccentHex(value)
+}
+
+/** Реальный цвет для рендера: `none` → тон текста (светлый / тёмный шелл). */
+export function resolveSmartlinkAccentHex(accent: string, lightShell: boolean): string {
+  if (isSmartlinkAccentNone(accent)) return lightShell ? "#161616" : "#F5F5F5"
+  return normalizeAccentHex(accent) ?? DEFAULT_SMARTLINK_THEME.accent
+}
 
 export function isSmartlinkPreset(value: unknown): value is SmartlinkPreset {
   return typeof value === "string" && (SMARTLINK_PRESETS as readonly string[]).includes(value)
@@ -726,7 +627,7 @@ export function parseSmartlinkTheme(raw: unknown): SmartlinkTheme {
     }
   }
   const obj = raw as Record<string, unknown>
-  const accent = normalizeAccentHex(obj.accent) ?? DEFAULT_SMARTLINK_THEME.accent
+  const accent = normalizeSmartlinkAccent(obj.accent) ?? DEFAULT_SMARTLINK_THEME.accent
   const otherLabel =
     typeof obj.otherLabel === "string" && obj.otherLabel.trim()
       ? obj.otherLabel.trim().slice(0, 40)
@@ -895,10 +796,10 @@ export function smartlinkAnimationDurationMs(speed: number, baseMs = 900): numbe
 }
 
 export function isLightSmartlinkPreset(preset: SmartlinkPreset): boolean {
-  return preset === "sheet" || preset === "diary" || preset === "zine"
+  return preset === "sheet" || preset === "diary"
 }
 
-/** Какие поля "Деталей" можно менять для пресета (остальное - характер стиля). */
+/** Какие поля "Деталей" можно менять (шаблон больше не блокирует). */
 export type SmartlinkDetailKey =
   | "buttons"
   | "coverShape"
@@ -914,45 +815,19 @@ export type SmartlinkPresetDetailsCaps = Record<SmartlinkDetailKey, SmartlinkDet
 
 const DETAIL_ON = { enabled: true } as const satisfies SmartlinkDetailCap
 
-function detailOff(reason: string): SmartlinkDetailCap {
-  return { enabled: false, reason }
-}
-
-/** Cover/layout formats that imply icons-only presentation. */
+/** Cover/layout formats that default to icons-only in preset looks. */
 const COVER_FORCE_ICONS = new Set<SmartlinkCoverFormat>(["vinyl", "orbit"])
 const BUTTON_FORCE_ICONS = new Set<SmartlinkButtonFormat>(["grid", "rave"])
 
-/**
- * В произвольном режиме всё доступно.
- * У готового шаблона часть полей можно менять; формат кнопок/фона - через отдельные селекты.
- */
+/** Все детали доступны - шаблон только стартовый набор. */
 export function smartlinkPresetDetailsCaps(
-  preset: SmartlinkPreset,
-  theme?: Pick<SmartlinkTheme, "buttonFormat" | "coverFormat" | "platformLayout">,
+  _preset?: SmartlinkPreset,
+  _theme?: Pick<SmartlinkTheme, "buttonFormat" | "coverFormat" | "platformLayout">,
 ): SmartlinkPresetDetailsCaps {
-  if (isSmartlinkCustomMode(preset)) {
-    return {
-      buttons: DETAIL_ON,
-      coverShape: DETAIL_ON,
-      platformLayout: DETAIL_ON,
-      buttonBorder: DETAIL_ON,
-      buttonShadow: DETAIL_ON,
-      coverShadow: DETAIL_ON,
-      font: DETAIL_ON,
-    }
-  }
-
-  const coverFormat = theme?.coverFormat ?? SMARTLINK_PRESET_VISUALS[preset].coverFormat
-  const buttonFormat = theme?.buttonFormat ?? SMARTLINK_PRESET_VISUALS[preset].buttonFormat
-  const forcesIcons =
-    COVER_FORCE_ICONS.has(coverFormat) || BUTTON_FORCE_ICONS.has(buttonFormat)
-
   return {
     buttons: DETAIL_ON,
     coverShape: DETAIL_ON,
-    platformLayout: forcesIcons
-      ? detailOff("Этот формат обложки / кнопок использует только значки")
-      : DETAIL_ON,
+    platformLayout: DETAIL_ON,
     buttonBorder: DETAIL_ON,
     buttonShadow: DETAIL_ON,
     coverShadow: DETAIL_ON,
@@ -960,6 +835,7 @@ export function smartlinkPresetDetailsCaps(
   }
 }
 
+/** Форматы, которым в стартовом look обычно ставят сетку значков. */
 export function smartlinkForcesIcons(
   preset: SmartlinkPreset,
   theme?: Pick<SmartlinkTheme, "buttonFormat" | "coverFormat">,

@@ -523,9 +523,14 @@ export function parseAnalyticsRange(
   return { from, to }
 }
 
-/** Страна/город из CDN-заголовков (Cloudflare / Vercel / CloudFront). Без внешнего GeoIP. */
+/**
+ * Страна/город из заголовков прокси.
+ * Приоритет: наши nginx GeoIP (`X-Geo-Country` / `X-Geo-City`), затем CDN.
+ * Клиентские spoof-заголовки nginx должен перезаписывать (см. docs/nginx-geoip.conf).
+ */
 export function readGeoFromHeaders(headers: Headers): { country: string | null; city: string | null } {
   const countryRaw =
+    headers.get("x-geo-country")?.trim() ||
     headers.get("cf-ipcountry")?.trim() ||
     headers.get("x-vercel-ip-country")?.trim() ||
     headers.get("cloudfront-viewer-country")?.trim() ||
@@ -534,6 +539,7 @@ export function readGeoFromHeaders(headers: Headers): { country: string | null; 
   if (country === "XX" || country === "T1" || country === "ZZ") country = null
 
   const cityRaw =
+    headers.get("x-geo-city")?.trim() ||
     headers.get("cf-ipcity")?.trim() ||
     headers.get("x-vercel-ip-city")?.trim() ||
     headers.get("cloudfront-viewer-city")?.trim() ||
@@ -541,7 +547,7 @@ export function readGeoFromHeaders(headers: Headers): { country: string | null; 
   let city: string | null = null
   if (cityRaw) {
     try {
-      city = decodeURIComponent(cityRaw).slice(0, 80)
+      city = decodeURIComponent(cityRaw.replace(/\+/g, " ")).slice(0, 80)
     } catch {
       city = cityRaw.slice(0, 80)
     }

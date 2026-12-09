@@ -10,9 +10,9 @@ import { platformBrandColor } from "@/lib/smartlink-platforms"
 import {
   SMARTLINK_FONT_META,
   contrastTextOnAccent,
+  resolveSmartlinkAccentHex,
   resolveSmartlinkVisualFlags,
   smartlinkAnimationDurationMs,
-  smartlinkForcesIcons,
   type SmartlinkCoverFormat,
   type SmartlinkLinkItem,
   type SmartlinkTheme,
@@ -132,7 +132,6 @@ export function SmartlinkLanding({
   preview = false,
   previewAudioSrc = null,
 }: SmartlinkLandingProps) {
-  const accentText = contrastTextOnAccent(theme.accent)
   const visuals = resolveSmartlinkVisualFlags(theme)
   const {
     shellLight,
@@ -193,6 +192,8 @@ export function SmartlinkLanding({
   } = visuals
   /** Совместимость со старыми проверками isSheet (светлый шелл). */
   const isSheet = shellLight
+  const accent = resolveSmartlinkAccentHex(theme.accent, shellLight)
+  const accentText = contrastTextOnAccent(accent)
 
   const fontStack = SMARTLINK_FONT_META[theme.font]?.stack ?? SMARTLINK_FONT_META.sans.stack
 
@@ -204,18 +205,19 @@ export function SmartlinkLanding({
   const socialsAbove = socialItems.length > 0 && socials?.position === "above"
   const socialsBelow = socialItems.length > 0 && socials?.position !== "above"
 
-  const forceIcons = smartlinkForcesIcons(theme.preset, theme)
-  const iconsOnly = forceIcons || theme.platformLayout === "icons"
+  const iconsOnly = theme.platformLayout === "icons"
   /** На blur-фоне тень обложки рисует «коробку» поверх фона - не нужно. */
   const showCoverShadow = Boolean(theme.coverShadow) && !isBlurBg
 
+  const shellBg = shellLight ? "#F3EFE6" : "#0B0B0C"
+
   const shellClass = cn(
     // overflow-y-auto: длинный список площадок должен скроллиться, не обрезаться
-    "relative flex min-h-full w-full flex-col items-center overflow-x-hidden overflow-y-auto",
+    "relative isolate flex min-h-full w-full flex-col items-center overflow-x-clip overflow-y-auto",
     // preview: h-full - фон на всю высоту «телефона», не чёрная дыра снизу
     preview
       ? "h-full min-h-[520px] px-3 pt-6 pb-3"
-      : "min-h-screen px-4 pt-6 pb-3 sm:px-6 sm:pt-8 sm:pb-4",
+      : "min-h-[100dvh] px-4 pt-6 pb-3 sm:px-6 sm:pt-8 sm:pb-4",
     shellLight ? "bg-[#F3EFE6] text-[#161616]" : "bg-[#0B0B0C] text-[#F5F5F5]",
     bgCarbon && "sl-carbon-bg",
     bgGraffiti && "sl-graffiti-bg",
@@ -355,7 +357,7 @@ export function SmartlinkLanding({
     }
 
     if (isInkblot) {
-      const fill = platformBrandColor(linkKey ?? "other", theme.accent)
+      const fill = platformBrandColor(linkKey ?? "other", accent)
       const inkText = contrastTextOnAccent(fill)
       return withDetails(
         {
@@ -374,10 +376,10 @@ export function SmartlinkLanding({
 
     if (isGraffiti) {
       return withDetails({
-        backgroundColor: theme.accent,
+        backgroundColor: accent,
         color: accentText,
         border: theme.buttonBorder ? "2px solid #111" : "2px solid transparent",
-        boxShadow: `4px 4px 0 #111, 0 0 0 1px color-mix(in srgb, ${theme.accent} 40%, transparent)`,
+        boxShadow: `4px 4px 0 #111, 0 0 0 1px color-mix(in srgb, ${accent} 40%, transparent)`,
         transform: `rotate(${linkKey ? (((linkKey.charCodeAt(0) % 5) - 2) * 0.6) : 0}deg)`,
       }, { keepBorder: true })
     }
@@ -387,16 +389,16 @@ export function SmartlinkLanding({
         backgroundColor: "rgba(20,20,22,0.85)",
         color: fgOnPage,
         border: theme.buttonBorder
-          ? `1px solid color-mix(in srgb, ${theme.accent} 55%, #888)`
+          ? `1px solid color-mix(in srgb, ${accent} 55%, #888)`
           : "1px solid transparent",
-        boxShadow: `0 0 18px color-mix(in srgb, ${theme.accent} 25%, transparent), inset 0 1px 0 rgba(255,255,255,0.15)`,
+        boxShadow: `0 0 18px color-mix(in srgb, ${accent} 25%, transparent), inset 0 1px 0 rgba(255,255,255,0.15)`,
       }, { keepBorder: true })
     }
 
     if (isRave) {
       return {
         backgroundColor: "rgba(255,255,255,0.06)",
-        color: theme.accent,
+        color: accent,
         border: "none",
         boxShadow: "none",
       }
@@ -404,7 +406,7 @@ export function SmartlinkLanding({
 
     if (isArcade) {
       return withDetails({
-        backgroundColor: theme.accent,
+        backgroundColor: accent,
         color: accentText,
         border: theme.buttonBorder ? "3px solid #111" : "3px solid transparent",
         boxShadow: "inset -2px -2px 0 rgba(0,0,0,0.35), inset 2px 2px 0 rgba(255,255,255,0.35)",
@@ -428,8 +430,8 @@ export function SmartlinkLanding({
       return withDetails({
         backgroundColor: "#111",
         color: "#f5f5f5",
-        border: theme.buttonBorder ? `2px solid ${theme.accent}` : "2px solid transparent",
-        boxShadow: `3px 3px 0 ${theme.accent}`,
+        border: theme.buttonBorder ? `2px solid ${accent}` : "2px solid transparent",
+        boxShadow: `3px 3px 0 ${accent}`,
         transform: `rotate(${tilt}deg)`,
       }, { keepBorder: true })
     }
@@ -451,7 +453,7 @@ export function SmartlinkLanding({
         backgroundColor: "transparent",
         color: "#f0f0f0",
         border: theme.buttonBorder ? "1px solid rgba(240,240,240,0.55)" : "1px solid transparent",
-        borderLeft: `3px solid ${theme.accent}`,
+        borderLeft: `3px solid ${accent}`,
         boxShadow: "none",
       }, { keepBorder: true })
     }
@@ -462,9 +464,9 @@ export function SmartlinkLanding({
         backgroundColor: contentLight ? "rgba(255,255,255,0.7)" : "rgba(255,255,255,0.06)",
         color: fgOnPage,
         border: theme.buttonBorder
-          ? `2px dashed color-mix(in srgb, ${theme.accent} 70%, ${fgOnPage})`
+          ? `2px dashed color-mix(in srgb, ${accent} 70%, ${fgOnPage})`
           : "2px solid transparent",
-        boxShadow: `1px 1px 0 color-mix(in srgb, ${theme.accent} 40%, transparent)`,
+        boxShadow: `1px 1px 0 color-mix(in srgb, ${accent} 40%, transparent)`,
         transform: `rotate(${tilt}deg)`,
       }, { keepBorder: true })
     }
@@ -507,17 +509,17 @@ export function SmartlinkLanding({
     if (isNeon) {
       return withDetails({
         backgroundColor: "transparent",
-        color: theme.accent,
+        color: accent,
         border: theme.buttonBorder
-          ? `1.5px solid ${theme.accent}`
-          : `1.5px solid color-mix(in srgb, ${theme.accent} 35%, transparent)`,
-        boxShadow: `0 0 16px color-mix(in srgb, ${theme.accent} 55%, transparent), inset 0 0 12px color-mix(in srgb, ${theme.accent} 18%, transparent)`,
+          ? `1.5px solid ${accent}`
+          : `1.5px solid color-mix(in srgb, ${accent} 35%, transparent)`,
+        boxShadow: `0 0 16px color-mix(in srgb, ${accent} 55%, transparent), inset 0 0 12px color-mix(in srgb, ${accent} 18%, transparent)`,
       }, { keepBorder: true })
     }
 
     if (isSunset) {
       return withDetails({
-        backgroundImage: `linear-gradient(135deg, ${theme.accent}, #0a0a0a 85%)`,
+        backgroundImage: `linear-gradient(135deg, ${accent}, #0a0a0a 85%)`,
         color: "#FAFAFA",
         border: "1px solid transparent",
         boxShadow: drop,
@@ -584,7 +586,7 @@ export function SmartlinkLanding({
       return {
         backgroundColor: "transparent",
         color: fgOnPage,
-        border: theme.buttonBorder ? `1.5px solid ${theme.accent}` : "none",
+        border: theme.buttonBorder ? `1.5px solid ${accent}` : "none",
         boxShadow: drop,
       }
     }
@@ -592,8 +594,8 @@ export function SmartlinkLanding({
     if (theme.buttons === "soft") {
       return {
         backgroundColor: contentLight
-          ? `color-mix(in srgb, ${theme.accent} 14%, #ffffff)`
-          : `color-mix(in srgb, ${theme.accent} 22%, rgba(255,255,255,0.08))`,
+          ? `color-mix(in srgb, ${accent} 14%, #ffffff)`
+          : `color-mix(in srgb, ${accent} 22%, rgba(255,255,255,0.08))`,
         color: fgOnPage,
         // Soft - без рамки; обводка только у outline/характерных форматов
         border: "none",
@@ -602,12 +604,12 @@ export function SmartlinkLanding({
     }
 
     return {
-      backgroundColor: theme.accent,
+      backgroundColor: accent,
       color: accentText,
       // Solid - без тонкой «белой» обводки вокруг заливки
       border: "none",
       borderLeftWidth: !useIcons && isSignal && theme.buttonBorder ? 4 : undefined,
-      borderLeftColor: !useIcons && isSignal && theme.buttonBorder ? theme.accent : undefined,
+      borderLeftColor: !useIcons && isSignal && theme.buttonBorder ? accent : undefined,
       boxShadow: drop,
     }
   }
@@ -786,7 +788,7 @@ export function SmartlinkLanding({
     >
       <div className="sl-vinyl-disc sl-vinyl-spin relative h-full w-full overflow-hidden rounded-full">
         <div aria-hidden className="sl-vinyl-grooves absolute inset-0 rounded-full" />
-        <div className="sl-vinyl-label absolute left-1/2 top-1/2 z-[1] aspect-square w-[56%] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-full shadow-[0_0_0_3px_rgba(0,0,0,0.55)]">
+        <div className="sl-vinyl-label absolute left-1/2 top-1/2 z-[1] aspect-square w-[72%] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-full shadow-[0_0_0_3px_rgba(0,0,0,0.55)]">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={coverUrl}
@@ -845,7 +847,7 @@ export function SmartlinkLanding({
                   aria-label={link.label}
                   className="sl-orbit-planet flex h-full w-full items-center justify-center rounded-full border border-white/20 bg-black/55 shadow-[0_4px_14px_rgba(0,0,0,0.35)] backdrop-blur-sm"
                   style={{
-                    boxShadow: `0 0 14px color-mix(in srgb, ${theme.accent} 35%, transparent)`,
+                    boxShadow: `0 0 14px color-mix(in srgb, ${accent} 35%, transparent)`,
                   }}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -1007,31 +1009,31 @@ export function SmartlinkLanding({
       previewAudioSrc={previewAudioSrc}
       preview={preview}
       light={contentLight && isSheet}
+      shellBackground={preview ? undefined : shellBg}
       className={shellClass}
       style={
         {
-          "--sl-accent": theme.accent,
+          "--sl-accent": accent,
           "--sl-accent-fg": accentText,
           fontFamily: fontStack,
+          backgroundColor: shellBg,
         } as CSSProperties
       }
     >
       {isBlurBg ? (
-        <>
+        <div aria-hidden className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
           <div
-            aria-hidden
-            className="absolute inset-0 scale-110 bg-cover bg-center blur-2xl"
-            style={{ backgroundImage: `url(${coverUrl})` }}
+            className="absolute inset-[-18%] bg-cover bg-center blur-2xl"
+            style={{ backgroundImage: `url(${coverUrl})`, backgroundColor: shellBg }}
           />
           <div
-            aria-hidden
             className={cn(
               "absolute inset-0",
               isGlassCard || bgFilm ? "bg-black/50" : "bg-black/55",
               bgNeon && "bg-black/65",
             )}
           />
-        </>
+        </div>
       ) : null}
 
       {bgFilm ? <div aria-hidden className="sl-film-grain pointer-events-none absolute inset-0 z-[2]" /> : null}
@@ -1039,13 +1041,6 @@ export function SmartlinkLanding({
       {bgVhs ? <div aria-hidden className="sl-vhs-scanlines pointer-events-none absolute inset-0 z-[2]" /> : null}
       {bgHolo ? <div aria-hidden className="sl-holo-sheen pointer-events-none absolute inset-0 z-[2]" /> : null}
       {bgRave ? <SmartlinkRaveBlobs /> : null}
-
-      {bgCinema ? (
-        <>
-          <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 z-[2] h-3 bg-black sm:h-4" />
-          <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 z-[2] h-3 bg-black sm:h-4" />
-        </>
-      ) : null}
 
       {!isBlurBg &&
       !isSheet &&
@@ -1058,11 +1053,11 @@ export function SmartlinkLanding({
       !bgStamp ? (
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-0 opacity-80"
+          className="pointer-events-none absolute inset-0 z-0 opacity-80"
           style={{
             background: bgSunset
-              ? `radial-gradient(70% 50% at 50% 0%, color-mix(in srgb, ${theme.accent} 45%, transparent), transparent 70%)`
-              : `radial-gradient(60% 45% at 50% 0%, color-mix(in srgb, ${theme.accent} 35%, transparent), transparent 70%)`,
+              ? `radial-gradient(70% 50% at 50% 0%, color-mix(in srgb, ${accent} 45%, transparent), transparent 70%)`
+              : `radial-gradient(60% 45% at 50% 0%, color-mix(in srgb, ${accent} 35%, transparent), transparent 70%)`,
           }}
         />
       ) : null}

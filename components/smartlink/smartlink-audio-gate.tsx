@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, type CSSProperties, type ReactNode } from "react"
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react"
 import { SmartlinkPreviewAudio } from "@/components/smartlink/smartlink-preview-audio"
 import { notifySmartlinkAudioUnlocked } from "@/components/smartlink/smartlink-track-root"
 import { cn } from "@/lib/utils"
@@ -14,6 +14,8 @@ type SmartlinkAudioGateProps = {
    */
   preview?: boolean
   light?: boolean
+  /** Цвет оболочки - синхронизируем html/body, чтобы не было чёрных полей по краям. */
+  shellBackground?: string
   className?: string
   style?: CSSProperties
   children: ReactNode
@@ -27,6 +29,7 @@ export function SmartlinkAudioGate({
   previewAudioSrc,
   preview = false,
   light,
+  shellBackground,
   className,
   style,
   children,
@@ -36,6 +39,20 @@ export function SmartlinkAudioGate({
   const needsGate = hasAudio && !preview
   const [unlocked, setUnlocked] = useState(!needsGate)
   const [animKey, setAnimKey] = useState(0)
+
+  useEffect(() => {
+    if (preview || !shellBackground) return
+    const html = document.documentElement
+    const body = document.body
+    const prevHtml = html.style.backgroundColor
+    const prevBody = body.style.backgroundColor
+    html.style.backgroundColor = shellBackground
+    body.style.backgroundColor = shellBackground
+    return () => {
+      html.style.backgroundColor = prevHtml
+      body.style.backgroundColor = prevBody
+    }
+  }, [preview, shellBackground])
 
   const onUnlocked = () => {
     setUnlocked(true)
@@ -56,10 +73,11 @@ export function SmartlinkAudioGate({
           onUnlocked={onUnlocked}
         />
       ) : null}
-      <div
-        key={animKey}
-        className="relative z-[1] flex min-h-full w-full flex-1 flex-col items-center"
-      >
+      {/*
+        display:contents - absolute-слои фона позиционируются к оболочке страницы,
+        а не к внутреннему врапперу (из-за него по краям просвечивал body).
+      */}
+      <div key={animKey} className="contents">
         {children}
       </div>
     </div>

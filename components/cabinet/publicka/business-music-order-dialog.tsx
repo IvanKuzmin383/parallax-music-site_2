@@ -81,10 +81,6 @@ export function BusinessMusicOrderDialog({
       toast.error("Выберите релиз из загруженных в кабинете")
       return
     }
-    if (!comment.trim() || comment.trim().length < 2) {
-      toast.error("Заполните комментарий к заказу")
-      return
-    }
 
     setSubmitting("balance")
     try {
@@ -175,7 +171,7 @@ export function BusinessMusicOrderDialog({
             )}
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="publicka-comment">Комментарий</Label>
+            <Label htmlFor="publicka-comment">Комментарий (необязательно)</Label>
             <Textarea
               id="publicka-comment"
               value={comment}

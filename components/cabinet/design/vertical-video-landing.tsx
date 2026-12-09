@@ -85,17 +85,17 @@ const INCLUDE_CARDS = [
   {
     icon: Film,
     title: "Подбор готовых видео",
-    body: "Используем видеоматериалы из общедоступных источников в интернете под настроение вашего трека.",
+    body: "Используем видеоматериалы из общедоступных источников в интернете под настроение вашего трека",
   },
   {
     icon: Scissors,
     title: "Нарезка и склейка",
-    body: "Выбираем фрагменты и собираем их в короткий вертикальный видеоряд под вашу музыку.",
+    body: "Выбираем фрагменты и собираем их в короткий вертикальный видеоряд под вашу музыку",
   },
   {
     icon: Clapperboard,
     title: "Ролики для соцсетей",
-    body: "Получаете готовые видео под трек, которые можно публиковать в TikTok, Reels и Shorts.",
+    body: "Получаете готовые видео под трек, которые можно публиковать в TikTok, Reels и Shorts",
   },
 ] as const
 
@@ -103,22 +103,22 @@ const PROCESS_STEPS = [
   {
     num: "01",
     title: "Трек и объём",
-    body: "Вы выбираете трек, количество видео и оплачиваете заказ.",
+    body: "Вы выбираете трек, количество видео и оплачиваете заказ",
   },
   {
     num: "02",
     title: "Подбор видеоряда",
-    body: "После оплаты уточняем пожелания и подбираем готовые видео из общедоступных источников.",
+    body: "После оплаты уточняем пожелания и подбираем готовые видео из общедоступных источников",
   },
   {
     num: "03",
     title: "Монтаж примера",
-    body: "Нарезаем и склеиваем фрагменты под музыку. Первый ролик показываем для согласования.",
+    body: "Нарезаем и склеиваем фрагменты под музыку. Первый ролик показываем для согласования",
   },
   {
     num: "04",
     title: "Готовая серия",
-    body: "Монтируем остальные ролики по согласованному шаблону монтажа.",
+    body: "Монтируем остальные ролики по согласованному шаблону монтажа",
   },
 ] as const
 
@@ -609,11 +609,11 @@ function VerticalVideoLandingInner() {
           </p>
           <h1 className="text-[2.25rem] font-bold leading-[1.08] tracking-tight sm:text-[2.75rem] md:text-[3.25rem] lg:text-[3.5rem]">
             <span className="block text-foreground">Видеонарезки</span>
-            <span className="block text-[#F21D43]">под ваш трек.</span>
+            <span className="block text-[#F21D43]">под ваш трек</span>
           </h1>
           <p className="max-w-xl text-[15px] leading-relaxed text-muted-foreground md:text-base">
             Подберём общедоступные видео из интернета, нарежем и склеим их фрагменты под вашу музыку.
-            Вы получите готовые вертикальные ролики для TikTok, Reels и Shorts.
+            Вы получите готовые вертикальные ролики для TikTok, Reels и Shorts
           </p>
           <div className="flex flex-wrap gap-2">
             {["TikTok", "Reels", "Shorts"].map((name) => (
@@ -630,7 +630,7 @@ function VerticalVideoLandingInner() {
               {VERTICAL_VIDEO_PRICE_TIER_3_RUB}-{VERTICAL_VIDEO_PRICE_TIER_1_RUB} ₽ за видео
             </p>
             <p className="mt-1 text-sm text-muted-foreground">
-              Цена зависит от количества. Одно видео - {formatVerticalVideoRub(VERTICAL_VIDEO_PRICE_TIER_1_RUB)}.
+              Цена зависит от количества. Одно видео - {formatVerticalVideoRub(VERTICAL_VIDEO_PRICE_TIER_1_RUB)}
             </p>
           </div>
           <div className="flex flex-wrap gap-3">
@@ -659,10 +659,10 @@ function VerticalVideoLandingInner() {
       <section id="vv-include" className="scroll-mt-20 space-y-5">
         <div className="max-w-2xl space-y-2">
           <h2 className="text-2xl font-bold tracking-tight text-foreground md:text-[1.75rem]">
-            Готовый видеоряд. Монтаж под музыку.
+            Готовый видеоряд. Монтаж под музыку
           </h2>
           <p className="text-[15px] text-muted-foreground">
-            Подбор фрагментов, нарезка и склейка в вертикальные ролики.
+            Подбор фрагментов, нарезка и склейка в вертикальные ролики
           </p>
         </div>
         <div className="grid gap-3 md:grid-cols-3">
@@ -684,7 +684,7 @@ function VerticalVideoLandingInner() {
       {/* Process */}
       <section id="vv-process" className="scroll-mt-20 space-y-5">
         <h2 className="text-2xl font-bold tracking-tight text-foreground md:text-[1.75rem]">
-          От трека до готовых нарезок.
+          От трека до готовых нарезок
         </h2>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {PROCESS_STEPS.map((step) => (
@@ -707,7 +707,7 @@ function VerticalVideoLandingInner() {
             Выберите объём серии
           </h2>
           <p className="text-[15px] text-muted-foreground">
-            От 1 до 500 видео. Стоимость за ролик зависит от количества в заказе.
+            От 1 до 500 видео. Стоимость за ролик зависит от количества в заказе
           </p>
         </div>
 
@@ -754,10 +754,10 @@ function VerticalVideoLandingInner() {
               <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
                 Ваша серия
               </p>
-              <h3 className="mt-1 text-xl font-bold text-foreground">Ваш трек. Готовый видеоряд.</h3>
+              <h3 className="mt-1 text-xl font-bold text-foreground">Ваш трек. Готовый видеоряд</h3>
               <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
                 Укажите количество видео и выберите трек. После оплаты уточним пожелания к подбору и
-                монтажу видеоряда в переписке.
+                монтажу видеоряда в переписке
               </p>
             </div>
 
@@ -806,7 +806,7 @@ function VerticalVideoLandingInner() {
               </li>
             </ul>
             <p className="text-xs leading-relaxed text-muted-foreground">
-              Услуга включает монтаж роликов из готового видеоряда для публикации в ваших соцсетях.
+              Услуга включает монтаж роликов из готового видеоряда для публикации в ваших соцсетях
             </p>
           </div>
 
@@ -984,7 +984,7 @@ function VerticalVideoLandingInner() {
           <DialogHeader className="text-center sm:text-center">
             <DialogTitle>Заказ оформлен</DialogTitle>
             <DialogDescription className="pt-2 text-base text-foreground">
-              Ваш заказ оформлен, ожидайте, в ближайшее время с вами свяжется наш менеджер.
+              Ваш заказ оформлен, ожидайте, в ближайшее время с вами свяжется наш менеджер
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="sm:justify-center">

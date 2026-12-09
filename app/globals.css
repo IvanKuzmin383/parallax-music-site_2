@@ -2024,7 +2024,7 @@ audio.admin-audio-compact::-webkit-media-controls-enclosure {
   }
 }
 
-/* Чернила: мягкие "кляксы" без mask - иконки не обрезаются */
+/* Скитлс (inkblot): мягкие "кляксы" без mask - иконки не обрезаются */
 .sl-inkblot {
   border-radius: 1.35rem 2.1rem 1.5rem 2rem;
 }

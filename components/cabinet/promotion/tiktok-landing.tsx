@@ -269,14 +269,7 @@ function PlatformPhone({
 }) {
   const isCenter = size === "center"
   return (
-    <div
-      className={cn(
-        "relative shrink-0",
-        isCenter
-          ? "z-10 w-[9.5rem] sm:w-[11rem] md:w-[12.5rem]"
-          : "z-0 w-[7.25rem] opacity-95 sm:w-[8.25rem] md:w-[9rem]",
-      )}
-    >
+    <div className={cn("relative shrink-0", isCenter ? "z-10" : "z-0 opacity-95")}>
       <p
         className={cn(
           "mb-1.5 text-center font-medium text-muted-foreground",
@@ -285,37 +278,34 @@ function PlatformPhone({
       >
         {label}
       </p>
-      {/* Поворот только у рамки - иначе overflow предка обрезает верх/низ */}
+      {/* Высота фиксирована → ширина из aspect 9/19.5 (высокий смартфон, не квадрат) */}
       <div
         className={cn(
-          "relative will-change-transform",
-          tilt === "left" && "origin-bottom rotate-[-7deg]",
-          tilt === "right" && "origin-bottom rotate-[7deg]",
+          "relative mx-auto will-change-transform",
+          "aspect-[9/19.5] overflow-hidden border-[5px] border-[#1A181E] bg-[#0B0A0E]",
+          "shadow-[0_16px_36px_-20px_rgba(0,0,0,0.85)]",
+          isCenter
+            ? "h-[20rem] rounded-[28px] sm:h-[22.5rem] md:h-[25rem]"
+            : "h-[16.5rem] rounded-[24px] sm:h-[18.5rem] md:h-[20.5rem]",
+          tilt === "left" && "origin-bottom -rotate-[6deg] translate-y-2",
+          tilt === "right" && "origin-bottom rotate-[6deg] translate-y-2",
         )}
       >
         <div
           className={cn(
-            "relative overflow-hidden border-[5px] border-[#1A181E] bg-[#0B0A0E]",
-            "shadow-[0_16px_36px_-20px_rgba(0,0,0,0.85)]",
-            isCenter ? "rounded-[28px]" : "rounded-[24px]",
+            "absolute left-1/2 top-[6px] z-40 h-3.5 -translate-x-1/2 rounded-full bg-[#050506]",
+            isCenter ? "w-14" : "w-11",
           )}
-        >
+          aria-hidden
+        />
+        <div className="relative h-full w-full overflow-hidden">
+          <PreviewStillFill label={`Как выглядит в ${label}`} />
+          <PlatformChrome platform={platform} caption={caption} />
           <div
-            className={cn(
-              "absolute left-1/2 top-[6px] z-40 h-3.5 -translate-x-1/2 rounded-full bg-[#050506]",
-              isCenter ? "w-14" : "w-11",
-            )}
+            className="pointer-events-none absolute inset-x-0 bottom-1 z-30 flex justify-center"
             aria-hidden
-          />
-          <div className="relative aspect-[9/16] w-full overflow-hidden">
-            <PreviewStillFill label={`Как выглядит в ${label}`} />
-            <PlatformChrome platform={platform} caption={caption} />
-            <div
-              className="pointer-events-none absolute inset-x-0 bottom-1 z-30 flex justify-center"
-              aria-hidden
-            >
-              <span className="h-1 w-16 rounded-full bg-white/50" />
-            </div>
+          >
+            <span className="h-1 w-16 rounded-full bg-white/50" />
           </div>
         </div>
       </div>
@@ -437,7 +427,7 @@ export function TiktokLanding({ service }: { service: ServiceCatalogEntry }) {
       toast.success(
         typeof data.message === "string" && data.message
           ? data.message
-          : "Заявку получили. Деньги не списаны - свяжемся с вами.",
+          : "Заявку получили. В ближайшее время менеджер свяжется с вами, чтобы уточнить детали."
       )
       setProjectName("")
       setTrackLink("")
@@ -478,11 +468,11 @@ export function TiktokLanding({ service }: { service: ServiceCatalogEntry }) {
           </p>
           <h1 className="text-[2rem] font-bold leading-[1.08] tracking-tight sm:text-4xl md:text-5xl lg:text-[3.25rem]">
             <span className="text-foreground">Ваш трек -</span>{" "}
-            <span className="text-[#F51B40]">в роликах блогеров.</span>
+            <span className="text-[#F51B40]">в роликах блогеров</span>
           </h1>
           <p className="max-w-xl text-[15px] leading-relaxed text-muted-foreground md:text-base">
             Покажите свою музыку аудитории блогеров. Подбираем формат короткого видео, координируем
-            размещение и собираем доступную статистику публикаций.
+            размещение и собираем доступную статистику публикаций
           </p>
           <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
             <Button
@@ -534,8 +524,8 @@ export function TiktokLanding({ service }: { service: ServiceCatalogEntry }) {
           <h2 className="text-2xl font-semibold tracking-tight md:text-[1.75rem]">
             Музыка задаёт настроение ролику
           </h2>
-          <p className="max-w-2xl text-[15px] text-muted-foreground">
-            Один трек можно подать по-разному. Формат выбирается под музыку и содержание видео.
+          <p className="max-w-2xl text-[15px] text-muted-foreground text-pretty">
+            Один трек можно подать по-разному. Формат выбирается под музыку и содержание{"\u00A0"}видео.
           </p>
         </div>
         <div
@@ -669,7 +659,7 @@ export function TiktokLanding({ service }: { service: ServiceCatalogEntry }) {
               Оформить продвижение
             </Button>
             <p className="text-xs leading-relaxed text-muted-foreground">
-              Итоговая стоимость и сроки определяются по выбранному размещению и вашему бюджету.
+              Итоговая стоимость и сроки определяются по выбранному размещению и вашему бюджету
             </p>
           </div>
 
@@ -755,7 +745,7 @@ export function TiktokLanding({ service }: { service: ServiceCatalogEntry }) {
               {submitting ? "Отправка..." : service.interestCtaLabel || "Отправить заявку"}
             </Button>
             <p className="text-xs leading-relaxed text-muted-foreground">
-              Это заявка, не оплата. Деньги сейчас не списываются.
+              Это заявка, не оплата. Деньги сейчас не списываются
             </p>
           </div>
         </aside>

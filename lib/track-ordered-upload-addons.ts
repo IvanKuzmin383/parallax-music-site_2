@@ -42,7 +42,6 @@ export function uploadAddonBundleItemsApplyingToTrack(
     }
     if (a?.yandexVideoshot?.enabled) items.push({ type: "yandex_videoshot", quantity: 1 })
     if (a?.yandexVideoshotCreation?.enabled) items.push({ type: "yandex_videoshot_creation", quantity: 1 })
-    if (a?.yandexVideoavatar?.enabled) items.push({ type: "yandex_videoavatar", quantity: 1 })
     if (a?.spotifyVideoshot?.enabled) items.push({ type: "spotify_videoshot", quantity: 1 })
     if (a?.lyricsSync?.enabled) {
       const n = Math.max(1, Number(a.lyricsSync.tracksCount ?? 1))

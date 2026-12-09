@@ -12,6 +12,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { CABINET_UPLOAD_ADDON_INFO } from "@/components/cabinet-upload-additional-services-section"
+import {
+  AddonPriceBanner,
+  AddonPriceLabel,
+  AddonPriceValue,
+} from "@/components/cabinet/shared/addon-price-banner"
 import { AI_COVER_REQUEST_PRICE_RUB } from "@/lib/track-constants"
 
 type CabinetUploadAiCoverInfoDialogProps = {
@@ -78,12 +83,12 @@ export function CabinetUploadAiCoverInfoDialog({ open, onOpenChange }: CabinetUp
               </p>
             </div>
           ) : null}
-          <div className="rounded-md bg-green-500/5 p-3">
+          <AddonPriceBanner>
             <p className="text-lg font-semibold">
-              <span className="text-white">Стоимость: </span>
-              <span className="text-red-500">{AI_COVER_REQUEST_PRICE_RUB} руб. / шт.</span>
+              <AddonPriceLabel>Стоимость: </AddonPriceLabel>
+              <AddonPriceValue>{AI_COVER_REQUEST_PRICE_RUB} руб. / шт.</AddonPriceValue>
             </p>
-          </div>
+          </AddonPriceBanner>
         </div>
         <DialogFooter>
           <Button type="button" onClick={() => onOpenChange(false)}>

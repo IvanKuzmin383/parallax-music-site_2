@@ -298,7 +298,7 @@ export function DepositLanding({ service }: { service: ServiceCatalogEntry }) {
       toast.success(
         typeof data.message === "string" && data.message
           ? data.message
-          : "Спасибо! Мы получили ваш интерес. Деньги не списаны.",
+          : "Заявку получили. Свяжемся с вами, когда услуга станет доступна."
       )
     } catch {
       toast.error("Ошибка при отправке заявки")
@@ -329,11 +329,11 @@ export function DepositLanding({ service }: { service: ServiceCatalogEntry }) {
           </p>
           <h1 className="text-[2rem] font-bold leading-[1.08] tracking-tight sm:text-4xl md:text-5xl lg:text-[3.25rem]">
             <span className="text-foreground">Зафиксируйте свою музыку.</span>{" "}
-            <span className="text-primary/85">Сохраните доказательства.</span>
+            <span className="text-primary/85">Сохраните доказательства</span>
           </h1>
           <p className="max-w-xl text-[15px] leading-relaxed text-muted-foreground md:text-base">
             Депонирование - это сохранение экземпляра произведения с фиксацией даты его передачи.
-            Справка поможет подтвердить, какие материалы существовали на эту дату.
+            Справка поможет подтвердить, какие материалы существовали на эту дату
           </p>
           <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
             <Button
@@ -362,7 +362,7 @@ export function DepositLanding({ service }: { service: ServiceCatalogEntry }) {
           {service.comingSoon ? (
             <p className="max-w-xl text-xs leading-relaxed text-amber-200/90">
               Услуга готовится к запуску. Сейчас можно оставить интерес - оплата не списывается,
-              справка пока не выдаётся.
+              справка пока не выдаётся
             </p>
           ) : null}
         </div>
@@ -381,7 +381,7 @@ export function DepositLanding({ service }: { service: ServiceCatalogEntry }) {
             Что останется у вас
           </h2>
           <p className="max-w-2xl text-[15px] text-muted-foreground">
-            Материалы и сведения, к которым можно обратиться, если возникнет спор.
+            Материалы и сведения, к которым можно обратиться, если возникнет спор
           </p>
         </div>
         <div className="grid gap-3 md:grid-cols-3">
@@ -494,19 +494,19 @@ export function DepositLanding({ service }: { service: ServiceCatalogEntry }) {
               <span className="text-primary" aria-hidden>
                 ·
               </span>
-              <span>Фиксация даты передачи материалов.</span>
+              <span>Фиксация даты передачи материалов</span>
             </li>
             <li className="flex gap-2">
               <span className="text-primary" aria-hidden>
                 ·
               </span>
-              <span>Сохранение переданного экземпляра.</span>
+              <span>Сохранение переданного экземпляра</span>
             </li>
             <li className="flex gap-2">
               <span className="text-primary" aria-hidden>
                 ·
               </span>
-              <span>Справка о депонировании.</span>
+              <span>Справка о депонировании</span>
             </li>
           </ul>
 
@@ -521,7 +521,7 @@ export function DepositLanding({ service }: { service: ServiceCatalogEntry }) {
             {service.interestOnly ? (
               <p className="text-xs leading-relaxed text-muted-foreground">
                 Сейчас это заявка интереса ({interestLabel}). Оплата не списывается - мы напишем,
-                когда услуга станет доступна.
+                когда услуга станет доступна
               </p>
             ) : null}
           </div>
@@ -557,17 +557,17 @@ export function DepositLanding({ service }: { service: ServiceCatalogEntry }) {
           </Collapsible>
 
           <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
-            Объём материалов, срок хранения и итоговая стоимость - по выбранному тарифу.
+            Объём материалов, срок хранения и итоговая стоимость - по выбранному тарифу
           </p>
         </aside>
       </section>
 
       {/* E. FAQ */}
-      <section id="faq" className="scroll-mt-20 max-w-3xl space-y-5">
+      <section id="faq" className="scroll-mt-20 space-y-5">
         <h2 className="text-2xl font-semibold tracking-tight md:text-[1.75rem]">
           Вопросы перед оформлением
         </h2>
-        <Accordion type="single" collapsible className="w-full rounded-[12px] border border-border/80 px-4">
+        <Accordion type="single" collapsible className="w-full">
           {FAQ_ITEMS.map((item, i) => (
             <AccordionItem key={item.q} value={`deposit-faq-${i}`}>
               <AccordionTrigger className="text-left text-[15px]">{item.q}</AccordionTrigger>
@@ -579,7 +579,7 @@ export function DepositLanding({ service }: { service: ServiceCatalogEntry }) {
         </Accordion>
         <p className="text-sm leading-relaxed text-muted-foreground">
           Справка о депонировании используется вместе с другими доказательствами. Сохраните
-          проекты, черновики и переписку по своему произведению.
+          проекты, черновики и переписку по своему произведению
         </p>
         <Button
           className="h-11 min-h-11"

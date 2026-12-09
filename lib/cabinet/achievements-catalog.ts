@@ -170,7 +170,7 @@ export const ACHIEVEMENTS_CATALOG: AchievementDef[] = [
       percentOff: 10,
       maxDiscountRub: 200,
       serviceScope:
-        "music_video,vertical_video,yandex_videoshot,yandex_videoshot_creation,yandex_videoavatar,spotify_videoshot",
+        "music_video,vertical_video,yandex_videoshot,yandex_videoshot_creation,spotify_videoshot",
       daysValid: 45,
     },
   },

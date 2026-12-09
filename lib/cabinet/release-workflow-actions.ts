@@ -44,8 +44,8 @@ export const RELEASE_WORKFLOW_ACTIONS: ReleaseWorkflowAction[] = [
   },
   {
     id: "radio",
-    label: "Радио",
-    description: "Ротация на станциях",
+    label: "Ротация на радио",
+    description: "Подача на станции, без гарантии эфира",
     href: "/cabinet/promotion/radio",
     icon: Radio,
     accent: "amber",
@@ -53,7 +53,7 @@ export const RELEASE_WORKFLOW_ACTIONS: ReleaseWorkflowAction[] = [
   {
     id: "business",
     label: "Музыка для бизнеса",
-    description: "Фоновая музыка БизнесЗвук",
+    description: "Фоновое вещание",
     href: "/cabinet/publicka",
     icon: Building2,
     accent: "blue",

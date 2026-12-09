@@ -17,7 +17,7 @@ import {
   isSmartlinkButtonStyle,
   isSmartlinkCoverShape,
   isSmartlinkPreset,
-  normalizeAccentHex,
+  normalizeSmartlinkAccent,
   parseSmartlinkTheme,
 } from "@/lib/smartlink-theme"
 import { isAnySmartlinkSlugTaken } from "@/lib/cabinet-smartlinks"
@@ -140,7 +140,7 @@ export async function PATCH(
   let nextTheme = ctx.theme
   if (payload.theme !== undefined) {
     const theme = parseSmartlinkTheme(payload.theme)
-    const accent = normalizeAccentHex(theme.accent)
+    const accent = normalizeSmartlinkAccent(theme.accent)
     if (!accent || !isSmartlinkPreset(theme.preset)) {
       return NextResponse.json({ error: "Некорректная тема" }, { status: 400 })
     }

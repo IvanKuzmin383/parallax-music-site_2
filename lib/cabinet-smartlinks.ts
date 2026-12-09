@@ -176,7 +176,7 @@ export async function createSmartlink(input: {
       id,
       input.userId,
       slug,
-      (input.title ?? "").trim() || "Без названия",
+      (input.title ?? "").trim(),
       (input.artistName ?? "").trim() || "",
       input.coverPath?.trim() || null,
       input.previewAudioPath?.trim() || null,
@@ -230,7 +230,7 @@ export async function updateSmartlink(
   const next: CabinetSmartlink = {
     ...current,
     slug: patch.slug?.trim() ?? current.slug,
-    title: patch.title !== undefined ? patch.title.trim() || "Без названия" : current.title,
+    title: patch.title !== undefined ? patch.title.trim() : current.title,
     artistName: patch.artistName !== undefined ? patch.artistName.trim() : current.artistName,
     coverPath: patch.coverPath !== undefined ? patch.coverPath : current.coverPath,
     previewAudioPath:

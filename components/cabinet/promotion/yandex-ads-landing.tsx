@@ -347,7 +347,7 @@ export function YandexAdsLanding({ service }: { service: ServiceCatalogEntry }) 
       const successText =
         typeof data.message === "string" && data.message
           ? data.message
-          : "Заявку получили. Деньги не списаны - точную стоимость и условия согласуем перед оплатой."
+          : "Заявку получили. В ближайшее время менеджер свяжется с вами, чтобы уточнить детали."
       toast.success(successText)
       setStatusMessage(successText)
       setProjectName("")
@@ -374,7 +374,8 @@ export function YandexAdsLanding({ service }: { service: ServiceCatalogEntry }) 
   ])
 
   return (
-    <div className="mx-auto w-full min-w-0 max-w-[1140px] space-y-12 pb-12 text-foreground md:space-y-16">
+    <div className="mx-auto w-full min-w-0 max-w-[1140px] space-y-10 pb-12 text-foreground md:space-y-14">
+      <div className="space-y-4 md:space-y-5">
       <CabinetOnly>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Button variant="ghost" size="sm" className="-ml-2 gap-1.5 text-foreground" asChild>
@@ -393,10 +394,10 @@ export function YandexAdsLanding({ service }: { service: ServiceCatalogEntry }) 
       </CabinetOnly>
 
       {/* 1. Hero */}
-      <section className="grid items-start gap-8 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] lg:items-center lg:gap-12">
+      <section className="grid items-start gap-8 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] lg:gap-10">
         <div className="min-w-0 space-y-5">
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-            Продвижение в Яндекс Директ.
+            Продвижение в Яндекс Директ
           </p>
           <h1 className="text-[2rem] font-bold leading-[1.1] tracking-tight break-words sm:text-[2.15rem] md:text-[3.1rem] lg:text-[3.25rem] lg:leading-[1.08]">
             <span className="text-foreground">Из рекламы - </span>
@@ -405,12 +406,12 @@ export function YandexAdsLanding({ service }: { service: ServiceCatalogEntry }) 
           </h1>
           <p className="max-w-xl text-[15px] leading-relaxed text-muted-foreground md:text-base">
             Продвигайте релиз, концерт или проект. Подготовим объявления, настроим аудитории и
-            направим заинтересованных людей на нужную страницу.
+            направим заинтересованных людей на нужную страницу
           </p>
 
           <div className="space-y-1">
             <p className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">{priceLabel}</p>
-            <p className="text-sm text-muted-foreground">Работа Parallax. Рекламный бюджет - отдельно.</p>
+            <p className="text-sm text-muted-foreground">Работа Parallax. Рекламный бюджет - отдельно</p>
           </div>
 
           <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
@@ -444,7 +445,7 @@ export function YandexAdsLanding({ service }: { service: ServiceCatalogEntry }) 
           </ul>
         </div>
 
-        <div className="min-w-0 overflow-x-hidden lg:justify-self-end">
+        <div className="min-w-0 overflow-x-hidden lg:justify-self-end lg:pt-0">
           <YandexAdsAdPreview
             object={object}
             projectName={projectName}
@@ -453,12 +454,13 @@ export function YandexAdsLanding({ service }: { service: ServiceCatalogEntry }) 
           />
         </div>
       </section>
+      </div>
 
       {/* 2. Objects */}
       <section className="space-y-5" aria-labelledby="yandex-objects-heading">
         <div className="space-y-2">
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-            Один инструмент - разные задачи.
+            Один инструмент - разные задачи
           </p>
           <h2
             id="yandex-objects-heading"
@@ -468,7 +470,7 @@ export function YandexAdsLanding({ service }: { service: ServiceCatalogEntry }) 
           </h2>
           <p className="max-w-2xl text-[15px] leading-relaxed text-muted-foreground">
             От нового трека до концерта и мерча. Выбираем рекламную подачу, аудитории и страницу, на
-            которую придут люди.
+            которую придут люди
           </p>
         </div>
 
@@ -535,14 +537,14 @@ export function YandexAdsLanding({ service }: { service: ServiceCatalogEntry }) 
         <div className="grid gap-6 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:items-start lg:gap-10">
           <div className="space-y-2">
             <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-              Что берём на себя.
+              Что берём на себя
             </p>
             <h2 className="text-2xl font-semibold tracking-tight md:text-[1.75rem]">
-              От идеи объявления до работы с результатом.
+              От идеи объявления до работы с результатом
             </h2>
             <p className="max-w-md text-[15px] leading-relaxed text-muted-foreground">
               Вам не нужно разбираться в настройках Директа. Передайте задачу и материалы -
-              подготовим и будем вести кампанию.
+              подготовим и будем вести кампанию
             </p>
           </div>
 

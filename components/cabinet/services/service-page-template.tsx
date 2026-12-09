@@ -185,7 +185,7 @@ function ServicePageTemplateInner({ service }: ServicePageTemplateProps) {
         toast.success(
           typeof data.message === "string" && data.message
             ? data.message
-            : "Услуга скоро появится. Деньги не списаны - мы свяжемся с вами."
+            : "Заявку получили. В ближайшее время менеджер свяжется с вами, чтобы уточнить детали."
         )
         setProjectName("")
         setTrackLink("")

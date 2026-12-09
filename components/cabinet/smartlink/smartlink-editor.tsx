@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import Link from "next/link"
 import {
   ArrowLeft,
+  BarChart3,
   Check,
   ChevronDown,
   Copy,
@@ -16,7 +17,6 @@ import {
   X,
 } from "lucide-react"
 import { toast } from "sonner"
-import { SmartlinkAnalyticsPanel } from "@/components/cabinet/smartlink/smartlink-analytics-panel"
 import {
   CabinetApplyCouponControl,
   couponPaymentPayload,
@@ -30,6 +30,7 @@ import { Progress } from "@/components/ui/progress"
 import { Spinner } from "@/components/ui/spinner"
 import {
   DEFAULT_SMARTLINK_THEME,
+  SMARTLINK_ACCENT_NONE,
   SMARTLINK_ACCENT_SWATCHES,
   SMARTLINK_ANIMATION_META,
   SMARTLINK_ANIMATIONS,
@@ -49,19 +50,19 @@ import {
   SMARTLINK_HOVER_EFFECT_META,
   SMARTLINK_PLATFORM_LAYOUTS,
   SMARTLINK_PLATFORM_LAYOUT_META,
-  SMARTLINK_CUSTOM_DEFAULT_PRESET,
-  SMARTLINK_PRESET_BASE,
+  SMARTLINK_PRESETS,
   SMARTLINK_PRESET_LOOK,
   SMARTLINK_PRESET_META,
-  SMARTLINK_PRESET_SIGNATURE,
-  isSmartlinkCustomMode,
+  isSmartlinkAccentNone,
+  isSmartlinkPresetModified,
   SMARTLINK_PREVIEW_AUDIO_DURATION_SEC,
   SMARTLINK_PREVIEW_AUDIO_START_MAX,
   getOrderedSmartlinkLinks,
   normalizeAccentHex,
+  normalizeSmartlinkAccent,
   parseSmartlinkTheme,
+  resolveSmartlinkAccentHex,
   smartlinkForcesIcons,
-  smartlinkPresetDetailsCaps,
   type SmartlinkAnimation,
   type SmartlinkBgStyle,
   type SmartlinkButtonStyle,
@@ -208,7 +209,7 @@ function PresetSwatch({ preset, accent }: { preset: SmartlinkPreset; accent: str
       </div>
     )
   }
-  if (preset === "vinyl" || preset === "grid" || preset === "rave") {
+  if (preset === "vinyl" || preset === "rave") {
     return (
       <div className={cn(base, "flex items-center justify-center gap-0.5 bg-[#111] p-1")}>
         {[0, 1, 2].map((i) => (
@@ -242,29 +243,6 @@ function PresetSwatch({ preset, accent }: { preset: SmartlinkPreset; accent: str
       </div>
     )
   }
-  if (preset === "graffiti") {
-    return (
-      <div className={cn(base, "bg-[#111] p-1")}>
-        <div
-          className="h-full w-full -rotate-2 rounded-sm border-2 border-black"
-          style={{ backgroundColor: accent, boxShadow: "2px 2px 0 #000" }}
-        />
-      </div>
-    )
-  }
-  if (preset === "stage") {
-    return (
-      <div className={cn(base, "bg-[#0B0B0C] p-1")}>
-        <div
-          className="h-full w-full rounded-sm border"
-          style={{
-            borderColor: `color-mix(in srgb, ${accent} 60%, #888)`,
-            background: `linear-gradient(180deg, rgba(255,255,255,0.12), transparent), #161618`,
-          }}
-        />
-      </div>
-    )
-  }
   if (preset === "polaroid") {
     return (
       <div className={cn(base, "bg-[#1a1714] p-1")}>
@@ -272,16 +250,6 @@ function PresetSwatch({ preset, accent }: { preset: SmartlinkPreset; accent: str
           <div className="min-h-0 flex-1" style={{ backgroundColor: accent }} />
           <div className="mt-0.5 h-1 bg-[#e8e4dc]" />
         </div>
-      </div>
-    )
-  }
-  if (preset === "arcade") {
-    return (
-      <div className={cn(base, "bg-[#0a0a12] p-1")}>
-        <div
-          className="h-full w-full border-2 border-black"
-          style={{ backgroundColor: accent, boxShadow: "2px 2px 0 #111" }}
-        />
       </div>
     )
   }
@@ -293,37 +261,6 @@ function PresetSwatch({ preset, accent }: { preset: SmartlinkPreset; accent: str
           <div className="absolute inset-x-0 top-2/3 h-px bg-cyan-400/25" />
           <span className="absolute left-0.5 top-0.5 text-[6px] text-cyan-200">▶</span>
         </div>
-      </div>
-    )
-  }
-  if (preset === "zine") {
-    return (
-      <div className={cn(base, "bg-[#ebe6dc] p-1")}>
-        <div
-          className="h-full w-full -rotate-2 border-2 border-black"
-          style={{ backgroundColor: accent, boxShadow: "2px 2px 0 #111" }}
-        />
-      </div>
-    )
-  }
-  if (preset === "chrome") {
-    return (
-      <div className={cn(base, "bg-[#1a1a22] p-1")}>
-        <div
-          className="h-full w-full rounded-full"
-          style={{
-            backgroundImage:
-              "linear-gradient(145deg, #f5f5f5 0%, #b8b8c0 35%, #7a7a86 60%, #d8d8e0 100%)",
-          }}
-        />
-      </div>
-    )
-  }
-  if (preset === "noir") {
-    return (
-      <div className={cn(base, "flex bg-[#050505] p-1")}>
-        <div className="w-0.5 shrink-0" style={{ backgroundColor: accent }} />
-        <div className="ml-1 h-full flex-1 bg-white/15" />
       </div>
     )
   }
@@ -350,16 +287,6 @@ function PresetSwatch({ preset, accent }: { preset: SmartlinkPreset; accent: str
       </div>
     )
   }
-  if (preset === "stamp") {
-    return (
-      <div className={cn(base, "bg-[#101012] p-1")}>
-        <div
-          className="h-full w-full rotate-1 border-2 border-dashed"
-          style={{ borderColor: accent, backgroundColor: "rgba(255,255,255,0.06)" }}
-        />
-      </div>
-    )
-  }
   if (preset === "holo") {
     return (
       <div className={cn(base, "bg-[#0B0B0C] p-1")}>
@@ -383,16 +310,6 @@ function PresetSwatch({ preset, accent }: { preset: SmartlinkPreset; accent: str
         }}
       >
         <div className="h-full w-full border border-black/10 bg-white/50" />
-      </div>
-    )
-  }
-  if (preset === "sunset") {
-    return (
-      <div className={cn(base, "bg-[#0B0B0C] p-1")}>
-        <div
-          className="h-full w-full rounded-full"
-          style={{ backgroundImage: `linear-gradient(135deg, ${accent}, #0a0a0a)` }}
-        />
       </div>
     )
   }
@@ -424,16 +341,7 @@ function PresetSwatch({ preset, accent }: { preset: SmartlinkPreset; accent: str
       </div>
     )
   }
-  if (preset === "cinema") {
-    return (
-      <div className={cn(base, "bg-[#0B0B0C]")}>
-        <div className="absolute inset-x-0 top-0 h-1 bg-black" />
-        <div className="absolute inset-x-0 bottom-0 h-1 bg-black" />
-        <div className="absolute inset-x-2 top-1/2 h-2 -translate-y-1/2" style={{ backgroundColor: accent }} />
-      </div>
-    )
-  }
-  if (preset === "blur" || preset === "glass" || preset === "film") {
+  if (preset === "blur" || preset === "glass") {
     return (
       <div className={cn(base, "bg-[#1a1a1e] p-1")}>
         <div
@@ -450,7 +358,7 @@ function PresetSwatch({ preset, accent }: { preset: SmartlinkPreset; accent: str
       <div
         className={cn(
           "h-full w-full",
-          preset === "capsule" ? "rounded-full" : preset === "inkblot" ? "rounded-[40%]" : "rounded-sm",
+          preset === "inkblot" ? "rounded-[40%]" : "rounded-sm",
         )}
         style={{ backgroundColor: accent }}
       />
@@ -462,11 +370,13 @@ function PresetPickButton({
   preset,
   accent,
   active,
+  modified,
   onPick,
 }: {
   preset: SmartlinkPreset
   accent: string
   active: boolean
+  modified?: boolean
   onPick: () => void
 }) {
   const meta = SMARTLINK_PRESET_META[preset]
@@ -496,6 +406,9 @@ function PresetPickButton({
       >
         {meta.label}
       </p>
+      {active && modified ? (
+        <p className="mt-0.5 text-[10px] font-medium text-muted-foreground">Изменён</p>
+      ) : null}
     </button>
   )
 }
@@ -584,7 +497,7 @@ function Toggle({
 
 function EditorSection({
   title,
-  defaultOpen = true,
+  defaultOpen = false,
   children,
   trailing,
 }: {
@@ -611,6 +524,39 @@ function EditorSection({
       </div>
       {open ? <div className="space-y-4 p-4">{children}</div> : null}
     </section>
+  )
+}
+
+function DetailFold({
+  title,
+  value,
+  defaultOpen = false,
+  children,
+}: {
+  title: string
+  value?: string
+  defaultOpen?: boolean
+  children: ReactNode
+}) {
+  const [open, setOpen] = useState(defaultOpen)
+  return (
+    <div className="rounded-xl border border-border/60 bg-muted/20">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-center gap-2 px-3 py-2.5 text-left"
+      >
+        <ChevronDown
+          className={cn(
+            "h-4 w-4 shrink-0 text-muted-foreground transition-transform",
+            !open && "-rotate-90",
+          )}
+        />
+        <span className="min-w-0 flex-1 text-sm font-medium">{title}</span>
+        {value ? <span className="shrink-0 text-xs font-medium text-primary">{value}</span> : null}
+      </button>
+      {open ? <div className="space-y-2 border-t border-border/50 px-3 pb-3 pt-2">{children}</div> : null}
+    </div>
   )
 }
 
@@ -670,7 +616,7 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
         setArtist(json.artist)
         const nextTheme = parseSmartlinkTheme(json.theme)
         setTheme(nextTheme)
-        setCustomAccent(nextTheme.accent)
+        setCustomAccent(isSmartlinkAccentNone(nextTheme.accent) ? "" : nextTheme.accent)
         setPlatformLinks(normalizePlatformLinks(json.platformLinks))
         setSlug(json.smartlinkSlug ?? "")
         return
@@ -696,7 +642,7 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
           ? { ...parsedTheme, previewAudioStartSec: defaultStart }
           : parsedTheme
       setTheme(nextTheme)
-      setCustomAccent(nextTheme.accent)
+      setCustomAccent(isSmartlinkAccentNone(nextTheme.accent) ? "" : nextTheme.accent)
       setPlatformLinks(normalizePlatformLinks(json.platformLinks))
       setSlug(json.smartlinkSlug ?? "")
       setPromoPublic(Boolean(json.smartlinkPublic))
@@ -731,7 +677,10 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
   )
 
   const previewTheme = useMemo(() => {
-    const accent = normalizeAccentHex(customAccent) ?? theme.accent
+    const accent =
+      customAccent.trim() === "" && isSmartlinkAccentNone(theme.accent)
+        ? SMARTLINK_ACCENT_NONE
+        : normalizeSmartlinkAccent(customAccent) ?? theme.accent
     return parseSmartlinkTheme({
       ...theme,
       accent,
@@ -739,10 +688,7 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
     })
   }, [activePlatformKeys, customAccent, theme])
 
-  const detailsCaps = useMemo(
-    () => smartlinkPresetDetailsCaps(theme.preset, theme),
-    [theme],
-  )
+  const presetModified = useMemo(() => isSmartlinkPresetModified(theme), [theme])
 
   const previewLinks = useMemo(
     () => getOrderedSmartlinkLinks(platformLinks, previewTheme),
@@ -763,36 +709,13 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
     setTheme((prev) => ({ ...prev, preset, ...look }))
   }
 
-  const enterCustomMode = () => {
-    setTheme((prev) => {
-      if (isSmartlinkCustomMode(prev.preset)) return prev
-      // Сохраняем текущий визуал, каркас - базовый "Тёмный" (или уже выбранный bg из базы).
-      const surface = (SMARTLINK_PRESET_BASE as readonly string[]).includes(prev.bgStyle)
-        ? (prev.bgStyle as (typeof SMARTLINK_PRESET_BASE)[number])
-        : SMARTLINK_CUSTOM_DEFAULT_PRESET
-      return { ...prev, preset: surface }
-    })
-  }
-
   const patchVisual = <K extends "bgStyle" | "buttonFormat" | "coverFormat" | "hoverEffect">(
     key: K,
     value: SmartlinkTheme[K],
   ) => {
     setTheme((prev) => {
       const next: SmartlinkTheme = { ...prev, [key]: value }
-      // Любая ручная правка формата = произвольный конструктор (шаблон - только старт).
-      if (!isSmartlinkCustomMode(prev.preset)) {
-        const surface = (SMARTLINK_PRESET_BASE as readonly string[]).includes(prev.bgStyle)
-          ? (prev.bgStyle as (typeof SMARTLINK_PRESET_BASE)[number])
-          : SMARTLINK_CUSTOM_DEFAULT_PRESET
-        next.preset = surface
-      }
-      if (key === "bgStyle") {
-        const bg = value as SmartlinkBgStyle
-        if ((SMARTLINK_PRESET_BASE as readonly string[]).includes(bg)) {
-          next.preset = bg as (typeof SMARTLINK_PRESET_BASE)[number]
-        }
-      }
+      // Мягкий дефолт при выборе форматов, где look обычно icons - без блокировки ручного list.
       if (key === "coverFormat" || key === "buttonFormat") {
         if (smartlinkForcesIcons(next.preset, next)) {
           next.platformLayout = "icons"
@@ -815,6 +738,13 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
     setCustomAccent(normalized)
     patchTheme("accent", normalized)
   }
+
+  const onAccentNone = () => {
+    setCustomAccent("")
+    patchTheme("accent", SMARTLINK_ACCENT_NONE)
+  }
+
+  const accentSwatchHex = resolveSmartlinkAccentHex(theme.accent, false)
 
   const movePlatform = (from: PlatformLinkKey, to: PlatformLinkKey) => {
     if (from === to) return
@@ -885,7 +815,10 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
   }
 
   const buildThemePayload = () => {
-    const accent = normalizeAccentHex(customAccent) ?? theme.accent
+    const accent =
+      customAccent.trim() === "" && isSmartlinkAccentNone(theme.accent)
+        ? SMARTLINK_ACCENT_NONE
+        : normalizeSmartlinkAccent(customAccent) ?? theme.accent
     return {
       ...theme,
       accent,
@@ -923,7 +856,7 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
           credentials: "include",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            title: title.trim() || "Смартлинк",
+            title: title.trim(),
             artistName: artist.trim(),
             slug: slug.trim() || undefined,
             platformLinks: cleanedLinks,
@@ -943,7 +876,7 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
         setTheme(nextTheme)
         setPlatformLinks(normalizePlatformLinks(json.platformLinks))
         setSlug(json.smartlinkSlug ?? "")
-        setCustomAccent(nextTheme.accent)
+        setCustomAccent(isSmartlinkAccentNone(nextTheme.accent) ? "" : nextTheme.accent)
         toast.success("Смартлинк сохранён")
         return
       }
@@ -972,7 +905,7 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
       setTheme(nextTheme)
       setPlatformLinks(normalizePlatformLinks(json.platformLinks))
       setSlug(json.smartlinkSlug ?? "")
-      setCustomAccent(nextTheme.accent)
+      setCustomAccent(isSmartlinkAccentNone(nextTheme.accent) ? "" : nextTheme.accent)
       setPromoPublic(Boolean(json.smartlinkPublic))
       toast.success("Смартлинк сохранён")
     } catch {
@@ -1159,6 +1092,18 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
               {publicActiveLabel}
             </span>
           ) : null}
+          <Button variant="outline" size="sm" asChild className="ml-auto h-8 text-sm">
+            <Link
+              href={
+                isTools
+                  ? `/cabinet/tools/smartlinks/${smartlinkId}/analytics`
+                  : `/cabinet/distribution/music/${releaseKey}/smartlink/analytics`
+              }
+            >
+              <BarChart3 className="mr-1.5 h-4 w-4" />
+              Аналитика
+            </Link>
+          </Button>
         </div>
 
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
@@ -1417,66 +1362,61 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
             <div className="space-y-3">
               <div>
                 <p className="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                  Режим
+                  Шаблоны
                 </p>
-                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-                  <button
-                    type="button"
-                    onClick={enterCustomMode}
-                    aria-pressed={isSmartlinkCustomMode(theme.preset)}
-                    className={cn(
-                      "relative rounded-lg border p-1.5 text-left transition-all",
-                      isSmartlinkCustomMode(theme.preset)
-                        ? "border-primary bg-primary/20 shadow-[0_0_0_2px_var(--primary)]"
-                        : "border-border/80 bg-card/20 hover:border-primary/50 hover:bg-card/40",
-                    )}
-                  >
-                    {isSmartlinkCustomMode(theme.preset) ? (
-                      <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground">
-                        ✓
-                      </span>
-                    ) : null}
-                    <PresetSwatch preset={SMARTLINK_CUSTOM_DEFAULT_PRESET} accent={theme.accent} />
-                    <p
-                      className={cn(
-                        "mt-1 truncate text-xs font-semibold leading-tight",
-                        isSmartlinkCustomMode(theme.preset) ? "text-primary" : "text-foreground",
-                      )}
-                    >
-                      Произвольный
-                    </p>
-                  </button>
-                </div>
-                <p className="mt-1.5 text-xs text-muted-foreground">
-                  Полный конструктор: фон, формат кнопок, обложка и все детали ниже. Шаблоны - те же
-                  настройки, уже собранные.
-                </p>
-              </div>
-
-              <div>
-                <p className="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                  Готовые шаблоны
+                <p className="mb-2 text-xs text-muted-foreground">
+                  Стартовый набор настроек. Дальше меняйте фон, кнопки и обложку как угодно - шаблон
+                  останется выбранным
                 </p>
                 <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4 lg:grid-cols-6">
-                  {SMARTLINK_PRESET_SIGNATURE.map((preset) => (
+                  {SMARTLINK_PRESETS.map((preset) => (
                     <PresetPickButton
                       key={preset}
                       preset={preset}
-                      accent={theme.accent}
-                      active={theme.preset === preset && !isSmartlinkCustomMode(theme.preset)}
+                      accent={accentSwatchHex}
+                      active={theme.preset === preset}
+                      modified={theme.preset === preset && presetModified}
                       onPick={() => applyPreset(preset)}
                     />
                   ))}
                 </div>
               </div>
               <p className="text-sm text-muted-foreground">
-                {isSmartlinkCustomMode(theme.preset)
-                  ? `${SMARTLINK_BG_STYLE_META[theme.bgStyle].label} · ${SMARTLINK_BUTTON_FORMAT_META[theme.buttonFormat].label} · ${SMARTLINK_COVER_FORMAT_META[theme.coverFormat].label}`
-                  : SMARTLINK_PRESET_META[theme.preset].description}
+                <span className="font-medium text-foreground">
+                  {SMARTLINK_PRESET_META[theme.preset].label}
+                </span>
+                {presetModified ? (
+                  <span className="text-primary"> · Изменён</span>
+                ) : null}
+                <span className="text-muted-foreground/80">
+                  {" "}
+                  - {SMARTLINK_PRESET_META[theme.preset].description}
+                </span>
               </p>
               <div className="space-y-2">
                 <Label className="text-sm">Акцент</Label>
                 <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    aria-label="Без акцента"
+                    title="Без акцента"
+                    onClick={onAccentNone}
+                    className={cn(
+                      "relative h-9 w-9 rounded-full border-2 bg-muted",
+                      isSmartlinkAccentNone(theme.accent)
+                        ? "border-primary"
+                        : "border-transparent",
+                    )}
+                  >
+                    <span
+                      aria-hidden
+                      className="absolute inset-[5px] rounded-full border border-muted-foreground/45"
+                    />
+                    <span
+                      aria-hidden
+                      className="absolute left-1/2 top-1/2 h-0.5 w-[68%] -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-full bg-muted-foreground/80"
+                    />
+                  </button>
                   {SMARTLINK_ACCENT_SWATCHES.map((hex) => (
                     <button
                       key={hex}
@@ -1485,7 +1425,10 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
                       onClick={() => onAccentPick(hex)}
                       className={cn(
                         "h-9 w-9 rounded-full border-2",
-                        theme.accent.toUpperCase() === hex ? "border-primary" : "border-transparent",
+                        !isSmartlinkAccentNone(theme.accent) &&
+                          theme.accent.toUpperCase() === hex
+                          ? "border-primary"
+                          : "border-transparent",
                       )}
                       style={{ backgroundColor: hex }}
                     />
@@ -1502,22 +1445,28 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
                       aria-hidden
                       className="pointer-events-none absolute inset-[3px] rounded-full border border-black/20"
                       style={{
-                        backgroundColor: normalizeAccentHex(customAccent) ?? theme.accent,
+                        backgroundColor:
+                          normalizeAccentHex(customAccent) ?? accentSwatchHex,
                       }}
                     />
                     <input
                       type="color"
                       aria-label="Выбрать цвет на палитре"
-                      value={(normalizeAccentHex(customAccent) ?? theme.accent).toLowerCase()}
+                      value={(normalizeAccentHex(customAccent) ?? accentSwatchHex).toLowerCase()}
                       onChange={(e) => onAccentPick(e.target.value)}
                       className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
                     />
                   </label>
                   <Input
                     value={customAccent}
+                    placeholder="нет"
                     onChange={(e) => {
                       const value = e.target.value
                       setCustomAccent(value)
+                      if (value.trim() === "") {
+                        patchTheme("accent", SMARTLINK_ACCENT_NONE)
+                        return
+                      }
                       const normalized = normalizeAccentHex(value)
                       if (normalized) patchTheme("accent", normalized)
                     }}
@@ -1819,22 +1768,9 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
             )}
           </EditorSection>
 
-          <EditorSection
-            title="Детали"
-            defaultOpen={isSmartlinkCustomMode(theme.preset)}
-          >
-            <div className="space-y-3 rounded-xl border border-border/60 bg-muted/20 p-3">
-              <p className="text-xs text-muted-foreground">
-                Каждый параметр независим: фон не меняет кнопки и обложку. Шаблоны выше только
-                подставляют готовый набор - дальше собирайте по элементам.
-              </p>
-              <div className="space-y-2">
-                <div className="flex items-baseline justify-between gap-2">
-                  <Label className="text-sm">Фон</Label>
-                  <span className="text-xs font-medium text-primary">
-                    {SMARTLINK_BG_STYLE_META[theme.bgStyle].label}
-                  </span>
-                </div>
+          <EditorSection title="Детали">
+            <div className="space-y-2">
+              <DetailFold title="Фон" value={SMARTLINK_BG_STYLE_META[theme.bgStyle].label}>
                 <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4">
                   {SMARTLINK_BG_STYLES.map((bg) => {
                     const meta = SMARTLINK_BG_STYLE_META[bg]
@@ -1863,14 +1799,12 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
                     )
                   })}
                 </div>
-              </div>
-              <div className="space-y-2">
-                <div className="flex items-baseline justify-between gap-2">
-                  <Label className="text-sm">Формат кнопок стримов</Label>
-                  <span className="text-xs font-medium text-primary">
-                    {SMARTLINK_BUTTON_FORMAT_META[theme.buttonFormat].label}
-                  </span>
-                </div>
+              </DetailFold>
+
+              <DetailFold
+                title="Формат кнопок стримов"
+                value={SMARTLINK_BUTTON_FORMAT_META[theme.buttonFormat].label}
+              >
                 <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4">
                   {SMARTLINK_BUTTON_FORMATS.map((fmt) => {
                     const meta = SMARTLINK_BUTTON_FORMAT_META[fmt]
@@ -1904,14 +1838,12 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
                     "Обычные" - ниже можно выбрать плотные / контур / стекло.
                   </p>
                 ) : null}
-              </div>
-              <div className="space-y-2">
-                <div className="flex items-baseline justify-between gap-2">
-                  <Label className="text-sm">Формат обложки</Label>
-                  <span className="text-xs font-medium text-primary">
-                    {SMARTLINK_COVER_FORMAT_META[theme.coverFormat].label}
-                  </span>
-                </div>
+              </DetailFold>
+
+              <DetailFold
+                title="Формат обложки"
+                value={SMARTLINK_COVER_FORMAT_META[theme.coverFormat].label}
+              >
                 <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-3">
                   {SMARTLINK_COVER_FORMATS.map((fmt) => {
                     const meta = SMARTLINK_COVER_FORMAT_META[fmt]
@@ -1940,9 +1872,12 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
                     )
                   })}
                 </div>
-              </div>
-              <div className="space-y-2">
-                <Label className="text-sm">Эффект наведения</Label>
+              </DetailFold>
+
+              <DetailFold
+                title="Эффект наведения"
+                value={SMARTLINK_HOVER_EFFECT_META[theme.hoverEffect].label}
+              >
                 <Segmented
                   value={theme.hoverEffect}
                   options={SMARTLINK_HOVER_EFFECTS}
@@ -1954,97 +1889,92 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
                   onChange={(next) => patchVisual("hoverEffect", next as SmartlinkHoverEffect)}
                   cols={3}
                 />
-              </div>
-            </div>
+              </DetailFold>
 
-            <div className="space-y-2">
-              <Label className="text-sm">Стиль кнопок</Label>
-              <Segmented
-                value={theme.buttons}
-                options={SMARTLINK_BUTTON_STYLES}
-                labels={BUTTON_LABELS}
-                onChange={(next) => patchTheme("buttons", next)}
-                cols={5}
-                disabled={!detailsCaps.buttons.enabled || theme.buttonFormat !== "default"}
-              />
-              {theme.buttonFormat !== "default" ? (
-                <p className="text-xs text-muted-foreground">
-                  Стиль плотные/контур доступен при формате "Обычные". Сейчас:{" "}
-                  {SMARTLINK_BUTTON_FORMAT_META[theme.buttonFormat].label}.
-                </p>
-              ) : null}
-            </div>
-            <div className="space-y-2">
-              <Label className="text-sm">Скругление обложки</Label>
-              <Segmented
-                value={theme.cover}
-                options={SMARTLINK_COVER_SHAPES}
-                labels={COVER_LABELS}
-                onChange={(next) => patchTheme("cover", next)}
-                cols={3}
-                disabled={!detailsCaps.coverShape.enabled || theme.coverFormat !== "default"}
-              />
-              {theme.coverFormat !== "default" ? (
-                <p className="text-xs text-muted-foreground">
-                  Скругление задаёт формат обложки "{SMARTLINK_COVER_FORMAT_META[theme.coverFormat].label}".
-                </p>
-              ) : null}
-            </div>
+              <DetailFold title="Стиль кнопок" value={BUTTON_LABELS[theme.buttons]}>
+                <Segmented
+                  value={theme.buttons}
+                  options={SMARTLINK_BUTTON_STYLES}
+                  labels={BUTTON_LABELS}
+                  onChange={(next) => patchTheme("buttons", next)}
+                  cols={5}
+                  disabled={theme.buttonFormat !== "default"}
+                />
+                {theme.buttonFormat !== "default" ? (
+                  <p className="text-xs text-muted-foreground">
+                    Стиль плотные/контур доступен при формате "Обычные". Сейчас:{" "}
+                    {SMARTLINK_BUTTON_FORMAT_META[theme.buttonFormat].label}.
+                  </p>
+                ) : null}
+              </DetailFold>
 
-            <div className="space-y-2">
-              <Label className="text-sm">Вид площадок</Label>
-              <Segmented
-                value={theme.platformLayout}
-                options={SMARTLINK_PLATFORM_LAYOUTS}
-                labels={{
-                  list: SMARTLINK_PLATFORM_LAYOUT_META.list.label,
-                  icons: SMARTLINK_PLATFORM_LAYOUT_META.icons.label,
-                }}
-                onChange={(next) => patchTheme("platformLayout", next as SmartlinkPlatformLayout)}
-                cols={2}
-                disabled={!detailsCaps.platformLayout.enabled}
-              />
-              {!detailsCaps.platformLayout.enabled ? (
-                <p className="text-xs text-muted-foreground">{detailsCaps.platformLayout.reason}</p>
-              ) : null}
-            </div>
+              <DetailFold title="Скругление обложки" value={COVER_LABELS[theme.cover]}>
+                <Segmented
+                  value={theme.cover}
+                  options={SMARTLINK_COVER_SHAPES}
+                  labels={COVER_LABELS}
+                  onChange={(next) => patchTheme("cover", next)}
+                  cols={3}
+                  disabled={theme.coverFormat !== "default"}
+                />
+                {theme.coverFormat !== "default" ? (
+                  <p className="text-xs text-muted-foreground">
+                    Скругление задаёт формат обложки "
+                    {SMARTLINK_COVER_FORMAT_META[theme.coverFormat].label}".
+                  </p>
+                ) : null}
+              </DetailFold>
 
-            <div className="grid gap-2 sm:grid-cols-3">
-              <Toggle
-                checked={theme.buttonBorder}
-                onChange={(next) => patchTheme("buttonBorder", next)}
-                label="Контур кнопок"
-                disabled={!detailsCaps.buttonBorder.enabled}
-              />
-              <Toggle
-                checked={theme.buttonShadow}
-                onChange={(next) => patchTheme("buttonShadow", next)}
-                label="Тень кнопок"
-                disabled={!detailsCaps.buttonShadow.enabled}
-              />
-              <Toggle
-                checked={theme.coverShadow}
-                onChange={(next) => patchTheme("coverShadow", next)}
-                label="Тень обложки"
-                disabled={!detailsCaps.coverShadow.enabled}
-              />
-            </div>
+              <DetailFold
+                title="Вид площадок"
+                value={SMARTLINK_PLATFORM_LAYOUT_META[theme.platformLayout].label}
+              >
+                <Segmented
+                  value={theme.platformLayout}
+                  options={SMARTLINK_PLATFORM_LAYOUTS}
+                  labels={{
+                    list: SMARTLINK_PLATFORM_LAYOUT_META.list.label,
+                    icons: SMARTLINK_PLATFORM_LAYOUT_META.icons.label,
+                  }}
+                  onChange={(next) => patchTheme("platformLayout", next as SmartlinkPlatformLayout)}
+                  cols={2}
+                />
+              </DetailFold>
 
-            <div className="space-y-2">
-              <Label className="text-sm">Шрифт</Label>
-              <Segmented
-                value={theme.font}
-                options={SMARTLINK_FONTS}
-                labels={{
-                  sans: SMARTLINK_FONT_META.sans.label,
-                  rounded: SMARTLINK_FONT_META.rounded.label,
-                  serif: SMARTLINK_FONT_META.serif.label,
-                  mono: SMARTLINK_FONT_META.mono.label,
-                }}
-                onChange={(next) => patchTheme("font", next as SmartlinkFont)}
-                cols={4}
-                disabled={!detailsCaps.font.enabled}
-              />
+              <DetailFold title="Контур и тени">
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <Toggle
+                    checked={theme.buttonBorder}
+                    onChange={(next) => patchTheme("buttonBorder", next)}
+                    label="Контур кнопок"
+                  />
+                  <Toggle
+                    checked={theme.buttonShadow}
+                    onChange={(next) => patchTheme("buttonShadow", next)}
+                    label="Тень кнопок"
+                  />
+                  <Toggle
+                    checked={theme.coverShadow}
+                    onChange={(next) => patchTheme("coverShadow", next)}
+                    label="Тень обложки"
+                  />
+                </div>
+              </DetailFold>
+
+              <DetailFold title="Шрифт" value={SMARTLINK_FONT_META[theme.font].label}>
+                <Segmented
+                  value={theme.font}
+                  options={SMARTLINK_FONTS}
+                  labels={{
+                    sans: SMARTLINK_FONT_META.sans.label,
+                    rounded: SMARTLINK_FONT_META.rounded.label,
+                    serif: SMARTLINK_FONT_META.serif.label,
+                    mono: SMARTLINK_FONT_META.mono.label,
+                  }}
+                  onChange={(next) => patchTheme("font", next as SmartlinkFont)}
+                  cols={4}
+                />
+              </DetailFold>
             </div>
           </EditorSection>
 
@@ -2086,21 +2016,6 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
                 disabled={theme.animation === "none"}
               />
             </div>
-          </EditorSection>
-
-          <EditorSection title="Аналитика" defaultOpen>
-            <SmartlinkAnalyticsPanel
-              apiPath={
-                isTools
-                  ? `/api/cabinet/tools/smartlinks/${encodeURIComponent(smartlinkId)}/analytics`
-                  : `/api/cabinet/smartlink/${encodeURIComponent(releaseKey)}/analytics`
-              }
-              exportPath={
-                isTools
-                  ? `/api/cabinet/tools/smartlinks/${encodeURIComponent(smartlinkId)}/analytics/export`
-                  : `/api/cabinet/smartlink/${encodeURIComponent(releaseKey)}/analytics/export`
-              }
-            />
           </EditorSection>
 
           <EditorSection title="Пиксели рекламы" defaultOpen={false}>

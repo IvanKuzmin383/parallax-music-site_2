@@ -122,7 +122,7 @@ export const SERVICE_PRICE_DEFS: readonly ServicePriceDef[] = [
   },
   {
     key: "radio",
-    title: "Радио (от)",
+    title: "Ротация на радио (от)",
     unitHint: "от",
     defaultPriceRub: RADIO_PRICE_RUB,
   },

@@ -205,7 +205,6 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
   const [addonYandexVideoshot, setAddonYandexVideoshot] = useState(false)
   const [addonYandexVideoshotFileUrl, setAddonYandexVideoshotFileUrl] = useState("")
   const [addonYandexVideoshotCreation, setAddonYandexVideoshotCreation] = useState(false)
-  const [addonYandexVideoavatar, setAddonYandexVideoavatar] = useState(false)
   const [addonSpotifyVideoshot, setAddonSpotifyVideoshot] = useState(false)
   const [addonLyricsSync, setAddonLyricsSync] = useState(false)
 
@@ -245,7 +244,6 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
       addonAiMasteringCount,
       addonYandexVideoshot,
       addonYandexVideoshotCreation,
-      addonYandexVideoavatar,
       addonSpotifyVideoshot,
       addonLyricsSync,
       addonLyricsSyncCount: Math.max(1, tracks.length || 1),
@@ -260,7 +258,6 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
     addonAiMasteringCount,
     addonYandexVideoshot,
     addonYandexVideoshotCreation,
-    addonYandexVideoavatar,
     addonSpotifyVideoshot,
     addonLyricsSync,
     tracks.length,
@@ -362,7 +359,6 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
     setAddonYandexVideoshot(Boolean(a?.yandexVideoshot?.enabled))
     setAddonYandexVideoshotFileUrl(a?.yandexVideoshot?.fileUrl ?? "")
     setAddonYandexVideoshotCreation(Boolean(a?.yandexVideoshotCreation?.enabled))
-    setAddonYandexVideoavatar(Boolean(a?.yandexVideoavatar?.enabled))
     setAddonSpotifyVideoshot(Boolean(a?.spotifyVideoshot?.enabled))
     setAddonLyricsSync(Boolean(a?.lyricsSync?.enabled))
     if (r.coverPath && r.id) {
@@ -497,7 +493,6 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
           }
         : undefined,
       yandexVideoshotCreation: addonYandexVideoshotCreation ? { enabled: true } : undefined,
-      yandexVideoavatar: addonYandexVideoavatar ? { enabled: true } : undefined,
       spotifyVideoshot: addonSpotifyVideoshot ? { enabled: true } : undefined,
       lyricsSync: addonLyricsSync
         ? { enabled: true, tracksCount: Math.max(1, tracks.length || 1) }
@@ -1666,9 +1661,6 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
         step: 5,
       })
     }
-    if (addonYandexVideoavatar) {
-      items.push({ ok: true, label: "Услуга", value: "Яндекс видеоаватар", step: 5 })
-    }
     if (addonSpotifyVideoshot) {
       items.push({ ok: true, label: "Услуга", value: "Spotify видеошот", step: 5 })
     }
@@ -1707,7 +1699,6 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
     addonYandexVideoshot,
     addonYandexVideoshotFileUrl,
     addonYandexVideoshotCreation,
-    addonYandexVideoavatar,
     addonSpotifyVideoshot,
     paymentTotal,
   ])
@@ -1868,16 +1859,18 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
                         }}
                         modifiersClassNames={{
                           occupied:
-                            "[&_button]:!bg-rose-500/40 [&_button]:!text-rose-50 [&_button]:!border [&_button]:!border-rose-500 [&_button]:!opacity-100 [&_button]:rounded-md [&_button]:line-through",
+                            "[&_button]:!bg-rose-500/25 [&_button]:!text-rose-900 [&_button]:!border [&_button]:!border-rose-500 [&_button]:!opacity-100 [&_button]:rounded-md [&_button]:line-through [[data-cabinet-theme=dark]_&_button]:!bg-rose-500/40 [[data-cabinet-theme=dark]_&_button]:!text-rose-50",
                           tierAccelerated:
-                            "[&_button]:!bg-emerald-500/30 [&_button]:!text-emerald-100 [&_button]:!border [&_button]:!border-emerald-500/80 [&_button]:rounded-md",
+                            "[&_button]:!bg-emerald-500/20 [&_button]:!text-emerald-900 [&_button]:!border [&_button]:!border-emerald-600/70 [&_button]:rounded-md [[data-cabinet-theme=dark]_&_button]:!bg-emerald-500/30 [[data-cabinet-theme=dark]_&_button]:!text-emerald-100 [[data-cabinet-theme=dark]_&_button]:!border-emerald-500/80",
                           tierFast:
-                            "[&_button]:!bg-sky-500/30 [&_button]:!text-sky-100 [&_button]:!border [&_button]:!border-sky-500/80 [&_button]:rounded-md",
+                            "[&_button]:!bg-sky-500/20 [&_button]:!text-sky-900 [&_button]:!border [&_button]:!border-sky-600/70 [&_button]:rounded-md [[data-cabinet-theme=dark]_&_button]:!bg-sky-500/30 [[data-cabinet-theme=dark]_&_button]:!text-sky-100 [[data-cabinet-theme=dark]_&_button]:!border-sky-500/80",
                           tierStandard:
-                            "[&_button]:!bg-orange-500/25 [&_button]:!text-orange-100 [&_button]:!border [&_button]:!border-orange-500/70 [&_button]:rounded-md",
+                            "[&_button]:!bg-orange-500/20 [&_button]:!text-orange-950 [&_button]:!border [&_button]:!border-orange-600/70 [&_button]:rounded-md [[data-cabinet-theme=dark]_&_button]:!bg-orange-500/25 [[data-cabinet-theme=dark]_&_button]:!text-orange-100 [[data-cabinet-theme=dark]_&_button]:!border-orange-500/70",
                         }}
                         classNames={{
                           today: "bg-transparent",
+                          disabled:
+                            "[&_button]:text-foreground/45 [&_button]:opacity-100 [[data-cabinet-theme=dark]_&_button]:text-muted-foreground [[data-cabinet-theme=dark]_&_button]:opacity-50",
                           selected:
                             "[&_button]:!bg-primary [&_button]:!text-primary-foreground [&_button]:!border-primary",
                         }}
@@ -1931,7 +1924,7 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
                       className="mt-2 space-y-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3"
                       data-wizard-field={wizardFieldId("accept-short-date")}
                     >
-                      <p className="text-xs text-amber-100/90">
+                      <p className="text-xs font-medium text-amber-950 [[data-cabinet-theme=dark]_&]:text-amber-100">
                         Площадки могут не успеть проверить и доставить релиз вовремя. Стандартный срок и
                         питчинг - минимум за 14 календарных дней
                       </p>
@@ -2048,7 +2041,7 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
                   </Button>
                 ) : null}
               </div>
-              <p className="text-sm text-amber-200">
+              <p className="text-sm text-amber-950 [[data-cabinet-theme=dark]_&]:text-amber-200">
                 JPEG или PNG, строго {COVER_REQUIRED_PX}×{COVER_REQUIRED_PX} px, до 20 MB.
               </p>
               <div data-wizard-field={wizardFieldId("cover-created-with-ai")}>
@@ -2400,8 +2393,6 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
           setAddonYandexVideoshotFileUrl={setAddonYandexVideoshotFileUrl}
           addonYandexVideoshotCreation={addonYandexVideoshotCreation}
           setAddonYandexVideoshotCreation={setAddonYandexVideoshotCreation}
-          addonYandexVideoavatar={addonYandexVideoavatar}
-          setAddonYandexVideoavatar={setAddonYandexVideoavatar}
           addonSpotifyVideoshot={addonSpotifyVideoshot}
           setAddonSpotifyVideoshot={setAddonSpotifyVideoshot}
           addonLyricsSync={addonLyricsSync}
@@ -2447,7 +2438,12 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
                     )}
                     <div className="min-w-0">
                       <span className="text-muted-foreground">{c.label}: </span>
-                      <span className={cn(!c.ok && "text-amber-200")}>
+                      <span
+                        className={cn(
+                          !c.ok &&
+                            "text-amber-950 [[data-cabinet-theme=dark]_&]:text-amber-200",
+                        )}
+                      >
                         {c.value ?? (c.ok ? "OK" : "Не заполнено")}
                       </span>
                     </div>

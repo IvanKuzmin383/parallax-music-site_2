@@ -4,7 +4,6 @@ import {
   Suspense,
   useCallback,
   useEffect,
-  useId,
   useRef,
   useState,
   type ReactNode,
@@ -15,9 +14,12 @@ import {
   ChevronDown,
   CircleHelp,
   Download,
+  FileAudio,
   Loader2,
   Pause,
   Play,
+  RefreshCw,
+  RotateCcw,
   Sparkles,
   Upload,
 } from "lucide-react"
@@ -53,6 +55,7 @@ import {
   isManualPreset,
   MANUAL_PRESET_ID,
   MASTERING_PRESETS,
+  PRESET_NEUTRAL,
   patchTouchesTone,
   type DensityLevel,
   type LoudnessLevel,
@@ -67,14 +70,7 @@ import {
   type ToolsMasteringEntitlement,
 } from "@/lib/tools-mastering-pricing"
 import { LiveMasteringEngine, type AbMode } from "@/lib/tools-mastering-live"
-import {
-  formatLufs,
-  formatTruePeak,
-  lufsBarLevel,
-  silentMeterReading,
-  truePeakBarLevel,
-  type MeterReading,
-} from "@/lib/tools-mastering-meter"
+import { silentMeterReading, type MeterReading } from "@/lib/tools-mastering-meter"
 import { renderMasteredWav } from "@/lib/tools-mastering-render"
 import { cn } from "@/lib/utils"
 
@@ -114,7 +110,7 @@ function LevelToggle<T extends string>({
   onChange: (v: T) => void
 }) {
   return (
-    <div className="space-y-2">
+    <div className="space-y-1.5">
       <div className="flex items-center gap-1.5">
         <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">
           {label}
@@ -124,7 +120,7 @@ function LevelToggle<T extends string>({
       <div
         role="radiogroup"
         aria-label={label}
-        className="grid gap-1 rounded-xl border border-border/70 bg-background/40 p-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]"
+        className="grid gap-0.5 rounded-lg border border-border/70 bg-muted/25 p-0.5"
         style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
       >
         {options.map((opt) => {
@@ -137,10 +133,10 @@ function LevelToggle<T extends string>({
               aria-checked={active}
               onClick={() => onChange(opt.id)}
               className={cn(
-                "rounded-lg px-2 py-2 text-center text-xs font-medium transition-all sm:text-[13px]",
+                "rounded-md px-2 py-1.5 text-center text-xs font-medium transition-colors sm:text-[13px]",
                 active
-                  ? "bg-primary text-primary-foreground shadow-[0_0_0_1px_color-mix(in_oklab,var(--primary)_55%,transparent),0_8px_18px_-10px_var(--primary)]"
-                  : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+                  ? "bg-background text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground",
               )}
             >
               {opt.label}
@@ -167,7 +163,7 @@ function formatKnobValue(value: number, unit?: string): string {
   return `${text}${unit ?? ""}`
 }
 
-/** VST-style rotary knob: drag vertically or use wheel / arrows. */
+/** Flat rotary knob: drag vertically or use wheel / arrows. */
 function RotaryKnob({
   label,
   tip,
@@ -189,11 +185,12 @@ function RotaryKnob({
   onChange: (v: number) => void
   disabled?: boolean
 }) {
-  const gradId = useId().replace(/:/g, "")
   const dragRef = useRef<{ startY: number; startValue: number } | null>(null)
   const t = max === min ? 0 : (value - min) / (max - min)
-  const angle = -135 + Math.min(1, Math.max(0, t)) * 270
-  const arcLen = 270 * (Math.PI / 180) * 40
+  const clampedT = Math.min(1, Math.max(0, t))
+  const angle = -135 + clampedT * 270
+  const arcR = 38
+  const arcLen = 270 * (Math.PI / 180) * arcR
 
   const applyFromDeltaY = (deltaY: number, startValue: number) => {
     if (disabled) return
@@ -205,11 +202,13 @@ function RotaryKnob({
   return (
     <div
       className={cn(
-        "flex w-[5.5rem] flex-col items-center gap-1.5 sm:w-[6rem]",
-        disabled && "pointer-events-none opacity-45"
+        "flex w-[4.75rem] flex-col items-center gap-1.5 sm:w-[5.25rem]",
+        disabled && "pointer-events-none opacity-45",
       )}
     >
-      <p className="tabular-nums text-[11px] font-medium text-primary">{formatKnobValue(value, unit)}</p>
+      <p className="tabular-nums text-[13px] font-semibold leading-none text-foreground">
+        {formatKnobValue(value, unit)}
+      </p>
       <div
         role="slider"
         tabIndex={disabled ? -1 : 0}
@@ -219,7 +218,7 @@ function RotaryKnob({
         aria-valuemax={max}
         aria-valuenow={value}
         aria-valuetext={formatKnobValue(value, unit)}
-        className="relative h-[4.25rem] w-[4.25rem] cursor-ns-resize touch-none select-none outline-none focus-visible:ring-2 focus-visible:ring-primary/50 sm:h-[4.75rem] sm:w-[4.75rem]"
+        className="relative h-16 w-16 cursor-ns-resize touch-none select-none outline-none focus-visible:ring-2 focus-visible:ring-primary/40 sm:h-[4.25rem] sm:w-[4.25rem]"
         onPointerDown={(e) => {
           if (disabled) return
           e.preventDefault()
@@ -259,61 +258,47 @@ function RotaryKnob({
           }
         }}
       >
-        <svg viewBox="0 0 100 100" className="h-full w-full drop-shadow-[0_6px_14px_rgba(0,0,0,0.45)]">
-          <defs>
-            <radialGradient id={gradId} cx="35%" cy="30%" r="70%">
-              <stop offset="0%" stopColor="var(--muted-foreground)" stopOpacity="0.35" />
-              <stop offset="55%" stopColor="var(--muted)" />
-              <stop offset="100%" stopColor="var(--card)" />
-            </radialGradient>
-          </defs>
+        <svg viewBox="0 0 100 100" className="h-full w-full">
           <circle
             cx="50"
             cy="50"
-            r="46"
-            fill="var(--card)"
+            r="44"
+            fill="var(--muted)"
+            fillOpacity="0.35"
             stroke="var(--border)"
-            strokeWidth="2"
+            strokeWidth="1.5"
           />
           <circle
             cx="50"
             cy="50"
-            r="40"
+            r={arcR}
             fill="none"
             stroke="var(--border)"
-            strokeWidth="5"
+            strokeWidth="4"
             strokeLinecap="round"
-            strokeDasharray={`${arcLen} ${2 * Math.PI * 40}`}
+            strokeDasharray={`${arcLen} ${2 * Math.PI * arcR}`}
             transform="rotate(135 50 50)"
           />
           <circle
             cx="50"
             cy="50"
-            r="40"
+            r={arcR}
             fill="none"
             stroke="var(--primary)"
-            strokeWidth="5"
+            strokeWidth="4"
             strokeLinecap="round"
-            strokeDasharray={`${t * arcLen} ${2 * Math.PI * 40}`}
+            strokeDasharray={`${clampedT * arcLen} ${2 * Math.PI * arcR}`}
             transform="rotate(135 50 50)"
-            className="opacity-90"
           />
-          <circle
-            cx="50"
-            cy="50"
-            r="32"
-            fill={`url(#${gradId})`}
-            stroke="var(--border)"
-            strokeWidth="1"
-          />
+          <circle cx="50" cy="50" r="28" fill="var(--card)" stroke="var(--border)" strokeWidth="1" />
           <g transform={`rotate(${angle} 50 50)`}>
-            <rect x="48" y="18" width="4" height="16" rx="2" fill="var(--primary)" />
-            <circle cx="50" cy="50" r="4" fill="var(--background)" />
+            <rect x="48.5" y="20" width="3" height="14" rx="1.5" fill="var(--foreground)" />
+            <circle cx="50" cy="50" r="3.5" fill="var(--foreground)" fillOpacity="0.85" />
           </g>
         </svg>
       </div>
       <div className="flex items-center justify-center gap-1 text-center">
-        <span className="text-[11px] font-medium leading-tight text-foreground/90">{label}</span>
+        <span className="text-[12px] font-medium leading-tight text-foreground/85">{label}</span>
         <HintIcon label={label} tip={tip} />
       </div>
     </div>
@@ -323,23 +308,81 @@ function RotaryKnob({
 function KnobGroup({
   title,
   hint,
+  onReset,
   children,
 }: {
   title: string
   hint: string
+  onReset?: () => void
   children: ReactNode
 }) {
   return (
-    <div className="rounded-xl border border-border/70 bg-gradient-to-b from-card/50 to-card/20 p-3 sm:p-4">
+    <div className="rounded-xl border border-border/70 bg-card/40 p-3 sm:p-4">
       <div className="mb-3 flex items-center gap-1.5 border-b border-border/50 pb-2">
         <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
           {title}
         </p>
         <HintIcon label={title} tip={hint} />
+        {onReset ? (
+          <button
+            type="button"
+            className="ml-auto inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
+            onClick={onReset}
+            aria-label={`Сбросить: ${title}`}
+          >
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden />
+            <span className="hidden sm:inline">Сброс</span>
+          </button>
+        ) : null}
       </div>
       <div className="flex w-full flex-wrap justify-center gap-x-3 gap-y-4 sm:justify-start sm:gap-x-4">
         {children}
       </div>
+    </div>
+  )
+}
+
+function ParamSlider({
+  label,
+  tip,
+  value,
+  min,
+  max,
+  step,
+  unit,
+  disabled = false,
+  onChange,
+}: {
+  label: string
+  tip: string
+  value: number
+  min: number
+  max: number
+  step: number
+  unit?: string
+  disabled?: boolean
+  onChange: (v: number) => void
+}) {
+  return (
+    <div className={cn("w-full space-y-1.5", disabled && "pointer-events-none opacity-45")}>
+      <div className="flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1 text-[12px] font-medium text-foreground/85">
+          {label}
+          <HintIcon label={label} tip={tip} />
+        </span>
+        <span className="tabular-nums text-[13px] font-semibold text-foreground">
+          {formatKnobValue(value, unit)}
+        </span>
+      </div>
+      <Slider
+        value={[value]}
+        min={min}
+        max={max}
+        step={step}
+        disabled={disabled}
+        aria-label={label}
+        onValueChange={(v) => onChange(v[0] ?? value)}
+      />
     </div>
   )
 }
@@ -373,68 +416,57 @@ function formatTime(sec: number): string {
   return `${m}:${s.toString().padStart(2, "0")}`
 }
 
-function CompactMeter({
-  label,
-  tip,
-  valueText,
-  fill,
-  hot,
-}: {
-  label: string
-  tip: string
-  valueText: string
-  fill: number
-  hot?: boolean
-}) {
-  const pct = Math.round(Math.min(1, Math.max(0, fill)) * 100)
-  return (
-    <div className="flex w-[6.5rem] shrink-0 flex-col gap-0.5">
-      <div className="flex items-center justify-between gap-1">
-        <span className="inline-flex items-center gap-0.5 text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">
-          {label}
-          <HintIcon label={label} tip={tip} />
-        </span>
-        <span
-          className={cn(
-            "tabular-nums text-[10px] font-semibold",
-            hot ? "text-primary" : "text-foreground"
-          )}
-        >
-          {valueText}
-        </span>
-      </div>
-      <div className="h-1 overflow-hidden rounded-full bg-muted">
-        <div
-          className={cn(
-            "h-full rounded-full transition-[width] duration-75",
-            hot ? "bg-primary" : "bg-primary/80"
-          )}
-          style={{ width: `${pct}%` }}
-        />
-      </div>
-    </div>
-  )
+function formatSampleRate(hz: number | null): string | null {
+  if (!hz || !Number.isFinite(hz) || hz <= 0) return null
+  const khz = hz / 1000
+  const label = Number.isInteger(khz)
+    ? `${khz}`
+    : khz.toLocaleString("ru-RU", { maximumFractionDigits: 1 })
+  return `${label} кГц`
 }
 
-function CompactLoudnessMeters({ reading, live }: { reading: MeterReading; live: boolean }) {
-  const lufsFill = live ? lufsBarLevel(reading.lufs) : 0
-  const tpFill = live ? truePeakBarLevel(reading.truePeakDb) : 0
+function TransportMeters({ reading, live }: { reading: MeterReading; live: boolean }) {
   const tpHot = live && reading.truePeakDb > -1
+  const lufsText =
+    live && reading.lufs > -69
+      ? reading.lufs.toLocaleString("ru-RU", { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+      : "-"
+  const tpText =
+    live && reading.truePeakDb > -69
+      ? `${reading.truePeakDb > 0 ? "+" : ""}${reading.truePeakDb.toLocaleString("ru-RU", {
+          minimumFractionDigits: 1,
+          maximumFractionDigits: 1,
+        })}`
+      : "-"
   return (
-    <div className="flex min-w-0 items-center gap-2.5">
-      <CompactMeter
-        label="LUFS"
-        tip="Моментальная громкость (примерно как на стриминге). Ориентир Spotify/Apple - около -14 LUFS."
-        valueText={formatLufs(reading.lufs, live)}
-        fill={lufsFill}
-      />
-      <CompactMeter
-        label="TP"
-        tip="True Peak (dBTP). Держите ниже -1 dBTP, чтобы на площадках не клиповало."
-        valueText={formatTruePeak(reading.truePeakDb, live)}
-        fill={tpFill}
-        hot={tpHot}
-      />
+    <div className="flex w-full shrink-0 items-start gap-4 sm:w-[150px]">
+      <div className="min-w-0 flex-1 space-y-0.5">
+        <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+          LUFS
+          <HintIcon
+            label="LUFS"
+            tip="Моментальная громкость (примерно как на стриминге). Ориентир Spotify/Apple - около -14 LUFS."
+          />
+        </span>
+        <p className="tabular-nums text-sm font-semibold leading-none text-foreground">{lufsText}</p>
+      </div>
+      <div className="min-w-0 flex-1 space-y-0.5">
+        <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+          TP
+          <HintIcon
+            label="TP"
+            tip="True Peak (dBTP). Держите ниже -1 dBTP, чтобы на площадках не клиповало."
+          />
+        </span>
+        <p
+          className={cn(
+            "tabular-nums text-sm font-semibold leading-none",
+            tpHot ? "text-primary" : "text-foreground",
+          )}
+        >
+          {tpText}
+        </p>
+      </div>
     </div>
   )
 }
@@ -446,6 +478,7 @@ function ToolsMasteringInner() {
   const scrubbingRef = useRef(false)
 
   const [file, setFile] = useState<File | null>(null)
+  const [sampleRateHz, setSampleRateHz] = useState<number | null>(null)
   const [params, setParams] = useState<MasteringParams>(DEFAULT_MASTERING_PARAMS)
   const [entitlement, setEntitlement] = useState<EntitlementState>(null)
   const [busy, setBusy] = useState(false)
@@ -566,6 +599,7 @@ function ToolsMasteringInner() {
     setCleanLabel("")
 
     setFile(picked)
+    setSampleRateHz(null)
     setError(null)
     setPlaying(false)
     setPlayhead(0)
@@ -586,6 +620,7 @@ function ToolsMasteringInner() {
       })
       eng.applyParams(params)
       setDuration(eng.duration)
+      setSampleRateHz(eng.getSourceBuffer()?.sampleRate ?? null)
       setLoadState("ready")
       setLoadPercent(100)
       setLoadPhase("Готово к мастерингу")
@@ -593,6 +628,7 @@ function ToolsMasteringInner() {
     } catch (e) {
       const message = e instanceof Error ? e.message : "Не удалось загрузить файл"
       setLoadState("error")
+      setSampleRateHz(null)
       setError(message)
       toast.error(message)
     }
@@ -921,14 +957,30 @@ function ToolsMasteringInner() {
   const needsPurchase = Boolean(entitlement && !entitlement.canDownload)
   const downloadPriceRub = entitlement?.priceRub ?? TOOLS_MASTERING_DOWNLOAD_PRICE_RUB
   const downloadLabel = (() => {
-    const base = aiCleanActive ? "Скачать очищенный WAV" : "Скачать master WAV"
+    const base = aiCleanActive ? "Скачать очищенный WAV" : "Скачать мастер"
     if (!entitlement) return base
     if (entitlement.freeAvailable) return `${base} бесплатно`
     if (needsPurchase) {
-      return `Скачать (${downloadPriceRub} р)`
+      return `Скачать · ${downloadPriceRub.toLocaleString("ru-RU")} ₽`
     }
     return base
   })()
+
+  const sampleRateLabel = formatSampleRate(sampleRateHz)
+  const fileMetaLabel = (() => {
+    if (aiCleanBusy) return cleanLabel || "Очистка…"
+    if (loadState === "loading") return loadPhase || "Загрузка…"
+    if (loadState === "error") return "Ошибка загрузки"
+    if (file && loadState === "ready") {
+      return sampleRateLabel ? `WAV · ${sampleRateLabel}` : "WAV"
+    }
+    if (file) return "WAV"
+    return "Выберите WAV"
+  })()
+
+  const abTip = aiCleanActive
+    ? "Оригинал - исходник, Мастер - финальная версия после спектральной очистки. Крутилки меняют мастер сразу."
+    : "Оригинал - исходник, Мастер - обработанная версия. Крутилки меняют мастер сразу."
 
   return (
     <div className="flex w-full min-w-0 max-w-none flex-col gap-4">
@@ -940,7 +992,11 @@ function ToolsMasteringInner() {
           <ArrowLeft className="h-4 w-4" />
           К инструментам
         </Link>
-        <PageHeader title="Онлайн-мастеринг" className="mb-0 items-center sm:mb-0 sm:items-center">
+        <PageHeader
+          title="Онлайн-мастеринг"
+          description="Загрузите трек, сравните оригинал и мастер, затем скачайте готовую версию"
+          className="mb-0 items-center sm:mb-0 sm:items-center"
+        >
           <Button
             type="button"
             size="sm"
@@ -954,19 +1010,6 @@ function ToolsMasteringInner() {
             </Link>
           </Button>
         </PageHeader>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center rounded-md border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-xs font-medium text-amber-100">
-            Хранение {TOOLS_MASTERING_FILE_TTL_DAYS} дней
-          </span>
-          <p className="text-xs text-muted-foreground">
-            После скачивания копия {TOOLS_MASTERING_FILE_TTL_DAYS} дней лежит в{" "}
-            <Link href="/cabinet/orders" className="text-foreground underline underline-offset-2 hover:text-primary">
-              Заказах
-            </Link>
-            {" "}
-            - оттуда можно скачать снова без оплаты.
-          </p>
-        </div>
       </div>
 
       <input
@@ -977,91 +1020,101 @@ function ToolsMasteringInner() {
         onChange={(e) => void onPickFile(e.target.files?.[0] ?? null)}
       />
 
-      <div className="sticky top-0 z-20 w-full min-w-0 rounded-lg border border-border/70 bg-background/92 px-3 py-2.5 shadow-[0_8px_24px_rgba(0,0,0,0.28)] backdrop-blur-xl supports-[backdrop-filter]:bg-background/80 sm:px-4">
-        <div className="flex min-w-0 flex-col gap-2">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-8 shrink-0"
-              onClick={() => fileInputRef.current?.click()}
-            >
-              <Upload className="mr-1.5 h-3.5 w-3.5" />
-              {file ? "Файл" : "WAV"}
-            </Button>
-            <span
-              className={cn(
-                "min-w-0 max-w-[9rem] truncate text-xs sm:max-w-[14rem]",
-                playbackReady
-                  ? "text-emerald-400"
-                  : aiCleanBusy
-                    ? "text-amber-400"
-                    : "text-muted-foreground"
-              )}
-              title={file?.name}
-            >
-              {aiCleanBusy
-                ? "Очистка…"
-                : loadState === "ready"
-                  ? file?.name || "Готово"
-                  : file
-                    ? file.name
-                    : "Файл не выбран"}
-            </span>
-
-            <div className="hidden h-5 w-px shrink-0 bg-border sm:block" aria-hidden />
-
-            <div className="inline-flex shrink-0 rounded-md border border-border p-0.5">
-              <button
-                type="button"
-                className={cn(
-                  "rounded px-2 py-1 text-[11px] font-semibold",
-                  abMode === "A"
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:text-foreground"
-                )}
-                onClick={() => switchAb("A")}
-                disabled={!playbackReady}
-              >
-                A
-              </button>
-              <button
-                type="button"
-                className={cn(
-                  "rounded px-2 py-1 text-[11px] font-semibold",
-                  abMode === "B"
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:text-foreground"
-                )}
-                onClick={() => switchAb("B")}
-                disabled={!playbackReady}
-              >
-                B
-              </button>
-            </div>
-            <HintIcon
-              label="A/B"
-              tip={
-                aiCleanActive
-                  ? "A - исходник, B - финальный мастер после спектральной очистки. Крутилки меняют B сразу."
-                  : "A - исходник, B - мастер. Крутилки меняют звук сразу в режиме B."
-              }
-            />
-
-            <div className="hidden h-5 w-px shrink-0 bg-border md:block" aria-hidden />
-
+      <div className="sticky top-0 z-20 w-full min-w-0 rounded-xl border border-border/70 bg-background/92 px-3 py-3 shadow-[0_8px_24px_rgba(0,0,0,0.28)] backdrop-blur-xl supports-[backdrop-filter]:bg-background/80 sm:px-4">
+        <div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-center lg:gap-4">
+          {/* Файл */}
+          <div className="flex w-full min-w-0 shrink-0 items-center gap-2.5 lg:w-[240px]">
             <button
               type="button"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground disabled:opacity-40"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground"
+              onClick={() => fileInputRef.current?.click()}
+              aria-label={file ? "Заменить файл" : "Загрузить WAV"}
+            >
+              <FileAudio className="h-4 w-4" aria-hidden />
+            </button>
+            <div className="min-w-0 flex-1">
+              <p
+                className={cn(
+                  "truncate text-sm font-medium leading-tight",
+                  playbackReady
+                    ? "text-foreground"
+                    : aiCleanBusy
+                      ? "text-amber-700 [[data-cabinet-theme=dark]_&]:text-amber-300"
+                      : "text-muted-foreground",
+                )}
+                title={file?.name}
+              >
+                {file?.name || "Файл не выбран"}
+              </p>
+              <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{fileMetaLabel}</p>
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
+              onClick={() => fileInputRef.current?.click()}
+              aria-label={file ? "Заменить WAV" : "Выбрать WAV"}
+            >
+              {file ? <RefreshCw className="h-3.5 w-3.5" /> : <Upload className="h-3.5 w-3.5" />}
+            </Button>
+          </div>
+
+          <div className="hidden h-12 w-px shrink-0 bg-border lg:block" aria-hidden />
+
+          {/* Плеер + A/B */}
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <div
+                className="inline-flex rounded-md border border-border bg-muted/30 p-0.5"
+                role="group"
+                aria-label="Сравнение оригинал и мастер"
+              >
+                <button
+                  type="button"
+                  className={cn(
+                    "rounded px-2.5 py-1 text-[11px] font-semibold transition-colors",
+                    abMode === "A"
+                      ? "bg-background text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                  onClick={() => switchAb("A")}
+                  disabled={!playbackReady}
+                >
+                  A · Оригинал
+                </button>
+                <button
+                  type="button"
+                  className={cn(
+                    "rounded px-2.5 py-1 text-[11px] font-semibold transition-colors",
+                    abMode === "B"
+                      ? "bg-background text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                  onClick={() => switchAb("B")}
+                  disabled={!playbackReady}
+                >
+                  B · Мастер
+                </button>
+              </div>
+              <HintIcon label="A/B" tip={abTip} />
+            </div>
+
+            <div className="flex min-w-0 items-center gap-2.5">
+              <button
+                type="button"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground disabled:opacity-40"
                 disabled={!playbackReady}
                 aria-label={playing ? "Пауза" : "Воспроизвести"}
                 onClick={() => void togglePlay()}
               >
-              {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5 translate-x-px" />}
-            </button>
-            <div className="flex w-full min-w-[10rem] max-w-md flex-1 basis-[12rem] items-center gap-2">
-              <span className="w-8 shrink-0 text-right text-[10px] tabular-nums text-muted-foreground">
+                {playing ? (
+                  <Pause className="h-3.5 w-3.5" />
+                ) : (
+                  <Play className="h-3.5 w-3.5 translate-x-px" />
+                )}
+              </button>
+              <span className="w-8 shrink-0 text-right text-[11px] tabular-nums text-muted-foreground">
                 {formatTime(playhead)}
               </span>
               <Slider
@@ -1071,7 +1124,7 @@ function ToolsMasteringInner() {
                 step={0.01}
                 disabled={!playbackReady || duration <= 0}
                 aria-label="Позиция воспроизведения"
-                className="flex-1"
+                className="min-w-0 flex-1"
                 onValueChange={(value) => {
                   scrubbingRef.current = true
                   setPlayhead(value[0] ?? 0)
@@ -1081,96 +1134,101 @@ function ToolsMasteringInner() {
                   void seekTo(value[0] ?? 0)
                 }}
               />
-              <span className="w-8 shrink-0 text-[10px] tabular-nums text-muted-foreground">
+              <span className="w-8 shrink-0 text-[11px] tabular-nums text-muted-foreground">
                 {formatTime(duration)}
               </span>
             </div>
-
-            <div className="hidden h-5 w-px shrink-0 bg-border lg:block" aria-hidden />
-
-            <CompactLoudnessMeters reading={meter} live={playing && playbackReady} />
-
-            <div className="flex shrink-0 flex-col items-stretch gap-1.5 sm:items-end">
-              {busy && renderLabel ? (
-                <div className="w-full min-w-[10rem] space-y-1 sm:w-44">
-                  <div className="flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
-                    <span className="truncate">{renderLabel}</span>
-                    <span className="tabular-nums">{renderPercent}%</span>
-                  </div>
-                  <Progress value={renderPercent} className="h-1.5" />
-                </div>
-              ) : aiCleanBusy ? (
-                <div className="w-full min-w-[10rem] space-y-1 sm:w-44">
-                  <div className="flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
-                    <span className="truncate">{cleanLabel || "Очистка…"}</span>
-                    <span className="tabular-nums">{cleanPercent}%</span>
-                  </div>
-                  <Progress value={cleanPercent} className="h-1.5" />
-                </div>
-              ) : null}
-              <Button
-                type="button"
-                size="sm"
-                className="h-8 shrink-0"
-                onClick={() => {
-                  if (aiCleanActive && cleanState !== "ready") {
-                    toast.message("Дождитесь очистки - потом оплатите и скачайте то, что слышите")
-                    return
-                  }
-                  if (needsPurchase) {
-                    setPayDialogOpen(true)
-                    return
-                  }
-                  void handleDownload()
-                }}
-                disabled={
-                  paying ||
-                  busy ||
-                  !playbackReady ||
-                  (aiCleanActive && cleanState !== "ready")
-                }
-              >
-                {busy || paying ? (
-                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                ) : needsPurchase ? null : (
-                  <Download className="mr-1.5 h-3.5 w-3.5" />
-                )}
-                {downloadLabel}
-              </Button>
-            </div>
           </div>
 
-          {loadState === "loading" ? (
-            <div className="space-y-1">
-              <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                <span>{loadPhase}</span>
-                <span className="tabular-nums">{loadPercent}%</span>
+          <div className="hidden h-12 w-px shrink-0 bg-border lg:block" aria-hidden />
+
+          {/* Метрики */}
+          <TransportMeters reading={meter} live={playing && playbackReady} />
+
+          {/* Скачать */}
+          <div className="flex w-full shrink-0 flex-col gap-1.5 lg:w-[190px]">
+            {busy && renderLabel ? (
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
+                  <span className="truncate">{renderLabel}</span>
+                  <span className="tabular-nums">{renderPercent}%</span>
+                </div>
+                <Progress value={renderPercent} className="h-1.5" />
               </div>
-              <Progress value={loadPercent} className="h-1" />
-            </div>
-          ) : null}
-
-          {aiCleanBusy ? (
-            <div className="space-y-1">
-              <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                <span>{cleanLabel || "Спектральная очистка…"}</span>
-                <span className="tabular-nums">{cleanPercent}%</span>
+            ) : aiCleanBusy ? (
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
+                  <span className="truncate">{cleanLabel || "Очистка…"}</span>
+                  <span className="tabular-nums">{cleanPercent}%</span>
+                </div>
+                <Progress value={cleanPercent} className="h-1.5" />
               </div>
-              <Progress value={cleanPercent} className="h-1" />
-            </div>
-          ) : null}
-
-          {error ? <p className="text-xs text-destructive">{error}</p> : null}
-
-          <p className="text-[11px] text-muted-foreground">
-            {aiCleanActive
-              ? cleanState === "ready"
-                ? "Режим B - финальный мастер (очистка + цепочка). A - исходник. Настройки меняют B сразу."
-                : "После очистки в режиме B будет слышен финальный мастер до оплаты и скачивания."
-              : "Настройки меняют звук сразу в режиме B"}
-          </p>
+            ) : null}
+            <Button
+              type="button"
+              size="sm"
+              className="h-9 w-full shrink-0"
+              onClick={() => {
+                if (aiCleanActive && cleanState !== "ready") {
+                  toast.message("Дождитесь очистки - потом оплатите и скачайте то, что слышите")
+                  return
+                }
+                if (needsPurchase) {
+                  setPayDialogOpen(true)
+                  return
+                }
+                void handleDownload()
+              }}
+              disabled={
+                paying ||
+                busy ||
+                !playbackReady ||
+                (aiCleanActive && cleanState !== "ready")
+              }
+            >
+              {busy || paying ? (
+                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Download className="mr-1.5 h-3.5 w-3.5" />
+              )}
+              {downloadLabel}
+            </Button>
+          </div>
         </div>
+
+        {loadState === "loading" ? (
+          <div className="mt-3 space-y-1">
+            <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+              <span>{loadPhase}</span>
+              <span className="tabular-nums">{loadPercent}%</span>
+            </div>
+            <Progress value={loadPercent} className="h-1" />
+          </div>
+        ) : null}
+
+        {aiCleanBusy && !(busy && renderLabel) ? (
+          <div className="mt-3 space-y-1 lg:hidden">
+            <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+              <span>{cleanLabel || "Спектральная очистка…"}</span>
+              <span className="tabular-nums">{cleanPercent}%</span>
+            </div>
+            <Progress value={cleanPercent} className="h-1" />
+          </div>
+        ) : null}
+
+        {error ? <p className="mt-2 text-xs text-destructive">{error}</p> : null}
       </div>
+
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        После оплаты мастер доступен для повторного скачивания в разделе{" "}
+        <Link
+          href="/cabinet/orders"
+          className="text-foreground underline underline-offset-2 hover:text-primary"
+        >
+          Заказы
+        </Link>{" "}
+        в течение {TOOLS_MASTERING_FILE_TTL_DAYS} дней
+      </p>
 
       <div className="min-w-0 space-y-3">
           <Collapsible open={presetsOpen} onOpenChange={setPresetsOpen}>
@@ -1215,28 +1273,28 @@ function ToolsMasteringInner() {
                 <div className="space-y-4 border-t border-border px-4 py-4">
                   <p className="text-xs text-muted-foreground">
                     По умолчанию без характера - звук почти как исходник. Выберите стиль или доведите
-                    крутилками ниже.
+                    крутилками ниже
                   </p>
                   <div className="grid gap-3 lg:grid-cols-2">
                     <KnobGroup
                       title="Характер"
                       hint='Готовый стиль мастеринга. "Без характера" - ручной режим: тон не подменяется пресетом. Интенсивность работает только у готовых стилей.'
+                      onReset={() =>
+                        setParams((prev) => applyPreset(MANUAL_PRESET_ID, prev, 0))
+                      }
                     >
                       <div className="flex w-full flex-col gap-3">
-                        <div className="grid w-full grid-cols-2 gap-2">
+                        <div className="grid w-full grid-cols-2 gap-1.5">
                           {MASTERING_PRESETS.map((preset) => {
                             const active = params.presetId === preset.id
-                            const manual = isManualPreset(preset.id)
-                            const aiClean = isAiCleanPreset(preset.id)
                             return (
                               <div
                                 key={preset.id}
                                 className={cn(
-                                  "group relative flex min-h-[3.25rem] items-start gap-1 rounded-xl border px-2.5 py-2.5 transition-all",
+                                  "group relative flex min-h-[2.5rem] items-center gap-1 rounded-lg border px-2 py-1.5 transition-colors",
                                   active
-                                    ? "border-primary bg-primary/15 shadow-[0_0_0_1px_color-mix(in_oklab,var(--primary)_40%,transparent),0_10px_24px_-14px_var(--primary)]"
-                                    : "border-border/70 bg-background/35 hover:border-primary/40 hover:bg-muted/30",
-                                  (manual || aiClean) && "col-span-2"
+                                    ? "border-primary/55 bg-primary/10"
+                                    : "border-border/70 bg-background/35 hover:border-border hover:bg-muted/30",
                                 )}
                               >
                                 <button
@@ -1246,11 +1304,11 @@ function ToolsMasteringInner() {
                                       applyPreset(
                                         preset.id,
                                         prev,
-                                        isManualPreset(preset.id) ? 0 : prev.presetAmount || 100
-                                      )
+                                        isManualPreset(preset.id) ? 0 : prev.presetAmount || 100,
+                                      ),
                                     )
                                   }
-                                  className="absolute inset-0 rounded-xl"
+                                  className="absolute inset-0 rounded-lg"
                                   aria-pressed={active}
                                   aria-label={`Пресет ${preset.label}`}
                                 />
@@ -1259,26 +1317,20 @@ function ToolsMasteringInner() {
                                     "pointer-events-none relative z-[1] flex-1 px-0.5 text-left text-[13px] font-medium leading-snug",
                                     active
                                       ? "text-foreground"
-                                      : "text-muted-foreground group-hover:text-foreground"
+                                      : "text-muted-foreground group-hover:text-foreground",
                                   )}
                                 >
                                   {preset.label}
                                 </span>
-                                <span className="relative z-[1] mt-0.5 shrink-0">
+                                <span className="relative z-[1] shrink-0">
                                   <HintIcon label={preset.label} tip={preset.hint} />
                                 </span>
-                                {active ? (
-                                  <span
-                                    className="pointer-events-none absolute inset-x-3 bottom-1.5 h-px bg-gradient-to-r from-transparent via-primary/80 to-transparent"
-                                    aria-hidden
-                                  />
-                                ) : null}
                               </div>
                             )
                           })}
                         </div>
-                        <div className="flex items-center justify-center gap-4 border-t border-border/40 pt-3 sm:justify-start">
-                          <RotaryKnob
+                        <div className="space-y-1.5 border-t border-border/40 pt-3">
+                          <ParamSlider
                             label="Интенсивность"
                             tip='Насколько сильно применён выбранный характер. В режиме "Без характера" не используется - крутите тонкую настройку.'
                             value={params.presetAmount}
@@ -1291,7 +1343,7 @@ function ToolsMasteringInner() {
                               setParams((prev) => applyPresetAmount(prev, presetAmount))
                             }
                           />
-                          <p className="max-w-[12rem] text-[11px] leading-snug text-muted-foreground">
+                          <p className="text-[11px] leading-snug text-muted-foreground">
                             {isManualPreset(params.presetId)
                               ? "Характер выключен. Настраивайте EQ, компрессор и окрас вручную ниже."
                               : aiCleanActive
@@ -1300,14 +1352,14 @@ function ToolsMasteringInner() {
                           </p>
                         </div>
                         {aiCleanActive ? (
-                          <div className="rounded-lg border border-primary/30 bg-primary/10 px-3 py-2.5 text-[12px] leading-snug text-foreground/90">
+                          <div className="rounded-lg border border-border bg-muted/25 px-3 py-2.5 text-[12px] leading-snug text-foreground/90">
                             <p className="font-medium">Очистка AI-фонограмм</p>
                             <p className="mt-1 text-muted-foreground">
                               Спектральный шаг считается в фоне сразу после выбора режима (до{" "}
                               {Math.round(AI_CLEAN_LIMITS.maxDurationSec / 60)} мин на длинных
                               треках). В режиме B слышен финальный мастер до оплаты и скачивания; A
                               - исходник. Автоматика может чуть задеть тихие детали - перед релизом
-                              послушайте файл.
+                              послушайте файл
                             </p>
                           </div>
                         ) : null}
@@ -1317,43 +1369,45 @@ function ToolsMasteringInner() {
                     <KnobGroup
                       title="Уровни"
                       hint="Громкость (цель + подстройка), плотность динамики и сглаживание резкости."
+                      onReset={() =>
+                        patchParams({
+                          loudness: DEFAULT_MASTERING_PARAMS.loudness,
+                          density: DEFAULT_MASTERING_PARAMS.density,
+                          smooth: DEFAULT_MASTERING_PARAMS.smooth,
+                          outputGainDb: DEFAULT_MASTERING_PARAMS.outputGainDb,
+                          magicMakeup: DEFAULT_MASTERING_PARAMS.magicMakeup,
+                        })
+                      }
                     >
-                      <div className="flex w-full flex-col gap-3.5">
-                        <div className="space-y-3 rounded-lg border border-border/50 bg-muted/15 p-3">
-                          <LevelToggle<LoudnessLevel>
-                            label="Громкость"
-                            tip='Цель громкости мастера. При включённой автогромкости под эту цель подбирается уровень. Тише - спокойнее, Громче - ближе к стриминговому "громкому" звуку.'
-                            value={params.loudness}
-                            options={[
-                              { id: "low", label: "Тише" },
-                              { id: "med", label: "Норма" },
-                              { id: "high", label: "Громче" },
-                            ]}
-                            onChange={(loudness) => patchParams({ loudness })}
+                      <div className="flex w-full flex-col gap-3">
+                        <LevelToggle<LoudnessLevel>
+                          label="Громкость"
+                          tip='Цель громкости мастера. При включённой автогромкости под эту цель подбирается уровень. Тише - спокойнее, Громче - ближе к стриминговому "громкому" звуку.'
+                          value={params.loudness}
+                          options={[
+                            { id: "low", label: "Тише" },
+                            { id: "med", label: "Норма" },
+                            { id: "high", label: "Громче" },
+                          ]}
+                          onChange={(loudness) => patchParams({ loudness })}
+                        />
+                        <div className="space-y-2 rounded-lg border border-border/50 bg-muted/15 p-3">
+                          <ParamSlider
+                            label="Подстройка"
+                            tip="Ручная добавка к громкости (дБ). Работает вместе с целью Тише/Норма/Громче и автогромкостью."
+                            value={params.outputGainDb}
+                            min={-12}
+                            max={12}
+                            step={0.5}
+                            unit=" dB"
+                            onChange={(outputGainDb) => patchParams({ outputGainDb })}
                           />
-                          <div className="flex flex-wrap items-center gap-4 border-t border-border/40 pt-3">
-                            <RotaryKnob
-                              label="Подстройка"
-                              tip="Ручная добавка к громкости (дБ). Работает вместе с целью Тише/Норма/Громче и автогромкостью."
-                              value={params.outputGainDb}
-                              min={-12}
-                              max={12}
-                              step={0.5}
-                              unit=" dB"
-                              onChange={(outputGainDb) => patchParams({ outputGainDb })}
-                            />
-                            <div className="flex min-w-[10rem] flex-col justify-center gap-2">
-                              <HintCheckbox
-                                label="Автогромкость"
-                                tip="Подгоняет уровень под выбранную цель (Тише / Норма / Громче), чтобы разные треки звучали похоже по силе. Крутилка Подстройка добавляется сверху."
-                                checked={params.magicMakeup}
-                                onCheckedChange={(magicMakeup) => patchParams({ magicMakeup })}
-                              />
-                              <p className="max-w-[14rem] text-[11px] leading-snug text-muted-foreground">
-                                Тише / Норма / Громче - цель. Подстройка и автогромкость - к ней.
-                              </p>
-                            </div>
-                          </div>
+                          <HintCheckbox
+                            label="Автогромкость"
+                            tip="Подгоняет уровень под выбранную цель (Тише / Норма / Громче), чтобы разные треки звучали похоже по силе. Подстройка добавляется сверху."
+                            checked={params.magicMakeup}
+                            onCheckedChange={(magicMakeup) => patchParams({ magicMakeup })}
+                          />
                         </div>
                         <LevelToggle<DensityLevel>
                           label="Плотность"
@@ -1428,12 +1482,20 @@ function ToolsMasteringInner() {
                 <div className="space-y-4 border-t border-border px-4 py-4">
                   <p className="text-xs text-muted-foreground">
                     Тяните крутилки вверх/вниз или крутите колесом мыши. В режиме "Без характера"
-                    здесь основной контроль звука: тон, динамика, окрас, лимитер.
+                    здесь основной контроль звука: тон, динамика, окрас, лимитер
                   </p>
                   <div className="grid gap-3 lg:grid-cols-2">
                     <KnobGroup
                       title="Тон / EQ"
                       hint="Баланс частот: обрезка гула, низ, середина и яркость верха."
+                      onReset={() =>
+                        patchParams({
+                          hpfHz: PRESET_NEUTRAL.hpfHz,
+                          lfShelfDb: PRESET_NEUTRAL.lfShelfDb,
+                          mfPeakDb: PRESET_NEUTRAL.mfPeakDb,
+                          hfShelfDb: PRESET_NEUTRAL.hfShelfDb,
+                        })
+                      }
                     >
                       <RotaryKnob
                         label="Обрезка низа"
@@ -1480,6 +1542,14 @@ function ToolsMasteringInner() {
                     <KnobGroup
                       title="Динамика"
                       hint='Компрессор: порог, сила, атака и восстановление - как громкость "прижимается".'
+                      onReset={() =>
+                        patchParams({
+                          thresholdDb: PRESET_NEUTRAL.thresholdDb,
+                          ratio: PRESET_NEUTRAL.ratio,
+                          attackMs: PRESET_NEUTRAL.attackMs,
+                          releaseMs: PRESET_NEUTRAL.releaseMs,
+                        })
+                      }
                     >
                       <RotaryKnob
                         label="Порог"
@@ -1525,6 +1595,12 @@ function ToolsMasteringInner() {
                     <KnobGroup
                       title="Окрас"
                       hint='Ширина стерео и насыщенность - объём и "тепло" звука.'
+                      onReset={() =>
+                        patchParams({
+                          stereoWidth: PRESET_NEUTRAL.stereoWidth,
+                          saturation: PRESET_NEUTRAL.saturation,
+                        })
+                      }
                     >
                       <RotaryKnob
                         label="Стерео"
@@ -1549,6 +1625,13 @@ function ToolsMasteringInner() {
                     <KnobGroup
                       title="Лимитер"
                       hint="Потолок громкости и финальные опции перед скачиванием."
+                      onReset={() =>
+                        patchParams({
+                          ceilingDb: PRESET_NEUTRAL.ceilingDb,
+                          softClip: PRESET_NEUTRAL.softClip,
+                          monoBass: PRESET_NEUTRAL.monoBass,
+                        })
+                      }
                     >
                       <RotaryKnob
                         label="Потолок"
@@ -1598,7 +1681,7 @@ function ToolsMasteringInner() {
             <DialogDescription>
               Бесплатное скачивание уже использовано. Оплатите{" "}
               {downloadPriceRub} ₽ с баланса кабинета за одно дополнительное
-              скачивание.
+              скачивание
             </DialogDescription>
           </DialogHeader>
           <CabinetApplyCouponControl

@@ -51,8 +51,8 @@ const INCLUDE_CARDS = [
   },
   {
     icon: Library,
-    title: "Трек в БизнесЗвуке",
-    body: "Добавим согласованный трек в каталог сервиса, где музыку используют для коммерческих пространств.",
+    title: "Трек в каталоге",
+    body: "Добавим согласованный трек в каталог фоновой музыки для коммерческих пространств.",
   },
   {
     icon: BarChart3,
@@ -108,7 +108,7 @@ const PLAY_PRESETS = [1000, 10_000, 100_000] as const
 const FAQ_ITEMS = [
   {
     q: "Что именно входит в 5 000 ₽?",
-    a: "Проверка прав, добавление одного согласованного трека в каталог БизнесЗвука, статистика прослушиваний и начисления роялти.",
+    a: "Проверка прав, добавление одного согласованного трека в каталог фоновой музыки, статистика прослушиваний и начисления роялти.",
   },
   {
     q: "Будут ли мой трек обязательно включать?",
@@ -149,7 +149,7 @@ function scrollToId(id: string) {
   el.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" })
 }
 
-function BiznesZvukCatalogSample() {
+function BusinessMusicCatalogSample() {
   return (
     <div className="mx-auto w-full max-w-[22rem]">
       <div className="relative overflow-visible px-1 py-2 sm:px-2">
@@ -177,8 +177,8 @@ function BiznesZvukCatalogSample() {
 
           <div className="relative z-[1] flex min-h-[17rem] flex-col justify-between p-4 text-white sm:min-h-[18.5rem]">
             <div className="min-w-0">
-              <p className="text-sm font-bold tracking-tight">БизнесЗвук</p>
-              <p className="mt-0.5 text-[11px] text-white/75">Каталог фоновой музыки</p>
+              <p className="text-sm font-bold tracking-tight">Музыка для бизнеса</p>
+              <p className="mt-0.5 text-[11px] text-white/75">Фоновое вещание</p>
             </div>
 
             <div className="rounded-[12px] bg-black/45 p-3 backdrop-blur-[2px]">
@@ -241,7 +241,6 @@ function BusinessMusicLandingInner({ service }: { service: ServiceCatalogEntry }
   const [comment, setComment] = useState("")
   const [fieldErrors, setFieldErrors] = useState<{
     releaseId?: string
-    comment?: string
   }>({})
   const [submitting, setSubmitting] = useState<"card" | "balance" | null>(null)
   const [applyCoupon, setApplyCoupon] = useState(false)
@@ -316,16 +315,13 @@ function BusinessMusicLandingInner({ service }: { service: ServiceCatalogEntry }
       return
     }
 
-    const nextErrors: { releaseId?: string; comment?: string } = {}
+    const nextErrors: { releaseId?: string } = {}
     if (!selectedRelease) {
       nextErrors.releaseId = "Выберите релиз из загруженных в кабинете"
     }
-    if (!comment.trim() || comment.trim().length < 2) {
-      nextErrors.comment = "Заполните комментарий к заказу"
-    }
     setFieldErrors(nextErrors)
     if (Object.keys(nextErrors).length > 0) {
-      toast.error(nextErrors.releaseId || nextErrors.comment || "Заполните поля")
+      toast.error(nextErrors.releaseId || "Заполните поля")
       scrollToId("bm-order")
       return
     }
@@ -388,18 +384,18 @@ function BusinessMusicLandingInner({ service }: { service: ServiceCatalogEntry }
       <section className="grid items-center gap-8 lg:grid-cols-[minmax(0,0.55fr)_minmax(0,0.45fr)] lg:gap-10">
         <div className="min-w-0 space-y-5">
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-            Музыка для бизнеса · БизнесЗвук
+            Музыка для бизнеса · фоновое вещание
           </p>
           <h1 className="text-[2.25rem] font-bold leading-[1.08] tracking-tight break-words sm:text-4xl md:text-5xl lg:text-[3.4rem]">
             <span className="text-foreground">Ваш трек - </span>
             <br className="hidden md:block" />
             <span className="text-foreground">в музыке </span>
             <br className="hidden md:block" />
-            <span className="text-[#F21D43]">для бизнеса.</span>
+            <span className="text-[#F21D43]">для бизнеса</span>
           </h1>
           <p className="max-w-xl text-[15px] leading-relaxed text-muted-foreground md:text-base">
             Откройте для музыки ещё один канал использования. Добавим трек в каталог фоновой музыки
-            БизнесЗвука после проверки прав - со статистикой и начислением роялти.
+            после проверки прав - со статистикой и начислением роялти
           </p>
 
           <div className="space-y-1">
@@ -433,7 +429,7 @@ function BusinessMusicLandingInner({ service }: { service: ServiceCatalogEntry }
         </div>
 
         <div className="min-w-0 overflow-x-hidden pt-1 lg:pt-0">
-          <BiznesZvukCatalogSample />
+          <BusinessMusicCatalogSample />
         </div>
       </section>
 
@@ -443,7 +439,7 @@ function BusinessMusicLandingInner({ service }: { service: ServiceCatalogEntry }
           <h2 className="text-2xl font-semibold tracking-tight md:text-[1.75rem]">
             Что вы получаете
           </h2>
-          <p className="max-w-2xl text-[15px] text-muted-foreground">Один трек. Три составляющие услуги.</p>
+          <p className="max-w-2xl text-[15px] text-muted-foreground">Один трек. Три составляющие услуги</p>
         </div>
         <div className="grid gap-3 md:grid-cols-3">
           {INCLUDE_CARDS.map((card) => {
@@ -512,11 +508,11 @@ function BusinessMusicLandingInner({ service }: { service: ServiceCatalogEntry }
             {rateLabel} ₽ за прослушивание
           </p>
           <h2 className="text-2xl font-semibold tracking-tight md:text-[1.75rem]">
-            Музыка используется. Роялти начисляются.
+            Музыка используется. Роялти начисляются
           </h2>
           <p className="max-w-xl text-[15px] leading-relaxed text-muted-foreground">
             Начисления зависят от числа учитываемых прослушиваний. Посмотрите простой пример расчёта
-            по ставке услуги.
+            по ставке услуги
           </p>
         </div>
 
@@ -552,7 +548,7 @@ function BusinessMusicLandingInner({ service }: { service: ServiceCatalogEntry }
             </p>
           </div>
           <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">
-            Пример расчёта по ставке услуги. Не гарантия дохода и не сумма к выводу.
+            Пример расчёта по ставке услуги. Не гарантия дохода и не сумма к выводу
           </p>
         </div>
       </section>
@@ -590,14 +586,14 @@ function BusinessMusicLandingInner({ service }: { service: ServiceCatalogEntry }
           <div className="space-y-5 border-b border-border p-5 md:p-6 lg:border-b-0 lg:border-r">
             <div className="space-y-2">
               <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                Размещение в БизнесЗвуке
+                Размещение в каталоге
               </p>
               <h2 className="text-2xl font-semibold tracking-tight md:text-[1.75rem]">
-                Дайте треку новый контекст.
+                Дайте треку новый контекст
               </h2>
               <p className="text-[15px] leading-relaxed text-muted-foreground">
                 Оформите размещение в каталоге фоновой музыки. Менеджер свяжется с вами для
-                уточнения деталей.
+                уточнения деталей
               </p>
             </div>
 
@@ -654,7 +650,7 @@ function BusinessMusicLandingInner({ service }: { service: ServiceCatalogEntry }
                 <p className="text-xs text-[#F21D43]">{fieldErrors.releaseId}</p>
               ) : !releasesLoading && selectableReleases.length === 0 ? (
                 <p className="text-xs text-muted-foreground">
-                  Нет загруженных релизов.{" "}
+                  Нет загруженных релизов{" "}
                   <Link
                     href="/cabinet/upload"
                     className="text-[#F21D43] underline-offset-2 hover:underline"
@@ -664,35 +660,22 @@ function BusinessMusicLandingInner({ service }: { service: ServiceCatalogEntry }
                 </p>
               ) : (
                 <p className="text-xs text-muted-foreground">
-                  Выберите релиз, который уже загружен в кабинет.
+                  Выберите релиз, который уже загружен в кабинет
                 </p>
               )}
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="bm-comment">Комментарий</Label>
+              <Label htmlFor="bm-comment">Комментарий (необязательно)</Label>
               <Textarea
                 id="bm-comment"
                 value={comment}
-                onChange={(e) => {
-                  setComment(e.target.value)
-                  if (fieldErrors.comment) {
-                    setFieldErrors((prev) => ({ ...prev, comment: undefined }))
-                  }
-                }}
+                onChange={(e) => setComment(e.target.value)}
                 placeholder="Что стоит учесть при размещении"
                 rows={3}
                 className="text-base md:text-sm"
-                aria-invalid={Boolean(fieldErrors.comment)}
                 disabled={Boolean(submitting)}
               />
-              {fieldErrors.comment ? (
-                <p className="text-xs text-[#F21D43]">{fieldErrors.comment}</p>
-              ) : (
-                <p className="text-xs text-muted-foreground">
-                  Нужен для оформления заказа (действующая серверная проверка).
-                </p>
-              )}
             </div>
 
             <CabinetApplyCouponControl

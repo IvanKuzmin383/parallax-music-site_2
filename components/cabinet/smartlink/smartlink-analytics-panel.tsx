@@ -1,8 +1,23 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  Line,
+  LineChart,
+  XAxis,
+  YAxis,
+} from "recharts"
 import { BarChart3, Download, Loader2, RefreshCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import {
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from "@/components/ui/chart"
 import type { SmartlinkAnalyticsReport } from "@/lib/smartlink-analytics"
 import { SMARTLINK_PLATFORMS } from "@/lib/smartlink-platforms"
 import { SMARTLINK_SOCIALS } from "@/lib/smartlink-socials"
@@ -43,6 +58,16 @@ const BROWSER_LABEL: Record<string, string> = {
   unknown: "Неизвестно",
 }
 
+const dailyChartConfig = {
+  views: { label: "Просмотры", color: "hsl(217 91% 60%)" },
+  clicks: { label: "Клики", color: "hsl(330 80% 62%)" },
+} satisfies ChartConfig
+
+const hoursChartConfig = {
+  views: { label: "Просмотры", color: "hsl(217 91% 60%)" },
+  clicks: { label: "Клики", color: "hsl(330 80% 62%)" },
+} satisfies ChartConfig
+
 function platformLabel(key: string): string {
   if (key.startsWith("social:")) {
     const net = key.slice("social:".length)
@@ -58,19 +83,27 @@ function rangeFor(days: number): { from: string; to: string } {
   return { from: from.toISOString(), to: to.toISOString() }
 }
 
+function formatShortDate(isoDate: string): string {
+  const parts = isoDate.split("-")
+  if (parts.length !== 3) return isoDate
+  return `${parts[2]}.${parts[1]}`
+}
+
 function BarList({
   items,
   empty,
+  accent = "hsl(217 91% 60%)",
 }: {
   items: { label: string; value: number }[]
   empty: string
+  accent?: string
 }) {
   if (items.length === 0) {
     return <p className="text-sm text-muted-foreground">{empty}</p>
   }
   const max = Math.max(...items.map((i) => i.value), 1)
   return (
-    <ul className="space-y-2">
+    <ul className="space-y-2.5">
       {items.map((item) => (
         <li key={item.label} className="space-y-1">
           <div className="flex items-center justify-between gap-2 text-sm">
@@ -79,8 +112,11 @@ function BarList({
           </div>
           <div className="h-1.5 overflow-hidden rounded-full bg-muted">
             <div
-              className="h-full rounded-full bg-foreground/70"
-              style={{ width: `${Math.max(4, (item.value / max) * 100)}%` }}
+              className="h-full rounded-full"
+              style={{
+                width: `${Math.max(4, (item.value / max) * 100)}%`,
+                backgroundColor: accent,
+              }}
             />
           </div>
         </li>
@@ -89,52 +125,12 @@ function BarList({
   )
 }
 
-function Sparkline({ daily }: { daily: SmartlinkAnalyticsReport["daily"] }) {
-  if (daily.length === 0) return null
-  const max = Math.max(...daily.map((d) => Math.max(d.views, d.clicks)), 1)
-  return (
-    <div className="flex h-16 items-end gap-0.5">
-      {daily.map((d) => (
-        <div
-          key={d.date}
-          className="flex min-w-0 flex-1 flex-col justify-end gap-0.5"
-          title={`${d.date}: ${d.views} / ${d.clicks}`}
-        >
-          <div
-            className="w-full rounded-sm bg-foreground/25"
-            style={{ height: `${Math.max(2, (d.clicks / max) * 100)}%` }}
-          />
-          <div
-            className="w-full rounded-sm bg-foreground/70"
-            style={{ height: `${Math.max(2, (d.views / max) * 100)}%` }}
-          />
-        </div>
-      ))}
-    </div>
-  )
-}
-
-function HourBars({ hours }: { hours: SmartlinkAnalyticsReport["hours"] }) {
-  const max = Math.max(...hours.map((h) => h.views), 1)
-  return (
-    <div className="flex h-14 items-end gap-px">
-      {hours.map((h) => (
-        <div
-          key={h.hour}
-          className="min-w-0 flex-1 rounded-sm bg-foreground/65"
-          style={{ height: `${Math.max(2, (h.views / max) * 100)}%` }}
-          title={`${String(h.hour).padStart(2, "0")}:00 UTC - ${h.views} просм.`}
-        />
-      ))}
-    </div>
-  )
-}
-
 type SmartlinkAnalyticsPanelProps = {
   apiPath: string
-  /** Обычно apiPath + "/export" */
   exportPath?: string
   className?: string
+  /** Заголовок периода в блоке графика */
+  periodHint?: boolean
 }
 
 export function SmartlinkAnalyticsPanel({
@@ -142,12 +138,14 @@ export function SmartlinkAnalyticsPanel({
   exportPath,
   className,
 }: SmartlinkAnalyticsPanelProps) {
-  const [period, setPeriod] = useState<PeriodKey>("30")
+  const [period, setPeriod] = useState<PeriodKey>("7")
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [report, setReport] = useState<SmartlinkAnalyticsReport | null>(null)
+
+  const periodLabel = PERIODS.find((p) => p.key === period)?.label ?? "7 дней"
 
   const load = useCallback(
     async (days: number, opts?: { soft?: boolean }) => {
@@ -179,7 +177,7 @@ export function SmartlinkAnalyticsPanel({
   )
 
   useEffect(() => {
-    const days = PERIODS.find((p) => p.key === period)?.days ?? 30
+    const days = PERIODS.find((p) => p.key === period)?.days ?? 7
     void load(days)
   }, [period, load])
 
@@ -187,7 +185,7 @@ export function SmartlinkAnalyticsPanel({
     if (!exportPath) return
     setExporting(true)
     try {
-      const days = PERIODS.find((p) => p.key === period)?.days ?? 30
+      const days = PERIODS.find((p) => p.key === period)?.days ?? 7
       const { from, to } = rangeFor(days)
       const res = await fetch(
         `${exportPath}?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
@@ -208,14 +206,29 @@ export function SmartlinkAnalyticsPanel({
     }
   }
 
+  const dailyChart = useMemo(
+    () =>
+      (report?.daily ?? []).map((d) => ({
+        ...d,
+        shortDate: formatShortDate(d.date),
+      })),
+    [report?.daily],
+  )
+
+  const hoursChart = useMemo(
+    () =>
+      (report?.hours ?? []).map((h) => ({
+        ...h,
+        label: `${String(h.hour).padStart(2, "0")}`,
+      })),
+    [report?.hours],
+  )
+
   const totals = report?.totals
-  const hasDeep =
-    (report?.countries?.length ?? 0) > 0 ||
-    (report?.os?.length ?? 0) > 0 ||
-    (report?.campaigns?.length ?? 0) > 0
+  const platforms = report?.platforms ?? []
 
   return (
-    <div className={cn("space-y-4", className)}>
+    <div className={cn("space-y-6", className)}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-sm font-medium">
           <BarChart3 className="h-4 w-4" />
@@ -228,7 +241,7 @@ export function SmartlinkAnalyticsPanel({
               type="button"
               size="sm"
               variant={period === p.key ? "default" : "outline"}
-              className="h-7 px-2.5 text-xs"
+              className="h-8 px-3 text-xs"
               onClick={() => setPeriod(p.key)}
             >
               {p.label}
@@ -238,14 +251,14 @@ export function SmartlinkAnalyticsPanel({
             type="button"
             size="sm"
             variant="outline"
-            className="h-7 px-2.5 text-xs"
+            className="h-8 px-3 text-xs"
             disabled={loading || refreshing}
             onClick={() => {
-              const days = PERIODS.find((p) => p.key === period)?.days ?? 30
+              const days = PERIODS.find((p) => p.key === period)?.days ?? 7
               void load(days, { soft: true })
             }}
           >
-            <RefreshCw className={cn("h-3.5 w-3.5", refreshing && "animate-spin")} />
+            <RefreshCw className={cn("mr-1.5 h-3.5 w-3.5", refreshing && "animate-spin")} />
             Обновить
           </Button>
           {exportPath ? (
@@ -253,14 +266,14 @@ export function SmartlinkAnalyticsPanel({
               type="button"
               size="sm"
               variant="outline"
-              className="h-7 px-2.5 text-xs"
+              className="h-8 px-3 text-xs"
               disabled={exporting || loading || refreshing}
               onClick={() => void onExport()}
             >
               {exporting ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
               ) : (
-                <Download className="h-3.5 w-3.5" />
+                <Download className="mr-1.5 h-3.5 w-3.5" />
               )}
               CSV
             </Button>
@@ -269,20 +282,20 @@ export function SmartlinkAnalyticsPanel({
       </div>
 
       {loading ? (
-        <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
+        <div className="flex items-center gap-2 py-16 text-sm text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" />
           Загрузка...
         </div>
       ) : error ? (
         <p className="text-sm text-destructive">{error}</p>
       ) : !totals || (totals.views === 0 && totals.clicks === 0) ? (
-        <p className="text-sm text-muted-foreground">
-          Пока нет данных. Откройте публичную ссылку в новой вкладке (не превью справа) и
-          кликните по площадкам - счётчики обновляются сразу, без задержки.
+        <p className="rounded-xl border border-border/70 bg-card/30 px-4 py-8 text-sm text-muted-foreground">
+          Пока нет данных. Откройте публичную ссылку в новой вкладке и кликните по площадкам -
+          счётчики обновляются сразу.
         </p>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {(
               [
                 { label: "Просмотры", value: totals.views },
@@ -291,9 +304,14 @@ export function SmartlinkAnalyticsPanel({
                 { label: "CTR", value: `${totals.ctr}%` },
               ] as const
             ).map((kpi) => (
-              <div key={kpi.label} className="rounded-lg border border-border/60 px-3 py-2">
+              <div
+                key={kpi.label}
+                className="rounded-xl border border-border/70 bg-card/40 px-4 py-3"
+              >
                 <p className="text-[11px] text-muted-foreground">{kpi.label}</p>
-                <p className="text-lg font-semibold tabular-nums">{kpi.value}</p>
+                <p className="mt-0.5 text-2xl font-semibold tabular-nums tracking-tight">
+                  {kpi.value}
+                </p>
               </div>
             ))}
           </div>
@@ -304,29 +322,172 @@ export function SmartlinkAnalyticsPanel({
             </p>
           ) : null}
 
-          <div className="space-y-1.5">
-            <p className="text-xs text-muted-foreground">По дням (тёмные - просмотры, светлые - клики)</p>
-            <Sparkline daily={report?.daily ?? []} />
+          <div className="grid gap-4 rounded-2xl border border-border/70 bg-card/30 p-4 lg:grid-cols-[minmax(0,1fr)_240px] lg:gap-6 lg:p-5">
+            <div className="min-w-0 space-y-3">
+              <div>
+                <h3 className="text-base font-semibold">Просмотры и клики</h3>
+                <p className="text-sm text-muted-foreground">Данные за последние {periodLabel}</p>
+              </div>
+              <ChartContainer config={dailyChartConfig} className="h-[280px] w-full">
+                <AreaChart data={dailyChart} margin={{ left: 4, right: 8, top: 8, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="slViewsFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="var(--color-views)" stopOpacity={0.28} />
+                      <stop offset="100%" stopColor="var(--color-views)" stopOpacity={0.02} />
+                    </linearGradient>
+                    <linearGradient id="slClicksFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="var(--color-clicks)" stopOpacity={0.22} />
+                      <stop offset="100%" stopColor="var(--color-clicks)" stopOpacity={0.02} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid vertical={false} strokeDasharray="3 6" className="stroke-border/60" />
+                  <XAxis
+                    dataKey="shortDate"
+                    tickLine={false}
+                    axisLine={false}
+                    tickMargin={8}
+                    minTickGap={20}
+                  />
+                  <YAxis tickLine={false} axisLine={false} width={36} tickMargin={6} />
+                  <ChartTooltip
+                    cursor={{ stroke: "hsl(var(--muted-foreground))", strokeOpacity: 0.25 }}
+                    content={<ChartTooltipContent indicator="line" />}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="views"
+                    stroke="var(--color-views)"
+                    fill="url(#slViewsFill)"
+                    strokeWidth={2.5}
+                    dot={false}
+                    activeDot={{ r: 4 }}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="clicks"
+                    stroke="var(--color-clicks)"
+                    fill="url(#slClicksFill)"
+                    strokeWidth={2.5}
+                    dot={false}
+                    activeDot={{ r: 4 }}
+                  />
+                </AreaChart>
+              </ChartContainer>
+            </div>
+
+            <aside className="flex flex-col gap-3 rounded-xl border border-border/60 bg-background/50 p-4">
+              <div className="space-y-2 text-sm">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-2">
+                    <span className="h-2.5 w-2.5 rounded-full bg-[hsl(217_91%_60%)]" />
+                    Просмотры
+                  </span>
+                  <span className="font-semibold tabular-nums">{totals.views}</span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-2">
+                    <span className="h-2.5 w-2.5 rounded-full bg-[hsl(330_80%_62%)]" />
+                    Клики
+                  </span>
+                  <span className="font-semibold tabular-nums">{totals.clicks}</span>
+                </div>
+              </div>
+              {platforms.length > 0 ? (
+                <ul className="space-y-1.5 border-t border-border/50 pt-3 text-sm">
+                  {platforms.slice(0, 8).map((p) => (
+                    <li key={p.key} className="flex items-center justify-between gap-2">
+                      <span className="truncate text-muted-foreground">{platformLabel(p.key)}</span>
+                      <span className="tabular-nums">{p.clicks}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="border-t border-border/50 pt-3 text-xs text-muted-foreground">
+                  Кликов по площадкам пока нет
+                </p>
+              )}
+            </aside>
           </div>
 
-          <div className="space-y-1.5">
-            <p className="text-xs text-muted-foreground">По часам UTC</p>
-            <HourBars hours={report?.hours ?? []} />
+          <div className="space-y-3 rounded-2xl border border-border/70 bg-card/30 p-4 lg:p-5">
+            <div>
+              <h3 className="text-base font-semibold">По часам суток</h3>
+              <p className="text-sm text-muted-foreground">UTC - когда заходят и кликают</p>
+            </div>
+            <ChartContainer config={hoursChartConfig} className="h-[220px] w-full">
+              <LineChart data={hoursChart} margin={{ left: 4, right: 8, top: 8, bottom: 0 }}>
+                <CartesianGrid vertical={false} strokeDasharray="3 6" className="stroke-border/60" />
+                <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} minTickGap={12} />
+                <YAxis tickLine={false} axisLine={false} width={36} tickMargin={6} />
+                <ChartTooltip
+                  cursor={{ stroke: "hsl(var(--muted-foreground))", strokeOpacity: 0.25 }}
+                  content={<ChartTooltipContent indicator="line" />}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="views"
+                  stroke="var(--color-views)"
+                  strokeWidth={2.5}
+                  dot={false}
+                  activeDot={{ r: 4 }}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="clicks"
+                  stroke="var(--color-clicks)"
+                  strokeWidth={2.5}
+                  dot={false}
+                  activeDot={{ r: 4 }}
+                />
+              </LineChart>
+            </ChartContainer>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="space-y-2">
-              <p className="text-sm font-medium">Площадки</p>
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            <div className="space-y-3 rounded-2xl border border-border/70 bg-card/30 p-4">
+              <div>
+                <h3 className="text-sm font-semibold">Площадки</h3>
+                <p className="text-xs text-muted-foreground">Клики за {periodLabel}</p>
+              </div>
               <BarList
-                items={(report?.platforms ?? []).map((p) => ({
+                items={platforms.map((p) => ({
                   label: platformLabel(p.key),
                   value: p.clicks,
                 }))}
                 empty="Кликов по площадкам нет"
+                accent="hsl(330 80% 62%)"
               />
             </div>
-            <div className="space-y-2">
-              <p className="text-sm font-medium">Источники</p>
+            <div className="space-y-3 rounded-2xl border border-border/70 bg-card/30 p-4">
+              <div>
+                <h3 className="text-sm font-semibold">Страны</h3>
+                <p className="text-xs text-muted-foreground">Данные за последние {periodLabel}</p>
+              </div>
+              <BarList
+                items={(report?.countries ?? [])
+                  .filter((c) => c.country !== "XX" && c.country !== "??")
+                  .map((c) => ({ label: c.country, value: c.views }))}
+                empty="Страны появятся после настройки GeoIP на nginx"
+              />
+            </div>
+            <div className="space-y-3 rounded-2xl border border-border/70 bg-card/30 p-4">
+              <div>
+                <h3 className="text-sm font-semibold">Города</h3>
+                <p className="text-xs text-muted-foreground">Данные за последние {periodLabel}</p>
+              </div>
+              <BarList
+                items={(report?.cities ?? []).map((c) => ({
+                  label: c.country ? `${c.city} (${c.country})` : c.city,
+                  value: c.views,
+                }))}
+                empty="Города появятся после настройки GeoIP City на nginx"
+              />
+            </div>
+            <div className="space-y-3 rounded-2xl border border-border/70 bg-card/30 p-4">
+              <div>
+                <h3 className="text-sm font-semibold">Источники</h3>
+                <p className="text-xs text-muted-foreground">Откуда пришли</p>
+              </div>
               <BarList
                 items={(report?.sources ?? []).map((s) => ({
                   label: s.source,
@@ -335,8 +496,11 @@ export function SmartlinkAnalyticsPanel({
                 empty="Источников пока нет"
               />
             </div>
-            <div className="space-y-2">
-              <p className="text-sm font-medium">Устройства</p>
+            <div className="space-y-3 rounded-2xl border border-border/70 bg-card/30 p-4">
+              <div>
+                <h3 className="text-sm font-semibold">Устройства</h3>
+                <p className="text-xs text-muted-foreground">Просмотры</p>
+              </div>
               <BarList
                 items={(report?.devices ?? []).map((d) => ({
                   label: DEVICE_LABEL[d.device] ?? d.device,
@@ -345,56 +509,34 @@ export function SmartlinkAnalyticsPanel({
                 empty="Нет данных"
               />
             </div>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="space-y-2">
-              <p className="text-sm font-medium">Страны</p>
-              <BarList
-                items={(report?.countries ?? [])
-                  .filter((c) => c.country !== "XX" && c.country !== "??")
-                  .map((c) => ({ label: c.country, value: c.views }))}
-                empty="Страны появятся, если CDN отдаёт geo-заголовок"
-              />
+            <div className="space-y-3 rounded-2xl border border-border/70 bg-card/30 p-4">
+              <div>
+                <h3 className="text-sm font-semibold">ОС и браузеры</h3>
+                <p className="text-xs text-muted-foreground">Топ по просмотрам</p>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <BarList
+                  items={(report?.os ?? []).map((o) => ({
+                    label: OS_LABEL[o.os] ?? o.os,
+                    value: o.views,
+                  }))}
+                  empty="Нет данных"
+                />
+                <BarList
+                  items={(report?.browsers ?? []).map((b) => ({
+                    label: BROWSER_LABEL[b.browser] ?? b.browser,
+                    value: b.views,
+                  }))}
+                  empty="Нет данных"
+                />
+              </div>
             </div>
-            <div className="space-y-2">
-              <p className="text-sm font-medium">ОС</p>
-              <BarList
-                items={(report?.os ?? []).map((o) => ({
-                  label: OS_LABEL[o.os] ?? o.os,
-                  value: o.views,
-                }))}
-                empty="Нет данных"
-              />
-            </div>
-            <div className="space-y-2">
-              <p className="text-sm font-medium">Браузеры</p>
-              <BarList
-                items={(report?.browsers ?? []).map((b) => ({
-                  label: BROWSER_LABEL[b.browser] ?? b.browser,
-                  value: b.views,
-                }))}
-                empty="Нет данных"
-              />
-            </div>
-          </div>
-
-          {(report?.cities?.length ?? 0) > 0 || (report?.campaigns?.length ?? 0) > 0 || hasDeep ? (
-            <div className="grid gap-4 sm:grid-cols-2">
-              {(report?.cities?.length ?? 0) > 0 ? (
-                <div className="space-y-2">
-                  <p className="text-sm font-medium">Города</p>
-                  <BarList
-                    items={(report?.cities ?? []).map((c) => ({
-                      label: c.country ? `${c.city} (${c.country})` : c.city,
-                      value: c.views,
-                    }))}
-                    empty="Нет данных"
-                  />
+            {(report?.campaigns?.length ?? 0) > 0 ? (
+              <div className="space-y-3 rounded-2xl border border-border/70 bg-card/30 p-4 md:col-span-2 xl:col-span-3">
+                <div>
+                  <h3 className="text-sm font-semibold">UTM-кампании</h3>
+                  <p className="text-xs text-muted-foreground">По параметру utm_campaign</p>
                 </div>
-              ) : null}
-              <div className="space-y-2">
-                <p className="text-sm font-medium">UTM-кампании</p>
                 <BarList
                   items={(report?.campaigns ?? []).map((c) => ({
                     label: c.campaign,
@@ -403,8 +545,8 @@ export function SmartlinkAnalyticsPanel({
                   empty="Добавьте utm_campaign в ссылку на смартлинк"
                 />
               </div>
-            </div>
-          ) : null}
+            ) : null}
+          </div>
         </>
       )}
     </div>

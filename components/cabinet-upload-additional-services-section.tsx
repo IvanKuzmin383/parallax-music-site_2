@@ -28,12 +28,16 @@ import {
 import { AI_MASTERING_PRICE_RUB } from "@/lib/ai-mastering-pricing"
 import { YANDEX_VIDEOSHOT_PRICE_RUB } from "@/lib/yandex-videoshot-pricing"
 import { YANDEX_VIDEOSHOT_CREATION_PRICE_RUB } from "@/lib/yandex-videoshot-creation-pricing"
-import { YANDEX_VIDEOAVATAR_PRICE_RUB } from "@/lib/yandex-videoavatar-pricing"
 import { SPOTIFY_VIDEOSHOT_PRICE_RUB } from "@/lib/spotify-videoshot-pricing"
 import { LYRICS_SYNC_PLATFORMS_SHORT, LYRICS_SYNC_PRICE_RUB } from "@/lib/lyrics-sync-pricing"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import Link from "next/link"
 import { CabinetAudioPlayer } from "@/components/cabinet/shared/cabinet-audio-player"
+import {
+  AddonPriceBanner,
+  AddonPriceLabel,
+  AddonPriceValue,
+} from "@/components/cabinet/shared/addon-price-banner"
 
 export type CabinetUploadAddonInfoKey =
   | "aiCover"
@@ -41,7 +45,6 @@ export type CabinetUploadAddonInfoKey =
   | "aiMastering"
   | "yandexVideoshot"
   | "yandexVideoshotCreation"
-  | "yandexVideoavatar"
   | "spotifyVideoshot"
 
 type AddonInfoEntry = {
@@ -67,15 +70,6 @@ type AddonInfoEntry = {
   yandexCreationUsageTitle?: string
   yandexCreationUsageItems?: string[]
   yandexCreationFooterText?: string
-  yandexAvatarIntroText?: string
-  yandexAvatarFormatTitle?: string
-  yandexAvatarFormatItems?: string[]
-  yandexAvatarPlacementText?: string
-  yandexAvatarDurationText?: string
-  yandexAvatarForbiddenTitle?: string
-  yandexAvatarForbiddenItems?: string[]
-  yandexAvatarFinalText?: string
-  yandexAvatarPriceLine?: string
   exampleImages?: { src: string; alt: string }[]
   exampleVideos?: { src: string; title: string }[]
   exampleAudios?: { src: string; title: string; label: string }[]
@@ -176,33 +170,6 @@ export const CABINET_UPLOAD_ADDON_INFO: Record<CabinetUploadAddonInfoKey, AddonI
       { src: "/videoshot/example3.mp4", title: "Видеошот пример 3" },
     ],
   },
-  yandexVideoavatar: {
-    title: "Создание видеоаватара для Яндекс Музыка",
-    description: "Видеоаватар - это небольшой фоновый отрывок видео вместо фотографии в карточке артиста.",
-    examples: [],
-    yandexAvatarIntroText: "Вы можете загрузить его через поддержку BandLink (Яндекс Музыка).",
-    yandexAvatarFormatTitle: "Требования к формату:",
-    yandexAvatarFormatItems: [
-      "у вас должны быть права на видео;",
-      "разрешение 1000x1345 px;",
-      "размер не более 5 МБ;",
-      "в кадре обязательно должен быть артист или участники группы, без посторонних людей.",
-    ],
-    yandexAvatarPlacementText:
-      "Не рекомендуется располагать лицо в нижней трети видео, так как там будут имя исполнителя и кнопки управления треком.",
-    yandexAvatarDurationText: "Ограничений по длительности видеообложки нет, но рекомендуется 5-7 секунд.",
-    yandexAvatarForbiddenTitle: "Нельзя размещать:",
-    yandexAvatarForbiddenItems: [
-      "оскорбительные и запрещенные материалы;",
-      "кадры с сигаретами, алкоголем, наркотиками;",
-      "эротические, агрессивные или жестокие сцены;",
-      "рекламу брендов, альбома или концерта;",
-      "картинку с текстом, вотермарки или бейджи других сервисов.",
-    ],
-    yandexAvatarFinalText:
-      "Первый кадр видео в формате изображения будет показываться, пока видеообложка не запустилась.",
-    yandexAvatarPriceLine: "Стоимость: 3000 руб. / шт.",
-  },
   spotifyVideoshot: {
     title: "Видеошот для Spotify",
     description: "Наша команда создаст для вас уникальный видеоряд для вашего трека.",
@@ -235,7 +202,6 @@ export type CabinetUploadAddonSelectionState = {
   addonAiMasteringCount: number
   addonYandexVideoshot: boolean
   addonYandexVideoshotCreation: boolean
-  addonYandexVideoavatar: boolean
   addonSpotifyVideoshot: boolean
   addonLyricsSync: boolean
   /** Число треков для тарифа синхронизации (по умолчанию 1). */
@@ -250,7 +216,6 @@ export function computeSelectedUploadAddonsTotalRub(s: CabinetUploadAddonSelecti
   const aiMasteringAddonTotal = s.addonAiMastering ? AI_MASTERING_PRICE_RUB * s.addonAiMasteringCount : 0
   const yandexVideoshotAddonTotal = s.addonYandexVideoshot ? YANDEX_VIDEOSHOT_PRICE_RUB : 0
   const yandexVideoshotCreationAddonTotal = s.addonYandexVideoshotCreation ? YANDEX_VIDEOSHOT_CREATION_PRICE_RUB : 0
-  const yandexVideoavatarAddonTotal = s.addonYandexVideoavatar ? YANDEX_VIDEOAVATAR_PRICE_RUB : 0
   const spotifyVideoshotAddonTotal = s.addonSpotifyVideoshot ? SPOTIFY_VIDEOSHOT_PRICE_RUB : 0
   const lyricsSyncCount = Math.max(1, Number(s.addonLyricsSyncCount ?? 1))
   const lyricsSyncAddonTotal = s.addonLyricsSync ? LYRICS_SYNC_PRICE_RUB * lyricsSyncCount : 0
@@ -260,7 +225,6 @@ export function computeSelectedUploadAddonsTotalRub(s: CabinetUploadAddonSelecti
     aiMasteringAddonTotal +
     yandexVideoshotAddonTotal +
     yandexVideoshotCreationAddonTotal +
-    yandexVideoavatarAddonTotal +
     spotifyVideoshotAddonTotal +
     lyricsSyncAddonTotal
   )
@@ -289,8 +253,6 @@ export type CabinetUploadAdditionalServicesSectionProps = {
   setAddonYandexVideoshotFileUrl?: (v: string) => void
   addonYandexVideoshotCreation: boolean
   setAddonYandexVideoshotCreation: (v: boolean) => void
-  addonYandexVideoavatar: boolean
-  setAddonYandexVideoavatar: (v: boolean) => void
   addonSpotifyVideoshot: boolean
   setAddonSpotifyVideoshot: (v: boolean) => void
   addonLyricsSync: boolean
@@ -326,8 +288,6 @@ export function CabinetUploadAdditionalServicesSection({
   setAddonYandexVideoshotFileUrl,
   addonYandexVideoshotCreation,
   setAddonYandexVideoshotCreation,
-  addonYandexVideoavatar,
-  setAddonYandexVideoavatar,
   addonSpotifyVideoshot,
   setAddonSpotifyVideoshot,
   addonLyricsSync,
@@ -359,7 +319,6 @@ export function CabinetUploadAdditionalServicesSection({
     addonAiMasteringCount,
     addonYandexVideoshot,
     addonYandexVideoshotCreation,
-    addonYandexVideoavatar,
     addonSpotifyVideoshot,
     addonLyricsSync,
     addonLyricsSyncCount,
@@ -578,25 +537,6 @@ export function CabinetUploadAdditionalServicesSection({
               <label className="flex min-w-0 flex-1 items-start gap-2 text-sm">
                 <Checkbox
                   className={ADDON_CHECKBOX_CLASS}
-                  checked={addonYandexVideoavatar}
-                  onCheckedChange={(v) => setAddonYandexVideoavatar(v === true)}
-                  disabled={formDisabled}
-                />
-                <span>Создание видеоаватара для Яндекс Музыка</span>
-              </label>
-              <div className="flex shrink-0 items-center justify-end gap-3 sm:ml-auto">
-                <span className="min-w-[7.5rem] text-right text-sm font-medium tabular-nums text-foreground">
-                  3000 руб. / шт.
-                </span>
-                <Button type="button" variant="outline" size="sm" onClick={() => openAddonInfo("yandexVideoavatar")}>
-                  Подробнее
-                </Button>
-              </div>
-            </div>
-            <div className="flex flex-col gap-2 rounded-md border border-border p-3 sm:flex-row sm:items-center sm:gap-4">
-              <label className="flex min-w-0 flex-1 items-start gap-2 text-sm">
-                <Checkbox
-                  className={ADDON_CHECKBOX_CLASS}
                   checked={addonSpotifyVideoshot}
                   onCheckedChange={(v) => setAddonSpotifyVideoshot(v === true)}
                   disabled={formDisabled}
@@ -647,18 +587,19 @@ export function CabinetUploadAdditionalServicesSection({
                 . Текст берётся из карточки трека. {LYRICS_SYNC_PLATFORMS_SHORT}.
               </p>
             ) : null}
-            <div className="flex flex-col gap-2 rounded-md bg-green-500/5 p-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-              <p className="text-base font-semibold text-foreground md:text-lg">Итоговая стоимость выбранных доп услуг:</p>
-              <span className="text-base font-semibold tabular-nums text-green-500 sm:text-right md:text-lg">
-                {selectedAddonsTotal} руб.
-              </span>
-            </div>
+            <AddonPriceBanner className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+              <p className="text-base font-semibold md:text-lg">Итоговая стоимость выбранных доп услуг:</p>
+              <AddonPriceValue>
+                <span className="text-base font-semibold tabular-nums sm:text-right md:text-lg">
+                  {selectedAddonsTotal} руб.
+                </span>
+              </AddonPriceValue>
+            </AddonPriceBanner>
             {requestAiCover ||
             addonVerticalVideo ||
             addonAiMastering ||
             addonYandexVideoshot ||
             addonYandexVideoshotCreation ||
-            addonYandexVideoavatar ||
             addonSpotifyVideoshot ||
             addonLyricsSync ? (
               <p className="text-xs text-muted-foreground">
@@ -688,9 +629,7 @@ export function CabinetUploadAdditionalServicesSection({
             </div>
           ) : null}
           <div className="space-y-2 text-sm">
-            {addonInfoKey !== "yandexVideoavatar" ? (
-              <p className="font-medium">{addonInfoKey === "aiMastering" ? "Пример AI мастеринга" : "Примеры работ:"}</p>
-            ) : null}
+            <p className="font-medium">{addonInfoKey === "aiMastering" ? "Пример AI мастеринга" : "Примеры работ:"}</p>
             {info.exampleImages?.length ? (
               <div className="space-y-3">
                 <div
@@ -865,32 +804,9 @@ export function CabinetUploadAdditionalServicesSection({
                 <p>{info.yandexCreationFooterText}</p>
               </div>
             ) : null}
-            {addonInfoKey === "yandexVideoavatar" &&
-            info.yandexAvatarFormatItems?.length &&
-            info.yandexAvatarForbiddenItems?.length ? (
-              <div className="space-y-2 text-muted-foreground">
-                <p>{info.yandexAvatarIntroText}</p>
-                <p>{info.yandexAvatarFormatTitle}</p>
-                <ul className="list-disc list-inside space-y-1">
-                  {info.yandexAvatarFormatItems?.map((item) => (
-                    <li key={item}>{item}</li>
-                  ))}
-                </ul>
-                <p>{info.yandexAvatarPlacementText}</p>
-                <p>{info.yandexAvatarDurationText}</p>
-                <p>{info.yandexAvatarForbiddenTitle}</p>
-                <ul className="list-disc list-inside space-y-1">
-                  {info.yandexAvatarForbiddenItems?.map((item) => (
-                    <li key={item}>{item}</li>
-                  ))}
-                </ul>
-                <p>{info.yandexAvatarFinalText}</p>
-              </div>
-            ) : null}
             {addonInfoKey !== "yandexVideoshot" &&
             addonInfoKey !== "spotifyVideoshot" &&
             addonInfoKey !== "yandexVideoshotCreation" &&
-            addonInfoKey !== "yandexVideoavatar" &&
             info.examples.length ? (
               <ul className="list-disc list-inside space-y-1 text-muted-foreground">
                 {info.examples.map((example) => (
@@ -899,72 +815,66 @@ export function CabinetUploadAdditionalServicesSection({
               </ul>
             ) : null}
             {addonInfoKey === "aiCover" ? (
-              <div className="rounded-md bg-green-500/5 p-3">
+              <AddonPriceBanner>
                 <p className="text-lg font-semibold">
-                  <span className="text-white">Стоимость: </span>
-                  <span className="text-red-500">{AI_COVER_REQUEST_PRICE_RUB} руб. / шт.</span>
+                  <AddonPriceLabel>Стоимость: </AddonPriceLabel>
+                  <AddonPriceValue>{AI_COVER_REQUEST_PRICE_RUB} руб. / шт.</AddonPriceValue>
                 </p>
-              </div>
+              </AddonPriceBanner>
             ) : null}
             {addonInfoKey === "aiMastering" ? (
-              <div className="rounded-md bg-green-500/5 p-3">
+              <AddonPriceBanner>
                 <p className="text-lg font-semibold">
-                  <span className="text-white">Стоимость: </span>
-                  <span className="text-red-500">{AI_MASTERING_PRICE_RUB} руб. / трек</span>
+                  <AddonPriceLabel>Стоимость: </AddonPriceLabel>
+                  <AddonPriceValue>{AI_MASTERING_PRICE_RUB} руб. / трек</AddonPriceValue>
                 </p>
-              </div>
+              </AddonPriceBanner>
             ) : null}
             {addonInfoKey === "verticalVideo" ? (
-              <div className="rounded-md bg-green-500/5 p-3 space-y-2 text-lg">
-                <p className="font-semibold text-white">Стоимость:</p>
-                <p className="font-medium">
-                  <span className="text-white">до 10 видео - </span>
-                  <span className="text-red-500">199 руб. / шт.</span>
+              <AddonPriceBanner className="space-y-2 text-lg">
+                <p className="font-semibold">
+                  <AddonPriceLabel>Стоимость:</AddonPriceLabel>
                 </p>
                 <p className="font-medium">
-                  <span className="text-white">до 50 видео - </span>
-                  <span className="text-red-500">149 руб. / шт.</span>
+                  <AddonPriceLabel>до 10 видео - </AddonPriceLabel>
+                  <AddonPriceValue>199 руб. / шт.</AddonPriceValue>
                 </p>
                 <p className="font-medium">
-                  <span className="text-white">свыше 50 видео - </span>
-                  <span className="text-red-500">99 руб. / шт.</span>
+                  <AddonPriceLabel>до 50 видео - </AddonPriceLabel>
+                  <AddonPriceValue>149 руб. / шт.</AddonPriceValue>
                 </p>
-              </div>
+                <p className="font-medium">
+                  <AddonPriceLabel>свыше 50 видео - </AddonPriceLabel>
+                  <AddonPriceValue>99 руб. / шт.</AddonPriceValue>
+                </p>
+              </AddonPriceBanner>
             ) : null}
             {addonInfoKey === "yandexVideoshot" ? (
-              <div className="rounded-md bg-green-500/5 p-3">
+              <AddonPriceBanner>
                 <p className="text-lg font-semibold">
-                  <span className="text-white">Стоимость: </span>
-                  <span className="text-red-500">{YANDEX_VIDEOSHOT_PRICE_RUB} руб. / шт.</span>
+                  <AddonPriceLabel>Стоимость: </AddonPriceLabel>
+                  <AddonPriceValue>{YANDEX_VIDEOSHOT_PRICE_RUB} руб. / шт.</AddonPriceValue>
                 </p>
-              </div>
+              </AddonPriceBanner>
             ) : null}
             {addonInfoKey === "yandexVideoshotCreation" ? (
-              <div className="rounded-md bg-green-500/5 p-3">
+              <AddonPriceBanner>
                 <p className="text-lg font-semibold">
-                  <span className="text-white">Стоимость: </span>
-                  <span className="text-red-500">3000 руб. / шт.</span>
-                  <span className="text-white"> + Загрузка на Яндекс Музыка (</span>
-                  <span className="text-red-500">бесплатно</span>
-                  <span className="text-white">.)</span>
+                  <AddonPriceLabel>Стоимость: </AddonPriceLabel>
+                  <AddonPriceValue>3000 руб. / шт.</AddonPriceValue>
+                  <AddonPriceLabel> + Загрузка на Яндекс Музыка (</AddonPriceLabel>
+                  <AddonPriceValue>бесплатно</AddonPriceValue>
+                  <AddonPriceLabel>.)</AddonPriceLabel>
                 </p>
-              </div>
-            ) : null}
-            {addonInfoKey === "yandexVideoavatar" ? (
-              <div className="rounded-md bg-green-500/5 p-3">
-                <p className="text-lg font-semibold">
-                  <span className="text-white">Стоимость: </span>
-                  <span className="text-red-500">3000 руб. / шт.</span>
-                </p>
-              </div>
+              </AddonPriceBanner>
             ) : null}
             {addonInfoKey === "spotifyVideoshot" ? (
-              <div className="rounded-md bg-green-500/5 p-3">
+              <AddonPriceBanner>
                 <p className="text-lg font-semibold">
-                  <span className="text-white">Стоимость: </span>
-                  <span className="text-red-500">{SPOTIFY_VIDEOSHOT_PRICE_RUB} руб. / шт.</span>
+                  <AddonPriceLabel>Стоимость: </AddonPriceLabel>
+                  <AddonPriceValue>{SPOTIFY_VIDEOSHOT_PRICE_RUB} руб. / шт.</AddonPriceValue>
                 </p>
-              </div>
+              </AddonPriceBanner>
             ) : null}
           </div>
           <DialogFooter>

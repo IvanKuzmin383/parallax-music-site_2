@@ -35,7 +35,6 @@ export function addonBundleItemsFromUploadDraftPayload(payload: UploadDraftPaylo
   if (priced.addons?.yandexVideoshotCreation?.enabled) {
     items.push({ type: "yandex_videoshot_creation", quantity: 1 })
   }
-  if (priced.addons?.yandexVideoavatar?.enabled) items.push({ type: "yandex_videoavatar", quantity: 1 })
   if (priced.addons?.spotifyVideoshot?.enabled) items.push({ type: "spotify_videoshot", quantity: 1 })
   if (priced.addons?.lyricsSync?.enabled) {
     items.push({

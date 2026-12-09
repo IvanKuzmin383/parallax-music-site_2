@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
-import { ArrowLeft, ExternalLink, Link2, Loader2, Plus, Trash2 } from "lucide-react"
+import { ArrowLeft, BarChart3, ExternalLink, Link2, Loader2, Plus, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { PageHeader } from "@/components/cabinet/shared/page-header"
@@ -64,7 +64,7 @@ export function ToolsSmartlinksClient() {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title: "Новый смартлинк", artistName: "" }),
+        body: JSON.stringify({ title: "", artistName: "" }),
       })
       const data = (await res.json()) as { id?: string; error?: string }
       if (!res.ok || !data.id) {
@@ -183,6 +183,12 @@ export function ToolsSmartlinksClient() {
                     </a>
                   </Button>
                 ) : null}
+                <Button size="sm" variant="outline" asChild>
+                  <Link href={`/cabinet/tools/smartlinks/${item.id}/analytics`}>
+                    <BarChart3 className="mr-1.5 h-4 w-4" />
+                    Аналитика
+                  </Link>
+                </Button>
                 <Button size="sm" asChild>
                   <Link href={`/cabinet/tools/smartlinks/${item.id}`}>Редактировать</Link>
                 </Button>

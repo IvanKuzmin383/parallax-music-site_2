@@ -94,9 +94,9 @@ export const PUBLIC_LANDINGS: Record<PublicLandingKey, PublicLanding> = {
   radio: {
     path: "/promotion/radio",
     cabinetPath: "/cabinet/promotion/radio",
-    title: "Размещение трека в радио-витрине Parallax Music",
+    title: "Ротация на радио - подача трека на радиостанции | Parallax Music",
     description:
-      "Ещё одна точка знакомства с вашей музыкой: подготовим материалы и разместим трек в радио-витрине Parallax Music.",
+      "Подадим трек на согласованные радиостанции. Это заявка на ротацию: попадание в эфир не гарантируется. Если трек выйдет в эфир, покажем статистику.",
   },
 }
 

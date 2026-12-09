@@ -15,5 +15,15 @@ export async function generateMetadata({ params }: SmartlinkLayoutProps): Promis
 }
 
 export default function SmartlinkLayout({ children }: { children: ReactNode }) {
-  return children
+  return (
+    <>
+      {/* До гидрации - без чёрных полей body (#070708) вокруг фона смартлинка */}
+      <style
+        dangerouslySetInnerHTML={{
+          __html: "html,body{background-color:#0B0B0C;}",
+        }}
+      />
+      {children}
+    </>
+  )
 }

@@ -114,7 +114,8 @@ export function LyricsSyncLanding({ service }: { service: ServiceCatalogEntry })
   const priceLabel = LYRICS_SYNC_PRICE_LABEL
 
   return (
-    <div className="w-full min-w-0 max-w-none space-y-12 pb-12 text-foreground md:space-y-20">
+    <div className="w-full min-w-0 max-w-none space-y-10 pb-12 text-foreground md:space-y-14">
+      <div className="space-y-4 md:space-y-5">
       <CabinetOnly>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Button variant="ghost" size="sm" className="-ml-2 gap-1.5" asChild>
@@ -129,26 +130,28 @@ export function LyricsSyncLanding({ service }: { service: ServiceCatalogEntry })
         </div>
       </CabinetOnly>
 
-      <section className="grid items-center gap-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-12">
+      <section className="grid items-center gap-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-10">
         <div className="order-1 min-w-0 space-y-5">
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-zinc-700 [[data-cabinet-theme=dark]_&]:text-zinc-400">
             {service.title}
           </p>
-          <h1 className="text-[2rem] font-bold leading-[1.08] tracking-tight break-words text-foreground sm:text-4xl md:text-5xl lg:text-[3.15rem]">
+          <h1 className="text-[2rem] font-bold leading-[1.08] tracking-tight break-words text-zinc-950 [[data-cabinet-theme=dark]_&]:text-foreground sm:text-4xl md:text-5xl lg:text-[3.15rem]">
             Вашу песню слушают.
             <br />
             Теперь ей подпевают
           </h1>
-          <p className="max-w-xl text-[15px] leading-relaxed text-muted-foreground md:text-base">
+          <p className="max-w-xl text-[15px] leading-relaxed text-zinc-700 [[data-cabinet-theme=dark]_&]:text-muted-foreground md:text-base">
             Синхронизируем строки текста с вокалом для VK Музыки и Apple Music. На этих площадках
             слова появляются в нужный момент - слушателю проще следить за песней и подпевать
           </p>
 
           <div className="space-y-1">
-            <p className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+            <p className="text-2xl font-bold tracking-tight text-zinc-950 [[data-cabinet-theme=dark]_&]:text-foreground sm:text-3xl">
               {priceLabel}
             </p>
-            <p className="text-sm text-muted-foreground">Стоимость услуги за один трек</p>
+            <p className="text-sm text-zinc-700 [[data-cabinet-theme=dark]_&]:text-muted-foreground">
+              Стоимость услуги за один трек
+            </p>
           </div>
 
           <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
@@ -157,43 +160,32 @@ export function LyricsSyncLanding({ service }: { service: ServiceCatalogEntry })
             </Button>
           </div>
 
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-zinc-700 [[data-cabinet-theme=dark]_&]:text-muted-foreground">
             Текст в такт вокалу · {LYRICS_SYNC_PLATFORMS_SHORT} · Готовая разметка
           </p>
-          <p className="max-w-xl text-sm leading-relaxed text-muted-foreground">
+          <p className="max-w-xl text-sm leading-relaxed text-zinc-700 [[data-cabinet-theme=dark]_&]:text-muted-foreground">
             Оформление доступно в шаге дополнительных услуг при загрузке релиза. Эта страница -
             описание услуги
           </p>
         </div>
 
         <div className="order-2 min-w-0 overflow-x-hidden">
-          <div className="flex flex-col items-center gap-4 lg:flex-row lg:items-end lg:justify-center lg:gap-5">
+          <div className="flex justify-center">
             <LyricsSyncDemo phoneRef={phoneRef} />
-            <div className="hidden max-w-[9.5rem] space-y-1 pb-16 text-left lg:block">
-              <p className="text-sm font-semibold text-foreground">В нужный момент</p>
-              <p className="text-xs leading-relaxed text-muted-foreground">
-                Каждая строка на своём месте
-              </p>
-            </div>
           </div>
-          <p className="mt-3 text-center text-sm font-medium text-foreground lg:hidden">
-            В нужный момент
-            <span className="mt-1 block text-xs font-normal text-muted-foreground">
-              Каждая строка на своём месте
-            </span>
-          </p>
         </div>
       </section>
+      </div>
 
       <section className="space-y-5">
         <div className="space-y-2">
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-zinc-700 [[data-cabinet-theme=dark]_&]:text-zinc-400">
             Зачем это вашему треку
           </p>
-          <h2 className="text-2xl font-semibold tracking-tight text-foreground md:text-[1.75rem]">
+          <h2 className="text-2xl font-semibold tracking-tight text-zinc-950 [[data-cabinet-theme=dark]_&]:text-foreground md:text-[1.75rem]">
             Слушать Читать Подпевать
           </h2>
-          <p className="max-w-2xl text-[15px] text-muted-foreground">
+          <p className="max-w-2xl text-[15px] text-zinc-700 [[data-cabinet-theme=dark]_&]:text-muted-foreground">
             Слова становятся частью прослушивания. Любимые строчки можно прочитать и повторить
             вместе с песней
           </p>
@@ -209,10 +201,12 @@ export function LyricsSyncLanding({ service }: { service: ServiceCatalogEntry })
                 <div className="mb-3 flex h-8 w-8 items-center justify-center rounded-lg bg-primary/12 text-primary">
                   <Icon className="h-4 w-4" aria-hidden />
                 </div>
-                <h3 className="text-base font-semibold tracking-tight text-foreground">
+                <h3 className="text-base font-semibold tracking-tight text-zinc-950 [[data-cabinet-theme=dark]_&]:text-foreground">
                   {card.title}
                 </h3>
-                <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{card.body}</p>
+                <p className="mt-1.5 text-sm leading-relaxed text-zinc-700 [[data-cabinet-theme=dark]_&]:text-muted-foreground">
+                  {card.body}
+                </p>
               </div>
             )
           })}
@@ -299,7 +293,7 @@ export function LyricsSyncLanding({ service }: { service: ServiceCatalogEntry })
         </div>
       </section>
 
-      <section id="faq" className="scroll-mt-20 max-w-3xl space-y-5">
+      <section id="faq" className="scroll-mt-20 space-y-5">
         <div className="space-y-2">
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
             Короткие ответы
@@ -308,11 +302,7 @@ export function LyricsSyncLanding({ service }: { service: ServiceCatalogEntry })
             Частые вопросы
           </h2>
         </div>
-        <Accordion
-          type="single"
-          collapsible
-          className="w-full rounded-[22px] border border-border/80 px-4"
-        >
+        <Accordion type="single" collapsible className="w-full">
           {FAQ_ITEMS.map((item, i) => (
             <AccordionItem key={item.q} value={`lyrics-sync-faq-${i}`}>
               <AccordionTrigger className="text-left text-[15px]">{item.q}</AccordionTrigger>

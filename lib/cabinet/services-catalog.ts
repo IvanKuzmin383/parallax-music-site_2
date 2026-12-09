@@ -3,7 +3,6 @@ import { TRACK_COVER_PRICE_RUB } from "@/lib/track-cover-pricing"
 import { VERTICAL_VIDEO_PRICE_TIER_3_RUB } from "@/lib/vertical-video-pricing"
 import { YANDEX_VIDEOSHOT_PRICE_RUB } from "@/lib/yandex-videoshot-pricing"
 import { YANDEX_VIDEOSHOT_CREATION_PRICE_RUB } from "@/lib/yandex-videoshot-creation-pricing"
-import { YANDEX_VIDEOAVATAR_PRICE_RUB } from "@/lib/yandex-videoavatar-pricing"
 import { SPOTIFY_VIDEOSHOT_PRICE_RUB } from "@/lib/spotify-videoshot-pricing"
 import { MUSIC_VIDEO_PRICE_RUB } from "@/lib/music-video-pricing"
 import { RADIO_PRICE_LABEL } from "@/lib/radio-pricing"
@@ -281,40 +280,44 @@ export const SERVICES_CATALOG: ServiceCatalogEntry[] = [
   {
     ...mockService(
       "radio",
-      "Радио",
-      "Размещение трека в радио-витрине Parallax Music.",
+      "Ротация на радио",
+      "Подача трека на радиостанции. Попадание в эфир не гарантируется.",
       RADIO_PRICE_LABEL,
       "promotion",
       "/cabinet/promotion/radio",
       [
         "Подготовка материалов",
-        "Размещение в витрине",
-        "Подтверждение выполнения",
+        "Подача на ротацию",
+        "Отчёт, если трек вышел в эфир",
       ]
     ),
     steps: [
       "Оставьте заявку с названием релиза, ссылкой на трек и пожеланиями",
-      "Свяжемся с вами и обсудим условия, стоимость и сроки",
-      "Подготовим материалы и разместим трек по согласованным условиям",
-      "Сообщим о завершении работы",
+      "Свяжемся с вами и обсудим условия, стоимость и станции",
+      "Подготовим материалы и отправим трек на согласованные радиостанции",
+      "Сообщим о результате. Гарантии эфира нет",
     ],
     requirements: [
       "Название релиза или проекта",
       "Ссылку на трек, если она есть",
-      "Пожелания к размещению и контакт для связи",
+      "Пожелания к ротации и контакт для связи",
     ],
     faq: [
       {
+        q: "Это гарантированная ротация?",
+        a: "Нет. Это заявка на подачу трека на радиостанции. Решение о включении в эфир принимают станции. Гарантированного попадания нет",
+      },
+      {
         q: "Что входит в услугу?",
-        a: "Подготовка материалов, размещение трека в радио-витрине Parallax Music и подтверждение выполнения",
+        a: "Подготовка материалов, подача трека на согласованные радиостанции и отчёт, если трек вышел в эфир",
       },
       {
         q: "Нужно ли сейчас оплачивать?",
-        a: "Сейчас заявка предварительная и оплата не списывается. Мы свяжемся с вами для уточнения деталей",
+        a: "Сейчас заявка предварительная. Менеджер свяжется с вами, чтобы уточнить детали и условия",
       },
       {
-        q: "Какие сроки размещения?",
-        a: "Сроки определяются при согласовании условий по вашему треку. Конкретный срок должен быть указан перед оформлением размещения",
+        q: "Какие сроки?",
+        a: "Сроки зависят от станций и согласованных условий. Конкретный срок уточним перед оформлением",
       },
     ],
     paymentStub: true,
@@ -326,7 +329,7 @@ export const SERVICES_CATALOG: ServiceCatalogEntry[] = [
     ...mockService(
       "business-music",
       "Музыка для бизнеса",
-      "Размещение в каталоге фоновой музыки (БизнесЗвук): статистика и 0,01 ₽ за прослушивание",
+      "Размещение в каталоге фоновой музыки: статистика и 0,01 ₽ за прослушивание",
       "5 000 ₽ / трек",
       "promotion",
       "/cabinet/promotion/business-music",
@@ -339,7 +342,7 @@ export const SERVICES_CATALOG: ServiceCatalogEntry[] = [
     faq: [
       {
         q: "Что именно входит в 5 000 ₽?",
-        a: "Проверка прав, добавление одного согласованного трека в каталог БизнесЗвука, статистика прослушиваний и начисления роялти",
+        a: "Проверка прав, добавление одного согласованного трека в каталог фоновой музыки, статистика прослушиваний и начисления роялти",
       },
       {
         q: "Будут ли мой трек обязательно включать?",
@@ -510,22 +513,6 @@ export const SERVICES_CATALOG: ServiceCatalogEntry[] = [
     hasBackend: true,
     paymentEndpoint: "/api/cabinet/payments/yandex-videoshot/create",
     orderType: "yandex_videoshot",
-  },
-  {
-    slug: "video-avatar",
-    title: "Видео-аватар",
-    shortDescription: "Визуальный образ артиста для промо и соцсетей",
-    priceLabel: `${YANDEX_VIDEOAVATAR_PRICE_RUB} ₽`,
-    priceKey: "yandex_videoavatar",
-    category: "design",
-    href: "/cabinet/design/video-avatar",
-    features: ["Анимированный аватар", "Для Яндекс Музыки", "Промо-материал"],
-    steps: DEFAULT_STEPS,
-    requirements: ["Фото артиста", "Описание образа", "Контакт"],
-    faq: [],
-    hasBackend: true,
-    paymentEndpoint: "/api/cabinet/payments/yandex-videoavatar/create",
-    orderType: "yandex_videoavatar",
   },
   {
     slug: "video-shots-publishing",

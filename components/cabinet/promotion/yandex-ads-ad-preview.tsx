@@ -58,26 +58,41 @@ function AdArtwork({ object }: { object: YandexAdsObjectConfig }) {
             "linear-gradient(135deg, #F4EDE3 0%, #EDE4D6 48%, #E6DCCE 100%)",
         }}
       />
-      {/* Vinyl fragment on the right */}
-      <div
-        className="absolute -right-[18%] top-1/2 h-[140%] w-[70%] -translate-y-1/2 rounded-full"
-        style={{
-          background:
-            "radial-gradient(circle at 42% 48%, #2A2A2E 0%, #1A1A1E 38%, #0E0E12 72%)",
-          boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.08)",
-        }}
-      >
+      {/* Квадратная обложка справа - без сплющенного «винила» */}
+      <div className="absolute right-3 top-1/2 aspect-square w-[38%] max-w-[7.5rem] -translate-y-1/2 overflow-hidden rounded-[10px] shadow-[0_10px_24px_-12px_rgba(0,0,0,0.45)] sm:right-3.5">
         <div
-          className="absolute left-[28%] top-1/2 h-[34%] w-[34%] -translate-y-1/2 rounded-full"
+          className="absolute inset-0"
           style={{
             background:
-              "radial-gradient(circle, #C45A4A 0%, #8B2E2E 55%, #5A1A1A 100%)",
+              "linear-gradient(145deg, #2B1A22 0%, #161018 42%, #0C0A0E 100%)",
           }}
         />
         <div
-          className="absolute inset-[12%] rounded-full border border-white/10"
-          style={{ boxShadow: "inset 0 0 0 18px rgba(255,255,255,0.03)" }}
+          className="absolute -right-6 -top-8 h-24 w-24 rounded-full opacity-70"
+          style={{
+            background: "radial-gradient(circle, rgba(242,29,67,0.45) 0%, transparent 70%)",
+          }}
         />
+        <div className="absolute inset-0 flex items-center justify-center">
+          <svg
+            width="28"
+            height="28"
+            viewBox="0 0 24 24"
+            fill="none"
+            className="text-[#FFB4C3]/90"
+            aria-hidden
+          >
+            <path
+              d="M9 18V6.5l10-1.5V15"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <circle cx="7" cy="18" r="2.2" fill="currentColor" />
+            <circle cx="17" cy="15" r="2.2" fill="currentColor" />
+          </svg>
+        </div>
       </div>
       <div className="relative z-[1] flex h-full max-w-[58%] flex-col justify-center px-3 py-3 sm:px-3.5">
         <p

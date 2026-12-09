@@ -137,7 +137,8 @@ export function PlaylisthubLanding({ service }: { service: ServiceCatalogEntry }
   }, [])
 
   return (
-    <div className="mx-auto w-full min-w-0 max-w-[1140px] space-y-12 pb-12 text-foreground md:space-y-16">
+    <div className="mx-auto w-full min-w-0 max-w-[1140px] space-y-10 pb-12 text-foreground md:space-y-14">
+      <div className="space-y-4 md:space-y-5">
       <CabinetOnly>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Button variant="ghost" size="sm" className="-ml-2 gap-1.5 text-foreground" asChild>
@@ -159,10 +160,10 @@ export function PlaylisthubLanding({ service }: { service: ServiceCatalogEntry }
       </CabinetOnly>
 
       {/* 1. Hero */}
-      <section className="grid items-start gap-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:items-center lg:gap-12">
+      <section className="grid items-start gap-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-10">
         <div className="min-w-0 space-y-5">
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-            Плейлисты Яндекс Музыки.
+            Плейлисты Яндекс Музыки
           </p>
           <h1 className="text-[2rem] font-bold leading-[1.1] tracking-tight break-words sm:text-[2.15rem] md:text-[3.1rem] lg:text-[3.25rem] lg:leading-[1.08]">
             <span className="text-foreground">Трек вышел.</span>
@@ -173,14 +174,14 @@ export function PlaylisthubLanding({ service }: { service: ServiceCatalogEntry }
           </h1>
           <p className="max-w-xl text-[15px] leading-relaxed text-muted-foreground md:text-base">
             Размещайте музыку в плейлистах своего жанра. Выберите подходящие подборки на PlaylistHub -
-            нашем маркетплейсе плейлистов.
+            нашем маркетплейсе плейлистов
           </p>
 
           <div className="space-y-1">
             <p className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">{priceLabel}</p>
             <p className="text-sm font-medium text-foreground">{PLAYLISTHUB_VOLUME_PRICE_LABEL}</p>
             <p className="text-sm text-muted-foreground">
-              Один трек · скидка зависит от количества плейлистов.
+              Один трек · скидка зависит от количества плейлистов
             </p>
           </div>
 
@@ -205,7 +206,7 @@ export function PlaylisthubLanding({ service }: { service: ServiceCatalogEntry }
               Как это работает
             </Button>
           </div>
-          <p className="text-xs text-muted-foreground">Заказ и оплата - в PlaylistHub.</p>
+          <p className="text-xs text-muted-foreground">Заказ и оплата - в PlaylistHub</p>
 
           <ul className="flex flex-col gap-2.5 pt-1 sm:flex-row sm:flex-wrap sm:gap-x-5 sm:gap-y-2">
             {HERO_POINTS.map((item) => {
@@ -224,19 +225,20 @@ export function PlaylisthubLanding({ service }: { service: ServiceCatalogEntry }
           <PlaylisthubShowcase className="mx-auto" />
         </div>
       </section>
+      </div>
 
       {/* 2. Benefits */}
       <section className="space-y-5">
         <div className="space-y-2">
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-            Что даёт размещение.
+            Что даёт размещение
           </p>
           <h2 className="text-2xl font-semibold tracking-tight md:text-[1.75rem]">
-            Ещё один способ познакомить людей с вашей музыкой.
+            Ещё один способ познакомить людей с вашей музыкой
           </h2>
           <p className="max-w-2xl text-[15px] leading-relaxed text-muted-foreground">
             Слушатели включают подборки под жанр и настроение. Размещение добавляет ваш трек в этот
-            привычный сценарий прослушивания.
+            привычный сценарий прослушивания
           </p>
         </div>
         <ul className="divide-y divide-[#303038] border-y border-border">
@@ -267,11 +269,11 @@ export function PlaylisthubLanding({ service }: { service: ServiceCatalogEntry }
             Как начать.
           </p>
           <h2 className="text-2xl font-semibold tracking-tight md:text-[1.75rem]">
-            От ссылки на трек до размещения.
+            От ссылки на трек до размещения
           </h2>
           <p className="max-w-2xl text-[15px] leading-relaxed text-muted-foreground">
             Весь путь заказа проходит в PlaylistHub. На Parallax вы знакомитесь с услугой и переходите
-            к выбору.
+            к выбору
           </p>
         </div>
         <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-5">
@@ -295,10 +297,10 @@ export function PlaylisthubLanding({ service }: { service: ServiceCatalogEntry }
             Скидка за объём.
           </p>
           <h2 className="text-2xl font-semibold tracking-tight md:text-[1.75rem]">
-            Больше плейлистов. Ниже цена размещения.
+            Больше плейлистов. Ниже цена размещения
           </h2>
           <p className="max-w-2xl text-[15px] leading-relaxed text-muted-foreground">
-            От 350 до 210 ₽ за плейлист - в зависимости от количества выбранных размещений.
+            От 350 до 210 ₽ за плейлист - в зависимости от количества выбранных размещений
           </p>
         </div>
 
@@ -339,7 +341,7 @@ export function PlaylisthubLanding({ service }: { service: ServiceCatalogEntry }
           </div>
           <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
             Цена за размещение одного трека в одном плейлисте. Итоговый заказ рассчитывается в
-            PlaylistHub.
+            PlaylistHub
           </p>
           <a
             href={PLAYLISTHUB_CATALOG_URL}
@@ -360,16 +362,16 @@ export function PlaylisthubLanding({ service }: { service: ServiceCatalogEntry }
       {/* 5. Final CTA */}
       <section className="scroll-mt-20 space-y-5 border border-border bg-card p-5 md:p-8">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <p className="text-sm font-bold tracking-[0.08em] text-white">PLAYLISTHUB</p>
+          <p className="text-sm font-bold tracking-[0.08em] text-[#F3264D]">PLAYLISTHUB</p>
           <p className="text-xs text-muted-foreground">Сервис Parallax Music</p>
         </div>
         <div className="space-y-2">
           <h2 className="text-2xl font-semibold tracking-tight md:text-[1.75rem]">
-            Выбирайте, где зазвучит ваш трек.
+            Выбирайте, где зазвучит ваш трек
           </h2>
           <p className="max-w-2xl text-[15px] leading-relaxed text-muted-foreground">
             Откройте каталог и подберите плейлисты для своей музыки. Актуальные цены и условия
-            размещения - в PlaylistHub.
+            размещения - в PlaylistHub
           </p>
         </div>
         <ul className="space-y-2">
@@ -392,14 +394,14 @@ export function PlaylisthubLanding({ service }: { service: ServiceCatalogEntry }
               <ExternalLink className="ml-2 h-4 w-4" aria-hidden />
             </a>
           </Button>
-          <p className="text-xs text-muted-foreground">Каталог откроется в новой вкладке.</p>
+          <p className="text-xs text-muted-foreground">Каталог откроется в новой вкладке</p>
         </div>
       </section>
 
       {/* 6. FAQ */}
       <section id="faq" className="scroll-mt-20 space-y-5">
         <h2 className="text-2xl font-semibold tracking-tight md:text-[1.75rem]">
-          Вопросы о размещении.
+          Вопросы о размещении
         </h2>
         <Accordion
           type="single"

@@ -15,7 +15,7 @@ function isHttpUrl(value: string): boolean {
 }
 
 /**
- * Предварительная заявка на "Радио": деньги не списываются,
+ * Предварительная заявка на "Ротация на радио": деньги не списываются,
  * заявка уходит в уведомление staff.
  */
 export async function POST(request: NextRequest) {
@@ -54,9 +54,9 @@ export async function POST(request: NextRequest) {
 
   const radioPrice = formatServicePriceCardLabel(await getResolvedServicePrice("radio"))
   const message = [
-    "<b>Заявка на услугу: Радио</b>",
+    "<b>Заявка на услугу: Ротация на радио</b>",
     "",
-    "<b>Деньги не списаны</b> - предварительная заявка на размещение в радио-витрине.",
+    "<b>Деньги не списаны</b> - предварительная заявка на подачу трека на радиостанции (без гарантии эфира).",
     "",
     `<b>Аккаунт:</b> ${escapeHtml(user.email)}`,
     `<b>User ID:</b> ${escapeHtml(user.id)}`,
@@ -65,14 +65,14 @@ export async function POST(request: NextRequest) {
     trackLink ? `<b>Ссылка:</b> ${escapeHtml(trackLink)}` : null,
     comment ? `<b>Комментарий:</b> ${escapeHtml(comment)}` : null,
     "",
-    "#radio #заявка #спрос",
+    "#radio #ротация #заявка #спрос",
   ]
     .filter(Boolean)
     .join("\n")
 
   notifyStaffInBackground({
     telegramMessage: message,
-    emailSubject: `[Parallax] Заявка Радио: ${user.email}`,
+    emailSubject: `[Parallax] Заявка Ротация на радио: ${user.email}`,
     logContext: "payments/radio/interest",
   })
 
@@ -80,6 +80,6 @@ export async function POST(request: NextRequest) {
     ok: true,
     stub: true,
     message:
-      "Заявка отправлена. Мы свяжемся с вами для уточнения деталей. Оплата не списана.",
+      "Заявку получили. В ближайшее время менеджер свяжется с вами, чтобы уточнить детали.",
   })
 }

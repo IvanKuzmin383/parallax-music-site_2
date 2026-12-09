@@ -64,10 +64,20 @@ const PORTFOLIO: PortfolioItem[] = [
 
 const GALLERY_INITIAL = 8
 
-/** Пример кейса: идея → мудборд → финал со статусами для стриминга. */
-const PROCESS_BRIEF =
-  "Обложка к треку про разбитую любовь и тишину между людьми"
-const PROCESS_BRIEF_TAGS = ["тишина", "дистанция", "разлом"] as const
+/** Пример кейса: заявка → мудборд → финал со статусами для стриминга. */
+const PROCESS_CHAT = [
+  {
+    from: "client" as const,
+    label: "Вы",
+    text: "Нужна обложка к треку про разбитую любовь и тишину между людьми",
+    tags: ["тишина", "дистанция", "разлом"] as const,
+  },
+  {
+    from: "studio" as const,
+    label: "Parallax",
+    text: "Ок, взяли в работу. Подготовим варианты на выбор",
+  },
+] as const
 const PROCESS_MOODBOARD_SRC = "/aicover/process-moodboard.jpg"
 /** Выбранный кадр в сетке 3×3 мудборда (0-based): 2 = статуя с золотыми трещинами. */
 const PROCESS_SELECTED_INDEX = 2
@@ -161,31 +171,50 @@ function MoodboardCell({
 function CoverProcessExample() {
   return (
     <div className="flex flex-col gap-5 lg:flex-row lg:items-stretch lg:gap-2">
-      {/* 01 Идея */}
+      {/* 01 Заявка */}
       <div className="flex min-w-0 flex-1 flex-col gap-3">
         <div className="flex items-center gap-2">
           <span className="text-[11px] font-semibold tabular-nums text-[#F21D43]">01</span>
           <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-            Идея
+            Заявка
           </span>
         </div>
-        <div className="flex flex-1 flex-col justify-center rounded-[14px] bg-card/80 px-4 py-4">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-            Бриф
-          </p>
-          <p className="mt-2 text-[15px] font-medium leading-snug text-foreground">
-            {PROCESS_BRIEF}
-          </p>
-          <div className="mt-3 flex flex-wrap gap-1.5">
-            {PROCESS_BRIEF_TAGS.map((tag) => (
-              <span
-                key={tag}
-                className="rounded-md bg-muted/60 px-2 py-0.5 text-[11px] text-muted-foreground"
+        <div className="flex flex-1 flex-col justify-center gap-3 rounded-[14px] border border-border/70 bg-card/80 px-3 py-4 sm:px-4">
+          {PROCESS_CHAT.map((msg) => {
+            const isClient = msg.from === "client"
+            return (
+              <div
+                key={msg.label + msg.text}
+                className={cn("flex flex-col gap-1", isClient ? "items-start" : "items-end")}
               >
-                {tag}
-              </span>
-            ))}
-          </div>
+                <span className="px-1 text-[10px] font-medium text-muted-foreground">
+                  {msg.label}
+                </span>
+                <div
+                  className={cn(
+                    "max-w-[95%] rounded-2xl px-3 py-2.5 text-[13px] leading-snug sm:text-[14px]",
+                    isClient
+                      ? "rounded-tl-md bg-muted text-foreground"
+                      : "rounded-tr-md bg-[#F21D43]/12 text-foreground",
+                  )}
+                >
+                  <p>{msg.text}</p>
+                  {isClient && "tags" in msg && msg.tags ? (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {msg.tags.map((tag) => (
+                        <span
+                          key={tag}
+                          className="rounded-md bg-background/70 px-2 py-0.5 text-[11px] text-muted-foreground"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            )
+          })}
         </div>
       </div>
 
@@ -556,11 +585,11 @@ function AiCoverLandingInner() {
           </p>
           <h1 className="text-[2.15rem] font-bold leading-[1.1] tracking-tight sm:text-[2.75rem] md:text-[3.25rem]">
             <span className="text-foreground">Обложка </span>
-            <span className="text-[#F21D43]">под ваш звук.</span>
+            <span className="text-[#F21D43]">под ваш звук</span>
           </h1>
           <p className="max-w-xl text-[15px] leading-relaxed text-muted-foreground md:text-base">
             Подготовим 6-9 AI-вариантов по материалам вашего релиза и пожеланиям. Выберите один - мы
-            согласуем оформление и подготовим финальную обложку 3000 x 3000 для стримингов.
+            согласуем оформление и подготовим финальную обложку 3000 x 3000 для стримингов
           </p>
           <div>
             <p className="text-3xl font-bold tracking-tight text-[#F21D43] sm:text-4xl">
@@ -597,7 +626,7 @@ function AiCoverLandingInner() {
             От идеи релиза до готовой обложки
           </h2>
           <p className="text-[15px] text-muted-foreground">
-            Как это выглядит на примере одного заказа.
+            Как это выглядит на примере одного заказа
           </p>
         </div>
         <CoverProcessExample />
@@ -609,7 +638,7 @@ function AiCoverLandingInner() {
             Разные треки. Разные образы.
           </h2>
           <p className="text-[15px] text-muted-foreground">
-            Примеры работ. Нажмите на обложку, чтобы рассмотреть её крупнее.
+            Примеры работ. Нажмите на обложку, чтобы рассмотреть её крупнее
           </p>
         </div>
 
@@ -662,7 +691,7 @@ function AiCoverLandingInner() {
 
       <section id="ai-cover-process" className="scroll-mt-20 space-y-5">
         <h2 className="text-2xl font-bold tracking-tight text-foreground md:text-[1.75rem]">
-          Вы выбираете образ. Мы готовим финал.
+          Вы выбираете образ. Мы готовим финал
         </h2>
         <div className="grid gap-3 md:grid-cols-3">
           {PROCESS_STEPS.map((step) => (
@@ -690,7 +719,7 @@ function AiCoverLandingInner() {
             </h2>
             <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
               Расскажите про релиз и оставьте контакт. Менеджер уточнит материалы и пожелания для
-              работы над обложкой.
+              работы над обложкой
             </p>
           </div>
 
@@ -706,24 +735,24 @@ function AiCoverLandingInner() {
               <span className="text-[#F21D43]" aria-hidden>
                 ·
               </span>
-              6-9 AI-вариантов на выбор.
+              6-9 AI-вариантов на выбор
             </li>
             <li className="flex gap-2">
               <span className="text-[#F21D43]" aria-hidden>
                 ·
               </span>
-              Согласование выбранной обложки.
+              Согласование выбранной обложки
             </li>
             <li className="flex gap-2">
               <span className="text-[#F21D43]" aria-hidden>
                 ·
               </span>
-              Финальный файл 3000 x 3000.
+              Финальный файл 3000 x 3000
             </li>
           </ul>
           <p className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground">
             <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#F21D43]" aria-hidden />
-            Текст на обложке - по желанию, без доплаты.
+            Текст на обложке - по желанию, без доплаты
           </p>
         </div>
 

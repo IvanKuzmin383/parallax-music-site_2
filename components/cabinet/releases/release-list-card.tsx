@@ -286,8 +286,8 @@ export function ReleaseListCard({
       className={cn(
         "group relative grid cursor-pointer items-center gap-x-3 gap-y-1.5 rounded-xl bg-muted/15 p-3",
         "transition-colors hover:bg-muted/25",
-        "grid-cols-[auto_minmax(0,1fr)_auto]",
-        "md:grid-cols-[auto_minmax(0,1fr)_11rem_auto]",
+        "grid-cols-[4rem_minmax(0,1fr)_11.25rem]",
+        "md:grid-cols-[4rem_minmax(0,1fr)_12rem_11.25rem]",
       )}
     >
       <div className={coverClass}>{coverInner}</div>
@@ -302,116 +302,99 @@ export function ReleaseListCard({
         <div className="mt-1.5 md:hidden">{statusNode}</div>
       </div>
 
-      <div className="hidden min-w-0 md:flex md:items-center">{statusNode}</div>
-
-      {showAiAnalysis ? (
-        <AiAnalysisDialog
-          open={aiOpen}
-          onOpenChange={setAiOpen}
-          title={release.title || undefined}
-          text={aiAnalysis}
-        />
-      ) : null}
-
-      {showModerationStatusClick ? (
-        <Dialog open={moderationOpen} onOpenChange={setModerationOpen}>
-          <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
-            <DialogHeader>
-              <DialogTitle>Комментарий модерации</DialogTitle>
-              <DialogDescription className="text-left">
-                {release.title ? `По релизу "${release.title}"` : "Комментарий по релизу"}
-              </DialogDescription>
-            </DialogHeader>
-            <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">
-              {moderationNote || "Модератор пока не оставил комментарий."}
-            </p>
-          </DialogContent>
-        </Dialog>
-      ) : null}
+      <div className="hidden min-w-0 justify-start md:flex md:items-center">{statusNode}</div>
 
       <div
         data-row-stop
-        className="flex shrink-0 items-center justify-end gap-1.5 self-center"
+        className="flex w-full shrink-0 items-center justify-end gap-1.5 self-center md:w-[11.25rem]"
         onClick={(e) => e.stopPropagation()}
       >
-        {showWizardCta ? (
-          <Button
-            type="button"
-            size="sm"
-            disabled={continueBusy}
-            className={cn(
-              "h-8 shadow-none hover:shadow-none",
-              showFixAction &&
-                "border-0 bg-amber-500 text-zinc-950 hover:bg-amber-400 focus-visible:ring-amber-400",
-              showPayAction && "shadow-none",
-              showContinueAction && "shadow-none",
-            )}
-            onClick={() => void goWizardOrBlock()}
-          >
-            {continueBusy ? <Spinner className="mr-1.5 h-4 w-4" /> : null}
-            {actionLabel}
-          </Button>
-        ) : null}
+        <div className="flex min-w-[8.75rem] justify-end">
+          {showWizardCta ? (
+            <Button
+              type="button"
+              size="sm"
+              disabled={continueBusy}
+              className={cn(
+                "h-8 min-w-[8.75rem] shadow-none hover:shadow-none",
+                showFixAction &&
+                  "border-0 bg-amber-500 text-zinc-950 hover:bg-amber-400 focus-visible:ring-amber-400",
+                showPayAction && "shadow-none",
+                showContinueAction && "shadow-none",
+              )}
+              onClick={() => void goWizardOrBlock()}
+            >
+              {continueBusy ? <Spinner className="mr-1.5 h-4 w-4" /> : null}
+              {actionLabel}
+            </Button>
+          ) : canPromote ? (
+            <Button
+              size="sm"
+              className="h-8 min-w-[8.75rem] shadow-none hover:shadow-none"
+              asChild
+            >
+              <Link href="/cabinet/promotion">
+                <Megaphone className="h-4 w-4" />
+                <span className="hidden sm:inline">Продвижение</span>
+              </Link>
+            </Button>
+          ) : (
+            <span className="invisible inline-flex h-8 min-w-[8.75rem]" aria-hidden />
+          )}
+        </div>
 
-        {canPromote ? (
-          <Button size="sm" className="h-8 shadow-none hover:shadow-none" asChild>
-            <Link href="/cabinet/promotion">
-              <Megaphone className="h-4 w-4" />
-              <span className="hidden sm:inline">Продвижение</span>
-            </Link>
-          </Button>
-        ) : null}
-
-        {hasMenu ? (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                type="button"
-                size="icon"
-                variant="ghost"
-                className="h-8 w-8 border-0 bg-muted/25 hover:bg-muted/40"
-                aria-label="Ещё действия"
-              >
-                <MoreHorizontal className="h-4 w-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48">
-              {canRecall ? (
-                <DropdownMenuItem
-                  disabled={recalling}
-                  onSelect={() => setRecallConfirmOpen(true)}
+        <div className="flex h-8 w-8 shrink-0 items-center justify-center">
+          {hasMenu ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="h-8 w-8 border-0 bg-muted/25 hover:bg-muted/40"
+                  aria-label="Ещё действия"
                 >
-                  <Undo2 className="mr-2 h-4 w-4" />
-                  Редактировать
-                </DropdownMenuItem>
-              ) : null}
-              {canShowSmartlink ? (
-                <DropdownMenuItem asChild>
-                  <Link href={smartlinkEditHref}>
-                    <Link2 className="mr-2 h-4 w-4" />
-                    Смартлинк
-                  </Link>
-                </DropdownMenuItem>
-              ) : null}
-              {showAiAnalysis ? (
-                <DropdownMenuItem onSelect={() => setAiOpen(true)}>AI-анализ</DropdownMenuItem>
-              ) : null}
-              {canDelete ? (
-                <>
-                  {(canRecall || canShowSmartlink || showAiAnalysis) && <DropdownMenuSeparator />}
+                  <MoreHorizontal className="h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48">
+                {canRecall ? (
                   <DropdownMenuItem
-                    disabled={deleting}
-                    className="text-destructive focus:text-destructive"
-                    onSelect={() => setConfirmOpen(true)}
+                    disabled={recalling}
+                    onSelect={() => setRecallConfirmOpen(true)}
                   >
-                    <Trash2 className="mr-2 h-4 w-4" />
-                    Удалить
+                    <Undo2 className="mr-2 h-4 w-4" />
+                    Редактировать
                   </DropdownMenuItem>
-                </>
-              ) : null}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        ) : null}
+                ) : null}
+                {canShowSmartlink ? (
+                  <DropdownMenuItem asChild>
+                    <Link href={smartlinkEditHref}>
+                      <Link2 className="mr-2 h-4 w-4" />
+                      Смартлинк
+                    </Link>
+                  </DropdownMenuItem>
+                ) : null}
+                {showAiAnalysis ? (
+                  <DropdownMenuItem onSelect={() => setAiOpen(true)}>AI-анализ</DropdownMenuItem>
+                ) : null}
+                {canDelete ? (
+                  <>
+                    {(canRecall || canShowSmartlink || showAiAnalysis) && <DropdownMenuSeparator />}
+                    <DropdownMenuItem
+                      disabled={deleting}
+                      className="text-destructive focus:text-destructive"
+                      onSelect={() => setConfirmOpen(true)}
+                    >
+                      <Trash2 className="mr-2 h-4 w-4" />
+                      Удалить
+                    </DropdownMenuItem>
+                  </>
+                ) : null}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : null}
+        </div>
 
         {canDelete ? (
           <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
@@ -459,6 +442,31 @@ export function ReleaseListCard({
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
+        ) : null}
+
+        {showAiAnalysis ? (
+          <AiAnalysisDialog
+            open={aiOpen}
+            onOpenChange={setAiOpen}
+            title={release.title || undefined}
+            text={aiAnalysis}
+          />
+        ) : null}
+
+        {showModerationStatusClick ? (
+          <Dialog open={moderationOpen} onOpenChange={setModerationOpen}>
+            <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
+              <DialogHeader>
+                <DialogTitle>Комментарий модерации</DialogTitle>
+                <DialogDescription className="text-left">
+                  {release.title ? `По релизу "${release.title}"` : "Комментарий по релизу"}
+                </DialogDescription>
+              </DialogHeader>
+              <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">
+                {moderationNote || "Модератор пока не оставил комментарий."}
+              </p>
+            </DialogContent>
+          </Dialog>
         ) : null}
       </div>
     </article>

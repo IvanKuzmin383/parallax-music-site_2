@@ -21,7 +21,7 @@ import {
   isSmartlinkButtonStyle,
   isSmartlinkCoverShape,
   isSmartlinkPreset,
-  normalizeAccentHex,
+  normalizeSmartlinkAccent,
   parseSmartlinkTheme,
 } from "@/lib/smartlink-theme"
 import { getServicePriceRub } from "@/lib/service-prices"
@@ -118,7 +118,7 @@ export async function PATCH(
   let theme = owned.link!.theme
   if (payload.theme !== undefined) {
     theme = parseSmartlinkTheme(payload.theme)
-    const accent = normalizeAccentHex(theme.accent)
+    const accent = normalizeSmartlinkAccent(theme.accent)
     if (!accent || !isSmartlinkPreset(theme.preset)) {
       return NextResponse.json({ error: "Некорректная тема" }, { status: 400 })
     }
