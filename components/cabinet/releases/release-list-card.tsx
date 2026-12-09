@@ -1,10 +1,10 @@
 "use client"
 
-import { useState } from "react"
+import { useState, type MouseEvent, type ReactNode } from "react"
 import Link from "next/link"
 import Image from "next/image"
 import { useRouter } from "next/navigation"
-import { Link2, Megaphone, MoreHorizontal, Music, Trash2, Undo2 } from "lucide-react"
+import { Disc3, Link2, Megaphone, MoreHorizontal, Trash2, Undo2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
@@ -48,6 +48,7 @@ import {
 import { getReleaseUploadStartBlockReason } from "@/lib/cabinet-upload-start-guard"
 import { UPLOAD_ACTIVE_SUBSCRIPTION_REQUIRED } from "@/lib/cabinet-upload-subscription-client"
 import { useCabinetSubscription } from "@/components/cabinet/subscription/cabinet-subscription-provider"
+import { cn } from "@/lib/utils"
 
 function usesWizardAction(release: ReleaseView): boolean {
   return (
@@ -98,6 +99,14 @@ function isPromoteEligible(release: ReleaseView): boolean {
   return isReleasedRelease(release) || isPromoSmartlinkEligible(release)
 }
 
+function CoverFallback() {
+  return (
+    <div className="flex h-full w-full items-center justify-center bg-muted/60">
+      <Disc3 className="h-6 w-6 text-muted-foreground/70" aria-hidden />
+    </div>
+  )
+}
+
 export function ReleaseListCard({
   release,
   onDeleted,
@@ -108,9 +117,11 @@ export function ReleaseListCard({
   const kindMeta = formatReleaseKindMeta(release)
   const wizard = usesWizardAction(release)
   const href = wizard ? releaseContinueHref(release) : releaseDetailHref(release)
-  const actionLabel = wizard ? releaseContinueLabel(release) : "Открыть"
-  const urgentAction =
-    actionLabel === "Исправить" || actionLabel === "Оплатить" || actionLabel === "Продолжить"
+  const actionLabel = wizard ? releaseContinueLabel(release) : null
+  const showFixAction = actionLabel === "Исправить"
+  const showPayAction = actionLabel === "Оплатить"
+  const showContinueAction = actionLabel === "Продолжить"
+  const showWizardCta = showFixAction || showPayAction || showContinueAction
   const canDelete = isDraftRelease(release)
   const canRecall = isOnModerationRelease(release)
   const router = useRouter()
@@ -148,6 +159,21 @@ export function ReleaseListCard({
     } finally {
       setContinueBusy(false)
     }
+  }
+
+  const openRelease = () => {
+    if (wizard) {
+      void goWizardOrBlock()
+      return
+    }
+    router.push(href)
+  }
+
+  const handleRowActivate = (e: MouseEvent<HTMLElement>) => {
+    const target = e.target as HTMLElement | null
+    if (!target) return
+    if (target.closest("[data-row-stop]")) return
+    openRelease()
   }
 
   const handleDelete = async () => {
@@ -207,95 +233,76 @@ export function ReleaseListCard({
   }
 
   const coverClass =
-    "relative h-20 w-20 shrink-0 overflow-hidden rounded-[0.7rem] bg-muted sm:h-[5.25rem] sm:w-[5.25rem]"
+    "relative h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-muted transition-opacity group-hover:opacity-95"
+
+  const coverInner: ReactNode = release.coverUrl ? (
+    <Image
+      src={release.coverUrl}
+      alt=""
+      fill
+      className="object-cover"
+      unoptimized
+      sizes="64px"
+    />
+  ) : (
+    <CoverFallback />
+  )
+
+  const statusNode = showModerationStatusClick ? (
+    <button
+      type="button"
+      data-row-stop
+      onClick={() => setModerationOpen(true)}
+      className="inline-flex rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      aria-label="Показать комментарий модерации"
+      title={moderationNote || "Комментарий модерации"}
+    >
+      <StatusBadge
+        status={release.status}
+        kind="generic"
+        withIcon
+        className="cursor-pointer text-[11px] hover:opacity-90"
+      />
+    </button>
+  ) : (
+    <span title={release.status}>
+      <StatusBadge status={release.status} kind="generic" withIcon className="text-[11px]" />
+    </span>
+  )
 
   return (
-    <article className="relative flex items-center gap-3 rounded-xl bg-muted/15 p-1.5 pr-2.5 sm:gap-3.5 sm:pr-3">
-      {wizard ? (
-        <button
-          type="button"
-          disabled={continueBusy}
-          onClick={() => void goWizardOrBlock()}
-          className={`${coverClass} text-left`}
-        >
-          {release.coverUrl ? (
-            <Image
-              src={release.coverUrl}
-              alt=""
-              fill
-              className="object-cover"
-              unoptimized
-              sizes="84px"
-            />
-          ) : (
-            <div className="flex h-full w-full items-center justify-center">
-              <Music className="h-7 w-7 text-muted-foreground" />
-            </div>
-          )}
-        </button>
-      ) : (
-        <Link href={href} className={coverClass}>
-          {release.coverUrl ? (
-            <Image
-              src={release.coverUrl}
-              alt=""
-              fill
-              className="object-cover"
-              unoptimized
-              sizes="84px"
-            />
-          ) : (
-            <div className="flex h-full w-full items-center justify-center">
-              <Music className="h-7 w-7 text-muted-foreground" />
-            </div>
-          )}
-        </Link>
+    <article
+      role="link"
+      tabIndex={0}
+      onClick={handleRowActivate}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          const target = e.target as HTMLElement | null
+          if (target?.closest("[data-row-stop]")) return
+          e.preventDefault()
+          openRelease()
+        }
+      }}
+      className={cn(
+        "group relative grid cursor-pointer items-center gap-x-3 gap-y-1.5 rounded-xl bg-muted/15 p-3",
+        "transition-colors hover:bg-muted/25",
+        "grid-cols-[auto_minmax(0,1fr)_auto]",
+        "md:grid-cols-[auto_minmax(0,1fr)_11rem_auto]",
       )}
+    >
+      <div className={coverClass}>{coverInner}</div>
 
-      <div className="flex min-w-0 flex-1 flex-col justify-center gap-1.5">
-        {wizard ? (
-          <button
-            type="button"
-            disabled={continueBusy}
-            onClick={() => void goWizardOrBlock()}
-            className="line-clamp-1 text-left text-base font-semibold leading-tight hover:underline"
-          >
-            {release.title || "Без названия"}
-          </button>
-        ) : (
-          <Link
-            href={href}
-            className="line-clamp-1 text-base font-semibold leading-tight hover:underline"
-          >
-            {release.title || "Без названия"}
-          </Link>
-        )}
+      <div className="min-w-0 self-center">
+        <p className="line-clamp-1 text-base font-semibold leading-tight text-foreground">
+          {release.title || "Без названия"}
+        </p>
         {metaLine ? (
-          <p className="truncate text-[13px] leading-none text-muted-foreground">{metaLine}</p>
+          <p className="mt-1 truncate text-[13px] leading-none text-foreground/55">{metaLine}</p>
         ) : null}
-        <div className="flex flex-wrap items-center gap-1.5">
-          {showModerationStatusClick ? (
-            <button
-              type="button"
-              onClick={() => setModerationOpen(true)}
-              className="inline-flex rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              aria-label="Показать комментарий модерации"
-              title={moderationNote || "Комментарий модерации"}
-            >
-              <StatusBadge
-                status={release.status}
-                kind="generic"
-                withIcon
-                className="cursor-pointer text-[11px] hover:opacity-90"
-              />
-            </button>
-          ) : (
-            <span title={release.status}>
-              <StatusBadge status={release.status} kind="generic" withIcon className="text-[11px]" />
-            </span>
-          )}
-        </div>
+        <div className="mt-1.5 md:hidden">{statusNode}</div>
       </div>
+
+      <div className="hidden min-w-0 md:flex md:items-center">{statusNode}</div>
 
       {showAiAnalysis ? (
         <AiAnalysisDialog
@@ -322,36 +329,32 @@ export function ReleaseListCard({
         </Dialog>
       ) : null}
 
-      <div className="flex shrink-0 items-center justify-end gap-1.5">
-        {wizard ? (
+      <div
+        data-row-stop
+        className="flex shrink-0 items-center justify-end gap-1.5 self-center"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {showWizardCta ? (
           <Button
             type="button"
             size="sm"
-            variant={urgentAction ? "default" : "ghost"}
             disabled={continueBusy}
-            className={
-              urgentAction
-                ? "h-9 shadow-none hover:shadow-none"
-                : "h-9 border-0 bg-muted/25 hover:bg-muted/40"
-            }
+            className={cn(
+              "h-8 shadow-none hover:shadow-none",
+              showFixAction &&
+                "border-0 bg-amber-500 text-zinc-950 hover:bg-amber-400 focus-visible:ring-amber-400",
+              showPayAction && "shadow-none",
+              showContinueAction && "shadow-none",
+            )}
             onClick={() => void goWizardOrBlock()}
           >
             {continueBusy ? <Spinner className="mr-1.5 h-4 w-4" /> : null}
             {actionLabel}
           </Button>
-        ) : (
-          <Button
-            size="sm"
-            variant="ghost"
-            className="h-9 border-0 bg-muted/25 hover:bg-muted/40"
-            asChild
-          >
-            <Link href={href}>Открыть</Link>
-          </Button>
-        )}
+        ) : null}
 
         {canPromote ? (
-          <Button size="sm" className="h-9 shadow-none hover:shadow-none" asChild>
+          <Button size="sm" className="h-8 shadow-none hover:shadow-none" asChild>
             <Link href="/cabinet/promotion">
               <Megaphone className="h-4 w-4" />
               <span className="hidden sm:inline">Продвижение</span>
@@ -366,7 +369,7 @@ export function ReleaseListCard({
                 type="button"
                 size="icon"
                 variant="ghost"
-                className="h-9 w-9 border-0 bg-muted/25 hover:bg-muted/40"
+                className="h-8 w-8 border-0 bg-muted/25 hover:bg-muted/40"
                 aria-label="Ещё действия"
               >
                 <MoreHorizontal className="h-4 w-4" />

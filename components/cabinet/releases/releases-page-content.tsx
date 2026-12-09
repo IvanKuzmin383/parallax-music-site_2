@@ -46,26 +46,26 @@ const STAT_LABELS: Record<ReleaseFilterKey, string> = {
   rejected: "Отклонённые",
 }
 
-const COUNT_TONE: Record<ReleaseFilterKey, string> = {
+const STAT_ACTIVE_ACCENT: Record<ReleaseFilterKey, string> = {
+  all: "bg-primary/20 ring-1 ring-primary/35",
+  draft: "bg-muted/50 ring-1 ring-border/60",
+  awaiting_payment: "bg-amber-500/15 ring-1 ring-amber-500/35",
+  upload_pending: "bg-amber-500/15 ring-1 ring-amber-500/35",
+  on_moderation: "bg-blue-500/15 ring-1 ring-blue-500/35",
+  on_platforms: "bg-violet-500/15 ring-1 ring-violet-500/35",
+  released: "bg-emerald-500/15 ring-1 ring-emerald-500/35",
+  rejected: "bg-zinc-500/15 ring-1 ring-zinc-500/35",
+}
+
+const COUNT_ACTIVE_TONE: Record<ReleaseFilterKey, string> = {
   all: "text-primary",
   draft: "text-foreground",
   awaiting_payment: "text-amber-400",
-  upload_pending: "text-red-400",
+  upload_pending: "text-amber-400",
   on_moderation: "text-blue-400",
   on_platforms: "text-violet-400",
   released: "text-emerald-400",
-  rejected: "text-zinc-400",
-}
-
-const STAT_ACTIVE_BG: Record<ReleaseFilterKey, string> = {
-  all: "bg-primary/15 text-foreground",
-  draft: "bg-muted/40 text-foreground",
-  awaiting_payment: "bg-amber-500/15 text-foreground",
-  upload_pending: "bg-red-500/15 text-foreground",
-  on_moderation: "bg-blue-500/15 text-foreground",
-  on_platforms: "bg-violet-500/15 text-foreground",
-  released: "bg-emerald-500/15 text-foreground",
-  rejected: "bg-zinc-500/15 text-foreground",
+  rejected: "text-zinc-300",
 }
 
 type SortKey = "newest" | "oldest" | "title"
@@ -223,33 +223,43 @@ export function MusicReleasesPageContent() {
       </div>
 
       {!loading && artistScoped.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1.5">
           {RELEASE_FILTERS.map((f) => {
             const active = filter === f.key
+            const count = counts[f.key]
+            const isZero = count === 0
             return (
               <button
                 key={`stat-${f.key}`}
                 type="button"
                 onClick={() => setFilter(f.key)}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-left text-xs transition-colors",
-                  active ? STAT_ACTIVE_BG[f.key] : "text-muted-foreground hover:bg-muted/30 hover:text-foreground",
+                  "inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-left text-sm transition-colors",
+                  active
+                    ? cn("text-foreground", STAT_ACTIVE_ACCENT[f.key])
+                    : isZero
+                      ? "text-muted-foreground/45 hover:bg-muted/20 hover:text-muted-foreground/70"
+                      : "text-foreground/75 hover:bg-muted/30 hover:text-foreground",
                 )}
               >
                 <span
                   className={cn(
-                    "font-semibold tabular-nums leading-none",
-                    active ? "text-foreground" : COUNT_TONE[f.key],
+                    "text-[13px] font-semibold tabular-nums leading-none",
+                    active
+                      ? COUNT_ACTIVE_TONE[f.key]
+                      : isZero
+                        ? "text-muted-foreground/40"
+                        : "text-foreground/90",
                   )}
                 >
-                  {counts[f.key]}
+                  {count}
                 </span>
                 <span className="leading-none">{STAT_LABELS[f.key]}</span>
               </button>
             )
           })}
           <Select value={sort} onValueChange={(v) => setSort(v as SortKey)}>
-            <SelectTrigger className="ml-auto h-8 w-full border-0 bg-muted/25 shadow-none sm:w-[11rem]">
+            <SelectTrigger className="ml-auto h-9 w-full border-0 bg-muted/25 shadow-none sm:w-[11rem]">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -295,12 +305,12 @@ export function MusicReleasesPageContent() {
           }
         />
       ) : groupedForAllArtists ? (
-        <div className="space-y-8">
+        <div className="space-y-7">
           {groupedForAllArtists.map((group) => (
-            <section key={group.artist} className="space-y-3">
-              <h2 className="text-sm font-medium text-muted-foreground">
-                {group.artist}
-                <span className="ml-2 font-normal tabular-nums text-muted-foreground/80">
+            <section key={group.artist} className="space-y-2.5">
+              <h2 className="flex items-baseline gap-2 text-base font-semibold tracking-tight text-foreground">
+                <span>{group.artist}</span>
+                <span className="text-sm font-normal tabular-nums text-foreground/45">
                   {group.items.length}{" "}
                   {group.items.length === 1
                     ? "релиз"
@@ -309,7 +319,7 @@ export function MusicReleasesPageContent() {
                       : "релизов"}
                 </span>
               </h2>
-              <div className="flex flex-col gap-2">
+              <div className="flex flex-col gap-1.5">
                 {group.items.map((release) => (
                   <ReleaseListCard
                     key={release.id}
@@ -322,7 +332,7 @@ export function MusicReleasesPageContent() {
           ))}
         </div>
       ) : (
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-1.5">
           {filtered.map((release) => (
             <ReleaseListCard key={release.id} release={release} onDeleted={() => void reload()} />
           ))}
