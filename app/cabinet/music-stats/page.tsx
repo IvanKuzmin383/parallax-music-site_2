@@ -783,7 +783,7 @@ function CabinetMusicStatsPageContent() {
                     type="date"
                     value={customPeriodStart}
                     onChange={(e) => setCustomPeriodStart(e.target.value)}
-                    className="h-8 w-[140px] px-2 py-0 text-sm"
+                    className="h-8 w-[140px] border-0 bg-muted/25 px-2 py-0 text-sm shadow-none"
                   />
                 </div>
 
@@ -793,24 +793,27 @@ function CabinetMusicStatsPageContent() {
                     type="date"
                     value={customPeriodEnd}
                     onChange={(e) => setCustomPeriodEnd(e.target.value)}
-                    className="h-8 w-[140px] px-2 py-0 text-sm"
+                    className="h-8 w-[140px] border-0 bg-muted/25 px-2 py-0 text-sm shadow-none"
                   />
                 </div>
 
                 <Button
-                  variant={periodFilter === "week" ? "default" : "outline"}
+                  variant={periodFilter === "week" ? "default" : "ghost"}
+                  className={periodFilter === "week" ? undefined : "border-0 bg-muted/25 hover:bg-muted/40"}
                   onClick={() => setPeriodFilter("week")}
                 >
                   Неделя
                 </Button>
                 <Button
-                  variant={periodFilter === "month" ? "default" : "outline"}
+                  variant={periodFilter === "month" ? "default" : "ghost"}
+                  className={periodFilter === "month" ? undefined : "border-0 bg-muted/25 hover:bg-muted/40"}
                   onClick={() => setPeriodFilter("month")}
                 >
                   Месяц
                 </Button>
                 <Button
-                  variant={periodFilter === "quarter" ? "default" : "outline"}
+                  variant={periodFilter === "quarter" ? "default" : "ghost"}
+                  className={periodFilter === "quarter" ? undefined : "border-0 bg-muted/25 hover:bg-muted/40"}
                   onClick={() => setPeriodFilter("quarter")}
                 >
                   Квартал
@@ -837,8 +840,8 @@ function CabinetMusicStatsPageContent() {
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
-                      variant="outline"
-                      className="h-10 w-full md:w-72 max-w-full justify-start rounded-md border transition-none transform-none hover:scale-100 active:scale-100"
+                      variant="ghost"
+                      className="h-10 w-full max-w-full justify-start rounded-md border-0 bg-muted/25 transition-none transform-none hover:scale-100 hover:bg-muted/40 active:scale-100 md:w-72"
                     >
                       {platformTriggerLabel}
                     </Button>
@@ -872,9 +875,9 @@ function CabinetMusicStatsPageContent() {
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
-                      variant="outline"
+                      variant="ghost"
                       disabled={loadingMeta}
-                      className="h-10 w-full justify-start rounded-md border pr-8 transition-none transform-none hover:scale-100 active:scale-100"
+                      className="h-10 w-full justify-start rounded-md border-0 bg-muted/25 pr-8 transition-none transform-none hover:scale-100 hover:bg-muted/40 active:scale-100"
                     >
                       <span className="truncate">{trackTriggerLabel}</span>
                     </Button>
@@ -1093,7 +1096,7 @@ function CabinetMusicStatsPageContent() {
                     {pieData.map((d) => (
                       <div
                         key={d.key}
-                        className="inline-flex items-center gap-2 rounded-md border bg-muted/30 px-2 py-1 text-xs"
+                        className="inline-flex items-center gap-2 rounded-md bg-muted/30 px-2 py-1 text-xs"
                       >
                         <span
                           className="h-2.5 w-2.5 shrink-0 rounded-full"
@@ -1165,7 +1168,7 @@ function CabinetMusicStatsPageContent() {
                         {countryPieData.map((d, i) => (
                           <div
                             key={d.key}
-                            className="inline-flex items-center gap-2 rounded-md border bg-muted/30 px-2 py-1 text-xs"
+                            className="inline-flex items-center gap-2 rounded-md bg-muted/30 px-2 py-1 text-xs"
                           >
                             <span
                               className="h-2.5 w-2.5 shrink-0 rounded-full"
@@ -1188,7 +1191,7 @@ function CabinetMusicStatsPageContent() {
                   </div>
                 ) : countryUnknownPlays > 0 ? (
                   <div className="flex flex-col items-center gap-3">
-                    <div className="flex h-[220px] w-full max-w-[320px] items-center justify-center rounded-md border text-center text-sm text-muted-foreground px-3">
+                    <div className="flex h-[220px] w-full max-w-[320px] items-center justify-center rounded-md bg-muted/20 px-3 text-center text-sm text-muted-foreground">
                       В диаграмме только страны с известным кодом; прослушивания без страны (Unknown) - справочно
                       ниже.
                     </div>
@@ -1200,7 +1203,7 @@ function CabinetMusicStatsPageContent() {
                     </p>
                   </div>
                 ) : (
-                  <div className="flex h-[220px] w-full items-center justify-center rounded-md border text-sm text-muted-foreground">
+                  <div className="flex h-[220px] w-full items-center justify-center rounded-md bg-muted/20 text-sm text-muted-foreground">
                     Нет данных по странам
                   </div>
                 )}
@@ -1213,7 +1216,7 @@ function CabinetMusicStatsPageContent() {
                 <CardTitle className="text-sm">Сравнение треков по площадкам</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="flex min-h-[200px] items-center justify-center rounded-md border border-dashed px-4 text-center text-sm text-muted-foreground">
+                <div className="flex min-h-[200px] items-center justify-center rounded-md bg-muted/20 px-4 text-center text-sm text-muted-foreground">
                   Сравнение треков по площадкам временно отключено для снижения нагрузки на сервер.
                 </div>
               </CardContent>
@@ -1224,7 +1227,7 @@ function CabinetMusicStatsPageContent() {
                 <CardTitle className="text-sm">Сравнение треков по дням</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="flex min-h-[200px] items-center justify-center rounded-md border border-dashed px-4 text-center text-sm text-muted-foreground">
+                <div className="flex min-h-[200px] items-center justify-center rounded-md bg-muted/20 px-4 text-center text-sm text-muted-foreground">
                   Сравнение треков по дням временно отключено для снижения нагрузки на сервер.
                 </div>
               </CardContent>

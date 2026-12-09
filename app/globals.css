@@ -629,18 +629,16 @@
 }
 
 .cabinet-theme [data-slot="card"] {
-  background:
-    linear-gradient(180deg, color-mix(in oklab, #fff 3.5%, transparent), transparent 42%),
-    var(--card);
-  border-color: var(--cabinet-card-edge);
-  box-shadow: 0 1px 0 color-mix(in oklab, #fff 4%, transparent) inset;
+  border-width: 0;
+  border-color: transparent;
+  background: color-mix(in oklab, var(--muted) 20%, transparent);
+  box-shadow: none;
+  backdrop-filter: none;
 }
 
 .cabinet-theme[data-cabinet-theme="light"] [data-slot="card"] {
-  background: var(--card);
-  box-shadow:
-    0 1px 0 color-mix(in oklab, #fff 80%, transparent) inset,
-    0 1px 2px color-mix(in oklab, #17151a 6%, transparent);
+  background: color-mix(in oklab, var(--muted) 40%, transparent);
+  box-shadow: none;
 }
 
 .cabinet-theme [data-slot="input"],

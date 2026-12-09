@@ -40,7 +40,7 @@ export default function PromotionPage() {
         {services.map((service) => (
           <Card
             key={service.slug}
-            className="flex h-full flex-col overflow-hidden transition-all duration-300 motion-safe:hover:-translate-y-1 hover:border-primary/45 hover:shadow-[0_16px_40px_rgba(0,0,0,0.35)]"
+            className="flex h-full flex-col overflow-hidden border-0 shadow-none transition-colors duration-200 hover:bg-muted/30"
           >
             <CardHeader className="flex flex-1 flex-col gap-2">
               <div className="flex h-10 w-10 items-center justify-center rounded-md bg-primary/10 text-primary">

@@ -895,7 +895,7 @@ export function DashboardReleaseCalendar({ releases }: { releases: ReleaseView[]
                 {format(day, "d")}
               </span>
               {cover ? (
-                <span className="relative h-[78%] w-[78%] overflow-hidden rounded-md ring-1 ring-border/80">
+                <span className="relative h-[78%] w-[78%] overflow-hidden rounded-md">
                   <Image src={cover} alt="" fill className="object-cover" unoptimized sizes="72px" />
                 </span>
               ) : items.length > 0 ? (

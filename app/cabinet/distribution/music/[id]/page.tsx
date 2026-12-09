@@ -237,7 +237,7 @@ export default function ReleaseDetailPage({ params }: { params: Promise<{ id: st
         <section className="grid gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(16rem,0.85fr)] lg:items-start lg:gap-10">
           <div className="space-y-4 min-w-0">
             <div className="flex flex-row gap-4 sm:gap-6 items-start min-w-0">
-              <div className="relative h-28 w-28 min-[380px]:h-36 min-[380px]:w-36 sm:h-48 sm:w-48 md:h-56 md:w-56 shrink-0 rounded-xl overflow-hidden shadow-xl ring-1 ring-border">
+              <div className="relative h-28 w-28 min-[380px]:h-36 min-[380px]:w-36 sm:h-48 sm:w-48 md:h-56 md:w-56 shrink-0 overflow-hidden rounded-xl">
                 {coverUrl ? (
                   <Image
                     src={coverUrl}
