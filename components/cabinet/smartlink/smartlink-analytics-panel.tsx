@@ -5,8 +5,11 @@ import {
   Area,
   AreaChart,
   CartesianGrid,
+  Cell,
   Line,
   LineChart,
+  Pie,
+  PieChart,
   XAxis,
   YAxis,
 } from "recharts"
@@ -19,9 +22,28 @@ import {
   type ChartConfig,
 } from "@/components/ui/chart"
 import type { SmartlinkAnalyticsReport } from "@/lib/smartlink-analytics"
-import { SMARTLINK_PLATFORMS } from "@/lib/smartlink-platforms"
-import { SMARTLINK_SOCIALS } from "@/lib/smartlink-socials"
+import {
+  isPlatformLinkKey,
+  PLATFORM_ICON_SRC,
+  SMARTLINK_PLATFORMS,
+} from "@/lib/smartlink-platforms"
+import {
+  isSmartlinkSocialKey,
+  SMARTLINK_SOCIALS,
+  SOCIAL_ICON_SRC,
+} from "@/lib/smartlink-socials"
 import { cn } from "@/lib/utils"
+
+const PIE_COLORS = [
+  "hsl(217 91% 60%)",
+  "hsl(330 80% 62%)",
+  "hsl(152 76% 45%)",
+  "hsl(38 92% 55%)",
+  "hsl(262 70% 62%)",
+  "hsl(189 85% 45%)",
+  "hsl(0 72% 58%)",
+  "hsl(84 60% 48%)",
+]
 
 type PeriodKey = "7" | "30" | "90"
 
@@ -77,6 +99,16 @@ function platformLabel(key: string): string {
   return SMARTLINK_PLATFORMS.find((p) => p.key === key)?.label ?? key
 }
 
+function platformIconSrc(key: string): string | null {
+  if (key.startsWith("social:")) {
+    const net = key.slice("social:".length)
+    return isSmartlinkSocialKey(net) ? SOCIAL_ICON_SRC[net] : null
+  }
+  if (key.startsWith("extra:")) return PLATFORM_ICON_SRC.other
+  if (isPlatformLinkKey(key)) return PLATFORM_ICON_SRC[key]
+  return null
+}
+
 function rangeFor(days: number): { from: string; to: string } {
   const to = new Date()
   const from = new Date(to.getTime() - days * 24 * 60 * 60 * 1000)
@@ -89,39 +121,113 @@ function formatShortDate(isoDate: string): string {
   return `${parts[2]}.${parts[1]}`
 }
 
-function BarList({
+function BreakdownPie({
   items,
   empty,
-  accent = "hsl(217 91% 60%)",
+  compact = false,
 }: {
-  items: { label: string; value: number }[]
+  items: { label: string; value: number; iconSrc?: string | null }[]
   empty: string
-  accent?: string
+  compact?: boolean
 }) {
-  if (items.length === 0) {
+  const data = useMemo(
+    () =>
+      items
+        .filter((i) => i.value > 0)
+        .map((i, idx) => ({
+          name: i.label,
+          value: i.value,
+          iconSrc: i.iconSrc ?? null,
+          fill: PIE_COLORS[idx % PIE_COLORS.length],
+        })),
+    [items],
+  )
+
+  if (data.length === 0) {
     return <p className="text-sm text-muted-foreground">{empty}</p>
   }
-  const max = Math.max(...items.map((i) => i.value), 1)
+
+  const total = data.reduce((sum, d) => sum + d.value, 0)
+  const chartConfig = Object.fromEntries(
+    data.map((d) => [d.name, { label: d.name, color: d.fill }]),
+  ) satisfies ChartConfig
+
   return (
-    <ul className="space-y-2.5">
-      {items.map((item) => (
-        <li key={item.label} className="space-y-1">
-          <div className="flex items-center justify-between gap-2 text-sm">
-            <span className="truncate">{item.label}</span>
-            <span className="shrink-0 tabular-nums text-muted-foreground">{item.value}</span>
-          </div>
-          <div className="h-1.5 overflow-hidden rounded-full bg-muted">
-            <div
-              className="h-full rounded-full"
-              style={{
-                width: `${Math.max(4, (item.value / max) * 100)}%`,
-                backgroundColor: accent,
-              }}
-            />
-          </div>
-        </li>
-      ))}
-    </ul>
+    <div className={cn("flex flex-col items-center gap-3", compact && "gap-2")}>
+      <ChartContainer
+        config={chartConfig}
+        className={cn(
+          "mx-auto w-full",
+          compact ? "h-[140px] max-w-[180px]" : "h-[180px] max-w-[220px]",
+        )}
+      >
+        <PieChart>
+          <ChartTooltip
+            cursor={false}
+            content={
+              <ChartTooltipContent
+                hideLabel
+                formatter={(value, name) => {
+                  const count = typeof value === "number" ? value : Number(value)
+                  const pct = total > 0 ? (count / total) * 100 : 0
+                  return (
+                    <div className="flex items-center gap-2">
+                      <span className="text-muted-foreground">{name}</span>
+                      <span className="font-mono font-medium tabular-nums text-foreground">
+                        {count.toLocaleString("ru-RU")}
+                      </span>
+                      <span className="text-muted-foreground">{pct.toFixed(1)}%</span>
+                    </div>
+                  )
+                }}
+              />
+            }
+          />
+          <Pie
+            data={data}
+            dataKey="value"
+            nameKey="name"
+            innerRadius={compact ? 34 : 46}
+            outerRadius={compact ? 58 : 74}
+            paddingAngle={data.length > 1 ? 2 : 0}
+            stroke="transparent"
+          >
+            {data.map((d) => (
+              <Cell key={d.name} fill={d.fill} />
+            ))}
+          </Pie>
+        </PieChart>
+      </ChartContainer>
+      <ul className="flex w-full flex-wrap justify-center gap-1.5">
+        {data.map((d) => {
+          const pct = total > 0 ? (d.value / total) * 100 : 0
+          return (
+            <li
+              key={d.name}
+              className="inline-flex max-w-full items-center gap-1.5 rounded-md bg-muted/30 px-2 py-1 text-xs"
+            >
+              {d.iconSrc ? (
+                <img
+                  src={d.iconSrc}
+                  alt=""
+                  className="h-3.5 w-3.5 shrink-0 rounded-[20%] object-contain"
+                />
+              ) : (
+                <span
+                  className="h-2 w-2 shrink-0 rounded-full"
+                  style={{ backgroundColor: d.fill }}
+                  aria-hidden
+                />
+              )}
+              <span className="truncate">{d.name}</span>
+              <span className="shrink-0 tabular-nums text-muted-foreground">
+                {d.value} · {pct.toFixed(0)}%
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+    </div>
   )
 }
 
@@ -394,12 +500,24 @@ export function SmartlinkAnalyticsPanel({
               </div>
               {platforms.length > 0 ? (
                 <ul className="space-y-1.5 border-t border-border/50 pt-3 text-sm">
-                  {platforms.slice(0, 8).map((p) => (
-                    <li key={p.key} className="flex items-center justify-between gap-2">
-                      <span className="truncate text-muted-foreground">{platformLabel(p.key)}</span>
-                      <span className="tabular-nums">{p.clicks}</span>
-                    </li>
-                  ))}
+                  {platforms.slice(0, 8).map((p) => {
+                    const icon = platformIconSrc(p.key)
+                    return (
+                      <li key={p.key} className="flex items-center justify-between gap-2">
+                        <span className="inline-flex min-w-0 items-center gap-2 text-muted-foreground">
+                          {icon ? (
+                            <img
+                              src={icon}
+                              alt=""
+                              className="h-4 w-4 shrink-0 rounded-[20%] object-contain"
+                            />
+                          ) : null}
+                          <span className="truncate">{platformLabel(p.key)}</span>
+                        </span>
+                        <span className="tabular-nums">{p.clicks}</span>
+                      </li>
+                    )
+                  })}
                 </ul>
               ) : (
                 <p className="border-t border-border/50 pt-3 text-xs text-muted-foreground">
@@ -449,13 +567,13 @@ export function SmartlinkAnalyticsPanel({
                 <h3 className="text-sm font-semibold">Площадки</h3>
                 <p className="text-xs text-muted-foreground">Клики за {periodLabel}</p>
               </div>
-              <BarList
+              <BreakdownPie
                 items={platforms.map((p) => ({
                   label: platformLabel(p.key),
                   value: p.clicks,
+                  iconSrc: platformIconSrc(p.key),
                 }))}
                 empty="Кликов по площадкам нет"
-                accent="hsl(330 80% 62%)"
               />
             </div>
             <div className="space-y-3 rounded-2xl border border-border/70 bg-card/30 p-4">
@@ -463,11 +581,11 @@ export function SmartlinkAnalyticsPanel({
                 <h3 className="text-sm font-semibold">Страны</h3>
                 <p className="text-xs text-muted-foreground">Данные за последние {periodLabel}</p>
               </div>
-              <BarList
+              <BreakdownPie
                 items={(report?.countries ?? [])
                   .filter((c) => c.country !== "XX" && c.country !== "??")
                   .map((c) => ({ label: c.country, value: c.views }))}
-                empty="Страны появятся после настройки GeoIP на nginx"
+                empty="Пока нет визитов со страной. Откройте публичную ссылку ещё раз - новые просмотры уже пишут GeoIP"
               />
             </div>
             <div className="space-y-3 rounded-2xl border border-border/70 bg-card/30 p-4">
@@ -475,12 +593,12 @@ export function SmartlinkAnalyticsPanel({
                 <h3 className="text-sm font-semibold">Города</h3>
                 <p className="text-xs text-muted-foreground">Данные за последние {periodLabel}</p>
               </div>
-              <BarList
+              <BreakdownPie
                 items={(report?.cities ?? []).map((c) => ({
                   label: c.country ? `${c.city} (${c.country})` : c.city,
                   value: c.views,
                 }))}
-                empty="Города появятся после настройки GeoIP City на nginx"
+                empty="Города пока не пишутся: на nginx только Country DB, для City нужен MaxMind GeoLite2"
               />
             </div>
             <div className="space-y-3 rounded-2xl border border-border/70 bg-card/30 p-4">
@@ -488,7 +606,7 @@ export function SmartlinkAnalyticsPanel({
                 <h3 className="text-sm font-semibold">Источники</h3>
                 <p className="text-xs text-muted-foreground">Откуда пришли</p>
               </div>
-              <BarList
+              <BreakdownPie
                 items={(report?.sources ?? []).map((s) => ({
                   label: s.source,
                   value: s.views,
@@ -501,7 +619,7 @@ export function SmartlinkAnalyticsPanel({
                 <h3 className="text-sm font-semibold">Устройства</h3>
                 <p className="text-xs text-muted-foreground">Просмотры</p>
               </div>
-              <BarList
+              <BreakdownPie
                 items={(report?.devices ?? []).map((d) => ({
                   label: DEVICE_LABEL[d.device] ?? d.device,
                   value: d.views,
@@ -515,14 +633,16 @@ export function SmartlinkAnalyticsPanel({
                 <p className="text-xs text-muted-foreground">Топ по просмотрам</p>
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
-                <BarList
+                <BreakdownPie
+                  compact
                   items={(report?.os ?? []).map((o) => ({
                     label: OS_LABEL[o.os] ?? o.os,
                     value: o.views,
                   }))}
                   empty="Нет данных"
                 />
-                <BarList
+                <BreakdownPie
+                  compact
                   items={(report?.browsers ?? []).map((b) => ({
                     label: BROWSER_LABEL[b.browser] ?? b.browser,
                     value: b.views,
@@ -537,7 +657,7 @@ export function SmartlinkAnalyticsPanel({
                   <h3 className="text-sm font-semibold">UTM-кампании</h3>
                   <p className="text-xs text-muted-foreground">По параметру utm_campaign</p>
                 </div>
-                <BarList
+                <BreakdownPie
                   items={(report?.campaigns ?? []).map((c) => ({
                     label: c.campaign,
                     value: c.views,

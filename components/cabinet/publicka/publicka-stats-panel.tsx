@@ -157,17 +157,32 @@ export function PublickaStatsPanel() {
                 <p className="text-sm text-muted-foreground">Нет данных за период</p>
               ) : (
                 <ChartContainer config={chartConfig} className="h-[260px] w-full">
-                  <AreaChart data={dailyChart}>
-                    <CartesianGrid vertical={false} />
-                    <XAxis dataKey="shortDate" tickLine={false} axisLine={false} />
-                    <YAxis tickLine={false} axisLine={false} width={40} />
-                    <ChartTooltip content={<ChartTooltipContent />} />
+                  <AreaChart data={dailyChart} margin={{ left: 4, right: 8, top: 8, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="publickaPlaysFill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="var(--color-plays)" stopOpacity={0.28} />
+                        <stop offset="100%" stopColor="var(--color-plays)" stopOpacity={0.02} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid
+                      vertical={false}
+                      strokeDasharray="3 6"
+                      className="stroke-border/60"
+                    />
+                    <XAxis dataKey="shortDate" tickLine={false} axisLine={false} tickMargin={8} />
+                    <YAxis tickLine={false} axisLine={false} width={40} tickMargin={6} />
+                    <ChartTooltip
+                      cursor={{ stroke: "hsl(var(--muted-foreground))", strokeOpacity: 0.25 }}
+                      content={<ChartTooltipContent indicator="line" />}
+                    />
                     <Area
                       type="monotone"
                       dataKey="plays"
                       stroke="var(--color-plays)"
-                      fill="var(--color-plays)"
-                      fillOpacity={0.2}
+                      fill="url(#publickaPlaysFill)"
+                      strokeWidth={2.5}
+                      dot={false}
+                      activeDot={{ r: 4 }}
                     />
                   </AreaChart>
                 </ChartContainer>

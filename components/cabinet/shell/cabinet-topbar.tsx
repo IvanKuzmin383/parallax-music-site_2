@@ -53,6 +53,7 @@ type CabinetNotificationItem = {
 type PendingNewsItem = {
   id: string
   title: string
+  body?: string | null
   createdAt?: string
 }
 
@@ -168,7 +169,7 @@ export function CabinetTopbar() {
         kind: "news"
         id: string
         title: string
-        body: null
+        body: string | null
         href: "/cabinet/news"
         createdAt: string
         unread: true
@@ -187,8 +188,8 @@ export function CabinetTopbar() {
     const newsRows: InboxRow[] = news.map((item) => ({
       kind: "news",
       id: item.id,
-      title: item.title,
-      body: null,
+      title: item.title.startsWith("Новость:") ? item.title : `Новость: ${item.title}`,
+      body: item.body?.trim() || null,
       href: "/cabinet/news",
       createdAt: item.createdAt || new Date(0).toISOString(),
       unread: true,

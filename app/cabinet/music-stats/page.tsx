@@ -947,8 +947,30 @@ function CabinetMusicStatsPageContent() {
               </CardHeader>
               <CardContent>
                 <ChartContainer config={chartConfigDynamic} className="h-[320px] w-full">
-                  <AreaChart data={filteredChartData} margin={{ left: 8, right: 8 }}>
-                    <CartesianGrid vertical={false} />
+                  <AreaChart
+                    data={filteredChartData}
+                    margin={{ left: 4, right: 8, top: 8, bottom: 0 }}
+                  >
+                    <defs>
+                      {platformKeysForChart.map((k) => (
+                        <linearGradient
+                          key={`ms-fill-${k}`}
+                          id={`msPlaysFill-${k}`}
+                          x1="0"
+                          y1="0"
+                          x2="0"
+                          y2="1"
+                        >
+                          <stop offset="0%" stopColor={`var(--color-${k})`} stopOpacity={0.28} />
+                          <stop offset="100%" stopColor={`var(--color-${k})`} stopOpacity={0.02} />
+                        </linearGradient>
+                      ))}
+                    </defs>
+                    <CartesianGrid
+                      vertical={false}
+                      strokeDasharray="3 6"
+                      className="stroke-border/60"
+                    />
                     <XAxis
                       dataKey="shortDate"
                       tickLine={false}
@@ -956,9 +978,9 @@ function CabinetMusicStatsPageContent() {
                       tickMargin={8}
                       minTickGap={18}
                     />
-                    <YAxis tickLine={false} axisLine={false} tickMargin={8} />
+                    <YAxis tickLine={false} axisLine={false} width={40} tickMargin={6} />
                     <ChartTooltip
-                      cursor={false}
+                      cursor={{ stroke: "hsl(var(--muted-foreground))", strokeOpacity: 0.25 }}
                       content={({ active, payload, label }) => {
                         if (!active || !payload?.length) return null
 
@@ -987,6 +1009,7 @@ function CabinetMusicStatsPageContent() {
                             label={label}
                             labelFormatter={() => dateLabel}
                             labelClassName="font-bold"
+                            indicator="line"
                             formatter={(value, name) => {
                               const key = name as MusicPlatformKey
                               const platformLabel = MUSIC_PLATFORM_LABELS[key] ?? String(name)
@@ -1012,9 +1035,10 @@ function CabinetMusicStatsPageContent() {
                         type="monotone"
                         dataKey={k}
                         stroke={`var(--color-${k})`}
-                        fill={`var(--color-${k})`}
-                        fillOpacity={0.14}
-                        strokeWidth={2}
+                        fill={`url(#msPlaysFill-${k})`}
+                        strokeWidth={2.5}
+                        dot={false}
+                        activeDot={{ r: 4 }}
                         isAnimationActive={false}
                       />
                     ))}

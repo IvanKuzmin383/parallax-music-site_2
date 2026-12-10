@@ -40,7 +40,7 @@ const INCLUDE_CARDS = [
   {
     icon: Radio,
     title: "Подача на ротацию",
-    body: "Отправим трек на согласованные радиостанции. Попадание в эфир не гарантируется",
+    body: "Отправим трек на радиостанции. Попадание в эфир не гарантируется",
   },
   {
     icon: FileCheck2,
@@ -60,7 +60,7 @@ const PROCESS_STEPS = [
   },
   {
     title: "Подадим на ротацию",
-    body: "Подготовим материалы и отправим трек на согласованные радиостанции",
+    body: "Подготовим материалы и отправим трек на радиостанции",
   },
   {
     title: "Сообщим о результате",
@@ -81,7 +81,7 @@ const FAQ_ITEMS = [
   },
   {
     q: "Что входит в услугу?",
-    a: "Подготовка материалов, подача трека на согласованные радиостанции и отчёт, если трек вышел в эфир",
+    a: "Подготовка материалов, подача трека на радиостанции и отчёт, если трек вышел в эфир",
   },
   {
     q: "Нужно ли сейчас оплачивать?",
@@ -89,7 +89,7 @@ const FAQ_ITEMS = [
   },
   {
     q: "Какие сроки?",
-    a: "Сроки зависят от станций и согласованных условий. Конкретный срок уточним перед оформлением",
+    a: "Сроки зависят от станций и условий. Конкретный срок уточним перед оформлением",
   },
 ] as const
 
@@ -319,7 +319,7 @@ export function RadioLanding({ service }: { service: ServiceCatalogEntry }) {
             <span className="text-[#F01F43]">на радиостанции</span>
           </h1>
           <p className="max-w-xl text-[15px] leading-relaxed text-muted-foreground md:text-base">
-            Подготовим материалы и отправим трек на согласованные станции. Это заявка на ротацию -
+            Подготовим материалы и отправим трек на радиостанции. Это заявка на ротацию -
             попадание в эфир не гарантируется. Если трек выйдет в эфир, покажем статистику
           </p>
           <div className="space-y-3">
@@ -346,9 +346,6 @@ export function RadioLanding({ service }: { service: ServiceCatalogEntry }) {
                 Что я получу
               </Button>
             </div>
-            <p className="text-xs leading-relaxed text-muted-foreground">
-              Предварительная заявка. Оплата сейчас не списывается. Гарантии эфира нет
-            </p>
           </div>
         </div>
         <div className="min-w-0 overflow-x-hidden pt-1 lg:pt-0">
@@ -365,9 +362,6 @@ export function RadioLanding({ service }: { service: ServiceCatalogEntry }) {
           <h2 className="text-2xl font-semibold tracking-tight md:text-[1.75rem]">
             От подготовки до подачи
           </h2>
-          <p className="max-w-2xl text-[15px] text-muted-foreground">
-            Понятный состав услуги без обещания гарантированного эфира
-          </p>
         </div>
         <div className="grid gap-3 md:grid-cols-3">
           {INCLUDE_CARDS.map((card) => {

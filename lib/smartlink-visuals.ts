@@ -8,21 +8,11 @@ export const SMARTLINK_BG_STYLES = [
   "signal",
   "glass",
   "neon",
-  "film",
   "carbon",
-  "sunset",
-  "cinema",
-  "graffiti",
-  "stage",
   "rave",
-  "arcade",
   "vhs",
-  "noir",
-  "chrome",
   "polaroid",
   "diary",
-  "zine",
-  "stamp",
   "holo",
 ] as const
 export type SmartlinkBgStyle = (typeof SMARTLINK_BG_STYLES)[number]
@@ -34,28 +24,16 @@ export type SmartlinkBgStyle = (typeof SMARTLINK_BG_STYLES)[number]
 export const SMARTLINK_BUTTON_FORMATS = [
   "default",
   "neon",
-  "film",
   "ticket",
   "terminal",
   "inkblot",
-  "capsule",
-  "cinema",
   "poster",
-  "grid",
   "carbon",
-  "sunset",
-  "graffiti",
-  "stage",
   "rave",
-  "arcade",
   "vhs",
-  "stamp",
-  "chrome",
-  "noir",
   "holo",
   "diary",
   "polaroid",
-  "zine",
 ] as const
 export type SmartlinkButtonFormat = (typeof SMARTLINK_BUTTON_FORMATS)[number]
 
@@ -65,7 +43,6 @@ export const SMARTLINK_COVER_FORMATS = [
   "vinyl",
   "orbit",
   "cassette",
-  "cinema",
   "poster",
   "ticket",
   "polaroid",
@@ -101,21 +78,11 @@ export const SMARTLINK_BG_STYLE_META: Record<SmartlinkBgStyle, { label: string; 
     signal: { label: "Контраст", description: "Жёсткие блоки" },
     glass: { label: "Стекло", description: "Полупрозрачная карточка" },
     neon: { label: "Неон", description: "Размытие и свечение" },
-    film: { label: "Плёнка", description: "Зерно и виньетка" },
     carbon: { label: "Карбон", description: "Диагональная сетка" },
-    sunset: { label: "Закат", description: "Градиент акцента" },
-    cinema: { label: "Кино", description: "Letterbox-полосы" },
-    graffiti: { label: "Граффити", description: "Стена и стикеры" },
-    stage: { label: "Сцена", description: "Тёмная сцена" },
     rave: { label: "Рейв", description: "Сетка и пульс" },
-    arcade: { label: "Аркада", description: "Пиксельный автомат" },
     vhs: { label: "VHS", description: "Scanlines" },
-    noir: { label: "Нуар", description: "Ч/б фон" },
-    chrome: { label: "Хром", description: "Металлический блик" },
     polaroid: { label: "Полароид", description: "Стена снимков" },
     diary: { label: "Дневник", description: "Линованная бумага" },
-    zine: { label: "Зин", description: "Коллаж / панк" },
-    stamp: { label: "Штамп", description: "Почтовый фон" },
     holo: { label: "Голо", description: "Переливающийся фон" },
   }
 
@@ -125,28 +92,16 @@ export const SMARTLINK_BUTTON_FORMAT_META: Record<
 > = {
   default: { label: "Обычные", description: "Плотные / контур / стекло из настроек ниже" },
   neon: { label: "Неон", description: "Обводка и свечение акцента" },
-  film: { label: "Плёнка", description: "Матовые стикеры" },
   ticket: { label: "Билет", description: "Перфорация и штамп" },
   terminal: { label: "Терминал", description: "Mono-строки со стрелками" },
   inkblot: { label: "Скитлс", description: "Кляксы в цветах площадок" },
-  capsule: { label: "Капсула", description: "Вытянутые pills" },
-  cinema: { label: "Кино", description: "Широкие uppercase" },
   poster: { label: "Постер", description: "Узкие uppercase" },
-  grid: { label: "Сетка", description: "Значки в рамках" },
   carbon: { label: "Карбон", description: "Матовые блоки" },
-  sunset: { label: "Закат", description: "Градиент на кнопке" },
-  graffiti: { label: "Граффити", description: "Жирные стикеры" },
-  stage: { label: "Сцена", description: "Металл / рок" },
   rave: { label: "Рейв", description: "Electronica uppercase" },
-  arcade: { label: "Аркада", description: "Кнопки автомата" },
   vhs: { label: "VHS", description: "Ретро-подписи" },
-  stamp: { label: "Штамп", description: "Пунктирная марка" },
-  chrome: { label: "Хром", description: "Зеркальные pills" },
-  noir: { label: "Нуар", description: "Жёсткий гротеск" },
   holo: { label: "Голо", description: "Перелив на кнопке" },
   diary: { label: "Дневник", description: "Бумага и зачёркивание" },
   polaroid: { label: "Полароид", description: "Мягкие снимки" },
-  zine: { label: "Зин", description: "Рваные вырезки" },
 }
 
 export const SMARTLINK_COVER_FORMAT_META: Record<
@@ -157,7 +112,6 @@ export const SMARTLINK_COVER_FORMAT_META: Record<
   vinyl: { label: "Винил", description: "Круг, значки вокруг" },
   orbit: { label: "Орбита", description: "Круг и орбита значков" },
   cassette: { label: "Кассета", description: "Корпус с катушками" },
-  cinema: { label: "Кино", description: "Широкий кадр" },
   poster: { label: "Постер", description: "Заголовок на обложке" },
   ticket: { label: "Билет", description: "Штамп LISTEN" },
   polaroid: { label: "Полароид", description: "Белая рамка" },
@@ -270,46 +224,24 @@ export function resolveSmartlinkVisualFlags(theme: SmartlinkThemeVisualInput) {
   const { bgStyle, buttonFormat, coverFormat, hoverEffect } = pack
 
   /** Фон страницы / шелл / оверлеи. */
-  const bgArcade = bgStyle === "arcade"
   const bgVhs = bgStyle === "vhs"
-  const bgZine = bgStyle === "zine"
-  const bgChrome = bgStyle === "chrome"
-  const bgNoir = bgStyle === "noir"
-  const bgStamp = bgStyle === "stamp"
   const bgHolo = bgStyle === "holo"
   const bgDiary = bgStyle === "diary"
   const bgNeon = bgStyle === "neon"
-  const bgFilm = bgStyle === "film"
   const bgCarbon = bgStyle === "carbon"
-  const bgSunset = bgStyle === "sunset"
-  const bgGraffiti = bgStyle === "graffiti"
-  const bgStage = bgStyle === "stage"
   const bgRave = bgStyle === "rave"
   const bgPolaroid = bgStyle === "polaroid"
-  const bgCinema = bgStyle === "cinema"
 
   /** Характер кнопок стримов - только buttonFormat. */
-  const isArcade = buttonFormat === "arcade"
   const isVhs = buttonFormat === "vhs"
-  const isZine = buttonFormat === "zine"
-  const isChrome = buttonFormat === "chrome"
-  const isNoir = buttonFormat === "noir"
-  const isStamp = buttonFormat === "stamp"
   const isHolo = buttonFormat === "holo"
   const isDiaryBtn = buttonFormat === "diary"
   const isNeon = buttonFormat === "neon"
-  const isFilm = buttonFormat === "film"
   const isCarbon = buttonFormat === "carbon"
-  const isSunset = buttonFormat === "sunset"
-  const isGraffiti = buttonFormat === "graffiti"
-  const isStage = buttonFormat === "stage"
   const isRave = buttonFormat === "rave"
   const isTerminal = buttonFormat === "terminal"
-  const isCapsule = buttonFormat === "capsule"
-  const isGrid = buttonFormat === "grid"
   const isInkblot = buttonFormat === "inkblot"
   const isPosterBtn = buttonFormat === "poster"
-  const isCinemaBtn = buttonFormat === "cinema"
   const isPolaroidBtn = buttonFormat === "polaroid"
   const isTicketBtn = buttonFormat === "ticket"
 
@@ -319,7 +251,6 @@ export function resolveSmartlinkVisualFlags(theme: SmartlinkThemeVisualInput) {
   const isCassette = coverFormat === "cassette"
   const isPosterCover = coverFormat === "poster"
   const isPolaroidCover = coverFormat === "polaroid"
-  const isCinemaCover = coverFormat === "cinema"
   const isDiaryCover = coverFormat === "diary"
   const isTicketCover = coverFormat === "ticket"
 
@@ -328,8 +259,6 @@ export function resolveSmartlinkVisualFlags(theme: SmartlinkThemeVisualInput) {
   /** Постер/полароид для скрытия titleBlock - только обложка. */
   const isPoster = isPosterCover
   const isPolaroid = isPolaroidCover
-  /** Cinema letterbox на странице - фон; cinema-кнопки - отдельно. */
-  const isCinema = isCinemaBtn
   /** Diary-кнопки; diary-фон/обложка - через bg* / cover*. */
   const isDiary = isDiaryBtn
 
@@ -337,7 +266,7 @@ export function resolveSmartlinkVisualFlags(theme: SmartlinkThemeVisualInput) {
   const isSignal = bgStyle === "signal"
 
   /** Светлый шелл (как старый isLightSmartlinkPreset). */
-  const shellLight = bgStyle === "sheet" || bgStyle === "diary" || bgStyle === "zine"
+  const shellLight = bgStyle === "sheet" || bgStyle === "diary"
   /** Белая карточка только у "Лист". */
   const isSheetCard = bgStyle === "sheet"
   /**
@@ -349,7 +278,6 @@ export function resolveSmartlinkVisualFlags(theme: SmartlinkThemeVisualInput) {
   const isBlurBg =
     bgStyle === "blur" ||
     bgStyle === "glass" ||
-    bgStyle === "film" ||
     bgStyle === "neon" ||
     bgStyle === "holo"
 
@@ -362,23 +290,13 @@ export function resolveSmartlinkVisualFlags(theme: SmartlinkThemeVisualInput) {
     isGlassCard,
     isSignal,
     // bg layer
-    bgArcade,
     bgVhs,
-    bgZine,
-    bgChrome,
-    bgNoir,
-    bgStamp,
     bgHolo,
     bgDiary,
     bgNeon,
-    bgFilm,
     bgCarbon,
-    bgSunset,
-    bgGraffiti,
-    bgStage,
     bgRave,
     bgPolaroid,
-    bgCinema,
     // button layer (короткие имена - для стилей кнопок)
     isTicket,
     isTicketBtn,
@@ -386,13 +304,8 @@ export function resolveSmartlinkVisualFlags(theme: SmartlinkThemeVisualInput) {
     isPolaroid,
     isPolaroidBtn,
     isPolaroidCover,
-    isArcade,
     isVhs,
-    isZine,
-    isChrome,
-    isNoir,
     isOrbit,
-    isStamp,
     isHolo,
     isDiary,
     isDiaryBtn,
@@ -403,18 +316,9 @@ export function resolveSmartlinkVisualFlags(theme: SmartlinkThemeVisualInput) {
     isPosterCover,
     isVinyl,
     isCassette,
-    isCinema,
-    isCinemaBtn,
-    isCinemaCover,
-    isCapsule,
-    isGrid,
     isNeon,
-    isFilm,
     isInkblot,
     isCarbon,
-    isSunset,
-    isGraffiti,
-    isStage,
     isRave,
     usePaperTear: hoverEffect === "paperTearV" || hoverEffect === "paperTearH",
     paperTearVertical: hoverEffect === "paperTearV",

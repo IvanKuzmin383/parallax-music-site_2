@@ -817,7 +817,7 @@ const DETAIL_ON = { enabled: true } as const satisfies SmartlinkDetailCap
 
 /** Cover/layout formats that default to icons-only in preset looks. */
 const COVER_FORCE_ICONS = new Set<SmartlinkCoverFormat>(["vinyl", "orbit"])
-const BUTTON_FORCE_ICONS = new Set<SmartlinkButtonFormat>(["grid", "rave"])
+const BUTTON_FORCE_ICONS = new Set<SmartlinkButtonFormat>(["rave"])
 
 /** Все детали доступны - шаблон только стартовый набор. */
 export function smartlinkPresetDetailsCaps(

@@ -697,13 +697,21 @@
   color: var(--foreground);
 }
 
-/* Таблицы и «коробки» со border - мягкий фон без рамки */
-.cabinet-theme .rounded-xl.border,
-.cabinet-theme .rounded-2xl.border,
-.cabinet-theme .rounded-lg.border,
-.cabinet-theme .rounded-md.border {
+/* Крупные карточки со border - мягкий фон без рамки.
+   Не трогаем кнопки/лейблы и блоки с выбранным control внутри. */
+.cabinet-theme .rounded-xl.border:not(button):not(label):not(:has([aria-pressed="true"])),
+.cabinet-theme .rounded-2xl.border:not(button):not(label):not(:has([aria-pressed="true"])),
+.cabinet-theme .rounded-lg.border:not(button):not(label):not(:has([aria-pressed="true"])) {
   border-color: transparent;
   box-shadow: none;
+}
+
+/* Выбранные chip / segmented / radio-кнопки - видимая рамка и заливка */
+.cabinet-theme button.border[aria-pressed="true"],
+.cabinet-theme button.border[aria-selected="true"],
+.cabinet-theme label.border:has(input:checked) {
+  border-color: var(--primary) !important;
+  background-color: color-mix(in oklab, var(--primary) 18%, transparent) !important;
 }
 
 /* Чекбоксы в кабинете: рамка заметна на тёмном фоне */
@@ -760,7 +768,7 @@
 }
 
 .cabinet-theme [data-slot="accordion-item"] {
-  border-color: var(--border);
+  border-color: transparent;
 }
 
 /* Подсказки под полями - чуть приглушённее лейблов */

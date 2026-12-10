@@ -1,7 +1,8 @@
 "use client"
 
-import { useEffect, useId, useState } from "react"
+import { useEffect, useId, useMemo, useState } from "react"
 import { ChevronDown, CircleHelp } from "lucide-react"
+import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
@@ -130,26 +131,68 @@ export function AlbumSharedMetadataFields({
 }: AlbumSharedMetadataFieldsProps) {
   const panelId = useId()
   const [open, setOpen] = useState(false)
+  const [draft, setDraft] = useState<TrackDraftPatch>({})
 
   useEffect(() => {
     if (revealKey > 0) setOpen(true)
   }, [revealKey])
 
-  const genre = unanimous(tracks, (t) => t.genre)
-  const mood = unanimous(tracks, (t) => t.mood)
-  const musicAuthor = unanimous(tracks, (t) => t.musicAuthor)
-  const musicRights = unanimous(tracks, (t) => t.musicRights)
-  const musicAiService = unanimous(tracks, (t) => t.musicAiService)
-  const lyricsLanguage = unanimous(tracks, (t) => t.lyricsLanguage)
-  const hasExplicitLanguage = unanimous(tracks, (t) => t.hasExplicitLanguage)
-  const lyricsRights = unanimous(tracks, (t) => t.lyricsRights)
-  const performanceRights = unanimous(tracks, (t) => t.performanceRights)
-  const transfer = unanimous(tracks, (t) => t.transferFromOtherDistributor === true)
-  const previousDistributor = unanimous(tracks, (t) => t.previousDistributor ?? "")
-  const originalReleaseDate = unanimous(tracks, (t) => t.originalReleaseDate ?? "")
+  const trackGenre = unanimous(tracks, (t) => t.genre)
+  const trackMood = unanimous(tracks, (t) => t.mood)
+  const trackMusicAuthor = unanimous(tracks, (t) => t.musicAuthor)
+  const trackMusicRights = unanimous(tracks, (t) => t.musicRights)
+  const trackMusicAiService = unanimous(tracks, (t) => t.musicAiService)
+  const trackLyricsLanguage = unanimous(tracks, (t) => t.lyricsLanguage)
+  const trackHasExplicitLanguage = unanimous(tracks, (t) => t.hasExplicitLanguage)
+  const trackLyricsRights = unanimous(tracks, (t) => t.lyricsRights)
+  const trackPerformanceRights = unanimous(tracks, (t) => t.performanceRights)
+  const trackTransfer = unanimous(tracks, (t) => t.transferFromOtherDistributor === true)
+  const trackPreviousDistributor = unanimous(tracks, (t) => t.previousDistributor ?? "")
+  const trackOriginalReleaseDate = unanimous(tracks, (t) => t.originalReleaseDate ?? "")
+
+  const genre = draft.genre !== undefined ? draft.genre : trackGenre
+  const mood = draft.mood !== undefined ? draft.mood : trackMood
+  const musicAuthor = draft.musicAuthor !== undefined ? draft.musicAuthor : trackMusicAuthor
+  const musicRights = draft.musicRights !== undefined ? draft.musicRights : trackMusicRights
+  const musicAiService =
+    draft.musicAiService !== undefined ? draft.musicAiService : trackMusicAiService
+  const lyricsLanguage =
+    draft.lyricsLanguage !== undefined ? draft.lyricsLanguage : trackLyricsLanguage
+  const hasExplicitLanguage =
+    draft.hasExplicitLanguage !== undefined
+      ? draft.hasExplicitLanguage
+      : trackHasExplicitLanguage
+  const lyricsRights =
+    draft.lyricsRights !== undefined ? draft.lyricsRights : trackLyricsRights
+  const performanceRights =
+    draft.performanceRights !== undefined ? draft.performanceRights : trackPerformanceRights
+  const transfer =
+    draft.transferFromOtherDistributor !== undefined
+      ? draft.transferFromOtherDistributor === true
+      : trackTransfer
+  const previousDistributor =
+    draft.previousDistributor !== undefined
+      ? (draft.previousDistributor ?? "")
+      : trackPreviousDistributor
+  const originalReleaseDate =
+    draft.originalReleaseDate !== undefined
+      ? (draft.originalReleaseDate ?? "")
+      : trackOriginalReleaseDate
 
   const showAiService = musicRightsRequiresAiService(musicRights ?? "")
   const transferOn = transfer === true
+  const pendingCount = useMemo(() => Object.keys(draft).length, [draft])
+  const hasPending = pendingCount > 0
+
+  const patchDraft = (patch: TrackDraftPatch) => {
+    setDraft((prev) => ({ ...prev, ...patch }))
+  }
+
+  const applyToAll = () => {
+    if (!hasPending || disabled) return
+    onApply(draft)
+    setDraft({})
+  }
 
   return (
     <Collapsible open={open} onOpenChange={setOpen} asChild>
@@ -166,7 +209,7 @@ export function AlbumSharedMetadataFields({
           <div className="min-w-0">
             <h2 className="text-base font-semibold">Групповая обработка треков</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Укажите значение здесь - оно сразу заполнится во всех треках ниже. У каждого трека
+              Укажите значения здесь, затем нажмите «Заполнить во всех треках». У каждого трека
               поля остаются и их можно поправить отдельно.
             </p>
           </div>
@@ -180,213 +223,234 @@ export function AlbumSharedMetadataFields({
         </CollapsibleTrigger>
 
         <CollapsibleContent id={panelId} className="mt-4 space-y-4">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div data-wizard-field={albumSharedFieldId("genre")}>
-          <Label>Жанр *</Label>
-          <StableSelect
-            value={genre}
-            onValueChange={(v) => onApply({ genre: v as Track["genre"] })}
-            disabled={disabled}
-            placeholder="Выберите жанр"
-            options={GENRES}
-          />
-        </div>
-        <div data-wizard-field={albumSharedFieldId("mood")}>
-          <Label>Настроение *</Label>
-          <StableSelect
-            value={mood}
-            onValueChange={(v) => onApply({ mood: v as Track["mood"] })}
-            disabled={disabled}
-            placeholder="Выберите настроение"
-            options={TRACK_MOODS}
-          />
-        </div>
-
-        <div data-wizard-field={albumSharedFieldId("musicAuthor")}>
-          <Label>
-            Автор музыки *
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button
-                  type="button"
-                  className="ml-1.5 inline-flex align-middle text-muted-foreground hover:text-foreground"
-                  aria-label="Подсказка: Автор музыки"
-                >
-                  <CircleHelp className="h-3.5 w-3.5" />
-                </button>
-              </TooltipTrigger>
-              <TooltipContent side="top" className="max-w-xs text-balance">
-                Указывается полное ФИО человека. ИИ не может быть автором, если вам помогала
-                нейросеть, автором всё равно указывается человек
-              </TooltipContent>
-            </Tooltip>
-          </Label>
-          <Input
-            value={musicAuthor ?? ""}
-            placeholder={musicAuthor === undefined ? "Разные значения" : undefined}
-            onChange={(e) => onApply({ musicAuthor: e.target.value })}
-            disabled={disabled}
-            maxLength={100}
-          />
-        </div>
-        <div data-wizard-field={albumSharedFieldId("musicRights")}>
-          <Label>Права на музыку *</Label>
-          <StableSelect
-            value={musicRights}
-            onValueChange={(v) =>
-              onApply({
-                musicRights: v,
-                ...(!musicRightsRequiresAiService(v) ? { musicAiService: "" } : {}),
-              })
-            }
-            disabled={disabled}
-            placeholder="Выберите"
-            options={MUSIC_RIGHTS_OPTIONS}
-          />
-        </div>
-
-        {showAiService ? (
-          <div className="sm:col-span-2" data-wizard-field={albumSharedFieldId("musicAiService")}>
-            <Label>ИИ-сервис (название или ссылка) *</Label>
-            <Input
-              value={musicAiService ?? ""}
-              placeholder={musicAiService === undefined ? "Разные значения" : undefined}
-              onChange={(e) => onApply({ musicAiService: e.target.value })}
-              disabled={disabled}
-              maxLength={500}
-            />
-          </div>
-        ) : null}
-
-        <div data-wizard-field={albumSharedFieldId("lyricsLanguage")}>
-          <Label>Язык текста *</Label>
-          <StableSelect
-            value={lyricsLanguage}
-            onValueChange={(v) => onApply({ lyricsLanguage: v })}
-            disabled={disabled}
-            placeholder="Выберите"
-            options={TRACK_LYRICS_LANGUAGES}
-          />
-        </div>
-        <div data-wizard-field={albumSharedFieldId("hasExplicitLanguage")}>
-          <Label>Ненормативная лексика *</Label>
-          <Select
-            value={
-              hasExplicitLanguage === true
-                ? "yes"
-                : hasExplicitLanguage === false
-                  ? "no"
-                  : undefined
-            }
-            onValueChange={(v) => onApply({ hasExplicitLanguage: v === "yes" })}
-            disabled={disabled}
-          >
-            <SelectTrigger
-              className={cn(
-                "w-full",
-                hasExplicitLanguage === undefined && "text-muted-foreground",
-              )}
-            >
-              <SelectValue
-                placeholder={
-                  hasExplicitLanguage === undefined ? "Разные значения" : "Выберите"
-                }
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div data-wizard-field={albumSharedFieldId("genre")}>
+              <Label>Жанр *</Label>
+              <StableSelect
+                value={genre}
+                onValueChange={(v) => patchDraft({ genre: v as Track["genre"] })}
+                disabled={disabled}
+                placeholder="Выберите жанр"
+                options={GENRES}
               />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="yes">Да</SelectItem>
-              <SelectItem value="no">Нет</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
+            </div>
+            <div data-wizard-field={albumSharedFieldId("mood")}>
+              <Label>Настроение *</Label>
+              <StableSelect
+                value={mood}
+                onValueChange={(v) => patchDraft({ mood: v as Track["mood"] })}
+                disabled={disabled}
+                placeholder="Выберите настроение"
+                options={TRACK_MOODS}
+              />
+            </div>
 
-        <div data-wizard-field={albumSharedFieldId("lyricsRights")}>
-          <Label>Права на текст *</Label>
-          <StableSelect
-            value={lyricsRights}
-            onValueChange={(v) => onApply({ lyricsRights: v })}
-            disabled={disabled}
-            placeholder="Выберите"
-            options={LYRICS_RIGHTS_OPTIONS}
-          />
-        </div>
-        <div data-wizard-field={albumSharedFieldId("performanceRights")}>
-          <Label>Права на исполнение *</Label>
-          <StableSelect
-            value={performanceRights}
-            onValueChange={(v) => onApply({ performanceRights: v })}
-            disabled={disabled}
-            placeholder="Выберите"
-            options={PERFORMANCE_RIGHTS_OPTIONS}
-          />
-        </div>
-
-        <div className="sm:col-span-2 flex items-start gap-2">
-          <Checkbox
-            id="album-shared-transfer"
-            className="mt-0.5"
-            checked={transferOn}
-            onCheckedChange={(c) =>
-              onApply({
-                transferFromOtherDistributor: c === true,
-                ...(c === true
-                  ? {}
-                  : { previousDistributor: null, originalReleaseDate: null }),
-              })
-            }
-            disabled={disabled}
-          />
-          <div className="space-y-1">
-            <Label htmlFor="album-shared-transfer" className="cursor-pointer font-normal">
-              Перенос от другого дистрибьютора
-            </Label>
-            <p className="text-xs text-muted-foreground">
-              Отметьте, если альбом уже был на площадках у другого дистрибьютора - применится ко
-              всем трекам
-              {transfer === undefined ? " (сейчас у треков разные значения)" : ""}
-            </p>
-          </div>
-        </div>
-
-        {transferOn ? (
-          <>
-            <div
-              className="sm:col-span-2 max-w-md"
-              data-wizard-field={albumSharedFieldId("previousDistributor")}
-            >
-              <Label>Предыдущий дистрибьютор *</Label>
+            <div data-wizard-field={albumSharedFieldId("musicAuthor")}>
+              <Label>
+                Автор музыки *
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      className="ml-1.5 inline-flex align-middle text-muted-foreground hover:text-foreground"
+                      aria-label="Подсказка: Автор музыки"
+                    >
+                      <CircleHelp className="h-3.5 w-3.5" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="top" className="max-w-xs text-balance">
+                    Указывается полное ФИО человека. ИИ не может быть автором, если вам помогала
+                    нейросеть, автором всё равно указывается человек
+                  </TooltipContent>
+                </Tooltip>
+              </Label>
               <Input
-                value={previousDistributor ?? ""}
-                placeholder={
-                  previousDistributor === undefined ? "Разные значения" : "Название дистрибьютора"
-                }
-                onChange={(e) => onApply({ previousDistributor: e.target.value })}
+                value={musicAuthor ?? ""}
+                placeholder={musicAuthor === undefined ? "Разные значения" : undefined}
+                onChange={(e) => patchDraft({ musicAuthor: e.target.value })}
                 disabled={disabled}
                 maxLength={100}
               />
             </div>
-            <div
-              className="sm:col-span-2 max-w-md"
-              data-wizard-field={albumSharedFieldId("originalReleaseDate")}
-            >
-              <Label htmlFor="album-shared-original-date">Оригинальная дата релиза *</Label>
-              <Input
-                id="album-shared-original-date"
-                type="date"
-                value={
-                  originalReleaseDate && /^\d{4}-\d{2}-\d{2}/.test(originalReleaseDate)
-                    ? originalReleaseDate.slice(0, 10)
-                    : ""
+            <div data-wizard-field={albumSharedFieldId("musicRights")}>
+              <Label>Права на музыку *</Label>
+              <StableSelect
+                value={musicRights}
+                onValueChange={(v) =>
+                  patchDraft({
+                    musicRights: v,
+                    ...(!musicRightsRequiresAiService(v) ? { musicAiService: "" } : {}),
+                  })
                 }
-                onChange={(e) =>
-                  onApply({ originalReleaseDate: e.target.value || null })
+                disabled={disabled}
+                placeholder="Выберите"
+                options={MUSIC_RIGHTS_OPTIONS}
+              />
+            </div>
+
+            {showAiService ? (
+              <div className="sm:col-span-2" data-wizard-field={albumSharedFieldId("musicAiService")}>
+                <Label>ИИ-сервис (название или ссылка) *</Label>
+                <Input
+                  value={musicAiService ?? ""}
+                  placeholder={musicAiService === undefined ? "Разные значения" : undefined}
+                  onChange={(e) => patchDraft({ musicAiService: e.target.value })}
+                  disabled={disabled}
+                  maxLength={500}
+                />
+              </div>
+            ) : null}
+
+            <div data-wizard-field={albumSharedFieldId("lyricsLanguage")}>
+              <Label>Язык текста *</Label>
+              <StableSelect
+                value={lyricsLanguage}
+                onValueChange={(v) => patchDraft({ lyricsLanguage: v })}
+                disabled={disabled}
+                placeholder="Выберите"
+                options={TRACK_LYRICS_LANGUAGES}
+              />
+            </div>
+            <div data-wizard-field={albumSharedFieldId("hasExplicitLanguage")}>
+              <Label>Ненормативная лексика *</Label>
+              <Select
+                value={
+                  hasExplicitLanguage === true
+                    ? "yes"
+                    : hasExplicitLanguage === false
+                      ? "no"
+                      : undefined
+                }
+                onValueChange={(v) => patchDraft({ hasExplicitLanguage: v === "yes" })}
+                disabled={disabled}
+              >
+                <SelectTrigger
+                  className={cn(
+                    "w-full",
+                    hasExplicitLanguage === undefined && "text-muted-foreground",
+                  )}
+                >
+                  <SelectValue
+                    placeholder={
+                      hasExplicitLanguage === undefined ? "Разные значения" : "Выберите"
+                    }
+                  />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="yes">Да</SelectItem>
+                  <SelectItem value="no">Нет</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div data-wizard-field={albumSharedFieldId("lyricsRights")}>
+              <Label>Права на текст *</Label>
+              <StableSelect
+                value={lyricsRights}
+                onValueChange={(v) => patchDraft({ lyricsRights: v })}
+                disabled={disabled}
+                placeholder="Выберите"
+                options={LYRICS_RIGHTS_OPTIONS}
+              />
+            </div>
+            <div data-wizard-field={albumSharedFieldId("performanceRights")}>
+              <Label>Права на исполнение *</Label>
+              <StableSelect
+                value={performanceRights}
+                onValueChange={(v) => patchDraft({ performanceRights: v })}
+                disabled={disabled}
+                placeholder="Выберите"
+                options={PERFORMANCE_RIGHTS_OPTIONS}
+              />
+            </div>
+
+            <div className="sm:col-span-2 flex items-start gap-2">
+              <Checkbox
+                id="album-shared-transfer"
+                className="mt-0.5"
+                checked={transferOn}
+                onCheckedChange={(c) =>
+                  patchDraft({
+                    transferFromOtherDistributor: c === true,
+                    ...(c === true
+                      ? {}
+                      : { previousDistributor: null, originalReleaseDate: null }),
+                  })
                 }
                 disabled={disabled}
               />
+              <div className="space-y-1">
+                <Label htmlFor="album-shared-transfer" className="cursor-pointer font-normal">
+                  Перенос от другого дистрибьютора
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  Отметьте, если альбом уже был на площадках у другого дистрибьютора - применится ко
+                  всем трекам после нажатия кнопки ниже
+                  {trackTransfer === undefined && draft.transferFromOtherDistributor === undefined
+                    ? " (сейчас у треков разные значения)"
+                    : ""}
+                </p>
+              </div>
             </div>
-          </>
-        ) : null}
-      </div>
+
+            {transferOn ? (
+              <>
+                <div
+                  className="sm:col-span-2 max-w-md"
+                  data-wizard-field={albumSharedFieldId("previousDistributor")}
+                >
+                  <Label>Предыдущий дистрибьютор *</Label>
+                  <Input
+                    value={previousDistributor ?? ""}
+                    placeholder={
+                      previousDistributor === undefined
+                        ? "Разные значения"
+                        : "Название дистрибьютора"
+                    }
+                    onChange={(e) => patchDraft({ previousDistributor: e.target.value })}
+                    disabled={disabled}
+                    maxLength={100}
+                  />
+                </div>
+                <div
+                  className="sm:col-span-2 max-w-md"
+                  data-wizard-field={albumSharedFieldId("originalReleaseDate")}
+                >
+                  <Label htmlFor="album-shared-original-date">Оригинальная дата релиза *</Label>
+                  <Input
+                    id="album-shared-original-date"
+                    type="date"
+                    value={
+                      originalReleaseDate && /^\d{4}-\d{2}-\d{2}/.test(originalReleaseDate)
+                        ? originalReleaseDate.slice(0, 10)
+                        : ""
+                    }
+                    onChange={(e) =>
+                      patchDraft({ originalReleaseDate: e.target.value || null })
+                    }
+                    disabled={disabled}
+                  />
+                </div>
+              </>
+            ) : null}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <Button
+              type="button"
+              onClick={applyToAll}
+              disabled={disabled || !hasPending}
+            >
+              Заполнить во всех треках
+            </Button>
+            {hasPending ? (
+              <p className="text-xs text-muted-foreground">
+                Есть несохранённые значения для {tracks.length} треков
+              </p>
+            ) : (
+              <p className="text-xs text-muted-foreground">Сначала выберите значения выше</p>
+            )}
+          </div>
         </CollapsibleContent>
       </section>
     </Collapsible>
@@ -409,16 +473,23 @@ export function AlbumSharedAiLabelingFields({
 }: AlbumSharedAiLabelingFieldsProps) {
   const panelId = useId()
   const [open, setOpen] = useState(false)
+  const [draft, setDraft] = useState<TrackAiLabeling | null | undefined>(undefined)
 
   useEffect(() => {
     if (revealKey > 0) setOpen(true)
   }, [revealKey])
 
   const shared = unanimous(tracks, (t) => JSON.stringify(t.aiLabeling ?? null))
-  const value =
-    shared === undefined
-      ? null
-      : tracks[0]?.aiLabeling ?? null
+  const trackValue =
+    shared === undefined ? null : tracks[0]?.aiLabeling ?? null
+  const value = draft !== undefined ? draft : trackValue
+  const hasPending = draft !== undefined
+
+  const applyToAll = () => {
+    if (!hasPending || disabled || draft == null) return
+    onApply(draft)
+    setDraft(undefined)
+  }
 
   return (
     <Collapsible open={open} onOpenChange={setOpen} asChild>
@@ -435,9 +506,9 @@ export function AlbumSharedAiLabelingFields({
           <div className="min-w-0">
             <h2 className="text-base font-semibold">Групповое редактирование полей треков</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              AI-маркировка для всех треков сразу. Выбор заполнит поля у треков ниже - у каждого
-              трека маркировку можно поправить отдельно.
-              {shared === undefined
+              AI-маркировка для всех треков. Выберите значения, затем нажмите «Заполнить во всех
+              треках» - у каждого трека маркировку можно поправить отдельно.
+              {shared === undefined && draft === undefined
                 ? " Сейчас у треков разные значения."
                 : ""}
             </p>
@@ -457,8 +528,20 @@ export function AlbumSharedAiLabelingFields({
               trackId="album-shared"
               value={value}
               disabled={disabled}
-              onChange={onApply}
+              onChange={(next) => setDraft(next)}
             />
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="button" onClick={applyToAll} disabled={disabled || !hasPending}>
+              Заполнить во всех треках
+            </Button>
+            {hasPending ? (
+              <p className="text-xs text-muted-foreground">
+                Есть несохранённые значения для {tracks.length} треков
+              </p>
+            ) : (
+              <p className="text-xs text-muted-foreground">Сначала выберите значения выше</p>
+            )}
           </div>
         </CollapsibleContent>
       </section>

@@ -36,7 +36,6 @@ export type SmartlinkLandingProps = {
 function coverRadiusClass(shape: SmartlinkTheme["cover"], coverFormat: SmartlinkCoverFormat) {
   if (coverFormat === "vinyl" || coverFormat === "orbit") return "rounded-full"
   if (
-    coverFormat === "cinema" ||
     coverFormat === "poster" ||
     coverFormat === "ticket" ||
     coverFormat === "polaroid"
@@ -143,13 +142,8 @@ export function SmartlinkLanding({
     isTicketCover,
     isPolaroid,
     isPolaroidBtn,
-    isArcade,
     isVhs,
-    isZine,
-    isChrome,
-    isNoir,
     isOrbit,
-    isStamp,
     isHolo,
     isDiary,
     isDiaryCover,
@@ -158,34 +152,17 @@ export function SmartlinkLanding({
     isPosterBtn,
     isVinyl,
     isCassette,
-    isCinemaBtn,
-    isCinemaCover,
-    isCapsule,
-    isGrid,
     isNeon,
     isInkblot,
     isCarbon,
-    isSunset,
-    isGraffiti,
-    isStage,
     isRave,
-    bgArcade,
     bgVhs,
-    bgZine,
-    bgChrome,
-    bgNoir,
-    bgStamp,
     bgHolo,
     bgDiary,
     bgNeon,
-    bgFilm,
     bgCarbon,
-    bgSunset,
-    bgGraffiti,
-    bgStage,
     bgRave,
     bgPolaroid,
-    bgCinema,
     usePaperTear,
     paperTearVertical,
     coverFormat,
@@ -220,17 +197,10 @@ export function SmartlinkLanding({
       : "min-h-[100dvh] px-4 pt-6 pb-3 sm:px-6 sm:pt-8 sm:pb-4",
     shellLight ? "bg-[#F3EFE6] text-[#161616]" : "bg-[#0B0B0C] text-[#F5F5F5]",
     bgCarbon && "sl-carbon-bg",
-    bgGraffiti && "sl-graffiti-bg",
-    bgStage && "sl-stage-bg",
     bgRave && "sl-rave-bg",
-    bgArcade && "sl-arcade-bg",
     bgVhs && "sl-vhs-bg",
-    bgNoir && "sl-noir-bg",
-    bgChrome && "sl-chrome-bg",
     bgPolaroid && "sl-polaroid-wall",
     bgDiary && "sl-diary-bg",
-    bgZine && "sl-zine-bg",
-    bgStamp && "sl-stamp-bg",
     className,
   )
 
@@ -238,12 +208,7 @@ export function SmartlinkLanding({
     // Только раскладка: без фона, без border, без «карточки» поверх фона пресета
     "relative z-[1] flex w-full flex-1 flex-col items-center justify-center gap-4",
     preview ? "max-w-[280px]" : "max-w-md",
-    bgCinema && "w-full max-w-none gap-3",
-    bgGraffiti && "gap-3",
     bgVhs && "gap-3",
-    bgNoir && "gap-3",
-    bgZine && "gap-3",
-    bgArcade && "gap-3",
     bgDiary && "gap-3",
     isOrbit && "gap-5",
   )
@@ -258,26 +223,18 @@ export function SmartlinkLanding({
       ? "h-12 w-12 shrink-0 justify-center"
       : isVinyl || isOrbit
         ? "h-12 w-12 shrink-0 justify-center rounded-full"
-        : isCapsule
-          ? "h-10 w-full justify-between gap-2.5 rounded-full px-4 text-sm"
-          : isCinemaBtn
-            ? "h-10 w-full justify-center gap-2.5 rounded-none px-3 text-sm tracking-wide uppercase"
-            : isTerminal
-              ? "h-9 w-full justify-start gap-2 rounded-none border-0 border-b px-1 text-sm"
-              : isPosterBtn
-                ? "h-9 w-full justify-center gap-2 rounded-none px-3 text-xs font-semibold uppercase tracking-wider"
-                : isArcade
-                  ? "h-10 w-full justify-center gap-2.5 rounded-none px-3 text-xs font-bold uppercase tracking-wider"
-                  : isVhs
-                    ? "h-9 w-full justify-center gap-2 rounded-none px-3 text-xs uppercase tracking-[0.14em]"
-                    : isStamp
-                      ? "h-10 w-full justify-center gap-2 rounded-sm px-3 text-xs uppercase tracking-wide"
-                      : isInkblot
-                        ? "h-10 w-full justify-center gap-2.5 px-4 text-sm"
-                        : "h-10 w-full justify-center gap-2.5 px-3 text-sm",
+        : isTerminal
+          ? "h-9 w-full justify-start gap-2 rounded-none border-0 border-b px-1 text-sm"
+          : isPosterBtn
+            ? "h-9 w-full justify-center gap-2 rounded-none px-3 text-xs font-semibold uppercase tracking-wider"
+            : isVhs
+              ? "h-9 w-full justify-center gap-2 rounded-none px-3 text-xs uppercase tracking-[0.14em]"
+              : isInkblot
+                ? "h-10 w-full justify-center gap-2.5 px-4 text-sm"
+                : "h-10 w-full justify-center gap-2.5 px-3 text-sm",
   )
 
-  /** Стекло кнопок - только из theme.buttons, не из фона Film/Glass. */
+  /** Стекло кнопок - только из theme.buttons, не из фона Glass. */
   const useGlassButton = theme.buttons === "glass"
   const fgOnPage = contentLight ? "#161616" : "#F5F5F5"
 
@@ -290,30 +247,16 @@ export function SmartlinkLanding({
     cn(
       buttonBase,
       !useIcons &&
-        !isCapsule &&
-        !isCinemaBtn &&
         !isTerminal &&
         !isPosterBtn &&
-        !isArcade &&
         !isVhs &&
-        !isStamp &&
         (isSignal && theme.buttons === "solid"
           ? "rounded-none"
           : isInkblot
             ? inkblotShapeClass(index)
             : "rounded-xl"),
-      isGrid && "rounded-lg",
       isNeon && "sl-neon-btn",
-      isGraffiti &&
-        cn(
-          "sl-graffiti-btn font-semibold uppercase tracking-wide hover:!scale-100 active:!scale-[0.98]",
-          `sl-graffiti-btn-${index % 4}`,
-        ),
-      isStage && "rounded-sm uppercase tracking-[0.08em]",
       isRave && "rounded-sm font-mono uppercase tracking-wider",
-      isZine && "rounded-none font-bold uppercase",
-      isNoir && "rounded-none tracking-[0.1em] uppercase",
-      isChrome && "rounded-full",
       isHolo && "sl-holo-btn rounded-xl",
       isDiary && "sl-diary-btn rounded-sm hover:!scale-100 active:!scale-[0.99]",
       isPolaroidBtn && "rounded-md",
@@ -330,7 +273,7 @@ export function SmartlinkLanding({
         if (next.borderBottom && typeof next.borderBottom === "string") {
           next.borderBottom = "1px solid transparent"
         }
-        if (next.borderLeft && typeof next.borderLeft === "string" && !isNoir) {
+        if (next.borderLeft && typeof next.borderLeft === "string") {
           next.borderLeft = "1px solid transparent"
         }
       }
@@ -374,27 +317,6 @@ export function SmartlinkLanding({
       )
     }
 
-    if (isGraffiti) {
-      return withDetails({
-        backgroundColor: accent,
-        color: accentText,
-        border: theme.buttonBorder ? "2px solid #111" : "2px solid transparent",
-        boxShadow: `4px 4px 0 #111, 0 0 0 1px color-mix(in srgb, ${accent} 40%, transparent)`,
-        transform: `rotate(${linkKey ? (((linkKey.charCodeAt(0) % 5) - 2) * 0.6) : 0}deg)`,
-      }, { keepBorder: true })
-    }
-
-    if (isStage) {
-      return withDetails({
-        backgroundColor: "rgba(20,20,22,0.85)",
-        color: fgOnPage,
-        border: theme.buttonBorder
-          ? `1px solid color-mix(in srgb, ${accent} 55%, #888)`
-          : "1px solid transparent",
-        boxShadow: `0 0 18px color-mix(in srgb, ${accent} 25%, transparent), inset 0 1px 0 rgba(255,255,255,0.15)`,
-      }, { keepBorder: true })
-    }
-
     if (isRave) {
       return {
         backgroundColor: "rgba(255,255,255,0.06)",
@@ -402,16 +324,6 @@ export function SmartlinkLanding({
         border: "none",
         boxShadow: "none",
       }
-    }
-
-    if (isArcade) {
-      return withDetails({
-        backgroundColor: accent,
-        color: accentText,
-        border: theme.buttonBorder ? "3px solid #111" : "3px solid transparent",
-        boxShadow: "inset -2px -2px 0 rgba(0,0,0,0.35), inset 2px 2px 0 rgba(255,255,255,0.35)",
-        imageRendering: "pixelated",
-      }, { keepBorder: true })
     }
 
     if (isVhs) {
@@ -422,52 +334,6 @@ export function SmartlinkLanding({
           ? "1px solid rgba(120, 180, 255, 0.45)"
           : "1px solid transparent",
         boxShadow: "0 0 12px rgba(80, 140, 255, 0.25)",
-      }, { keepBorder: true })
-    }
-
-    if (isZine) {
-      const tilt = linkKey ? ((linkKey.charCodeAt(0) % 5) - 2) * 0.8 : 0
-      return withDetails({
-        backgroundColor: "#111",
-        color: "#f5f5f5",
-        border: theme.buttonBorder ? `2px solid ${accent}` : "2px solid transparent",
-        boxShadow: `3px 3px 0 ${accent}`,
-        transform: `rotate(${tilt}deg)`,
-      }, { keepBorder: true })
-    }
-
-    if (isChrome) {
-      return withDetails({
-        backgroundImage:
-          "linear-gradient(145deg, #f5f5f5 0%, #b8b8c0 28%, #7a7a86 52%, #d8d8e0 78%, #9a9aa6 100%)",
-        color: "#111",
-        border: theme.buttonBorder
-          ? "1px solid rgba(255,255,255,0.55)"
-          : "1px solid transparent",
-        boxShadow: "0 8px 20px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.7)",
-      }, { keepBorder: true })
-    }
-
-    if (isNoir) {
-      return withDetails({
-        backgroundColor: "transparent",
-        color: "#f0f0f0",
-        border: theme.buttonBorder ? "1px solid rgba(240,240,240,0.55)" : "1px solid transparent",
-        borderLeft: `3px solid ${accent}`,
-        boxShadow: "none",
-      }, { keepBorder: true })
-    }
-
-    if (isStamp) {
-      const tilt = linkKey ? ((linkKey.charCodeAt(0) % 7) - 3) * 1.2 : 0
-      return withDetails({
-        backgroundColor: contentLight ? "rgba(255,255,255,0.7)" : "rgba(255,255,255,0.06)",
-        color: fgOnPage,
-        border: theme.buttonBorder
-          ? `2px dashed color-mix(in srgb, ${accent} 70%, ${fgOnPage})`
-          : "2px solid transparent",
-        boxShadow: `1px 1px 0 color-mix(in srgb, ${accent} 40%, transparent)`,
-        transform: `rotate(${tilt}deg)`,
       }, { keepBorder: true })
     }
 
@@ -517,15 +383,6 @@ export function SmartlinkLanding({
       }, { keepBorder: true })
     }
 
-    if (isSunset) {
-      return withDetails({
-        backgroundImage: `linear-gradient(135deg, ${accent}, #0a0a0a 85%)`,
-        color: "#FAFAFA",
-        border: "1px solid transparent",
-        boxShadow: drop,
-      }, { keepBorder: true })
-    }
-
     if (isTerminal) {
       return withDetails({
         backgroundColor: "transparent",
@@ -534,17 +391,6 @@ export function SmartlinkLanding({
           ? `1px solid color-mix(in srgb, ${fgOnPage} 22%, transparent)`
           : "1px solid transparent",
         borderRadius: 0,
-      }, { keepBorder: true })
-    }
-
-    if (isGrid) {
-      return withDetails({
-        backgroundColor: "transparent",
-        color: fgOnPage,
-        border: theme.buttonBorder
-          ? `1px solid color-mix(in srgb, ${fgOnPage} 28%, transparent)`
-          : "1px solid transparent",
-        boxShadow: "none",
       }, { keepBorder: true })
     }
 
@@ -617,12 +463,7 @@ export function SmartlinkLanding({
   let animIndex = 0
   const coverMax = preview ? "max-w-[190px]" : "max-w-[280px]"
   const posterCoverMax = preview ? "max-w-[240px]" : "max-w-[320px]"
-  /** Кино: широкий кадр и кнопки на всю колонку, без узкого квадрата 280. */
-  const contentMax = isCinemaCover
-    ? preview
-      ? "max-w-[280px]"
-      : "max-w-md"
-    : coverMax
+  const contentMax = coverMax
 
   const renderLinks = () => {
     if (isOrbit) return null
@@ -638,7 +479,7 @@ export function SmartlinkLanding({
             ? cn(
                 "flex flex-wrap justify-center",
                 isVinyl ? "gap-2.5" : "gap-2",
-                isGrid ? (preview ? "max-w-[200px]" : "max-w-[280px]") : isRave ? contentMax : coverMax,
+                isRave ? contentMax : coverMax,
               )
             : cn(
                 "mx-auto flex w-full flex-col",
@@ -675,11 +516,6 @@ export function SmartlinkLanding({
               />
               {!useIcons ? (
                 <span className={cn("truncate", isDiary && "sl-diary-label")}>{link.label}</span>
-              ) : null}
-              {isCapsule && !useIcons ? (
-                <span className="opacity-70" aria-hidden>
-                  →
-                </span>
               ) : null}
               {isTerminal ? (
                 <span className="ml-auto opacity-40" aria-hidden>
@@ -895,24 +731,6 @@ export function SmartlinkLanding({
         </div>
       </div>
     </div>
-  ) : isCinemaCover ? (
-    <div
-      className={cn(
-        "relative w-full overflow-hidden bg-black",
-        // Широкий кадр на всю ширину колонки - не квадрат 280px с чёрными полями
-        preview ? "max-w-[280px] aspect-[16/9]" : "max-w-md aspect-[16/9] sm:aspect-[2.35/1]",
-        animClass(theme),
-      )}
-      style={animStyle(theme, animIndex++)}
-    >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={coverUrl}
-        alt={title}
-        className="h-full w-full object-cover object-center"
-        sizes={preview ? "280px" : "(max-width: 448px) 100vw, 448px"}
-      />
-    </div>
   ) : isCassette ? (
     <div
       className={cn(
@@ -1029,15 +847,13 @@ export function SmartlinkLanding({
           <div
             className={cn(
               "absolute inset-0",
-              isGlassCard || bgFilm ? "bg-black/50" : "bg-black/55",
+              isGlassCard ? "bg-black/50" : "bg-black/55",
               bgNeon && "bg-black/65",
             )}
           />
         </div>
       ) : null}
 
-      {bgFilm ? <div aria-hidden className="sl-film-grain pointer-events-none absolute inset-0 z-[2]" /> : null}
-      {bgFilm ? <div aria-hidden className="sl-film-vignette pointer-events-none absolute inset-0 z-[2]" /> : null}
       {bgVhs ? <div aria-hidden className="sl-vhs-scanlines pointer-events-none absolute inset-0 z-[2]" /> : null}
       {bgHolo ? <div aria-hidden className="sl-holo-sheen pointer-events-none absolute inset-0 z-[2]" /> : null}
       {bgRave ? <SmartlinkRaveBlobs /> : null}
@@ -1045,19 +861,13 @@ export function SmartlinkLanding({
       {!isBlurBg &&
       !isSheet &&
       !bgCarbon &&
-      !bgArcade &&
       !bgVhs &&
-      !bgNoir &&
-      !bgChrome &&
-      !bgPolaroid &&
-      !bgStamp ? (
+      !bgPolaroid ? (
         <div
           aria-hidden
           className="pointer-events-none absolute inset-0 z-0 opacity-80"
           style={{
-            background: bgSunset
-              ? `radial-gradient(70% 50% at 50% 0%, color-mix(in srgb, ${accent} 45%, transparent), transparent 70%)`
-              : `radial-gradient(60% 45% at 50% 0%, color-mix(in srgb, ${accent} 35%, transparent), transparent 70%)`,
+            background: `radial-gradient(60% 45% at 50% 0%, color-mix(in srgb, ${accent} 35%, transparent), transparent 70%)`,
           }}
         />
       ) : null}

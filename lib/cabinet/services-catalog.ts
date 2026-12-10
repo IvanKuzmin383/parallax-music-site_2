@@ -93,7 +93,7 @@ export const SERVICES_CATALOG: ServiceCatalogEntry[] = [
   {
     slug: "vk-ads",
     title: "Продвижение в VK Музыка",
-    shortDescription: "Знакомьте новых слушателей со своей музыкой через VK Рекламу.",
+    shortDescription: "Знакомьте новых слушателей со своей музыкой через VK Рекламу",
     priceLabel: VK_ADS_PRICE_LABEL,
     priceKey: "vk_ads",
     category: "promotion",
@@ -145,7 +145,7 @@ export const SERVICES_CATALOG: ServiceCatalogEntry[] = [
   {
     slug: "yandex-ads",
     title: "Продвижение в Яндекс Директ",
-    shortDescription: "Из рекламы - к вашей музыке. Релиз, концерт, мерч или проект.",
+    shortDescription: "Из рекламы - к вашей музыке. Релиз, концерт, мерч или проект",
     priceLabel: YANDEX_ADS_PRICE_LABEL,
     priceKey: "yandex_ads",
     category: "promotion",
@@ -281,7 +281,7 @@ export const SERVICES_CATALOG: ServiceCatalogEntry[] = [
     ...mockService(
       "radio",
       "Ротация на радио",
-      "Подача трека на радиостанции. Попадание в эфир не гарантируется.",
+      "Подача трека на радиостанции. Попадание в эфир не гарантируется",
       RADIO_PRICE_LABEL,
       "promotion",
       "/cabinet/promotion/radio",
@@ -294,7 +294,7 @@ export const SERVICES_CATALOG: ServiceCatalogEntry[] = [
     steps: [
       "Оставьте заявку с названием релиза, ссылкой на трек и пожеланиями",
       "Свяжемся с вами и обсудим условия, стоимость и станции",
-      "Подготовим материалы и отправим трек на согласованные радиостанции",
+      "Подготовим материалы и отправим трек на радиостанции",
       "Сообщим о результате. Гарантии эфира нет",
     ],
     requirements: [
@@ -309,7 +309,7 @@ export const SERVICES_CATALOG: ServiceCatalogEntry[] = [
       },
       {
         q: "Что входит в услугу?",
-        a: "Подготовка материалов, подача трека на согласованные радиостанции и отчёт, если трек вышел в эфир",
+        a: "Подготовка материалов, подача трека на радиостанции и отчёт, если трек вышел в эфир",
       },
       {
         q: "Нужно ли сейчас оплачивать?",
@@ -317,7 +317,7 @@ export const SERVICES_CATALOG: ServiceCatalogEntry[] = [
       },
       {
         q: "Какие сроки?",
-        a: "Сроки зависят от станций и согласованных условий. Конкретный срок уточним перед оформлением",
+        a: "Сроки зависят от станций и условий. Конкретный срок уточним перед оформлением",
       },
     ],
     paymentStub: true,

@@ -170,7 +170,7 @@ export function PlaylisthubLanding({ service }: { service: ServiceCatalogEntry }
             <br className="hidden lg:block" />{" "}
             <span className="text-[#F3264D]">Помогите людям</span>
             <br className="hidden lg:block" />{" "}
-            <span className="text-[#F3264D]">его найти.</span>
+            <span className="text-[#F3264D]">его найти</span>
           </h1>
           <p className="max-w-xl text-[15px] leading-relaxed text-muted-foreground md:text-base">
             Размещайте музыку в плейлистах своего жанра. Выберите подходящие подборки на PlaylistHub -

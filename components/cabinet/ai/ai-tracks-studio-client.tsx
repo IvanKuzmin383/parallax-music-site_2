@@ -138,7 +138,7 @@ function Chip({
       className={cn(
         "h-8 rounded-full border px-3 text-[12px] font-medium leading-none transition-colors",
         active
-          ? "border-primary/50 bg-primary/15 text-foreground"
+          ? "border-primary bg-primary text-primary-foreground"
           : "border-border/80 bg-muted/40 text-muted-foreground hover:border-border hover:bg-muted/60 hover:text-foreground",
         disabled && "pointer-events-none opacity-50",
       )}
@@ -176,7 +176,7 @@ function Segmented<T extends string>({
             className={cn(
               "min-w-[5.5rem] rounded-md px-3 text-[13px] font-medium transition-colors",
               active
-                ? "bg-background text-foreground shadow-sm"
+                ? "bg-primary text-primary-foreground shadow-sm"
                 : "text-muted-foreground hover:text-foreground",
             )}
             onClick={() => onChange(opt.value)}
@@ -1475,30 +1475,30 @@ export function AiTracksStudioClient() {
         </DialogContent>
       </Dialog>
 
-      <section className="rounded-[22px] border border-border bg-card p-6 sm:p-7">
-        <h2 className="mb-2 text-xl font-semibold">Перед первым запуском</h2>
+      <section className="space-y-2">
+        <h2 className="text-xl font-semibold">Перед первым запуском</h2>
         <Accordion type="single" collapsible className="w-full">
-          <AccordionItem value="modes">
+          <AccordionItem value="modes" className="border-0">
             <AccordionTrigger>Чем отличаются два режима?</AccordionTrigger>
             <AccordionContent>
               В простом режиме вы описываете идею песни. В расширенном добавляете собственный текст
               и подробнее задаёте звучание.
             </AccordionContent>
           </AccordionItem>
-          <AccordionItem value="instrumental">
+          <AccordionItem value="instrumental" className="border-0">
             <AccordionTrigger>Можно создать музыку без вокала?</AccordionTrigger>
             <AccordionContent>
               Да. Включите "Инструментальная музыка" и опишите желаемое звучание. Текст песни не
               нужен.
             </AccordionContent>
           </AccordionItem>
-          <AccordionItem value="match">
+          <AccordionItem value="match" className="border-0">
             <AccordionTrigger>Результат точно совпадёт с описанием?</AccordionTrigger>
             <AccordionContent>
               Описание направляет генерацию, но не гарантирует точное исполнение всех пожеланий.
             </AccordionContent>
           </AccordionItem>
-          <AccordionItem value="release">
+          <AccordionItem value="release" className="border-0">
             <AccordionTrigger>Можно выпустить полученную песню?</AccordionTrigger>
             <AccordionContent>
               Да - на карточке результата нажмите "В дистрибуцию": откроется черновик релиза с
