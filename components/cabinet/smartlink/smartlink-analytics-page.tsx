@@ -23,7 +23,7 @@ export function SmartlinkAnalyticsPage({
   exportPath,
 }: SmartlinkAnalyticsPageProps) {
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 pb-10">
+    <div className="flex w-full min-w-0 max-w-none flex-col gap-6 pb-10">
       <div className="space-y-3">
         <Button variant="ghost" size="sm" asChild className="-ml-2 h-8 w-fit text-sm">
           <Link href={backHref}>

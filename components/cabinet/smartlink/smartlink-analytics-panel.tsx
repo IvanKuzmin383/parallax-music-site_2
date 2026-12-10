@@ -590,19 +590,6 @@ export function SmartlinkAnalyticsPanel({
             </div>
             <div className="space-y-3 rounded-2xl border border-border/70 bg-card/30 p-4">
               <div>
-                <h3 className="text-sm font-semibold">Города</h3>
-                <p className="text-xs text-muted-foreground">Данные за последние {periodLabel}</p>
-              </div>
-              <BreakdownPie
-                items={(report?.cities ?? []).map((c) => ({
-                  label: c.country ? `${c.city} (${c.country})` : c.city,
-                  value: c.views,
-                }))}
-                empty="Города пока не пишутся: на nginx только Country DB, для City нужен MaxMind GeoLite2"
-              />
-            </div>
-            <div className="space-y-3 rounded-2xl border border-border/70 bg-card/30 p-4">
-              <div>
                 <h3 className="text-sm font-semibold">Источники</h3>
                 <p className="text-xs text-muted-foreground">Откуда пришли</p>
               </div>
