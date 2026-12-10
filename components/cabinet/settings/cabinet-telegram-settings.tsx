@@ -19,9 +19,9 @@ import { cn } from "@/lib/utils"
 type Prefs = {
   enabled: boolean
   releases: boolean
-  payments: boolean
   withdrawals: boolean
-  royalty: boolean
+  support: boolean
+  news: boolean
 }
 
 type StatusResponse = {
@@ -53,19 +53,19 @@ const PREF_ROWS: Array<{
     description: "Смена статуса, комментарии модерации, доработка",
   },
   {
-    key: "payments",
-    title: "Оплаты",
-    description: "Успешная оплата заказов и пополнение баланса",
-  },
-  {
     key: "withdrawals",
     title: "Выводы средств",
     description: "Статус заявок на вывод роялти",
   },
   {
-    key: "royalty",
-    title: "Роялти на баланс",
-    description: "Перевод роялти на баланс кабинета",
+    key: "support",
+    title: "Чат поддержки",
+    description: "Новые ответы поддержки в чате кабинета",
+  },
+  {
+    key: "news",
+    title: "Новости",
+    description: "Новости и объявления лейбла",
   },
 ]
 
@@ -290,7 +290,7 @@ export function CabinetTelegramSettings() {
       ) : !status.linked ? (
         <div className="space-y-3">
           <p className="text-sm text-muted-foreground">
-            Мгновенные уведомления о релизах, оплатах и других событиях. В колокольчике кабинета
+            Уведомления о релизах, ответах поддержки и новостях. В колокольчике кабинета
             по-прежнему всё.
           </p>
           <Button

@@ -92,12 +92,26 @@ export async function listAllCabinetAnnouncements(): Promise<CabinetAnnouncement
 export async function createCabinetAnnouncement(title: string, body: string): Promise<CabinetAnnouncement> {
   const id = crypto.randomUUID()
   const createdAt = new Date().toISOString()
+  const cleanTitle = title.trim()
+  const cleanBody = body.trim()
   await execute(
     `INSERT INTO cabinet_announcements (id, title, body, active, created_at)
      VALUES (?, ?, ?, TRUE, ?)`,
-    [id, title.trim(), body.trim(), createdAt]
+    [id, cleanTitle, cleanBody, createdAt]
   )
-  return { id, title: title.trim(), body: body.trim(), active: true, createdAt }
+
+  try {
+    const { tryBroadcastNewsToTelegram } = await import("@/lib/cabinet-telegram")
+    await tryBroadcastNewsToTelegram({
+      title: cleanTitle,
+      body: cleanBody,
+      href: "/cabinet/news",
+    })
+  } catch (error) {
+    console.error("[cabinet-announcements] telegram fan-out failed:", error)
+  }
+
+  return { id, title: cleanTitle, body: cleanBody, active: true, createdAt }
 }
 
 export async function updateCabinetAnnouncement(

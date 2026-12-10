@@ -405,11 +405,23 @@ export async function getSmartlinkAnalyticsReport(
         ),
       ])
 
-    const dayMap = new Map(dailyRows.map((r) => [r.day, r]))
+    const dayMap = new Map(
+      dailyRows.map((r) => {
+        const raw = r.day as string | Date
+        const key =
+          typeof raw === "string"
+            ? raw.slice(0, 10)
+            : raw instanceof Date
+              ? toIsoDate(raw)
+              : String(raw).slice(0, 10)
+        return [key, r] as const
+      }),
+    )
     const daily: SmartlinkAnalyticsReport["daily"] = []
     const cursor = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate()))
     const endDay = new Date(Date.UTC(to.getUTCFullYear(), to.getUTCMonth(), to.getUTCDate()))
-    while (cursor < endDay) {
+    // Include today: totals use created_at < now, but the old `< endDay` loop dropped the current day.
+    while (cursor.getTime() <= endDay.getTime()) {
       const key = toIsoDate(cursor)
       const row = dayMap.get(key)
       daily.push({

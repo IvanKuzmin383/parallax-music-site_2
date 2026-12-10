@@ -287,7 +287,6 @@ export function ReleaseListCard({
         "group relative grid cursor-pointer items-center gap-x-3 gap-y-1.5 rounded-xl bg-muted/15 p-3",
         "transition-colors hover:bg-muted/25",
         "grid-cols-[4rem_minmax(0,1fr)_11.25rem]",
-        "md:grid-cols-[4rem_minmax(0,1fr)_12rem_11.25rem]",
       )}
     >
       <div className={coverClass}>{coverInner}</div>
@@ -299,10 +298,8 @@ export function ReleaseListCard({
         {metaLine ? (
           <p className="mt-1 truncate text-[13px] leading-none text-foreground/55">{metaLine}</p>
         ) : null}
-        <div className="mt-1.5 md:hidden">{statusNode}</div>
+        <div className="mt-1.5 flex justify-start">{statusNode}</div>
       </div>
-
-      <div className="hidden min-w-0 justify-start md:flex md:items-center">{statusNode}</div>
 
       <div
         data-row-stop

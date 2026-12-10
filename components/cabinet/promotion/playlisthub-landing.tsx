@@ -406,7 +406,7 @@ export function PlaylisthubLanding({ service }: { service: ServiceCatalogEntry }
         <Accordion
           type="single"
           collapsible
-          className="w-full rounded-[12px] border border-border bg-card/60 px-4"
+          className="w-full"
         >
           {FAQ_ITEMS.map((item, i) => (
             <AccordionItem key={item.q} value={`ph-faq-${i}`} className="border-border">

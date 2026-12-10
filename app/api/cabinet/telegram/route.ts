@@ -76,7 +76,7 @@ export async function PATCH(request: NextRequest) {
 
   const raw = body as Record<string, unknown>
   const patch: Partial<CabinetTelegramNotifyPrefs> = {}
-  for (const key of ["enabled", "releases", "payments", "withdrawals", "royalty"] as const) {
+  for (const key of ["enabled", "releases", "withdrawals", "support", "news"] as const) {
     if (typeof raw[key] === "boolean") patch[key] = raw[key]
   }
 

@@ -5,7 +5,6 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { toast } from "sonner"
 import {
-  ArrowLeft,
   AudioLines,
   CalendarClock,
   ChevronDown,
@@ -33,6 +32,7 @@ import {
   getCabinetServiceHubBackLabel,
   getCabinetServiceHubHref,
 } from "@/lib/cabinet/service-back"
+import { CabinetServiceBackButton } from "@/components/cabinet/shared/cabinet-service-back-button"
 import type { ServiceCatalogEntry } from "@/lib/cabinet/services-catalog"
 import { cn } from "@/lib/utils"
 
@@ -310,12 +310,7 @@ export function DepositLanding({ service }: { service: ServiceCatalogEntry }) {
   return (
     <div className="w-full min-w-0 max-w-none space-y-12 pb-10 md:space-y-14">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Button variant="ghost" size="sm" className="-ml-2 gap-1.5" asChild>
-          <Link href={backHref}>
-            <ArrowLeft className="h-4 w-4" />
-            {backLabel}
-          </Link>
-        </Button>
+        <CabinetServiceBackButton href={backHref} label={backLabel} />
         <Button type="button" variant="outline" size="sm" onClick={() => openCabinetSupportChat()}>
           Задать вопрос
         </Button>

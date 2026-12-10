@@ -1,5 +1,5 @@
 import crypto from "crypto"
-import { execute, queryOne } from "@/lib/database"
+import { execute, query, queryOne } from "@/lib/database"
 import type { CabinetNotificationType } from "@/lib/cabinet-notifications"
 import {
   buildTelegramUserDeepLink,
@@ -14,9 +14,9 @@ const LINK_CODE_HEX_LEN = 8
 export type CabinetTelegramNotifyPrefs = {
   enabled: boolean
   releases: boolean
-  payments: boolean
   withdrawals: boolean
-  royalty: boolean
+  support: boolean
+  news: boolean
 }
 
 export type CabinetTelegramStatus = {
@@ -35,9 +35,9 @@ type TelegramUserRow = {
   telegram_linked_at: string | null
   telegram_notify_enabled: boolean | null
   telegram_notify_releases: boolean | null
-  telegram_notify_payments: boolean | null
   telegram_notify_withdrawals: boolean | null
-  telegram_notify_royalty: boolean | null
+  telegram_notify_support: boolean | null
+  telegram_notify_news: boolean | null
 }
 
 type LinkCodeRow = {
@@ -50,9 +50,9 @@ type LinkCodeRow = {
 const DEFAULT_PREFS: CabinetTelegramNotifyPrefs = {
   enabled: true,
   releases: true,
-  payments: true,
   withdrawals: true,
-  royalty: true,
+  support: true,
+  news: true,
 }
 
 function boolOrDefault(v: boolean | null | undefined, fallback: boolean): boolean {
@@ -66,26 +66,29 @@ function rowToPrefs(row: TelegramUserRow | null | undefined): CabinetTelegramNot
   return {
     enabled: boolOrDefault(row.telegram_notify_enabled, true),
     releases: boolOrDefault(row.telegram_notify_releases, true),
-    payments: boolOrDefault(row.telegram_notify_payments, true),
     withdrawals: boolOrDefault(row.telegram_notify_withdrawals, true),
-    royalty: boolOrDefault(row.telegram_notify_royalty, true),
+    support: boolOrDefault(row.telegram_notify_support, true),
+    news: boolOrDefault(row.telegram_notify_news, true),
   }
 }
+
+const TELEGRAM_PREF_SELECT = `
+  id,
+  telegram_chat_id,
+  telegram_username,
+  telegram_linked_at,
+  telegram_notify_enabled,
+  telegram_notify_releases,
+  telegram_notify_withdrawals,
+  telegram_notify_support,
+  telegram_notify_news
+`
 
 export async function getCabinetTelegramStatus(userId: string): Promise<CabinetTelegramStatus> {
   const configured = isUserTelegramBotConfigured()
   const row = await queryOne<TelegramUserRow>(
     `
-    SELECT
-      id,
-      telegram_chat_id,
-      telegram_username,
-      telegram_linked_at,
-      telegram_notify_enabled,
-      telegram_notify_releases,
-      telegram_notify_payments,
-      telegram_notify_withdrawals,
-      telegram_notify_royalty
+    SELECT ${TELEGRAM_PREF_SELECT}
     FROM cabinet_users
     WHERE id = ?
     `,
@@ -178,9 +181,9 @@ export async function updateCabinetTelegramPrefs(
   const next: CabinetTelegramNotifyPrefs = {
     enabled: patch.enabled ?? current.prefs.enabled,
     releases: patch.releases ?? current.prefs.releases,
-    payments: patch.payments ?? current.prefs.payments,
     withdrawals: patch.withdrawals ?? current.prefs.withdrawals,
-    royalty: patch.royalty ?? current.prefs.royalty,
+    support: patch.support ?? current.prefs.support,
+    news: patch.news ?? current.prefs.news,
   }
 
   await execute(
@@ -188,17 +191,17 @@ export async function updateCabinetTelegramPrefs(
     UPDATE cabinet_users SET
       telegram_notify_enabled = ?,
       telegram_notify_releases = ?,
-      telegram_notify_payments = ?,
       telegram_notify_withdrawals = ?,
-      telegram_notify_royalty = ?
+      telegram_notify_support = ?,
+      telegram_notify_news = ?
     WHERE id = ?
     `,
     [
       next.enabled,
       next.releases,
-      next.payments,
       next.withdrawals,
-      next.royalty,
+      next.support,
+      next.news,
       userId,
     ]
   )
@@ -268,16 +271,21 @@ function prefKeyForType(
     case "release_status":
     case "release_moderation_note":
       return "releases"
-    case "payment_success":
-      return "payments"
     case "withdrawal_status":
       return "withdrawals"
-    case "royalty_to_wallet":
-      return "royalty"
+    case "support_reply":
+      return "support"
+    case "news":
+    case "announcement":
+      return "news"
     case "admin_message":
       // Сообщения из админки - только общий тумблер Telegram
       return "master"
+    case "payment_success":
+    case "royalty_to_wallet":
     case "release_ai_analysis":
+    case "achievement":
+    case "referral_bonus":
       return null
     default:
       return null
@@ -288,7 +296,25 @@ function siteBase(): string {
   return (process.env.NEXT_PUBLIC_SITE_URL || "https://parallaxmusic.ru").replace(/\/$/, "")
 }
 
-/** Дубль уведомления в Telegram (колокольчик уже записан). AI-анализ не шлём. */
+function buildTelegramHtml(params: {
+  title: string
+  body?: string | null
+  href?: string | null
+}): string {
+  const lines = [`<b>${escapeHtml(params.title.trim())}</b>`]
+  if (params.body?.trim()) {
+    lines.push(escapeHtml(params.body.trim()))
+  }
+  if (params.href?.trim()) {
+    const href = params.href.trim().startsWith("http")
+      ? params.href.trim()
+      : `${siteBase()}${params.href.trim().startsWith("/") ? "" : "/"}${params.href.trim()}`
+    lines.push(`<a href="${escapeHtml(href)}">Открыть в кабинете</a>`)
+  }
+  return lines.join("\n\n")
+}
+
+/** Дубль уведомления в Telegram (колокольчик уже записан). Оплаты/роялти/AI не шлём. */
 export async function trySendCabinetTelegramNotification(params: {
   userId: string
   type: CabinetNotificationType | string
@@ -304,16 +330,7 @@ export async function trySendCabinetTelegramNotification(params: {
 
     const row = await queryOne<TelegramUserRow>(
       `
-      SELECT
-        id,
-        telegram_chat_id,
-        telegram_username,
-        telegram_linked_at,
-        telegram_notify_enabled,
-        telegram_notify_releases,
-        telegram_notify_payments,
-        telegram_notify_withdrawals,
-        telegram_notify_royalty
+      SELECT ${TELEGRAM_PREF_SELECT}
       FROM cabinet_users
       WHERE id = ?
       `,
@@ -327,20 +344,14 @@ export async function trySendCabinetTelegramNotification(params: {
     if (!prefs.enabled) return
     if (prefKey !== "master" && !prefs[prefKey]) return
 
-    const lines = [
-      `<b>${escapeHtml(params.title.trim())}</b>`,
-    ]
-    if (params.body?.trim()) {
-      lines.push(escapeHtml(params.body.trim()))
-    }
-    if (params.href?.trim()) {
-      const href = params.href.trim().startsWith("http")
-        ? params.href.trim()
-        : `${siteBase()}${params.href.trim().startsWith("/") ? "" : "/"}${params.href.trim()}`
-      lines.push(`<a href="${escapeHtml(href)}">Открыть в кабинете</a>`)
-    }
-
-    const res = await sendTelegramUserMessage(chatId, lines.join("\n\n"))
+    const res = await sendTelegramUserMessage(
+      chatId,
+      buildTelegramHtml({
+        title: params.title,
+        body: params.body,
+        href: params.href,
+      })
+    )
     if (!res.ok) {
       const text = await res.text().catch(() => "")
       console.error("[cabinet-telegram] send failed", res.status, text.slice(0, 300))
@@ -348,6 +359,58 @@ export async function trySendCabinetTelegramNotification(params: {
   } catch (error) {
     console.error("[cabinet-telegram] send error:", error)
   }
+}
+
+/** Рассылка новости в Telegram всем с включённой категорией "Новости". */
+export async function tryBroadcastNewsToTelegram(params: {
+  title: string
+  body: string
+  href?: string | null
+}): Promise<{ sent: number }> {
+  if (!isUserTelegramBotConfigured()) return { sent: 0 }
+
+  const rows = await query<{
+    id: string
+    telegram_chat_id: string | null
+    telegram_notify_enabled: boolean | null
+    telegram_notify_news: boolean | null
+  }>(
+    `
+    SELECT
+      id,
+      telegram_chat_id,
+      telegram_notify_enabled,
+      telegram_notify_news
+    FROM cabinet_users
+    WHERE telegram_chat_id IS NOT NULL
+      AND COALESCE(telegram_notify_enabled, TRUE) = TRUE
+      AND COALESCE(telegram_notify_news, TRUE) = TRUE
+    `
+  )
+
+  const message = buildTelegramHtml({
+    title: params.title.startsWith("Новость:") ? params.title : `Новость: ${params.title}`,
+    body: params.body,
+    href: params.href ?? "/cabinet/news",
+  })
+
+  let sent = 0
+  for (const row of rows) {
+    const chatId = row.telegram_chat_id?.trim()
+    if (!chatId) continue
+    try {
+      const res = await sendTelegramUserMessage(chatId, message)
+      if (res.ok) sent += 1
+      else {
+        const text = await res.text().catch(() => "")
+        console.error("[cabinet-telegram] news send failed", row.id, res.status, text.slice(0, 200))
+      }
+    } catch (error) {
+      console.error("[cabinet-telegram] news send error:", row.id, error)
+    }
+  }
+
+  return { sent }
 }
 
 export function extractLinkCodeFromTelegramText(text: string): string | null {

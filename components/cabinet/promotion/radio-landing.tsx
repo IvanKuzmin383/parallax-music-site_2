@@ -5,7 +5,6 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { toast } from "sonner"
 import {
-  ArrowLeft,
   FileCheck2,
   Radio,
   Sparkles,
@@ -21,6 +20,7 @@ import {
   getCabinetServiceHubBackLabel,
   getCabinetServiceHubHref,
 } from "@/lib/cabinet/service-back"
+import { CabinetServiceBackButton } from "@/components/cabinet/shared/cabinet-service-back-button"
 import type { ServiceCatalogEntry } from "@/lib/cabinet/services-catalog"
 import { ServicePriceText } from "@/components/cabinet/shared/service-price-text"
 import {
@@ -298,12 +298,7 @@ export function RadioLanding({ service }: { service: ServiceCatalogEntry }) {
     <div className="mx-auto w-full min-w-0 max-w-[1200px] space-y-10 pb-10 md:space-y-14">
       <CabinetOnly>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <Button variant="ghost" size="sm" className="-ml-2 gap-1.5" asChild>
-            <Link href={backHref}>
-              <ArrowLeft className="h-4 w-4" />
-              {backLabel}
-            </Link>
-          </Button>
+          <CabinetServiceBackButton href={backHref} label={backLabel} />
           <div className="flex flex-wrap gap-2">
             <PromotionFreeConsultButton prefillMessage="Здравствуйте! Нужна бесплатная консультация по ротации на радио." />
             <Button type="button" variant="outline" size="sm" onClick={() => openCabinetSupportChat()}>
@@ -553,7 +548,7 @@ export function RadioLanding({ service }: { service: ServiceCatalogEntry }) {
         <Accordion
           type="single"
           collapsible
-          className="w-full rounded-[12px] border border-border px-4"
+          className="w-full"
         >
           {FAQ_ITEMS.map((item, i) => (
             <AccordionItem key={item.q} value={`radio-faq-${i}`}>

@@ -622,7 +622,7 @@ export function VkAdsLanding({ service }: { service: ServiceCatalogEntry }) {
       {/* 6. Order form */}
       <section
         id="vk-order"
-        className="scroll-mt-20 grid gap-8 rounded-[16px] border border-border bg-card p-5 md:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] md:gap-8 md:p-6 lg:p-8"
+        className="scroll-mt-20 grid gap-8 p-0 md:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] md:gap-8"
       >
         <div className="min-w-0 space-y-4">
           <div className="space-y-2">
@@ -656,7 +656,7 @@ export function VkAdsLanding({ service }: { service: ServiceCatalogEntry }) {
         </div>
 
         {isPublic ? <PublicOrderGate /> : (
-        <div className="min-w-0 space-y-4 rounded-[12px] border border-border bg-card p-4 sm:p-5">
+        <div className="min-w-0 space-y-4 p-0">
           <h3 className="text-lg font-semibold tracking-tight text-foreground">
             Ваш релиз и задача
           </h3>
@@ -861,7 +861,7 @@ export function VkAdsLanding({ service }: { service: ServiceCatalogEntry }) {
         <Accordion
           type="single"
           collapsible
-          className="w-full rounded-[12px] border border-border bg-card/60 px-4"
+          className="w-full"
         >
           {FAQ_ITEMS.map((item, i) => (
             <AccordionItem key={item.q} value={`vk-faq-${i}`} className="border-border">

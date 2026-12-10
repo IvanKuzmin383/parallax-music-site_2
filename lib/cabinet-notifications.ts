@@ -372,65 +372,22 @@ export function paymentSuccessNotificationHref(orderType: string, orderId: strin
   return "/cabinet/orders"
 }
 
-export async function tryNotifyPaymentSuccess(params: {
+/** Оплаты и пополнения больше не пишем в колокольчик/Telegram - пользователь и так видит результат. */
+export async function tryNotifyPaymentSuccess(_params: {
   userKey?: string | null
   orderId: string
   orderType: string
   amountRub?: string | number | null
 }): Promise<void> {
-  const userId = await resolveCabinetUserId(params.userKey)
-  if (!userId) return
-
-  const typeLabel = ORDER_TYPE_LABELS[params.orderType] ?? "Заказ"
-  const amount =
-    params.amountRub != null && String(params.amountRub).trim()
-      ? `${String(params.amountRub)} ₽`
-      : null
-
-  const isWalletTopup = params.orderType === "wallet_topup"
-  const isServiceOrder = isServiceOrderType(params.orderType)
-  const href = paymentSuccessNotificationHref(params.orderType, params.orderId)
-
-  let body: string
-  if (isWalletTopup) {
-    body = amount
-      ? `На баланс зачислено ${amount}.`
-      : "Средства зачислены на баланс кабинета."
-  } else if (isServiceOrder) {
-    body = amount
-      ? `Сумма ${amount}. Заказ доступен в разделе "Заказы".`
-      : "Заказ доступен в разделе 'Заказы'."
-  } else if (params.orderType === "subscription") {
-    body = amount ? `Сумма ${amount}. Подписка обновлена.` : "Подписка обновлена."
-  } else {
-    body = amount ? `Сумма ${amount}. Оплата прошла успешно.` : "Оплата прошла успешно."
-  }
-
-  await tryCreateCabinetNotification({
-    userId,
-    type: "payment_success",
-    title: isWalletTopup ? "Баланс пополнен" : `Оплата прошла: ${typeLabel}`,
-    body,
-    href,
-    entityType: isWalletTopup ? "balance" : isServiceOrder ? "order" : params.orderType,
-    entityId: isWalletTopup ? userId : params.orderId,
-  })
+  return
 }
 
-export async function tryNotifyRoyaltyToWallet(params: {
+/** Перевод роялти на баланс больше не пишем в колокольчик/Telegram. */
+export async function tryNotifyRoyaltyToWallet(_params: {
   userId: string
   amount: number
 }): Promise<void> {
-  const amountLabel = params.amount.toLocaleString("ru-RU")
-  await tryCreateCabinetNotification({
-    userId: params.userId,
-    type: "royalty_to_wallet",
-    title: "Роялти переведены на баланс",
-    body: `${amountLabel} ₽ доступны для оплаты услуг.`,
-    href: "/cabinet/finance/balance",
-    entityType: "balance",
-    entityId: params.userId,
-  })
+  return
 }
 
 const BROADCAST_INSERT_BATCH = 80

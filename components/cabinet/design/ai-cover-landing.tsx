@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useId, useRef, useState } from "react
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { toast } from "sonner"
-import { ArrowLeft, ArrowRight, Check, Sparkles } from "lucide-react"
+import { ArrowRight, Check, Sparkles } from "lucide-react"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -24,6 +24,7 @@ import {
   getCabinetServiceHubBackLabel,
   getCabinetServiceHubHref,
 } from "@/lib/cabinet/service-back"
+import { CabinetServiceBackButton } from "@/components/cabinet/shared/cabinet-service-back-button"
 import {
   AI_COVER_PRICE_RUB,
   type AiCoverContactType,
@@ -563,12 +564,7 @@ function AiCoverLandingInner() {
     <div className="w-full min-w-0 max-w-none space-y-10 pb-10 md:space-y-12">
       <CabinetOnly>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <Button variant="ghost" size="sm" className="-ml-2 gap-1.5" asChild>
-            <Link href={backHref}>
-              <ArrowLeft className="h-4 w-4" />
-              {backLabel}
-            </Link>
-          </Button>
+          <CabinetServiceBackButton href={backHref} label={backLabel} />
           <Button type="button" variant="outline" size="sm" onClick={() => openCabinetSupportChat()}>
             Задать вопрос
           </Button>
@@ -970,7 +966,7 @@ function AiCoverLandingInner() {
         )}
       </section>
 
-      <section id="ai-cover-faq" className="scroll-mt-20 max-w-3xl space-y-5">
+      <section id="ai-cover-faq" className="scroll-mt-20 space-y-5">
         <h2 className="text-2xl font-bold tracking-tight text-foreground md:text-[1.75rem]">
           Частые вопросы
         </h2>

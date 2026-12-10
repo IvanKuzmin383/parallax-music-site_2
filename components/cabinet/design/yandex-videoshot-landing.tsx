@@ -1251,7 +1251,7 @@ function YandexVideoshotLandingInner() {
         <Accordion
           type="single"
           collapsible
-          className="rounded-[14px] border border-border bg-card px-4"
+          className="w-full"
         >
           {FAQ_ITEMS.map((item, index) => (
             <AccordionItem key={item.q} value={`faq-${index}`}>

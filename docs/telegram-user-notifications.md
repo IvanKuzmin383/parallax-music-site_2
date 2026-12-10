@@ -24,7 +24,7 @@ pnpm db:migrate
 # или на сервере ваш обычный скрипт миграций
 ```
 
-Файл: `migrations/039_cabinet_telegram_notify.sql`.
+Файлы: `migrations/039_cabinet_telegram_notify.sql`, `migrations/047_cabinet_telegram_notify_support_news.sql`.
 
 ## Webhook
 
@@ -47,15 +47,16 @@ curl -X POST "https://api.telegram.org/bot${TELEGRAM_USER_BOT_TOKEN}/setWebhook"
 1. Кабинет → Настройки → Уведомления → Подключить
 2. Код на 15 минут + deep link `t.me/Bot?start=CODE`
 3. Пользователь пишет код боту → привязка `telegram_chat_id`
-4. Тумблеры: мастер + релизы / оплаты / выводы / роялти
+4. Тумблеры: мастер + релизы / выводы / чат поддержки / новости
 5. Отключить - сбрасывает привязку
 
 ## Типы → TG
 
-| Событие колокольчика | В Telegram |
-|----------------------|------------|
+| Событие | В Telegram |
+|---------|------------|
 | `release_status`, `release_moderation_note` | если "Релизы" |
-| `payment_success` | если "Оплаты" |
 | `withdrawal_status` | если "Выводы" |
-| `royalty_to_wallet` | если "Роялти" |
+| `support_reply` | если "Чат поддержки" |
+| новости (`cabinet_announcements`) | если "Новости" |
+| `payment_success`, `royalty_to_wallet` | никогда (и в колокольчик тоже не пишем) |
 | `release_ai_analysis` | никогда |

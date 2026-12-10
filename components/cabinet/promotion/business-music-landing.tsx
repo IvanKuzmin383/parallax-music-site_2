@@ -6,7 +6,6 @@ import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { toast } from "sonner"
 import {
-  ArrowLeft,
   BarChart3,
   Coffee,
   Dumbbell,
@@ -32,6 +31,7 @@ import {
   getCabinetServiceHubBackLabel,
   getCabinetServiceHubHref,
 } from "@/lib/cabinet/service-back"
+import { CabinetServiceBackButton } from "@/components/cabinet/shared/cabinet-service-back-button"
 import { useCabinetReleases } from "@/lib/cabinet/hooks/use-cabinet-releases"
 import { BUSINESS_MUSIC_PRICE_RUB } from "@/lib/business-music-pricing"
 import { PUBLICKA_RATE_RUB, playsToEarningsRub } from "@/lib/publicka-shared"
@@ -366,12 +366,7 @@ function BusinessMusicLandingInner({ service }: { service: ServiceCatalogEntry }
   return (
     <div className="mx-auto w-full min-w-0 max-w-[1120px] space-y-10 pb-10 md:space-y-12">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Button variant="ghost" size="sm" className="-ml-2 gap-1.5" asChild>
-          <Link href={backHref}>
-            <ArrowLeft className="h-4 w-4" />
-            {backLabel}
-          </Link>
-        </Button>
+        <CabinetServiceBackButton href={backHref} label={backLabel} />
         <div className="flex flex-wrap gap-2">
           <PromotionFreeConsultButton prefillMessage="Здравствуйте! Нужна бесплатная консультация по музыке для бизнеса." />
           <Button type="button" variant="outline" size="sm" onClick={() => openCabinetSupportChat()}>
@@ -580,10 +575,10 @@ function BusinessMusicLandingInner({ service }: { service: ServiceCatalogEntry }
       {/* 6. Order */}
       <section
         id="bm-order"
-        className="scroll-mt-20 overflow-hidden rounded-[16px] border border-border bg-card"
+        className="scroll-mt-20 overflow-hidden"
       >
-        <div className="grid gap-0 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
-          <div className="space-y-5 border-b border-border p-5 md:p-6 lg:border-b-0 lg:border-r">
+        <div className="grid gap-8 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
+          <div className="space-y-5 p-0">
             <div className="space-y-2">
               <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
                 Размещение в каталоге
@@ -614,7 +609,7 @@ function BusinessMusicLandingInner({ service }: { service: ServiceCatalogEntry }
             </ul>
           </div>
 
-          <div className="space-y-3 p-5 md:p-6">
+          <div className="space-y-3 p-0">
             <h3 className="text-lg font-semibold tracking-tight text-foreground">Ваш трек</h3>
 
             <div className="space-y-1.5">
@@ -711,7 +706,7 @@ function BusinessMusicLandingInner({ service }: { service: ServiceCatalogEntry }
         <Accordion
           type="single"
           collapsible
-          className="w-full rounded-[12px] border border-border px-4"
+          className="w-full"
         >
           {FAQ_ITEMS.map((item, i) => (
             <AccordionItem key={item.q} value={`bm-faq-${i}`}>

@@ -4,7 +4,6 @@ import { useRef } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
-  ArrowLeft,
   AudioLines,
   CheckCircle2,
   Eye,
@@ -20,6 +19,7 @@ import {
   getCabinetServiceHubBackLabel,
   getCabinetServiceHubHref,
 } from "@/lib/cabinet/service-back"
+import { CabinetServiceBackButton } from "@/components/cabinet/shared/cabinet-service-back-button"
 import type { ServiceCatalogEntry } from "@/lib/cabinet/services-catalog"
 import { LYRICS_SYNC_PLATFORMS_SHORT, LYRICS_SYNC_PRICE_LABEL } from "@/lib/lyrics-sync-pricing"
 import { CabinetOnly } from "@/components/cabinet/shared/service-landing-mode"
@@ -118,12 +118,7 @@ export function LyricsSyncLanding({ service }: { service: ServiceCatalogEntry })
       <div className="space-y-4 md:space-y-5">
       <CabinetOnly>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <Button variant="ghost" size="sm" className="-ml-2 gap-1.5" asChild>
-            <Link href={backHref}>
-              <ArrowLeft className="h-4 w-4" />
-              {backLabel}
-            </Link>
-          </Button>
+          <CabinetServiceBackButton href={backHref} label={backLabel} />
           <Button type="button" variant="outline" size="sm" onClick={() => openCabinetSupportChat()}>
             Задать вопрос
           </Button>
