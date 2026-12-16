@@ -9,7 +9,6 @@ import {
   AreaChart,
   Bar,
   BarChart,
-  CartesianGrid,
   Cell,
   Line,
   LineChart,
@@ -23,6 +22,13 @@ import { X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart"
+import {
+  CABINET_CHART_MARGIN,
+  CabinetAreaGradient,
+  CabinetChartGrid,
+  cabinetAreaSeriesProps,
+  cabinetChartTooltipCursor,
+} from "@/components/cabinet/shared/cabinet-chart"
 import { Input } from "@/components/ui/input"
 import {
   DropdownMenu,
@@ -947,30 +953,17 @@ function CabinetMusicStatsPageContent() {
               </CardHeader>
               <CardContent>
                 <ChartContainer config={chartConfigDynamic} className="h-[320px] w-full">
-                  <AreaChart
-                    data={filteredChartData}
-                    margin={{ left: 4, right: 8, top: 8, bottom: 0 }}
-                  >
+                  <AreaChart data={filteredChartData} margin={CABINET_CHART_MARGIN}>
                     <defs>
                       {platformKeysForChart.map((k) => (
-                        <linearGradient
+                        <CabinetAreaGradient
                           key={`ms-fill-${k}`}
                           id={`msPlaysFill-${k}`}
-                          x1="0"
-                          y1="0"
-                          x2="0"
-                          y2="1"
-                        >
-                          <stop offset="0%" stopColor={`var(--color-${k})`} stopOpacity={0.28} />
-                          <stop offset="100%" stopColor={`var(--color-${k})`} stopOpacity={0.02} />
-                        </linearGradient>
+                          color={`var(--color-${k})`}
+                        />
                       ))}
                     </defs>
-                    <CartesianGrid
-                      vertical={false}
-                      strokeDasharray="3 6"
-                      className="stroke-border/60"
-                    />
+                    <CabinetChartGrid />
                     <XAxis
                       dataKey="shortDate"
                       tickLine={false}
@@ -980,7 +973,7 @@ function CabinetMusicStatsPageContent() {
                     />
                     <YAxis tickLine={false} axisLine={false} width={40} tickMargin={6} />
                     <ChartTooltip
-                      cursor={{ stroke: "hsl(var(--muted-foreground))", strokeOpacity: 0.25 }}
+                      cursor={cabinetChartTooltipCursor}
                       content={({ active, payload, label }) => {
                         if (!active || !payload?.length) return null
 
@@ -1032,13 +1025,9 @@ function CabinetMusicStatsPageContent() {
                     {platformKeysForChart.map((k) => (
                       <Area
                         key={k}
-                        type="monotone"
                         dataKey={k}
                         stroke={`var(--color-${k})`}
-                        fill={`url(#msPlaysFill-${k})`}
-                        strokeWidth={2.5}
-                        dot={false}
-                        activeDot={{ r: 4 }}
+                        {...cabinetAreaSeriesProps(`msPlaysFill-${k}`)}
                         isAnimationActive={false}
                       />
                     ))}

@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import {
   Area,
   AreaChart,
-  CartesianGrid,
   Cell,
   Line,
   LineChart,
@@ -21,6 +20,15 @@ import {
   ChartTooltipContent,
   type ChartConfig,
 } from "@/components/ui/chart"
+import {
+  CABINET_CHART_MARGIN,
+  CABINET_CHART_PANEL_CLASS,
+  CabinetAreaGradient,
+  CabinetChartGrid,
+  cabinetAreaSeriesProps,
+  cabinetChartTooltipCursor,
+  cabinetLineSeriesProps,
+} from "@/components/cabinet/shared/cabinet-chart"
 import type { SmartlinkAnalyticsReport } from "@/lib/smartlink-analytics"
 import {
   isPlatformLinkKey,
@@ -428,25 +436,28 @@ export function SmartlinkAnalyticsPanel({
             </p>
           ) : null}
 
-          <div className="grid gap-4 rounded-2xl border border-border/70 bg-card/30 p-4 lg:grid-cols-[minmax(0,1fr)_240px] lg:gap-6 lg:p-5">
+          <div
+            className={cn(
+              "grid gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_240px] lg:gap-6 lg:p-5",
+              CABINET_CHART_PANEL_CLASS,
+            )}
+          >
             <div className="min-w-0 space-y-3">
               <div>
                 <h3 className="text-base font-semibold">Просмотры и клики</h3>
                 <p className="text-sm text-muted-foreground">Данные за последние {periodLabel}</p>
               </div>
               <ChartContainer config={dailyChartConfig} className="h-[280px] w-full">
-                <AreaChart data={dailyChart} margin={{ left: 4, right: 8, top: 8, bottom: 0 }}>
+                <AreaChart data={dailyChart} margin={CABINET_CHART_MARGIN}>
                   <defs>
-                    <linearGradient id="slViewsFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="var(--color-views)" stopOpacity={0.28} />
-                      <stop offset="100%" stopColor="var(--color-views)" stopOpacity={0.02} />
-                    </linearGradient>
-                    <linearGradient id="slClicksFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="var(--color-clicks)" stopOpacity={0.22} />
-                      <stop offset="100%" stopColor="var(--color-clicks)" stopOpacity={0.02} />
-                    </linearGradient>
+                    <CabinetAreaGradient id="slViewsFill" color="var(--color-views)" />
+                    <CabinetAreaGradient
+                      id="slClicksFill"
+                      color="var(--color-clicks)"
+                      topOpacity={0.22}
+                    />
                   </defs>
-                  <CartesianGrid vertical={false} strokeDasharray="3 6" className="stroke-border/60" />
+                  <CabinetChartGrid />
                   <XAxis
                     dataKey="shortDate"
                     tickLine={false}
@@ -456,26 +467,18 @@ export function SmartlinkAnalyticsPanel({
                   />
                   <YAxis tickLine={false} axisLine={false} width={36} tickMargin={6} />
                   <ChartTooltip
-                    cursor={{ stroke: "hsl(var(--muted-foreground))", strokeOpacity: 0.25 }}
+                    cursor={cabinetChartTooltipCursor}
                     content={<ChartTooltipContent indicator="line" />}
                   />
                   <Area
-                    type="monotone"
                     dataKey="views"
                     stroke="var(--color-views)"
-                    fill="url(#slViewsFill)"
-                    strokeWidth={2.5}
-                    dot={false}
-                    activeDot={{ r: 4 }}
+                    {...cabinetAreaSeriesProps("slViewsFill")}
                   />
                   <Area
-                    type="monotone"
                     dataKey="clicks"
                     stroke="var(--color-clicks)"
-                    fill="url(#slClicksFill)"
-                    strokeWidth={2.5}
-                    dot={false}
-                    activeDot={{ r: 4 }}
+                    {...cabinetAreaSeriesProps("slClicksFill")}
                   />
                 </AreaChart>
               </ChartContainer>
@@ -527,42 +530,28 @@ export function SmartlinkAnalyticsPanel({
             </aside>
           </div>
 
-          <div className="space-y-3 rounded-2xl border border-border/70 bg-card/30 p-4 lg:p-5">
+          <div className={cn("space-y-3 p-4 lg:p-5", CABINET_CHART_PANEL_CLASS)}>
             <div>
               <h3 className="text-base font-semibold">По часам суток</h3>
               <p className="text-sm text-muted-foreground">UTC - когда заходят и кликают</p>
             </div>
             <ChartContainer config={hoursChartConfig} className="h-[220px] w-full">
-              <LineChart data={hoursChart} margin={{ left: 4, right: 8, top: 8, bottom: 0 }}>
-                <CartesianGrid vertical={false} strokeDasharray="3 6" className="stroke-border/60" />
+              <LineChart data={hoursChart} margin={CABINET_CHART_MARGIN}>
+                <CabinetChartGrid />
                 <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} minTickGap={12} />
                 <YAxis tickLine={false} axisLine={false} width={36} tickMargin={6} />
                 <ChartTooltip
-                  cursor={{ stroke: "hsl(var(--muted-foreground))", strokeOpacity: 0.25 }}
+                  cursor={cabinetChartTooltipCursor}
                   content={<ChartTooltipContent indicator="line" />}
                 />
-                <Line
-                  type="monotone"
-                  dataKey="views"
-                  stroke="var(--color-views)"
-                  strokeWidth={2.5}
-                  dot={false}
-                  activeDot={{ r: 4 }}
-                />
-                <Line
-                  type="monotone"
-                  dataKey="clicks"
-                  stroke="var(--color-clicks)"
-                  strokeWidth={2.5}
-                  dot={false}
-                  activeDot={{ r: 4 }}
-                />
+                <Line dataKey="views" stroke="var(--color-views)" {...cabinetLineSeriesProps()} />
+                <Line dataKey="clicks" stroke="var(--color-clicks)" {...cabinetLineSeriesProps()} />
               </LineChart>
             </ChartContainer>
           </div>
 
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            <div className="space-y-3 rounded-2xl border border-border/70 bg-card/30 p-4">
+            <div className={cn("space-y-3 p-4", CABINET_CHART_PANEL_CLASS)}>
               <div>
                 <h3 className="text-sm font-semibold">Площадки</h3>
                 <p className="text-xs text-muted-foreground">Клики за {periodLabel}</p>
@@ -576,7 +565,7 @@ export function SmartlinkAnalyticsPanel({
                 empty="Кликов по площадкам нет"
               />
             </div>
-            <div className="space-y-3 rounded-2xl border border-border/70 bg-card/30 p-4">
+            <div className={cn("space-y-3 p-4", CABINET_CHART_PANEL_CLASS)}>
               <div>
                 <h3 className="text-sm font-semibold">Страны</h3>
                 <p className="text-xs text-muted-foreground">Данные за последние {periodLabel}</p>
@@ -588,7 +577,7 @@ export function SmartlinkAnalyticsPanel({
                 empty="Пока нет визитов со страной. Откройте публичную ссылку ещё раз - новые просмотры уже пишут GeoIP"
               />
             </div>
-            <div className="space-y-3 rounded-2xl border border-border/70 bg-card/30 p-4">
+            <div className={cn("space-y-3 p-4", CABINET_CHART_PANEL_CLASS)}>
               <div>
                 <h3 className="text-sm font-semibold">Источники</h3>
                 <p className="text-xs text-muted-foreground">Откуда пришли</p>
@@ -601,7 +590,7 @@ export function SmartlinkAnalyticsPanel({
                 empty="Источников пока нет"
               />
             </div>
-            <div className="space-y-3 rounded-2xl border border-border/70 bg-card/30 p-4">
+            <div className={cn("space-y-3 p-4", CABINET_CHART_PANEL_CLASS)}>
               <div>
                 <h3 className="text-sm font-semibold">Устройства</h3>
                 <p className="text-xs text-muted-foreground">Просмотры</p>
@@ -614,7 +603,7 @@ export function SmartlinkAnalyticsPanel({
                 empty="Нет данных"
               />
             </div>
-            <div className="space-y-3 rounded-2xl border border-border/70 bg-card/30 p-4">
+            <div className={cn("space-y-3 p-4", CABINET_CHART_PANEL_CLASS)}>
               <div>
                 <h3 className="text-sm font-semibold">ОС и браузеры</h3>
                 <p className="text-xs text-muted-foreground">Топ по просмотрам</p>
@@ -639,7 +628,12 @@ export function SmartlinkAnalyticsPanel({
               </div>
             </div>
             {(report?.campaigns?.length ?? 0) > 0 ? (
-              <div className="space-y-3 rounded-2xl border border-border/70 bg-card/30 p-4 md:col-span-2 xl:col-span-3">
+              <div
+                className={cn(
+                  "space-y-3 p-4 md:col-span-2 xl:col-span-3",
+                  CABINET_CHART_PANEL_CLASS,
+                )}
+              >
                 <div>
                   <h3 className="text-sm font-semibold">UTM-кампании</h3>
                   <p className="text-xs text-muted-foreground">По параметру utm_campaign</p>

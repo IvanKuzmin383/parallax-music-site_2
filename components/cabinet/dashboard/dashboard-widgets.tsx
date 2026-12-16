@@ -32,7 +32,14 @@ import {
   Wallet,
 } from "lucide-react"
 import { toast } from "sonner"
-import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts"
+import { Area, AreaChart, XAxis, YAxis } from "recharts"
+import {
+  CABINET_CHART_MARGIN,
+  CabinetAreaGradient,
+  CabinetChartGrid,
+  cabinetAreaSeriesProps,
+  cabinetChartTooltipCursor,
+} from "@/components/cabinet/shared/cabinet-chart"
 import { Button } from "@/components/ui/button"
 import {
   ChartContainer,
@@ -374,14 +381,11 @@ export function DashboardStatsPanel() {
           </div>
         ) : (
           <ChartContainer config={chartConfig} className="h-[220px] w-full aspect-auto">
-            <AreaChart data={chartData} margin={{ left: 4, right: 8, top: 8, bottom: 0 }}>
+            <AreaChart data={chartData} margin={CABINET_CHART_MARGIN}>
               <defs>
-                <linearGradient id="dashPlaysFill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="var(--color-plays)" stopOpacity={0.35} />
-                  <stop offset="100%" stopColor="var(--color-plays)" stopOpacity={0} />
-                </linearGradient>
+                <CabinetAreaGradient id="dashPlaysFill" color="var(--color-plays)" />
               </defs>
-              <CartesianGrid vertical={false} strokeDasharray="3 3" />
+              <CabinetChartGrid />
               <XAxis
                 dataKey="label"
                 tickLine={false}
@@ -402,14 +406,14 @@ export function DashboardStatsPanel() {
                   return String(v)
                 }}
               />
-              <ChartTooltip content={<ChartTooltipContent />} />
+              <ChartTooltip
+                cursor={cabinetChartTooltipCursor}
+                content={<ChartTooltipContent indicator="line" />}
+              />
               <Area
-                type="monotone"
                 dataKey="plays"
                 stroke="var(--color-plays)"
-                fill="url(#dashPlaysFill)"
-                strokeWidth={2}
-                dot={false}
+                {...cabinetAreaSeriesProps("dashPlaysFill")}
               />
             </AreaChart>
           </ChartContainer>

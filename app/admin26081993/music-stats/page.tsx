@@ -5,7 +5,14 @@ import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { format } from "date-fns"
 import { ru } from "date-fns/locale"
-import { Area, AreaChart, CartesianGrid, Pie, PieChart, XAxis, YAxis, Cell } from "recharts"
+import { Area, AreaChart, Pie, PieChart, XAxis, YAxis, Cell } from "recharts"
+import {
+  CABINET_CHART_MARGIN,
+  CabinetAreaGradient,
+  CabinetChartGrid,
+  cabinetAreaSeriesProps,
+  cabinetChartTooltipCursor,
+} from "@/components/cabinet/shared/cabinet-chart"
 import { X } from "lucide-react"
 import { AdminSectionNav } from "@/components/admin-section-nav"
 
@@ -928,30 +935,17 @@ export default function MusicStatsPage() {
             <Card>
               <CardContent>
                 <ChartContainer config={chartConfigDynamic} className="h-[320px] w-full">
-                  <AreaChart
-                    data={filteredChartData}
-                    margin={{ left: 4, right: 8, top: 8, bottom: 0 }}
-                  >
+                  <AreaChart data={filteredChartData} margin={CABINET_CHART_MARGIN}>
                     <defs>
                       {platformKeysForChart.map((k) => (
-                        <linearGradient
+                        <CabinetAreaGradient
                           key={`ms-admin-fill-${k}`}
                           id={`msAdminPlaysFill-${k}`}
-                          x1="0"
-                          y1="0"
-                          x2="0"
-                          y2="1"
-                        >
-                          <stop offset="0%" stopColor={`var(--color-${k})`} stopOpacity={0.28} />
-                          <stop offset="100%" stopColor={`var(--color-${k})`} stopOpacity={0.02} />
-                        </linearGradient>
+                          color={`var(--color-${k})`}
+                        />
                       ))}
                     </defs>
-                    <CartesianGrid
-                      vertical={false}
-                      strokeDasharray="3 6"
-                      className="stroke-border/60"
-                    />
+                    <CabinetChartGrid />
                     <XAxis
                       dataKey="shortDate"
                       tickLine={false}
@@ -961,7 +955,7 @@ export default function MusicStatsPage() {
                     />
                     <YAxis tickLine={false} axisLine={false} width={40} tickMargin={6} />
                     <ChartTooltip
-                      cursor={{ stroke: "hsl(var(--muted-foreground))", strokeOpacity: 0.25 }}
+                      cursor={cabinetChartTooltipCursor}
                       content={
                         <ChartTooltipContent
                           indicator="line"
@@ -992,13 +986,9 @@ export default function MusicStatsPage() {
                     {platformKeysForChart.map((k) => (
                       <Area
                         key={k}
-                        type="monotone"
                         dataKey={k}
                         stroke={`var(--color-${k})`}
-                        fill={`url(#msAdminPlaysFill-${k})`}
-                        strokeWidth={2.5}
-                        dot={false}
-                        activeDot={{ r: 4 }}
+                        {...cabinetAreaSeriesProps(`msAdminPlaysFill-${k}`)}
                         isAnimationActive={false}
                       />
                     ))}

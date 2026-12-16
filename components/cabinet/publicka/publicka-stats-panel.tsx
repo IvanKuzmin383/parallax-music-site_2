@@ -14,6 +14,13 @@ import {
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart"
+import {
+  CABINET_CHART_MARGIN,
+  CabinetAreaGradient,
+  CabinetChartGrid,
+  cabinetAreaSeriesProps,
+  cabinetChartTooltipCursor,
+} from "@/components/cabinet/shared/cabinet-chart"
 import { StatsSectionTabs } from "@/components/cabinet/stats/stats-section-tabs"
 import {
   PUBLICKA_RATE_RUB,
@@ -157,32 +164,21 @@ export function PublickaStatsPanel() {
                 <p className="text-sm text-muted-foreground">Нет данных за период</p>
               ) : (
                 <ChartContainer config={chartConfig} className="h-[260px] w-full">
-                  <AreaChart data={dailyChart} margin={{ left: 4, right: 8, top: 8, bottom: 0 }}>
+                  <AreaChart data={dailyChart} margin={CABINET_CHART_MARGIN}>
                     <defs>
-                      <linearGradient id="publickaPlaysFill" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="var(--color-plays)" stopOpacity={0.28} />
-                        <stop offset="100%" stopColor="var(--color-plays)" stopOpacity={0.02} />
-                      </linearGradient>
+                      <CabinetAreaGradient id="publickaPlaysFill" color="var(--color-plays)" />
                     </defs>
-                    <CartesianGrid
-                      vertical={false}
-                      strokeDasharray="3 6"
-                      className="stroke-border/60"
-                    />
+                    <CabinetChartGrid />
                     <XAxis dataKey="shortDate" tickLine={false} axisLine={false} tickMargin={8} />
                     <YAxis tickLine={false} axisLine={false} width={40} tickMargin={6} />
                     <ChartTooltip
-                      cursor={{ stroke: "hsl(var(--muted-foreground))", strokeOpacity: 0.25 }}
+                      cursor={cabinetChartTooltipCursor}
                       content={<ChartTooltipContent indicator="line" />}
                     />
                     <Area
-                      type="monotone"
                       dataKey="plays"
                       stroke="var(--color-plays)"
-                      fill="url(#publickaPlaysFill)"
-                      strokeWidth={2.5}
-                      dot={false}
-                      activeDot={{ r: 4 }}
+                      {...cabinetAreaSeriesProps("publickaPlaysFill")}
                     />
                   </AreaChart>
                 </ChartContainer>
