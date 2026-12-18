@@ -5,7 +5,7 @@ import Link from "next/link"
 import Image from "next/image"
 import { useRouter } from "next/navigation"
 import { format, isValid, parseISO } from "date-fns"
-import { Disc3, Link2, Megaphone, MoreHorizontal, Trash2, Undo2 } from "lucide-react"
+import { Disc3, Link2, Megaphone, MoreHorizontal, Pencil, Trash2, Undo2, Wallet, Wrench } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
@@ -51,13 +51,15 @@ import { UPLOAD_ACTIVE_SUBSCRIPTION_REQUIRED } from "@/lib/cabinet-upload-subscr
 import { useCabinetSubscription } from "@/components/cabinet/subscription/cabinet-subscription-provider"
 import { cn } from "@/lib/utils"
 import { smartlinkPublicUrl } from "@/lib/smartlink-public-origin"
+import { ReleaseRecallDialog } from "@/components/cabinet/releases/release-recall-dialog"
 
 export type ReleaseListLayout = "list" | "grid"
 
 const RELEASE_LIST_COLUMNS =
-  "@min-[980px]:grid-cols-[4rem_minmax(0,1.35fr)_minmax(0,1fr)_minmax(7.5rem,0.65fr)_minmax(10.5rem,0.85fr)_minmax(6rem,0.6fr)_13.75rem]"
+  "@min-[980px]:grid-cols-[4rem_minmax(0,1.35fr)_minmax(0,1fr)_minmax(7.5rem,0.65fr)_minmax(10.5rem,0.85fr)_minmax(6rem,0.6fr)_6.75rem]"
 const COVER_ACTION_CLASS =
-  "absolute top-2 z-20 bg-zinc-950/65 text-white/85 ring-1 ring-inset ring-white/15 backdrop-blur-md hover:bg-zinc-950/85 hover:text-white focus-visible:ring-white"
+  "absolute z-20 bg-zinc-900/85 text-white/90 ring-1 ring-inset ring-white/20 backdrop-blur-md hover:bg-zinc-800/95 hover:text-white focus-visible:ring-white"
+const LIST_ACTION_CLASS = "bg-muted/45 text-foreground/85 hover:bg-muted/85 hover:text-foreground"
 
 export function ReleaseListColumnHeader() {
   return (
@@ -161,6 +163,7 @@ export function ReleaseListCard({
   const showPayAction = actionLabel === "Оплатить"
   const showContinueAction = actionLabel === "Продолжить"
   const showWizardCta = showFixAction || showPayAction || showContinueAction
+  const WizardActionIcon = showFixAction ? Wrench : showPayAction ? Wallet : Pencil
   const canDelete = isDraftRelease(release)
   const canRecall = isOnModerationRelease(release)
   const router = useRouter()
@@ -171,7 +174,6 @@ export function ReleaseListCard({
   const aiAnalysis = release.aiAnalysisText?.trim() || ""
   const showAiAnalysis = hasAiAnalysisText(aiAnalysis)
   const [deleting, setDeleting] = useState(false)
-  const [recalling, setRecalling] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [recallConfirmOpen, setRecallConfirmOpen] = useState(false)
   const [aiOpen, setAiOpen] = useState(false)
@@ -222,39 +224,6 @@ export function ReleaseListCard({
     }
   }
 
-  const handleRecall = async () => {
-    if (recalling) return
-    setRecalling(true)
-    try {
-      const block = await getReleaseUploadStartBlockReason()
-      if (block) {
-        handleUploadBlock(block || UPLOAD_ACTIVE_SUBSCRIPTION_REQUIRED)
-        setRecallConfirmOpen(false)
-        return
-      }
-      const res = await fetch(`/api/cabinet/releases/${encodeURIComponent(release.id)}/recall`, {
-        method: "POST",
-        credentials: "include",
-      })
-      const data = (await res.json().catch(() => ({}))) as {
-        error?: string
-        release?: { wizardStep?: number }
-      }
-      if (!res.ok) {
-        toast.error(data.error ?? "Не удалось вернуть на редактирование")
-        return
-      }
-      toast.success("Релиз возвращён на редактирование")
-      setRecallConfirmOpen(false)
-      const step = data.release?.wizardStep ?? release.wizardStep ?? 1
-      router.push(`/cabinet/upload/${release.id}?step=${step}`)
-    } catch {
-      toast.error("Не удалось вернуть на редактирование")
-    } finally {
-      setRecalling(false)
-    }
-  }
-
   const coverInner = release.coverUrl ? (
     <Image
       src={release.coverUrl}
@@ -291,12 +260,63 @@ export function ReleaseListCard({
   )
 
   const cardTargetClass = "absolute inset-0 z-10 rounded-xl focus-visible:outline-2 focus-visible:outline-ring"
+  const releaseMenu = hasMenu ? (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          size="icon-sm"
+          variant="ghost"
+          className={tile ? cn(COVER_ACTION_CLASS, "bottom-2 right-2") : LIST_ACTION_CLASS}
+          aria-label="Ещё действия"
+          title="Ещё действия"
+        >
+          <MoreHorizontal className="h-4 w-4" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-48">
+        {canRecall ? (
+          <DropdownMenuItem
+            onSelect={() => setRecallConfirmOpen(true)}
+          >
+            <Undo2 className="mr-2 h-4 w-4" />
+            Редактировать
+          </DropdownMenuItem>
+        ) : null}
+        {canShowSmartlink ? (
+          <DropdownMenuItem asChild>
+            <Link href={smartlinkEditHref}>
+              <Link2 className="mr-2 h-4 w-4" />
+              {release.smartlinkSlug ? "Настроить смартлинк" : "Создать смартлинк"}
+            </Link>
+          </DropdownMenuItem>
+        ) : null}
+        {showAiAnalysis ? (
+          <DropdownMenuItem onSelect={() => setAiOpen(true)}>AI-анализ</DropdownMenuItem>
+        ) : null}
+        {canDelete ? (
+          <>
+            {(canRecall || canShowSmartlink || showAiAnalysis) && <DropdownMenuSeparator />}
+            <DropdownMenuItem
+              disabled={deleting}
+              className="text-destructive focus:text-destructive"
+              onSelect={() => setConfirmOpen(true)}
+            >
+              <Trash2 className="mr-2 h-4 w-4" />
+              Удалить
+            </DropdownMenuItem>
+          </>
+        ) : null}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  ) : null
+
   const smartlinkAction = publicSmartlinkHref ? (
     <Button
       asChild
       size="icon-sm"
-      variant={tile ? "ghost" : "default"}
-      className={tile ? cn(COVER_ACTION_CLASS, "right-2") : "shadow-none hover:shadow-none"}
+      variant="ghost"
+      className={tile ? cn(COVER_ACTION_CLASS, "right-2 top-2") : LIST_ACTION_CLASS}
     >
       <a
         href={publicSmartlinkHref}
@@ -336,13 +356,14 @@ export function ReleaseListCard({
       )}>
         {coverInner}
         {tile && canPromote && !showWizardCta ? (
-          <Button asChild size="icon-sm" variant="ghost" className={cn(COVER_ACTION_CLASS, "left-2")}>
+          <Button asChild size="icon-sm" variant="ghost" className={cn(COVER_ACTION_CLASS, "left-2 top-2")}>
             <Link href="/cabinet/promotion" aria-label={`Продвижение релиза «${title}»`} title="Продвижение">
               <Megaphone className="size-4" aria-hidden />
             </Link>
           </Button>
         ) : null}
         {tile ? smartlinkAction : null}
+        {tile ? releaseMenu : null}
       </div>
 
       <div className="min-w-0">
@@ -366,7 +387,7 @@ export function ReleaseListCard({
             <span className="sr-only">UPC </span>{release.upc || "—"}
           </p>
         </>
-      ) : null}
+    ) : null}
 
       <div className={cn(
         "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1",
@@ -382,178 +403,94 @@ export function ReleaseListCard({
         ) : null}
       </div>
 
-      <div
-        className={cn(
-          "pointer-events-none z-20 flex min-w-0 items-center gap-1.5 [&_a]:pointer-events-auto [&_button]:pointer-events-auto",
-          tile
-            ? "mt-auto min-h-8 justify-between"
-            : "col-start-2 flex-wrap justify-end @min-[980px]:col-auto @min-[980px]:grid @min-[980px]:grid-cols-[minmax(0,1fr)_2rem_2rem]",
-        )}
-      >
-        <div className="min-w-0">
+      {!tile ? (
+        <div className="pointer-events-none z-20 col-start-2 flex min-w-0 flex-wrap items-center justify-end gap-1.5 @min-[980px]:col-auto @min-[980px]:grid @min-[980px]:grid-cols-[repeat(3,2rem)] [&_a]:pointer-events-auto [&_button]:pointer-events-auto">
           {showWizardCta ? (
             <Button
               type="button"
-              size="sm"
+              size="icon-sm"
+              variant="ghost"
               disabled={continueBusy}
-              className={cn(
-                "h-8 max-w-full px-2 text-xs shadow-none hover:shadow-none",
-                !tile && "@min-[980px]:w-full @min-[980px]:text-sm",
-                showFixAction &&
-                  "border-0 bg-amber-500 text-zinc-950 hover:bg-amber-400 focus-visible:ring-amber-400",
-                showPayAction && "shadow-none",
-                showContinueAction && "shadow-none",
-              )}
+              className={LIST_ACTION_CLASS}
+              aria-label={`${actionLabel} «${title}»`}
+              title={actionLabel ?? undefined}
               onClick={() => void goWizardOrBlock()}
             >
-              {continueBusy ? <Spinner className="mr-1.5 h-4 w-4" /> : null}
-              {actionLabel}
+              {continueBusy ? <Spinner className="size-4" /> : <WizardActionIcon className="size-4" aria-hidden />}
             </Button>
-          ) : !tile && canPromote ? (
-            <Button
-              size="sm"
-              className={cn(
-                "h-8 max-w-full gap-1.5 px-2 text-xs shadow-none hover:shadow-none",
-                "@min-[980px]:w-full @min-[980px]:text-sm",
-              )}
-              asChild
-            >
-              <Link href="/cabinet/promotion">
-                <Megaphone className="hidden size-4 @min-[520px]:block" aria-hidden />
-                Продвижение
+          ) : canPromote ? (
+            <Button asChild size="icon-sm" variant="ghost" className={LIST_ACTION_CLASS}>
+              <Link href="/cabinet/promotion" aria-label={`Продвижение релиза «${title}»`} title="Продвижение">
+                <Megaphone className="size-4" aria-hidden />
               </Link>
             </Button>
-          ) : null}
+          ) : <span className="hidden @min-[980px]:block" aria-hidden />}
+
+          {smartlinkAction ?? <span className="hidden @min-[980px]:block" aria-hidden />}
+          {releaseMenu ?? <span className="hidden @min-[980px]:block" aria-hidden />}
         </div>
+      ) : null}
 
-        {!tile ? smartlinkAction ?? <span className="hidden @min-[980px]:block" aria-hidden /> : null}
+      {canDelete ? (
+        <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Удалить черновик?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Релиз "{release.title || "Без названия"}" будет удалён полностью вместе с обложкой и
+                аудиофайлами. Это действие нельзя отменить.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={deleting}>Отмена</AlertDialogCancel>
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={deleting}
+                onClick={() => void handleDelete()}
+              >
+                {deleting ? <Spinner className="mr-1 h-4 w-4" /> : null}
+                Удалить
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      ) : null}
 
-        <div className={cn("flex size-8 shrink-0 items-center justify-center", !hasMenu && (tile ? "hidden" : "hidden @min-[980px]:flex"))}>
-          {hasMenu ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="ghost"
-                  className="h-8 w-8 border-0 bg-muted/25 hover:bg-muted/40"
-                  aria-label="Ещё действия"
-                >
-                  <MoreHorizontal className="h-4 w-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-48">
-                {canRecall ? (
-                  <DropdownMenuItem
-                    disabled={recalling}
-                    onSelect={() => setRecallConfirmOpen(true)}
-                  >
-                    <Undo2 className="mr-2 h-4 w-4" />
-                    Редактировать
-                  </DropdownMenuItem>
-                ) : null}
-                {canShowSmartlink ? (
-                  <DropdownMenuItem asChild>
-                    <Link href={smartlinkEditHref}>
-                      <Link2 className="mr-2 h-4 w-4" />
-                      {release.smartlinkSlug ? "Настроить смартлинк" : "Создать смартлинк"}
-                    </Link>
-                  </DropdownMenuItem>
-                ) : null}
-                {showAiAnalysis ? (
-                  <DropdownMenuItem onSelect={() => setAiOpen(true)}>AI-анализ</DropdownMenuItem>
-                ) : null}
-                {canDelete ? (
-                  <>
-                    {(canRecall || canShowSmartlink || showAiAnalysis) && <DropdownMenuSeparator />}
-                    <DropdownMenuItem
-                      disabled={deleting}
-                      className="text-destructive focus:text-destructive"
-                      onSelect={() => setConfirmOpen(true)}
-                    >
-                      <Trash2 className="mr-2 h-4 w-4" />
-                      Удалить
-                    </DropdownMenuItem>
-                  </>
-                ) : null}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ) : null}
-        </div>
+      {canRecall ? (
+        <ReleaseRecallDialog
+          releaseId={release.id}
+          title={title}
+          wizardStep={release.wizardStep}
+          open={recallConfirmOpen}
+          onOpenChange={setRecallConfirmOpen}
+        />
+      ) : null}
 
-        {canDelete ? (
-          <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Удалить черновик?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  Релиз "{release.title || "Без названия"}" будет удалён полностью вместе с обложкой и
-                  аудиофайлами. Это действие нельзя отменить.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel disabled={deleting}>Отмена</AlertDialogCancel>
-                <Button
-                  type="button"
-                  variant="destructive"
-                  disabled={deleting}
-                  onClick={() => void handleDelete()}
-                >
-                  {deleting ? <Spinner className="mr-1 h-4 w-4" /> : null}
-                  Удалить
-                </Button>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
-        ) : null}
+      {showAiAnalysis ? (
+        <AiAnalysisDialog
+          open={aiOpen}
+          onOpenChange={setAiOpen}
+          title={release.title || undefined}
+          text={aiAnalysis}
+        />
+      ) : null}
 
-        {canRecall ? (
-          <AlertDialog open={recallConfirmOpen} onOpenChange={setRecallConfirmOpen}>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Вернуть на редактирование?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  Релиз "{release.title || "Без названия"}" снимется с модерации. Вы сможете внести
-                  правки и отправить снова. Если модератор уже взял релиз в работу, вернуть его будет
-                  нельзя.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel disabled={recalling}>Отмена</AlertDialogCancel>
-                <Button type="button" disabled={recalling} onClick={() => void handleRecall()}>
-                  {recalling ? <Spinner className="mr-1 h-4 w-4" /> : null}
-                  Редактировать
-                </Button>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
-        ) : null}
-
-        {showAiAnalysis ? (
-          <AiAnalysisDialog
-            open={aiOpen}
-            onOpenChange={setAiOpen}
-            title={release.title || undefined}
-            text={aiAnalysis}
-          />
-        ) : null}
-
-        {showModerationStatusClick ? (
-          <Dialog open={moderationOpen} onOpenChange={setModerationOpen}>
-            <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
-              <DialogHeader>
-                <DialogTitle>Комментарий модерации</DialogTitle>
-                <DialogDescription className="text-left">
-                  {release.title ? `По релизу "${release.title}"` : "Комментарий по релизу"}
-                </DialogDescription>
-              </DialogHeader>
-              <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">
-                {moderationNote || "Модератор пока не оставил комментарий."}
-              </p>
-            </DialogContent>
-          </Dialog>
-        ) : null}
-      </div>
+      {showModerationStatusClick ? (
+        <Dialog open={moderationOpen} onOpenChange={setModerationOpen}>
+          <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
+            <DialogHeader>
+              <DialogTitle>Комментарий модерации</DialogTitle>
+              <DialogDescription className="text-left">
+                {release.title ? `По релизу "${release.title}"` : "Комментарий по релизу"}
+              </DialogDescription>
+            </DialogHeader>
+            <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">
+              {moderationNote || "Модератор пока не оставил комментарий."}
+            </p>
+          </DialogContent>
+        </Dialog>
+      ) : null}
     </article>
   )
 }

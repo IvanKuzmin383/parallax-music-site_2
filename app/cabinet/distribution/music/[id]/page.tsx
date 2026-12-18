@@ -7,7 +7,7 @@ import Image from "next/image"
 import { useSearchParams } from "next/navigation"
 import { format, isValid } from "date-fns"
 import { ru } from "date-fns/locale"
-import { ArrowLeft, ArrowRight, Music } from "lucide-react"
+import { ArrowLeft, ArrowRight, Music, Pencil } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { StatusBadge } from "@/components/cabinet/shared/status-badge"
@@ -30,6 +30,7 @@ import {
   hasAiAnalysisText,
 } from "@/components/cabinet/releases/release-ai-analysis"
 import { ReleaseStatusTimeline } from "@/components/cabinet/releases/release-status-timeline"
+import { ReleaseRecallDialog } from "@/components/cabinet/releases/release-recall-dialog"
 import {
   getReleasePlatformEntries,
   ReleasePlatformList,
@@ -90,6 +91,7 @@ export default function ReleaseDetailPage({ params }: { params: Promise<{ id: st
   const [tracks, setTracks] = useState<Track[]>([])
   const [detailLoading, setDetailLoading] = useState(true)
   const [aiOpen, setAiOpen] = useState(false)
+  const [recallOpen, setRecallOpen] = useState(false)
   const [activeTab, setActiveTab] = useState("overview")
   const tabListRef = useRef<HTMLDivElement>(null)
 
@@ -306,11 +308,28 @@ export default function ReleaseDetailPage({ params }: { params: Promise<{ id: st
               <span>{trackCountLabel}</span>
               {hasAiAnalysisText(aiAnalysisText) ? <AiAnalysisBadge onClick={() => setAiOpen(true)} /> : null}
             </div>
-            <ReleaseSmartlinkAction
-              smartlinkSlug={smartlinkSlug}
-              smartlinkEditHref={`/cabinet/distribution/music/${id}/smartlink`}
-              smartlinkLabel={canPromoSmartlink ? "Создать промо-смартлинк" : "Создать смартлинк"}
-            />
+            <div className="flex flex-wrap items-center gap-2">
+              <ReleaseSmartlinkAction
+                smartlinkSlug={smartlinkSlug}
+                smartlinkEditHref={`/cabinet/distribution/music/${id}/smartlink`}
+                smartlinkLabel={canPromoSmartlink ? "Создать промо-смартлинк" : "Создать смартлинк"}
+              />
+              {entityRelease?.status === "on_moderation" ? (
+                <ReleaseRecallDialog
+                  releaseId={entityRelease.id}
+                  title={title}
+                  wizardStep={entityRelease.wizardStep}
+                  open={recallOpen}
+                  onOpenChange={setRecallOpen}
+                  trigger={
+                    <Button type="button" size="sm" variant="secondary" className="bg-muted/45 hover:bg-muted/85">
+                      <Pencil className="size-4" aria-hidden />
+                      Редактировать
+                    </Button>
+                  }
+                />
+              ) : null}
+            </div>
           </div>
         </div>
       </header>

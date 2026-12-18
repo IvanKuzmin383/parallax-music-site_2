@@ -420,8 +420,10 @@ export function ReleaseTrackListPlayer({
           const active = playingTrackId === track.id
           const title = track.trackName.trim() || "Без названия"
           const version = track.trackVersion?.trim()
+          const duration = (active ? audioDuration : 0) || trackDurations[track.id] || 0
+          const seekMax = Math.max(duration, audioTime, 0.1)
           return (
-            <li key={track.id} className="px-3 py-3 sm:px-4 space-y-2">
+            <li key={track.id} className="px-3 py-3 sm:px-4">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="w-6 shrink-0 text-muted-foreground tabular-nums text-sm">
                   {i + 1}
@@ -440,7 +442,7 @@ export function ReleaseTrackListPlayer({
                     <Play className="h-4 w-4" />
                   )}
                 </Button>
-                <div className="min-w-0 flex-1">
+                <div className={cn("min-w-0", active ? "max-w-[35%] shrink" : "flex-1")}>
                   <p className="text-sm font-medium truncate">
                     {title}
                     {version ? (
@@ -448,9 +450,31 @@ export function ReleaseTrackListPlayer({
                     ) : null}
                   </p>
                 </div>
-                {trackDurations[track.id] ? (
-                  <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                    {formatAudioClock(trackDurations[track.id])}
+                {active ? (
+                  <div className="flex min-w-0 flex-1 items-center gap-2 sm:ml-2">
+                    <span className="shrink-0 text-right text-xs tabular-nums text-muted-foreground">
+                      {formatAudioClock(audioTime)}
+                    </span>
+                    <Slider
+                      className="min-w-0 flex-1"
+                      min={0}
+                      max={seekMax}
+                      step={0.1}
+                      value={[Math.min(audioTime, seekMax)]}
+                      onValueChange={(v) => {
+                        seekingRef.current = true
+                        setAudioTime(v[0] ?? 0)
+                      }}
+                      onValueCommit={(v) => {
+                        seekingRef.current = false
+                        seekTo(v[0] ?? 0)
+                      }}
+                    />
+                  </div>
+                ) : null}
+                {duration > 0 ? (
+                  <span className="min-w-[4ch] shrink-0 text-right text-xs tabular-nums text-muted-foreground">
+                    {formatAudioClock(duration)}
                   </span>
                 ) : null}
                 {isAlbum ? (
@@ -466,31 +490,6 @@ export function ReleaseTrackListPlayer({
                   </Button>
                 ) : null}
               </div>
-              {active ? (
-                <div className="flex items-center gap-2 pl-8 sm:pl-14">
-                  <span className="text-[11px] tabular-nums text-muted-foreground w-9 shrink-0">
-                    {formatAudioClock(audioTime)}
-                  </span>
-                  <Slider
-                    className="flex-1"
-                    min={0}
-                    max={Math.max(audioDuration, audioTime, 0.1)}
-                    step={0.1}
-                    value={[Math.min(audioTime, Math.max(audioDuration, audioTime, 0.1))]}
-                    onValueChange={(v) => {
-                      seekingRef.current = true
-                      setAudioTime(v[0] ?? 0)
-                    }}
-                    onValueCommit={(v) => {
-                      seekingRef.current = false
-                      seekTo(v[0] ?? 0)
-                    }}
-                  />
-                  <span className="text-[11px] tabular-nums text-muted-foreground w-9 shrink-0 text-right">
-                    {formatAudioClock(audioDuration)}
-                  </span>
-                </div>
-              ) : null}
             </li>
           )
         })}

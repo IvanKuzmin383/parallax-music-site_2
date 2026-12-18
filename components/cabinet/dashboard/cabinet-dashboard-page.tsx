@@ -11,7 +11,6 @@ import {
 } from "@/lib/cabinet/hooks/use-artist-project-filter"
 import { dashboardGlassPanelClass } from "./dashboard-glass"
 import {
-  DashboardMetricCards,
   DashboardNextRelease,
   DashboardReleaseCalendar,
   DashboardStatsPanel,
@@ -21,7 +20,7 @@ import { CabinetSubscriptionExpiredBanner } from "@/components/cabinet/subscript
 import { cn } from "@/lib/utils"
 
 function CabinetDashboardPageContent() {
-  const { user, loading: userLoading } = useCabinetSession()
+  const { loading: userLoading } = useCabinetSession()
   const { releases, loading: releasesLoading, reload } = useCabinetReleases()
 
   const artistCounts = useMemo(() => buildArtistCounts(releases), [releases])
@@ -40,8 +39,6 @@ function CabinetDashboardPageContent() {
     )
   }
 
-  const walletBalance = user?.walletBalance ?? 0
-  const royaltyBalance = user?.streamingBalance ?? 0
   const upcoming = pickUpcomingRelease(scopedReleases)
   const releasesHref =
     artistFilters.length === 0
@@ -53,12 +50,6 @@ function CabinetDashboardPageContent() {
   return (
     <div className="w-full max-w-none space-y-4 md:space-y-5">
       <CabinetSubscriptionExpiredBanner />
-
-      <DashboardMetricCards
-        releasesCount={releasesLoading ? 0 : scopedReleases.length}
-        balance={walletBalance}
-        royalty={royaltyBalance}
-      />
 
       <div className="grid gap-4 md:gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <DashboardStatsPanel />

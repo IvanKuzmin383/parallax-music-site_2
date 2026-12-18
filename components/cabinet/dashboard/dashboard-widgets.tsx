@@ -21,15 +21,11 @@ import {
 import { ru } from "date-fns/locale"
 import {
   ArrowRight,
-  ArrowUpRight,
   ChevronLeft,
   ChevronRight,
-  Disc3,
   MoreVertical,
   Music,
-  Banknote,
   Trash2,
-  Wallet,
 } from "lucide-react"
 import { toast } from "sonner"
 import { Area, AreaChart, XAxis, YAxis } from "recharts"
@@ -96,17 +92,6 @@ async function goUploadOrToast(
   router.push(href)
 }
 
-function formatRub(amount: number): string {
-  const n = Math.abs(amount) % 100
-  const last = n % 10
-  let word = "рублей"
-  if (n < 10 || n > 20) {
-    if (last === 1) word = "рубль"
-    else if (last >= 2 && last <= 4) word = "рубля"
-  }
-  return `${amount.toLocaleString("ru-RU")} ${word}`
-}
-
 function pluralDays(n: number): string {
   const abs = Math.abs(n) % 100
   const last = abs % 10
@@ -167,77 +152,6 @@ function isDashboardTask(release: ReleaseView): boolean {
     release.status.includes("доработ") ||
     release.status.includes("Ожидает оплаты") ||
     release.status === "Черновик"
-  )
-}
-
-export function DashboardMetricCards({
-  releasesCount,
-  balance,
-  royalty,
-}: {
-  releasesCount: number
-  balance: number
-  royalty: number
-}) {
-  const metricCardClass = cn(
-    dashboardGlassPanelClass,
-    "group relative flex items-center justify-between gap-4 overflow-hidden px-4 py-3.5 transition-colors duration-200 hover:bg-white/[0.04]",
-  )
-
-  return (
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-      <Link href="/cabinet/distribution/music" className={metricCardClass}>
-        <div className="flex min-w-0 items-center gap-3">
-          <Disc3 className="h-5 w-5 shrink-0 text-primary" />
-          <div className="min-w-0">
-            <p className="text-xs font-medium uppercase tracking-[0.12em] text-muted-foreground">
-              Релизы
-            </p>
-            <p className="text-2xl font-semibold tabular-nums leading-tight">{releasesCount}</p>
-          </div>
-        </div>
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted/30 text-muted-foreground transition-colors group-hover:bg-muted/45 group-hover:text-primary">
-          <ArrowUpRight className="h-4 w-4" />
-        </span>
-      </Link>
-
-      <Link href="/cabinet/finance/balance" className={metricCardClass}>
-        <div className="flex min-w-0 items-center gap-3">
-          <Wallet className="h-5 w-5 shrink-0 text-emerald-700 dark:text-emerald-400" />
-          <div className="min-w-0">
-            <p className="text-xs font-medium uppercase tracking-[0.12em] text-muted-foreground">
-              Баланс
-            </p>
-            <p className="text-2xl font-semibold tabular-nums leading-tight text-emerald-700 dark:text-emerald-400">
-              {formatRub(balance)}
-            </p>
-          </div>
-        </div>
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted/30 text-muted-foreground transition-colors group-hover:bg-muted/45 group-hover:text-primary">
-          <ArrowUpRight className="h-4 w-4" />
-        </span>
-      </Link>
-
-      <Link
-        href="/cabinet/finance/balance?withdraw=1"
-        className={cn(metricCardClass, "sm:col-span-2 lg:col-span-1")}
-      >
-        <div className="flex min-w-0 items-center gap-3">
-          <Banknote className="h-5 w-5 shrink-0 text-amber-700 dark:text-amber-400" />
-          <div className="min-w-0">
-            <p className="text-xs font-medium uppercase tracking-[0.12em] text-muted-foreground">
-              Роялти
-            </p>
-            <p className="text-2xl font-semibold tabular-nums leading-tight text-amber-700 dark:text-amber-400">
-              {formatRub(royalty)}
-            </p>
-          </div>
-        </div>
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted/30 text-muted-foreground transition-colors group-hover:bg-muted/45 group-hover:text-primary">
-          <ArrowUpRight className="h-4 w-4" />
-        </span>
-      </Link>
-    </div>
   )
 }
 
@@ -518,13 +432,13 @@ export function DashboardNextRelease({ release }: { release: ReleaseView | null 
           </div>
 
           <div className="grid gap-y-2 @min-[440px]:grid-cols-[minmax(0,1fr)_auto] @min-[440px]:items-end @min-[440px]:gap-x-5">
-            <div className="min-w-0 space-y-2 [overflow-wrap:anywhere] @min-[440px]:col-start-1 @min-[440px]:row-start-1">
+            <div className="min-w-0 space-y-2 [overflow-wrap:anywhere]">
               {showArtist ? (
                 <p className="text-xs font-medium text-white/75 line-clamp-1">{artist}</p>
               ) : null}
               <p className="text-xl font-semibold leading-snug line-clamp-2 drop-shadow-sm">{title}</p>
             </div>
-            <div className="space-y-2 @min-[440px]:col-start-2 @min-[440px]:row-span-2 @min-[440px]:row-start-1 @min-[440px]:text-right">
+            <div className="space-y-2 @min-[440px]:text-right">
               <StatusBadge
                 status={release.status}
                 kind="generic"
@@ -533,10 +447,6 @@ export function DashboardNextRelease({ release }: { release: ReleaseView | null 
               />
               <p className="text-sm text-white/80">{dateLabel || "Дата выхода не указана"}</p>
             </div>
-            <span className="inline-flex items-center gap-1 text-sm font-semibold @min-[440px]:col-start-1 @min-[440px]:row-start-2">
-              {actionLabel}
-              <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
-            </span>
           </div>
         </div>
       </button>

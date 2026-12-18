@@ -18,7 +18,10 @@ export function ReleaseStatusTimeline({ status }: { status?: string | null }) {
 
   return (
     <details className="group" open={!released}>
-      <summary className="flex min-h-8 cursor-pointer list-none items-center gap-2 text-sm font-medium hover:text-foreground [&::-webkit-details-marker]:hidden">
+      <summary className={cn(
+        "flex min-h-8 cursor-pointer list-none items-center gap-2 hover:text-foreground [&::-webkit-details-marker]:hidden",
+        released ? "text-sm font-medium" : "text-lg font-semibold",
+      )}>
         {released ? "История статусов" : "Этапы релиза"}
         <ChevronDown className="size-4 text-muted-foreground group-open:rotate-180" aria-hidden />
       </summary>

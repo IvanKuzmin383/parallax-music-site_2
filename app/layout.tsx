@@ -9,7 +9,7 @@ import { SiteShell } from "@/components/site-shell"
 import { fontClassNames } from "@/lib/fonts"
 import { getHeroBackgroundOgUrl } from "@/lib/hero-background"
 import { isSmartlinkPublicHost } from "@/lib/smartlink-public-origin"
-import { PARALLAX_MARK_SRC } from "@/lib/parallax-brand"
+import { PARALLAX_BRAND_VERSION, PARALLAX_MARK_SRC } from "@/lib/parallax-brand"
 import "./globals.css"
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://parallaxmusic.ru"
@@ -81,10 +81,10 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
-      { url: "/favicon.ico?v=parallax-2", type: "image/x-icon" },
+      { url: `/favicon.ico?v=${PARALLAX_BRAND_VERSION}`, type: "image/x-icon" },
       { url: PARALLAX_MARK_SRC, type: "image/png", sizes: "512x512" },
     ],
-    apple: [{ url: "/apple-icon.png?v=parallax-2", type: "image/png", sizes: "512x512" }],
+    apple: [{ url: `/apple-icon.png?v=${PARALLAX_BRAND_VERSION}`, type: "image/png", sizes: "512x512" }],
   },
 }
 
