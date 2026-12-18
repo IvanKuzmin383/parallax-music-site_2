@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Music, Search, Upload } from "lucide-react"
+import { LayoutGrid, List, Music, Search, Upload } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -13,7 +13,12 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { EmptyState } from "@/components/cabinet/shared/empty-state"
-import { ReleaseListCard } from "@/components/cabinet/releases/release-list-card"
+import {
+  ReleaseListCard,
+  ReleaseListColumnHeader,
+  type ReleaseListLayout,
+} from "@/components/cabinet/releases/release-list-card"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { useCabinetReleases } from "@/lib/cabinet/hooks/use-cabinet-releases"
 import { Spinner } from "@/components/ui/spinner"
 import {
@@ -69,6 +74,28 @@ const COUNT_ACTIVE_TONE: Record<ReleaseFilterKey, string> = {
 }
 
 type SortKey = "newest" | "oldest" | "title"
+
+const RELEASE_LAYOUT_STORAGE_KEY = "cabinet.release-layout"
+
+function ReleaseCards({
+  releases,
+  layout,
+  onDeleted,
+}: {
+  releases: ReleaseView[]
+  layout: ReleaseListLayout
+  onDeleted: () => void
+}) {
+  return (
+    <div className={layout === "grid"
+      ? "grid grid-cols-2 gap-3 @min-[520px]:grid-cols-3 @min-[720px]:grid-cols-4 @min-[940px]:grid-cols-5 @min-[1160px]:grid-cols-6"
+      : "space-y-1.5"}>
+      {releases.map((release) => (
+        <ReleaseListCard key={release.id} release={release} layout={layout} onDeleted={onDeleted} />
+      ))}
+    </div>
+  )
+}
 
 function sortReleases(list: ReleaseView[], sort: SortKey): ReleaseView[] {
   const sorted = [...list]
@@ -141,6 +168,25 @@ export function MusicReleasesPageContent() {
   const [filter, setFilter] = useState<ReleaseFilterKey>("all")
   const [query, setQuery] = useState("")
   const [sort, setSort] = useState<SortKey>("newest")
+  const [layout, setLayout] = useState<ReleaseListLayout>("list")
+
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(RELEASE_LAYOUT_STORAGE_KEY) === "grid") setLayout("grid")
+    } catch {
+      // The switch remains usable when browser storage is unavailable.
+    }
+  }, [])
+
+  const changeLayout = (value: string) => {
+    if (value !== "list" && value !== "grid") return
+    setLayout(value)
+    try {
+      localStorage.setItem(RELEASE_LAYOUT_STORAGE_KEY, value)
+    } catch {
+      // The selected layout is still available until navigation.
+    }
+  }
 
   const artistCounts = useMemo(() => buildArtistCounts(releases), [releases])
   const artistNames = useMemo(() => artistCounts.map((a) => a.name), [artistCounts])
@@ -199,8 +245,8 @@ export function MusicReleasesPageContent() {
   const uploadArtist = artistFilters.length === 1 ? artistFilters[0] : undefined
 
   return (
-    <div className="w-full max-w-none space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className="@container w-full max-w-none space-y-4">
+      <div className="flex flex-col gap-3 @min-[850px]:flex-row @min-[850px]:items-center @min-[850px]:justify-between">
         <div className="flex min-w-0 flex-wrap items-center gap-3">
           <h1 className="text-xl font-semibold tracking-tight leading-none md:text-2xl">
             Дистрибуция
@@ -208,16 +254,40 @@ export function MusicReleasesPageContent() {
           <DistributionSectionTabs active="releases" />
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <div className="relative w-full sm:w-[15rem]">
+          <div className="relative min-w-32 flex-1 @min-[560px]:w-[15rem] @min-[560px]:flex-none">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Поиск по названию или артисту"
+              placeholder="Поиск по релизам"
               className="h-9 border-0 bg-muted/25 pl-9 shadow-none focus-visible:ring-0"
               aria-label="Поиск релизов"
             />
           </div>
+          <ToggleGroup
+            type="single"
+            value={layout}
+            onValueChange={changeLayout}
+            aria-label="Вид списка релизов"
+            className="h-9 shrink-0 gap-0.5 rounded-lg bg-muted/25 p-0.5"
+          >
+            <ToggleGroupItem
+              value="list"
+              aria-label="Список"
+              title="Список"
+              className="size-8 gap-0 rounded-md p-0 data-[state=on]:bg-primary/15 data-[state=on]:text-primary"
+            >
+              <List className="size-4" aria-hidden />
+            </ToggleGroupItem>
+            <ToggleGroupItem
+              value="grid"
+              aria-label="Плитка"
+              title="Плитка"
+              className="size-8 gap-0 rounded-md p-0 data-[state=on]:bg-primary/15 data-[state=on]:text-primary"
+            >
+              <LayoutGrid className="size-4" aria-hidden />
+            </ToggleGroupItem>
+          </ToggleGroup>
           <UploadReleaseButton artist={uploadArtist} />
         </div>
       </div>
@@ -304,38 +374,31 @@ export function MusicReleasesPageContent() {
             </Button>
           }
         />
-      ) : groupedForAllArtists ? (
-        <div className="space-y-7">
-          {groupedForAllArtists.map((group) => (
-            <section key={group.artist} className="space-y-2.5">
-              <h2 className="flex items-baseline gap-2 text-base font-semibold tracking-tight text-foreground">
-                <span>{group.artist}</span>
-                <span className="text-sm font-normal tabular-nums text-foreground/45">
-                  {group.items.length}{" "}
-                  {group.items.length === 1
-                    ? "релиз"
-                    : group.items.length < 5
-                      ? "релиза"
-                      : "релизов"}
-                </span>
-              </h2>
-              <div className="flex flex-col gap-1.5">
-                {group.items.map((release) => (
-                  <ReleaseListCard
-                    key={release.id}
-                    release={release}
-                    onDeleted={() => void reload()}
-                  />
-                ))}
-              </div>
-            </section>
-          ))}
-        </div>
       ) : (
-        <div className="flex flex-col gap-1.5">
-          {filtered.map((release) => (
-            <ReleaseListCard key={release.id} release={release} onDeleted={() => void reload()} />
-          ))}
+        <div className="space-y-3">
+          {layout === "list" ? <ReleaseListColumnHeader /> : null}
+          {layout === "list" && groupedForAllArtists ? (
+            <div className="space-y-7">
+              {groupedForAllArtists.map((group) => (
+                <section key={group.artist} className="space-y-2.5">
+                  <h2 className="flex items-baseline gap-2 text-base font-semibold tracking-tight text-foreground">
+                    <span>{group.artist}</span>
+                    <span className="text-sm font-normal tabular-nums text-foreground/65">
+                      {group.items.length}{" "}
+                      {group.items.length === 1
+                        ? "релиз"
+                        : group.items.length < 5
+                          ? "релиза"
+                          : "релизов"}
+                    </span>
+                  </h2>
+                  <ReleaseCards releases={group.items} layout={layout} onDeleted={reload} />
+                </section>
+              ))}
+            </div>
+          ) : (
+            <ReleaseCards releases={filtered} layout={layout} onDeleted={reload} />
+          )}
         </div>
       )}
     </div>

@@ -4,6 +4,7 @@ import { useI18n } from "@/lib/i18n-context"
 import Link from "next/link"
 import Image from "next/image"
 import { PARALLAX_TELEGRAM_URL } from "@/lib/parallax-contacts"
+import { ParallaxLogo } from "@/components/parallax-logo"
 
 // Custom Telegram icon SVG
 const TelegramIcon = ({ size = 20 }: { size?: number }) => (
@@ -37,10 +38,7 @@ export function Footer() {
       <div className="container mx-auto px-4">
         <div className="mb-8 grid gap-8 md:grid-cols-2 lg:grid-cols-5">
           <div>
-            <div className="mb-4 text-2xl font-bold tracking-tighter">
-              <span className="text-foreground">PARALLAX</span>
-              <span className="ml-1 text-primary">MUSIC</span>
-            </div>
+            <ParallaxLogo className="mb-4" />
             <p className="text-sm text-muted-foreground">{t.footer.tagline}</p>
           </div>
 

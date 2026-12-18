@@ -44,6 +44,8 @@ export type OrderServiceDetails = {
   releaseId?: string
   /** Источник каталога: release | track | album */
   catalogSource?: string
+  /** Подтверждение прав и содержания при заказе «Музыки для бизнеса». */
+  contentConfirmed?: true
   /**
    * Подписка: extra_slot = создать новый artist-slot, не продлевать существующий.
    * Иначе обычное продление / первый слот.
@@ -115,6 +117,7 @@ export function stringifyServiceDetails(
   const catalogSource = details.catalogSource?.trim()
   if (releaseId) out.releaseId = releaseId
   if (catalogSource) out.catalogSource = catalogSource
+  if (details.contentConfirmed === true) out.contentConfirmed = true
   if (details.subscriptionPurchaseIntent === "extra_slot") {
     out.subscriptionPurchaseIntent = "extra_slot"
   }

@@ -33,6 +33,7 @@ import {
 } from "@/lib/cabinet/service-back"
 import { CabinetServiceBackButton } from "@/components/cabinet/shared/cabinet-service-back-button"
 import { useCabinetReleases } from "@/lib/cabinet/hooks/use-cabinet-releases"
+import { BusinessMusicContentCheckbox } from "@/components/cabinet/publicka/business-music-content-checkbox"
 import { BUSINESS_MUSIC_PRICE_RUB } from "@/lib/business-music-pricing"
 import { PUBLICKA_RATE_RUB, playsToEarningsRub } from "@/lib/publicka-shared"
 import type { ServiceCatalogEntry } from "@/lib/cabinet/services-catalog"
@@ -239,6 +240,7 @@ function BusinessMusicLandingInner({ service }: { service: ServiceCatalogEntry }
 
   const [releaseId, setReleaseId] = useState("")
   const [comment, setComment] = useState("")
+  const [contentConfirmed, setContentConfirmed] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<{
     releaseId?: string
   }>({})
@@ -310,6 +312,7 @@ function BusinessMusicLandingInner({ service }: { service: ServiceCatalogEntry }
   }, [])
 
   const handlePay = useCallback(async () => {
+    if (submitting) return
     if (!service.paymentEndpoint) {
       toast.error("Оформление этой услуги пока недоступно")
       return
@@ -325,6 +328,10 @@ function BusinessMusicLandingInner({ service }: { service: ServiceCatalogEntry }
       scrollToId("bm-order")
       return
     }
+    if (!contentConfirmed) {
+      toast.error("Подтвердите права на размещение и отсутствие ненормативной лексики")
+      return
+    }
 
     setSubmitting("balance")
     try {
@@ -336,6 +343,7 @@ function BusinessMusicLandingInner({ service }: { service: ServiceCatalogEntry }
           releaseId: selectedRelease!.id,
           trackTitle: selectedRelease!.title,
           comment: comment.trim(),
+          contentConfirmed,
           contactType: "telegram",
           contactValue: "@artist",
           returnPath: "/cabinet/promotion/business-music",
@@ -352,6 +360,7 @@ function BusinessMusicLandingInner({ service }: { service: ServiceCatalogEntry }
         toast.success("Оплата с баланса прошла успешно. Заказ принят в работу.")
         setReleaseId("")
         setComment("")
+        setContentConfirmed(false)
         setFieldErrors({})
         router.refresh()
         return
@@ -362,7 +371,7 @@ function BusinessMusicLandingInner({ service }: { service: ServiceCatalogEntry }
     } finally {
       setSubmitting(null)
     }
-  }, [service.paymentEndpoint, selectedRelease, comment, router])
+  }, [service.paymentEndpoint, selectedRelease, comment, contentConfirmed, submitting, applyCoupon, router])
   return (
     <div className="mx-auto w-full min-w-0 max-w-[1120px] space-y-10 pb-10 md:space-y-12">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -618,6 +627,7 @@ function BusinessMusicLandingInner({ service }: { service: ServiceCatalogEntry }
                 value={releaseId || undefined}
                 onValueChange={(value) => {
                   setReleaseId(value)
+                  setContentConfirmed(false)
                   if (fieldErrors.releaseId) {
                     setFieldErrors((prev) => ({ ...prev, releaseId: undefined }))
                   }
@@ -683,11 +693,16 @@ function BusinessMusicLandingInner({ service }: { service: ServiceCatalogEntry }
             <p className="pt-1 text-sm font-medium text-foreground">
               1 трек · размещение в каталоге - {dueDisplay}
             </p>
+            <BusinessMusicContentCheckbox
+              checked={contentConfirmed}
+              onCheckedChange={setContentConfirmed}
+              disabled={Boolean(submitting) || !selectedRelease}
+            />
 
             <Button
               type="button"
               className="h-11 min-h-11 w-full bg-[#F21D43] text-white hover:bg-[#F21D43]/90"
-              disabled={Boolean(submitting) || selectableReleases.length === 0}
+              disabled={Boolean(submitting) || !selectedRelease || !contentConfirmed}
               onClick={() => void handlePay()}
             >
               {submitting === "balance"

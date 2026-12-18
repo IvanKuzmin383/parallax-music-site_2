@@ -6,15 +6,9 @@ import {
   type SmartlinkTheme,
 } from "@/lib/smartlink-theme"
 import { getTrackBySmartlinkSlug, type Track } from "@/lib/tracks"
+import { isTrackSmartlinkPublic, SMARTLINK_SLUG_REGEX } from "@/lib/smartlink-track-visibility"
 
-export const SMARTLINK_SLUG_REGEX = /^[a-zA-Z0-9_-]{6,20}$/
-
-/** Статусы трека, для которых можно включить промо-смартлинк до релиза. */
-export const SMARTLINK_PROMO_TRACK_STATUSES = [
-  "on_moderation",
-  "sent_to_platforms",
-  "approved_by_platforms",
-] as const
+export { SMARTLINK_PROMO_TRACK_STATUSES, SMARTLINK_SLUG_REGEX } from "@/lib/smartlink-track-visibility"
 
 export function smartlinkOgImagePath(slug: string): string {
   return `/s/${slug}/opengraph-image`
@@ -36,20 +30,12 @@ export type PublicSmartlink = {
   cacheKey: string
 }
 
-function trackIsPromoEligible(track: Track): boolean {
-  if (track.status === "released") return true
-  if (!track.smartlinkPublic) return false
-  return (SMARTLINK_PROMO_TRACK_STATUSES as readonly string[]).includes(track.status)
-}
-
 /** Публичный трек-смартлинк: released или promo-флаг на подходящем статусе. */
 export async function getReleasedSmartlinkTrack(slug: string): Promise<Track | null> {
   if (!SMARTLINK_SLUG_REGEX.test(slug)) return null
   try {
     const track = await getTrackBySmartlinkSlug(slug)
-    if (!track) return null
-    if (!track.coverPath?.trim()) return null
-    if (!trackIsPromoEligible(track)) return null
+    if (!track || !isTrackSmartlinkPublic(track)) return null
     return track
   } catch (error) {
     console.error("[smartlink] getReleasedSmartlinkTrack error:", error)

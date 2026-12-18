@@ -5,7 +5,8 @@ import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { toast } from "sonner"
-import { Lock, ArrowLeft } from "lucide-react"
+import { ArrowLeft } from "lucide-react"
+import { ParallaxLogo } from "@/components/parallax-logo"
 import { Turnstile } from "@marsidev/react-turnstile"
 import { getTurnstileSiteKeyClient, isTurnstileEnabledClient } from "@/lib/turnstile-config"
 
@@ -60,7 +61,9 @@ export default function ForgotPasswordPage() {
     <div className="min-h-screen flex items-center justify-center bg-background p-4">
         <div className="max-w-md w-full space-y-4">
           <div className="text-center space-y-2">
-            <Lock className="h-12 w-12 mx-auto text-muted-foreground" />
+            <Link href="/" className="mx-auto block w-fit" aria-label="Parallax Music">
+              <ParallaxLogo alt="" className="h-9" />
+            </Link>
             <h1 className="text-2xl font-bold">Восстановление пароля</h1>
             <p className="text-muted-foreground">
               {sent

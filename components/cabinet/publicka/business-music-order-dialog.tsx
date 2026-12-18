@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/select"
 import { BUSINESS_MUSIC_PRICE_RUB } from "@/lib/business-music-pricing"
 import { useCabinetReleases } from "@/lib/cabinet/hooks/use-cabinet-releases"
+import { BusinessMusicContentCheckbox } from "@/components/cabinet/publicka/business-music-content-checkbox"
 import {
   CabinetApplyCouponControl,
   couponPaymentPayload,
@@ -47,6 +48,7 @@ export function BusinessMusicOrderDialog({
   const [open, setOpen] = useState(false)
   const [releaseId, setReleaseId] = useState("")
   const [comment, setComment] = useState("")
+  const [contentConfirmed, setContentConfirmed] = useState(false)
   const [submitting, setSubmitting] = useState<"card" | "balance" | null>(null)
   const [applyCoupon, setApplyCoupon] = useState(false)
   const [couponPreview, setCouponPreview] = useState<ApplicableCouponPreview | null>(null)
@@ -74,11 +76,17 @@ export function BusinessMusicOrderDialog({
   const resetForm = () => {
     setReleaseId("")
     setComment("")
+    setContentConfirmed(false)
   }
 
   const handlePay = async () => {
+    if (submitting) return
     if (!selectedRelease) {
       toast.error("Выберите релиз из загруженных в кабинете")
+      return
+    }
+    if (!contentConfirmed) {
+      toast.error("Подтвердите права на размещение и отсутствие ненормативной лексики")
       return
     }
 
@@ -92,6 +100,7 @@ export function BusinessMusicOrderDialog({
           releaseId: selectedRelease.id,
           trackTitle: selectedRelease.title,
           comment: comment.trim(),
+          contentConfirmed,
           contactType: "telegram",
           contactValue: "@artist",
           returnPath: "/cabinet/publicka",
@@ -120,7 +129,13 @@ export function BusinessMusicOrderDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next)
+        if (!next) setContentConfirmed(false)
+      }}
+    >
       <DialogTrigger asChild>
         <Button variant={triggerVariant} className={triggerClassName}>
           <Send className="h-4 w-4 mr-2" />
@@ -136,7 +151,10 @@ export function BusinessMusicOrderDialog({
             <Label htmlFor="publicka-release">Релиз из кабинета</Label>
             <Select
               value={releaseId || undefined}
-              onValueChange={setReleaseId}
+              onValueChange={(value) => {
+                setReleaseId(value)
+                setContentConfirmed(false)
+              }}
               disabled={Boolean(submitting) || releasesLoading}
             >
               <SelectTrigger id="publicka-release" className="w-full">
@@ -191,9 +209,14 @@ export function BusinessMusicOrderDialog({
             Итого: {dueRub.toLocaleString("ru-RU")} ₽ / трек
             {!applyCoupon ? ` (${PRICE_LABEL})` : null}
           </p>
+          <BusinessMusicContentCheckbox
+            checked={contentConfirmed}
+            onCheckedChange={setContentConfirmed}
+            disabled={Boolean(submitting) || !selectedRelease}
+          />
           <Button
             onClick={() => void handlePay()}
-            disabled={Boolean(submitting) || selectableReleases.length === 0}
+            disabled={Boolean(submitting) || !selectedRelease || !contentConfirmed}
             className="w-full"
           >
             {submitting === "balance"

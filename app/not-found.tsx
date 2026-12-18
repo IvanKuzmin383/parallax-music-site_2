@@ -3,6 +3,7 @@ import Link from "next/link"
 import { ArrowLeft, Home } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { SiteAtmosphere } from "@/components/site-atmosphere"
+import { ParallaxLogo } from "@/components/parallax-logo"
 
 export const metadata: Metadata = {
   title: "Страница не найдена",
@@ -19,10 +20,7 @@ export default function NotFoundPage() {
       <SiteAtmosphere />
 
       <div className="relative z-10 mx-auto flex w-full max-w-xl flex-1 flex-col items-center justify-center px-4 py-16 text-center sm:px-6">
-        <p className="text-sm font-black tracking-tighter sm:text-base">
-          <span className="text-foreground">PARALLAX</span>
-          <span className="ml-1 text-primary">MUSIC</span>
-        </p>
+        <ParallaxLogo />
 
         <p
           className="mt-8 text-[6.5rem] font-black leading-none tracking-tighter text-primary/90 sm:text-[8rem]"

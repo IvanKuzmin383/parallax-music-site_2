@@ -10,6 +10,7 @@ import { LanguageSwitcher } from "@/components/language-switcher"
 import { useI18n } from "@/lib/i18n-context"
 import { readReferralCodeFromCookie } from "@/components/referral-capture"
 import { PARALLAX_EMAIL, PARALLAX_TELEGRAM_URL } from "@/lib/parallax-contacts"
+import { ParallaxLogo } from "@/components/parallax-logo"
 
 export function Header() {
   const pathname = usePathname()
@@ -77,9 +78,8 @@ export function Header() {
       }`}
     >
       <div className="container mx-auto flex items-center justify-between px-4 py-4 xl:grid xl:grid-cols-[auto_minmax(0,1fr)_auto] xl:items-center xl:gap-4 2xl:gap-6">
-        <Link href="/" className="flex-shrink-0 text-xl font-black tracking-tighter xl:text-2xl">
-          <span className="text-foreground">PARALLAX</span>
-          <span className="ml-1 text-primary">MUSIC</span>
+        <Link href="/" className="shrink-0" aria-label="Parallax Music">
+          <ParallaxLogo alt="" className="h-7 xl:h-8" />
         </Link>
 
         <nav className="hidden min-w-0 items-center justify-center gap-x-5 xl:flex 2xl:gap-x-6">

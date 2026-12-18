@@ -1,9 +1,10 @@
 "use client"
 
-import { useState, type MouseEvent, type ReactNode } from "react"
+import { useState } from "react"
 import Link from "next/link"
 import Image from "next/image"
 import { useRouter } from "next/navigation"
+import { format, isValid, parseISO } from "date-fns"
 import { Disc3, Link2, Megaphone, MoreHorizontal, Trash2, Undo2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -49,6 +50,32 @@ import { getReleaseUploadStartBlockReason } from "@/lib/cabinet-upload-start-gua
 import { UPLOAD_ACTIVE_SUBSCRIPTION_REQUIRED } from "@/lib/cabinet-upload-subscription-client"
 import { useCabinetSubscription } from "@/components/cabinet/subscription/cabinet-subscription-provider"
 import { cn } from "@/lib/utils"
+import { smartlinkPublicUrl } from "@/lib/smartlink-public-origin"
+
+export type ReleaseListLayout = "list" | "grid"
+
+const RELEASE_LIST_COLUMNS =
+  "@min-[980px]:grid-cols-[4rem_minmax(0,1.35fr)_minmax(0,1fr)_minmax(7.5rem,0.65fr)_minmax(10.5rem,0.85fr)_minmax(6rem,0.6fr)_13.75rem]"
+
+export function ReleaseListColumnHeader() {
+  return (
+    <div
+      aria-hidden
+      className={cn(
+        "hidden gap-x-3 px-3 text-xs font-medium text-muted-foreground @min-[980px]:grid",
+        RELEASE_LIST_COLUMNS,
+      )}
+    >
+      <span>Обложка</span>
+      <span>Название</span>
+      <span>Артист</span>
+      <span>UPC</span>
+      <span>Статус</span>
+      <span>Дата релиза</span>
+      <span className="text-right">Действия</span>
+    </div>
+  )
+}
 
 function usesWizardAction(release: ReleaseView): boolean {
   return (
@@ -109,12 +136,22 @@ function CoverFallback() {
 
 export function ReleaseListCard({
   release,
+  layout,
   onDeleted,
 }: {
   release: ReleaseView
+  layout: ReleaseListLayout
   onDeleted?: () => void
 }) {
   const kindMeta = formatReleaseKindMeta(release)
+  const tile = layout === "grid"
+  const title = release.title || "Без названия"
+  const artist = release.artist?.trim() || "Без артиста"
+  const releaseDate = release.releaseDate ? parseISO(release.releaseDate) : null
+  const formattedDate = releaseDate && isValid(releaseDate) ? format(releaseDate, "dd.MM.yyyy") : null
+  const publicSmartlinkHref = release.publicSmartlinkSlug
+    ? smartlinkPublicUrl(release.publicSmartlinkSlug)
+    : null
   const wizard = usesWizardAction(release)
   const href = wizard ? releaseContinueHref(release) : releaseDetailHref(release)
   const actionLabel = wizard ? releaseContinueLabel(release) : null
@@ -139,7 +176,6 @@ export function ReleaseListCard({
   const [moderationOpen, setModerationOpen] = useState(false)
   const [continueBusy, setContinueBusy] = useState(false)
 
-  const metaLine = [release.artist?.trim() || null, kindMeta].filter(Boolean).join(" · ")
   const showModerationStatusClick =
     releaseNeedsRevision(release) || releaseIsRejected(release)
   const moderationNote = release.moderationNote?.trim() || ""
@@ -159,21 +195,6 @@ export function ReleaseListCard({
     } finally {
       setContinueBusy(false)
     }
-  }
-
-  const openRelease = () => {
-    if (wizard) {
-      void goWizardOrBlock()
-      return
-    }
-    router.push(href)
-  }
-
-  const handleRowActivate = (e: MouseEvent<HTMLElement>) => {
-    const target = e.target as HTMLElement | null
-    if (!target) return
-    if (target.closest("[data-row-stop]")) return
-    openRelease()
   }
 
   const handleDelete = async () => {
@@ -232,88 +253,124 @@ export function ReleaseListCard({
     }
   }
 
-  const coverClass =
-    "relative h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-muted transition-opacity group-hover:opacity-95"
-
-  const coverInner: ReactNode = release.coverUrl ? (
+  const coverInner = release.coverUrl ? (
     <Image
       src={release.coverUrl}
       alt=""
       fill
       className="object-cover"
       unoptimized
-      sizes="64px"
+      sizes={tile ? "(min-width: 1200px) 220px, (min-width: 768px) 25vw, 50vw" : "64px"}
     />
   ) : (
     <CoverFallback />
   )
 
+  const statusBadge = (
+    <StatusBadge
+      status={release.status}
+      kind="generic"
+      withIcon={!tile}
+      className="max-w-full whitespace-normal text-left text-[11px] leading-tight"
+    />
+  )
   const statusNode = showModerationStatusClick ? (
     <button
       type="button"
-      data-row-stop
       onClick={() => setModerationOpen(true)}
-      className="inline-flex rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      aria-label="Показать комментарий модерации"
+      className="relative z-20 inline-flex max-w-full cursor-pointer rounded-full hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      aria-label={`${release.status}. Показать комментарий модерации`}
       title={moderationNote || "Комментарий модерации"}
     >
-      <StatusBadge
-        status={release.status}
-        kind="generic"
-        withIcon
-        className="cursor-pointer text-[11px] hover:opacity-90"
-      />
+      {statusBadge}
     </button>
   ) : (
-    <span title={release.status}>
-      <StatusBadge status={release.status} kind="generic" withIcon className="text-[11px]" />
-    </span>
+    <span title={release.status}>{statusBadge}</span>
   )
+
+  const cardTargetClass = "absolute inset-0 z-10 rounded-xl focus-visible:outline-2 focus-visible:outline-ring"
 
   return (
     <article
-      role="link"
-      tabIndex={0}
-      onClick={handleRowActivate}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          const target = e.target as HTMLElement | null
-          if (target?.closest("[data-row-stop]")) return
-          e.preventDefault()
-          openRelease()
-        }
-      }}
       className={cn(
-        "group relative grid cursor-pointer items-center gap-x-3 gap-y-1.5 rounded-xl bg-muted/15 p-3",
-        "transition-colors hover:bg-muted/25",
-        "grid-cols-[4rem_minmax(0,1fr)_11.25rem]",
+        "relative min-w-0 rounded-xl bg-muted/15 transition-colors hover:bg-muted/25",
+        tile
+          ? "flex h-full flex-col gap-2 p-2.5"
+          : cn("grid grid-cols-[3.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 p-3", RELEASE_LIST_COLUMNS),
       )}
     >
-      <div className={coverClass}>{coverInner}</div>
+      {wizard ? (
+        <button
+          type="button"
+          className={cn(cardTargetClass, "cursor-pointer")}
+          aria-label={`${actionLabel ?? "Открыть релиз"} «${title}»`}
+          disabled={continueBusy}
+          onClick={() => void goWizardOrBlock()}
+        />
+      ) : (
+        <Link href={href} className={cardTargetClass} aria-label={`Открыть релиз «${title}»`} prefetch={false} />
+      )}
+      <div className={cn(
+        "relative overflow-hidden rounded-lg bg-muted",
+        tile ? "aspect-square w-full" : "size-14 self-start @min-[980px]:size-16 @min-[980px]:self-center",
+      )}>
+        {coverInner}
+      </div>
 
-      <div className="min-w-0 self-center">
-        <p className="line-clamp-1 text-base font-semibold leading-tight text-foreground">
-          {release.title || "Без названия"}
+      <div className="min-w-0">
+        <p className="truncate text-sm font-semibold leading-tight" title={title}>
+          {title}
         </p>
-        {metaLine ? (
-          <p className="mt-1 truncate text-[13px] leading-none text-foreground/55">{metaLine}</p>
+        <p className={cn("mt-1 truncate text-xs text-foreground/75", !tile && "@min-[980px]:hidden")} title={artist}>
+          {artist}
+        </p>
+        {!tile && kindMeta ? (
+          <p className="mt-1 truncate text-xs text-muted-foreground">{kindMeta}</p>
         ) : null}
-        <div className="mt-1.5 flex justify-start">{statusNode}</div>
+      </div>
+
+      {!tile ? (
+        <>
+          <p className="hidden truncate text-sm text-foreground/80 @min-[980px]:block" title={artist}>
+            <span className="sr-only">Артист </span>{artist}
+          </p>
+          <p className="hidden truncate text-sm tabular-nums text-foreground/80 @min-[980px]:block" title={release.upc}>
+            <span className="sr-only">UPC </span>{release.upc || "—"}
+          </p>
+        </>
+      ) : null}
+
+      <div className={cn(
+        "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1",
+        !tile && "col-start-2 @min-[980px]:contents",
+      )}>
+        <div className="min-w-0">{statusNode}</div>
+        <p className="text-xs tabular-nums text-foreground/75">
+          <span className="sr-only">Дата релиза </span>
+          {formattedDate ? <time dateTime={release.releaseDate}>{formattedDate}</time> : "—"}
+        </p>
+        {!tile && release.upc ? (
+          <p className="break-all text-xs tabular-nums text-muted-foreground @min-[980px]:hidden">UPC {release.upc}</p>
+        ) : null}
       </div>
 
       <div
-        data-row-stop
-        className="flex w-full shrink-0 items-center justify-end gap-1.5 self-center md:w-[11.25rem]"
-        onClick={(e) => e.stopPropagation()}
+        className={cn(
+          "pointer-events-none z-20 flex min-w-0 items-center gap-1.5 [&_a]:pointer-events-auto [&_button]:pointer-events-auto",
+          tile
+            ? "mt-auto min-h-8 justify-between"
+            : "col-start-2 flex-wrap justify-end @min-[980px]:col-auto @min-[980px]:grid @min-[980px]:grid-cols-[minmax(0,1fr)_2rem_2rem]",
+        )}
       >
-        <div className="flex min-w-[8.75rem] justify-end">
+        <div className="min-w-0">
           {showWizardCta ? (
             <Button
               type="button"
               size="sm"
               disabled={continueBusy}
               className={cn(
-                "h-8 min-w-[8.75rem] shadow-none hover:shadow-none",
+                "h-8 max-w-full px-2 text-xs shadow-none hover:shadow-none",
+                !tile && "@min-[980px]:w-full @min-[980px]:text-sm",
                 showFixAction &&
                   "border-0 bg-amber-500 text-zinc-950 hover:bg-amber-400 focus-visible:ring-amber-400",
                 showPayAction && "shadow-none",
@@ -327,20 +384,35 @@ export function ReleaseListCard({
           ) : canPromote ? (
             <Button
               size="sm"
-              className="h-8 min-w-[8.75rem] shadow-none hover:shadow-none"
+              className={cn(
+                "h-8 max-w-full gap-1.5 px-2 text-xs shadow-none hover:shadow-none",
+                !tile && "@min-[980px]:w-full @min-[980px]:text-sm",
+              )}
               asChild
             >
               <Link href="/cabinet/promotion">
-                <Megaphone className="h-4 w-4" />
-                <span className="hidden sm:inline">Продвижение</span>
+                {!tile ? <Megaphone className="hidden size-4 @min-[520px]:block" aria-hidden /> : null}
+                Продвижение
               </Link>
             </Button>
-          ) : (
-            <span className="invisible inline-flex h-8 min-w-[8.75rem]" aria-hidden />
-          )}
+          ) : null}
         </div>
 
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center">
+        {publicSmartlinkHref ? (
+          <Button
+            asChild
+            size="icon-sm"
+            className={cn("shadow-none hover:shadow-none", tile && "absolute right-4 top-4")}
+          >
+            <a href={publicSmartlinkHref} target="_blank" rel="noopener noreferrer" aria-label={`Открыть смартлинк «${title}» в новой вкладке`} title="Открыть смартлинк">
+              <Link2 className="size-4" aria-hidden />
+            </a>
+          </Button>
+        ) : (
+          !tile && <span className="hidden @min-[980px]:block" aria-hidden />
+        )}
+
+        <div className={cn("flex size-8 shrink-0 items-center justify-center", !hasMenu && (tile ? "hidden" : "hidden @min-[980px]:flex"))}>
           {hasMenu ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -368,7 +440,7 @@ export function ReleaseListCard({
                   <DropdownMenuItem asChild>
                     <Link href={smartlinkEditHref}>
                       <Link2 className="mr-2 h-4 w-4" />
-                      Смартлинк
+                      {release.smartlinkSlug ? "Настроить смартлинк" : "Создать смартлинк"}
                     </Link>
                   </DropdownMenuItem>
                 ) : null}

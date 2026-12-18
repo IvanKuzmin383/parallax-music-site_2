@@ -1,6 +1,7 @@
 import dynamic from "next/dynamic"
 import type { Metadata } from "next"
 import { getHeroBackgroundOgUrl } from "@/lib/hero-background"
+import { PARALLAX_MARK_SRC } from "@/lib/parallax-brand"
 import { ErrorBoundary } from "@/components/error-boundary"
 import { HomeHero } from "@/components/home/home-hero"
 import { HomeReleasePath } from "@/components/home/home-release-path"
@@ -63,7 +64,7 @@ export default function HomePage() {
     name: "Parallax Music",
     description: homeDescription,
     url: siteUrl,
-    logo: `${siteUrl}/icon.svg`,
+    logo: `${siteUrl}${PARALLAX_MARK_SRC}`,
     image: heroOgImage,
     sameAs: ["https://t.me/parallaxmusic_rt", "https://vk.com/parallaxmusic_releaseteam"],
     contactPoint: {
@@ -84,7 +85,7 @@ export default function HomePage() {
       name: "Parallax Music",
       logo: {
         "@type": "ImageObject",
-        url: `${siteUrl}/icon.svg`,
+        url: `${siteUrl}${PARALLAX_MARK_SRC}`,
       },
     },
   }

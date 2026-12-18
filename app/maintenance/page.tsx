@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 import { HeroBackgroundImage } from "@/components/hero-background-image"
+import { ParallaxLogo } from "@/components/parallax-logo"
 
 export const metadata: Metadata = {
   title: "Технические работы",
@@ -25,10 +26,7 @@ export default function MaintenancePage() {
 
       <div className="container relative z-10 mx-auto px-4 py-16 text-center">
         <div className="mx-auto max-w-2xl space-y-8">
-          <p className="text-xl font-bold tracking-tighter md:text-2xl">
-            <span className="text-foreground">PARALLAX</span>
-            <span className="ml-1 text-primary">MUSIC</span>
-          </p>
+          <ParallaxLogo className="mx-auto h-9 w-fit" />
 
           <div
             className="mx-auto h-1 w-12 rounded-full bg-primary maintenance-pulse"

@@ -163,7 +163,7 @@ export function ReleaseSmartlinkAction({
 
   if (!smartlinkSlug) {
     return (
-      <Button asChild size="sm">
+      <Button asChild size="sm" className="h-auto min-h-8 max-w-full whitespace-normal py-1 text-left shadow-none hover:shadow-none">
         <Link href={smartlinkEditHref}>
           <Link2 className="size-4" aria-hidden />
           {smartlinkLabel}
@@ -175,7 +175,7 @@ export function ReleaseSmartlinkAction({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button size="sm">
+        <Button size="sm" className="shadow-none hover:shadow-none">
           <Link2 className="size-4" aria-hidden />
           Смартлинк
           <ChevronDown className="size-4" aria-hidden />

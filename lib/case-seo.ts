@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 import type { CaseStudyMeta } from "@/data/cases"
+import { PARALLAX_MARK_SRC } from "@/lib/parallax-brand"
 
 function getSiteUrl() {
   return process.env.NEXT_PUBLIC_SITE_URL || "https://parallaxmusic.ru"
@@ -71,7 +72,7 @@ export function buildCaseStudyArticleJsonLd(slug: string, caseMeta: CaseStudyMet
       name: "Parallax Music",
       logo: {
         "@type": "ImageObject",
-        url: `${siteUrl}/icon.svg`,
+        url: `${siteUrl}${PARALLAX_MARK_SRC}`,
       },
     },
     mainEntityOfPage: {

@@ -3,6 +3,14 @@ import type { Track } from "@/lib/tracks"
 import type { Release } from "@/lib/releases"
 import type { Album } from "@/lib/albums"
 import { shouldShowModerationNoteToArtist } from "@/lib/moderation-note-history"
+import { isTrackSmartlinkPublic, SMARTLINK_SLUG_REGEX } from "@/lib/smartlink-track-visibility"
+
+function getPublicSmartlinkSlug(tracks: Track[]): string | undefined {
+  for (const track of tracks) {
+    const slug = track.smartlinkSlug
+    if (slug && SMARTLINK_SLUG_REGEX.test(slug) && isTrackSmartlinkPublic(track)) return slug
+  }
+}
 
 const TRACK_STATUS_LABELS: Record<string, string> = {
   draft: "Черновик",
@@ -119,6 +127,7 @@ export function mapTrackToRelease(track: Track, trackCount = 1): ReleaseView {
         : undefined,
       title: track.trackName,
       artist: track.artistName,
+      upc: track.upc?.trim() || undefined,
       status: "Черновик",
       releaseDate: track.releaseDate,
       kind: "draft" as const,
@@ -136,6 +145,7 @@ export function mapTrackToRelease(track: Track, trackCount = 1): ReleaseView {
     coverUrl: track.coverPath ? `/api/cabinet/uploads/cover/${track.id}` : undefined,
     title: track.trackName,
     artist: track.artistName,
+    upc: track.upc?.trim() || undefined,
     status: TRACK_STATUS_LABELS[track.status] ?? track.status,
     releaseDate: track.releaseDate,
     platforms: platformsFromTrack(track),
@@ -148,6 +158,7 @@ export function mapTrackToRelease(track: Track, trackCount = 1): ReleaseView {
     aiAnalysisText,
     smartlinkSlug: track.smartlinkSlug?.trim() || null,
     smartlinkPublic: track.smartlinkPublic === true,
+    publicSmartlinkSlug: getPublicSmartlinkSlug([track]),
   }
 }
 
@@ -166,6 +177,7 @@ export function mapReleaseEntityToView(
     coverUrl: release.coverPath ? `/api/cabinet/releases/${release.id}/cover` : undefined,
     title: release.title || (release.kind === "album" ? "Альбом (черновик)" : "Релиз (черновик)"),
     artist: release.artistName || "-",
+    upc: release.upc?.trim() || tracks.map((track) => track.upc?.trim()).find(Boolean),
     status: RELEASE_STATUS_LABELS[release.status] ?? release.status,
     releaseDate: release.releaseDate,
     kind: isDraftLike ? "draft" : release.kind === "album" ? "album" : "track",
@@ -180,6 +192,7 @@ export function mapReleaseEntityToView(
     smartlinkSlug:
       tracks.map((t) => t.smartlinkSlug?.trim()).find(Boolean) || null,
     smartlinkPublic: tracks.some((t) => t.smartlinkPublic === true),
+    publicSmartlinkSlug: getPublicSmartlinkSlug(tracks),
   }
 }
 
@@ -202,6 +215,7 @@ export function mapAlbumTracksToRelease(
     coverUrl: first?.coverPath ? `/api/cabinet/uploads/cover/${first.id}` : undefined,
     title: album?.title?.trim() || first?.trackName?.trim() || "Альбом",
     artist: album?.artistName?.trim() || first?.artistName || "-",
+    upc: ordered.map((track) => track.upc?.trim()).find(Boolean),
     status: pickGroupStatus(ordered),
     releaseDate: album?.releaseDate ?? first?.releaseDate,
     platforms: mergePlatforms(ordered),
@@ -215,6 +229,7 @@ export function mapAlbumTracksToRelease(
     smartlinkSlug:
       ordered.map((t) => t.smartlinkSlug?.trim()).find(Boolean) || null,
     smartlinkPublic: ordered.some((t) => t.smartlinkPublic === true),
+    publicSmartlinkSlug: getPublicSmartlinkSlug(ordered),
   }
 }
 

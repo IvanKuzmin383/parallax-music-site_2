@@ -26,6 +26,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
+import { ParallaxLogo } from "@/components/parallax-logo"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { openCabinetSupportChat } from "@/components/cabinet/support/cabinet-support-chat"
 import {
@@ -153,10 +154,7 @@ function DepositCertificateSample() {
 
           <div className="relative flex items-start justify-between gap-3">
             <div>
-              <p className="text-[11px] font-bold tracking-tight">
-                <span className="text-[#F4F2F6]">PARALLAX</span>{" "}
-                <span className="text-[#FF2948]">MUSIC</span>
-              </p>
+              <ParallaxLogo className="h-5" onDarkBackground />
               <p className="mt-1 flex items-center gap-1 text-[10px] font-medium uppercase tracking-[0.12em] text-[#9A96A3]">
                 <Lock className="h-3 w-3 text-primary" aria-hidden />
                 Secure deposit vault

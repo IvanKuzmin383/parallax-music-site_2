@@ -277,8 +277,8 @@ export default function ReleaseDetailPage({ params }: { params: Promise<{ id: st
           </Link>
         </Button>
 
-        <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-4 gap-y-3 @min-[580px]:items-center @min-[700px]:grid-cols-[auto_minmax(0,1fr)_auto] @min-[700px]:gap-x-6">
-          <div className="w-28 space-y-1 @min-[400px]:w-36 @min-[840px]:w-48">
+        <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-4 @min-[580px]:items-center @min-[700px]:gap-x-6">
+          <div className="w-28 @min-[400px]:w-36 @min-[840px]:w-48">
             <div className="relative aspect-square overflow-hidden rounded-xl">
               {coverUrl ? (
                 <Image src={coverUrl} alt="" fill className="object-cover" unoptimized sizes="192px" />
@@ -288,16 +288,9 @@ export default function ReleaseDetailPage({ params }: { params: Promise<{ id: st
                 </div>
               )}
             </div>
-            <button
-              type="button"
-              onClick={() => openTab("information")}
-              className="min-h-8 cursor-pointer py-1 text-left text-sm font-medium underline-offset-4 hover:underline focus-visible:underline"
-            >
-              Информация о релизе
-            </button>
           </div>
 
-          <div className="min-w-0 space-y-3 @min-[580px]:pb-8">
+          <div className="min-w-0 space-y-3">
             <div>
               <p className="text-xs uppercase tracking-widest text-muted-foreground">{kindLabel}</p>
               <h1 className="mt-1 text-2xl font-semibold leading-tight tracking-tight [overflow-wrap:anywhere] @min-[580px]:text-4xl">
@@ -313,9 +306,6 @@ export default function ReleaseDetailPage({ params }: { params: Promise<{ id: st
               <span>{trackCountLabel}</span>
               {hasAiAnalysisText(aiAnalysisText) ? <AiAnalysisBadge onClick={() => setAiOpen(true)} /> : null}
             </div>
-          </div>
-
-          <div className="col-span-2 @min-[700px]:col-span-1 @min-[700px]:pb-8">
             <ReleaseSmartlinkAction
               smartlinkSlug={smartlinkSlug}
               smartlinkEditHref={`/cabinet/distribution/music/${id}/smartlink`}

@@ -7,6 +7,7 @@ import { ru } from "date-fns/locale"
 import type { Article } from "@/lib/articles"
 import Link from "next/link"
 import { getHeroBackgroundOgUrl } from "@/lib/hero-background"
+import { PARALLAX_MARK_SRC } from "@/lib/parallax-brand"
 
 // Отключаем статическую генерацию, чтобы новые статьи обрабатывались динамически
 export const dynamic = 'force-dynamic'
@@ -117,7 +118,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
       name: "Parallax Music",
       logo: {
         "@type": "ImageObject",
-        url: `${siteUrl}/icon.svg`,
+        url: `${siteUrl}${PARALLAX_MARK_SRC}`,
       },
     },
     mainEntityOfPage: {

@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { trackGoal } from "@/lib/analytics"
-import { Lock, ShieldCheck } from "lucide-react"
+import { ShieldCheck } from "lucide-react"
+import { ParallaxLogo } from "@/components/parallax-logo"
 import { Turnstile } from "@marsidev/react-turnstile"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -294,7 +295,9 @@ export function CabinetAuthPage({ onAuthenticated }: CabinetAuthPageProps) {
     <div className="min-h-screen flex items-center justify-center bg-background p-4">
       <Card className="w-full max-w-md border-border">
         <CardHeader className="text-center space-y-2">
-          <Lock className="h-10 w-10 mx-auto text-muted-foreground" />
+          <Link href="/" className="mx-auto w-fit" aria-label="Parallax Music">
+            <ParallaxLogo alt="" className="h-9" />
+          </Link>
           <CardTitle className="text-2xl">Личный кабинет</CardTitle>
           <CardDescription>
             {authTab === "register"

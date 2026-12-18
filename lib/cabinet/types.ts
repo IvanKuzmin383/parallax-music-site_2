@@ -90,6 +90,7 @@ export interface ReleaseView {
   coverUrl?: string
   title: string
   artist: string
+  upc?: string
   status: string
   releaseDate?: string
   platforms?: string[]
@@ -109,6 +110,8 @@ export interface ReleaseView {
   smartlinkSlug?: string | null
   /** Промо: страница открыта до статуса "выпущен". */
   smartlinkPublic?: boolean
+  /** Slug страницы, которую можно открыть без авторизации. */
+  publicSmartlinkSlug?: string
 }
 
 export type CabinetKycStatusView = "unverified" | "pending" | "verified" | "rejected"

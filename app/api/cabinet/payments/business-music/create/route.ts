@@ -67,6 +67,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Неверный JSON" }, { status: 400 })
   }
 
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({ error: "Неверный формат запроса" }, { status: 400 })
+  }
+
   const raw = body as Record<string, unknown>
   const releaseIdRaw = typeof raw.releaseId === "string" ? raw.releaseId.trim() : ""
   const comment = typeof raw.comment === "string" ? raw.comment.trim() : ""
@@ -76,6 +80,13 @@ export async function POST(request: NextRequest) {
   if (!releaseIdRaw) {
     return NextResponse.json(
       { error: "Выберите релиз из загруженных в кабинете" },
+      { status: 400 }
+    )
+  }
+
+  if (raw.contentConfirmed !== true) {
+    return NextResponse.json(
+      { error: "Подтвердите права на размещение и отсутствие ненормативной лексики" },
       { status: 400 }
     )
   }
@@ -122,6 +133,7 @@ export async function POST(request: NextRequest) {
       trackTitle: displayTitle,
       releaseId: owned.releaseId,
       catalogSource: owned.source,
+      contentConfirmed: true,
       comment,
       contactType,
       contactValue,
