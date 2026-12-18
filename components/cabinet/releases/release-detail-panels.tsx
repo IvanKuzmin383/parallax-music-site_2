@@ -268,7 +268,6 @@ function ReleaseMetaList({
         value={coverAi ? COVER_AI_LEVEL_LABELS[coverAi] : null}
       />
       <MetaRow label="Заказана AI-обложка" value={release?.requestAiCover ? "Да" : null} />
-      <MetaRow label="Треков" value={tracks.length} />
     </MetaSection>
   )
 }
@@ -514,53 +513,20 @@ export function ReleaseTrackListPlayer({
   )
 }
 
-export function ReleaseInfoButton({
+export function ReleaseInformation({
   release,
   tracks,
-  children,
+  isAlbum,
 }: {
   release: Release | null
   tracks: Track[]
-  children: ReactNode
+  isAlbum: boolean
 }) {
-  const [open, setOpen] = useState(false)
-  const isAlbum =
-    release?.kind === "album" || tracks.length > 1 || Boolean(tracks[0]?.albumId)
-  const title = release?.title ?? tracks[0]?.trackName ?? "Информация о релизе"
-  const artist = release?.artistName ?? tracks[0]?.artistName
-  const kindLabel = isAlbum ? "Альбом" : "Сингл"
-  const dateLabel = formatMetaDate(release?.releaseDate ?? tracks[0]?.releaseDate)
-
   return (
-    <>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        className="h-auto min-h-8 max-w-full gap-1.5 whitespace-normal py-1 text-left"
-        onClick={() => setOpen(true)}
-      >
-        <Info className="h-4 w-4" />
-        Информация о релизе
-      </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="cabinet-scroll max-h-[85vh] overflow-y-auto sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle className="pr-6 leading-snug">{title}</DialogTitle>
-            <DialogDescription>
-              {[artist, kindLabel, dateLabel].filter(Boolean).join(" · ")}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-3">
-            {children}
-            <ReleaseMetaList release={release} tracks={tracks} />
-            {!isAlbum && tracks[0] ? (
-              <TrackMetaList track={tracks[0]} omitReleaseOverlap />
-            ) : null}
-          </div>
-        </DialogContent>
-      </Dialog>
-    </>
+    <div className="space-y-3">
+      <ReleaseMetaList release={release} tracks={tracks} />
+      {!isAlbum && tracks[0] ? <TrackMetaList track={tracks[0]} omitReleaseOverlap /> : null}
+    </div>
   )
 }
 

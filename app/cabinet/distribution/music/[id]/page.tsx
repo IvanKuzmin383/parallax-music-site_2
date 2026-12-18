@@ -1,12 +1,13 @@
 "use client"
 
-import { use, useEffect, useMemo, useState } from "react"
+import { use, useEffect, useMemo, useRef, useState } from "react"
+import * as Tabs from "@radix-ui/react-tabs"
 import Link from "next/link"
 import Image from "next/image"
 import { useSearchParams } from "next/navigation"
 import { format, isValid } from "date-fns"
 import { ru } from "date-fns/locale"
-import { ArrowLeft, Music } from "lucide-react"
+import { ArrowLeft, ArrowRight, Music } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { StatusBadge } from "@/components/cabinet/shared/status-badge"
@@ -20,7 +21,7 @@ import {
 import { RELEASE_WORKFLOW_ACTIONS } from "@/lib/cabinet/release-workflow-actions"
 import {
   ModerationNoteAside,
-  ReleaseInfoButton,
+  ReleaseInformation,
   ReleaseTrackListPlayer,
 } from "@/components/cabinet/releases/release-detail-panels"
 import {
@@ -29,13 +30,54 @@ import {
   hasAiAnalysisText,
 } from "@/components/cabinet/releases/release-ai-analysis"
 import { ReleaseStatusTimeline } from "@/components/cabinet/releases/release-status-timeline"
-import { ReleasePlatformMeta, ReleaseTechnicalMetadata } from "@/components/cabinet/releases/release-platform-meta"
+import {
+  getReleasePlatformEntries,
+  ReleasePlatformList,
+  ReleaseSmartlinkAction,
+  ReleaseTechnicalMetadata,
+} from "@/components/cabinet/releases/release-platform-meta"
 import type { Release } from "@/lib/releases"
 import type { Track } from "@/lib/tracks"
 import { shouldShowModerationNoteToArtist } from "@/lib/moderation-note-history"
 import { streamingScopeShortLabel } from "@/components/streaming-services-field"
 import type { PlatformLinks } from "@/lib/smartlink-platforms"
 import { PLATFORM_LINK_KEYS } from "@/lib/smartlink-platforms"
+
+const RELEASE_TABS = [
+  { value: "overview", label: "Обзор" },
+  { value: "information", label: "Информация" },
+  { value: "platforms", label: "Площадки" },
+  { value: "promotion", label: "Продвижение" },
+] as const
+
+const PLATFORM_PREVIEW_LIMIT = 5
+const PROMOTION_PREVIEW_LIMIT = 3
+const releasePluralRules = new Intl.PluralRules("ru")
+
+function formatTrackCount(count: number) {
+  const form = releasePluralRules.select(count)
+  return `${count} ${form === "one" ? "трек" : form === "few" ? "трека" : "треков"}`
+}
+
+function ReleasePromotionLinks({ limit }: { limit?: number }) {
+  const actions = RELEASE_WORKFLOW_ACTIONS.slice(0, limit)
+
+  return (
+    <ul className="grid gap-x-6 @min-[520px]:grid-cols-2">
+      {actions.map((action) => (
+        <li key={action.id} className="min-w-0 border-b border-border/50">
+          <Link href={action.href} className="group flex items-start gap-3 py-3 text-sm focus-visible:outline-ring">
+            <action.icon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+            <div className="min-w-0">
+              <p className="font-medium group-hover:text-primary">{action.label}</p>
+              <p className="mt-0.5 text-muted-foreground">{action.description}</p>
+            </div>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  )
+}
 
 export default function ReleaseDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
@@ -48,6 +90,13 @@ export default function ReleaseDetailPage({ params }: { params: Promise<{ id: st
   const [tracks, setTracks] = useState<Track[]>([])
   const [detailLoading, setDetailLoading] = useState(true)
   const [aiOpen, setAiOpen] = useState(false)
+  const [activeTab, setActiveTab] = useState("overview")
+  const tabListRef = useRef<HTMLDivElement>(null)
+
+  function openTab(value: (typeof RELEASE_TABS)[number]["value"]) {
+    setActiveTab(value)
+    tabListRef.current?.querySelector<HTMLButtonElement>(`[data-release-tab="${value}"]`)?.focus()
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -127,7 +176,7 @@ export default function ReleaseDetailPage({ params }: { params: Promise<{ id: st
     )
   }
 
-  if (!releaseView && tracks.length === 0) {
+  if (!releaseView && !entityRelease && tracks.length === 0) {
     return (
       <div className="max-w-lg mx-auto text-center space-y-4 py-16">
         <p className="text-muted-foreground">Релиз не найден</p>
@@ -156,7 +205,9 @@ export default function ReleaseDetailPage({ params }: { params: Promise<{ id: st
     (entityRelease ? mapReleaseEntityToView(entityRelease, tracks).status : null) ??
     (tracks[0] ? mapTrackToRelease(tracks[0]).status : "Статус неизвестен")
   const releaseDate = releaseView?.releaseDate ?? entityRelease?.releaseDate ?? tracks[0]?.releaseDate
-  const parsedDate = releaseDate ? new Date(releaseDate) : null
+  const parsedDate = releaseDate
+    ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(releaseDate) ? `${releaseDate}T12:00:00` : releaseDate)
+    : null
   const dateLabel = parsedDate && isValid(parsedDate) ? format(parsedDate, "d MMMM yyyy", { locale: ru }) : null
   const coverUrl =
     releaseView?.coverUrl ??
@@ -169,7 +220,10 @@ export default function ReleaseDetailPage({ params }: { params: Promise<{ id: st
   const isAlbum =
     releaseView?.format === "album" ||
     entityRelease?.kind === "album" ||
+    Boolean(tracks[0]?.albumId) ||
     tracks.length > 1
+  const kindLabel = isAlbum ? "Альбом" : "Сингл"
+  const trackCountLabel = formatTrackCount(tracks.length || releaseView?.trackCount || 0)
   const audioReleaseId = entityRelease?.id ?? tracks[0]?.releaseId ?? null
   const pipelineStatus = entityRelease?.status ?? releaseView?.releaseStatus ?? tracks[0]?.status
 
@@ -210,10 +264,12 @@ export default function ReleaseDetailPage({ params }: { params: Promise<{ id: st
     }
     return merged
   })()
+  const platformEntries = getReleasePlatformEntries(platformLinks)
+  const dateCaption = pipelineStatus === "released" ? "Дата выхода" : "Планируемый выход"
 
   return (
-    <div className="@container w-full max-w-none space-y-8">
-      <div className="space-y-3">
+    <div className="@container w-full space-y-5">
+      <header className="space-y-4">
         <Button variant="ghost" size="sm" asChild className="-ml-2">
           <Link href="/cabinet/distribution/music">
             <ArrowLeft className="h-4 w-4 mr-1" />
@@ -221,108 +277,173 @@ export default function ReleaseDetailPage({ params }: { params: Promise<{ id: st
           </Link>
         </Button>
 
-        <section className="grid items-start gap-6 @min-[680px]:grid-cols-2 @min-[1080px]:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,1fr)] @min-[1080px]:gap-8">
-          <div className="min-w-0 @min-[680px]:col-span-2 @min-[1080px]:col-span-1">
-            <div className="flex flex-row gap-4 sm:gap-6 items-start min-w-0">
-              <div className="relative h-28 w-28 min-[380px]:h-36 min-[380px]:w-36 sm:h-48 sm:w-48 md:h-56 md:w-56 shrink-0 overflow-hidden rounded-xl">
-                {coverUrl ? (
-                  <Image
-                    src={coverUrl}
-                    alt=""
-                    fill
-                    className="object-cover"
-                    unoptimized
-                    sizes="(max-width: 379px) 112px, (max-width: 639px) 144px, (max-width: 767px) 192px, 224px"
-                  />
-                ) : (
-                  <div className="flex h-full w-full items-center justify-center bg-muted">
-                    <Music className="h-8 w-8 sm:h-12 sm:w-12 text-muted-foreground" />
-                  </div>
-                )}
-              </div>
-              <div className="space-y-2 sm:space-y-3 min-w-0 flex-1">
-                <div>
-                  <p className="text-xs sm:text-sm text-muted-foreground uppercase tracking-widest">
-                    {isAlbum ? "Альбом" : "Сингл"}
-                  </p>
-                  <h1 className="text-xl font-semibold tracking-tight leading-tight [overflow-wrap:anywhere] min-[380px]:text-2xl md:text-3xl">
-                    {title}
-                  </h1>
-                  <p className="text-base sm:text-lg text-muted-foreground mt-0.5 sm:mt-1">{artist}</p>
+        <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-4 gap-y-3 @min-[580px]:items-center @min-[700px]:grid-cols-[auto_minmax(0,1fr)_auto] @min-[700px]:gap-x-6">
+          <div className="w-28 space-y-1 @min-[400px]:w-36 @min-[840px]:w-48">
+            <div className="relative aspect-square overflow-hidden rounded-xl">
+              {coverUrl ? (
+                <Image src={coverUrl} alt="" fill className="object-cover" unoptimized sizes="192px" />
+              ) : (
+                <div className="flex h-full w-full items-center justify-center bg-muted">
+                  <Music className="size-8 text-muted-foreground" aria-hidden />
                 </div>
-                {hasAiAnalysisText(aiAnalysisText) ? (
-                  <div>
-                    <AiAnalysisBadge onClick={() => setAiOpen(true)} />
-                  </div>
-                ) : null}
-                <ReleaseInfoButton release={entityRelease} tracks={tracks}>
-                  <ReleaseTechnicalMetadata upc={upc} isrc={isrc} genre={genre} territory={territory} />
-                </ReleaseInfoButton>
-              </div>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => openTab("information")}
+              className="min-h-8 cursor-pointer py-1 text-left text-sm font-medium underline-offset-4 hover:underline focus-visible:underline"
+            >
+              Информация о релизе
+            </button>
+          </div>
+
+          <div className="min-w-0 space-y-3 @min-[580px]:pb-8">
+            <div>
+              <p className="text-xs uppercase tracking-widest text-muted-foreground">{kindLabel}</p>
+              <h1 className="mt-1 text-2xl font-semibold leading-tight tracking-tight [overflow-wrap:anywhere] @min-[580px]:text-4xl">
+                {title}
+              </h1>
+              <p className="mt-1 text-base text-foreground/80 [overflow-wrap:anywhere]">{artist}</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-foreground/75">
+              <StatusBadge status={statusLabel} kind="generic" />
+              {dateLabel ? (
+                <span>{pipelineStatus === "released" ? dateLabel : `${dateCaption} · ${dateLabel}`}</span>
+              ) : null}
+              <span>{trackCountLabel}</span>
+              {hasAiAnalysisText(aiAnalysisText) ? <AiAnalysisBadge onClick={() => setAiOpen(true)} /> : null}
             </div>
           </div>
 
-          <section className="min-w-0 space-y-3">
-            <div className="space-y-1.5 rounded-xl bg-muted/20 p-3">
-              <StatusBadge status={statusLabel} kind="generic" />
-              {dateLabel ? (
-                <p className="text-sm text-foreground/75">
-                  {pipelineStatus === "released" ? "Дата выхода" : "Запланированная дата выхода"} · {dateLabel}
-                </p>
+          <div className="col-span-2 @min-[700px]:col-span-1 @min-[700px]:pb-8">
+            <ReleaseSmartlinkAction
+              smartlinkSlug={smartlinkSlug}
+              smartlinkEditHref={`/cabinet/distribution/music/${id}/smartlink`}
+              smartlinkLabel={canPromoSmartlink ? "Создать промо-смартлинк" : "Создать смартлинк"}
+            />
+          </div>
+        </div>
+      </header>
+
+      <Tabs.Root value={activeTab} onValueChange={setActiveTab}>
+        <Tabs.List
+          ref={tabListRef}
+          aria-label="Разделы релиза"
+          className="flex gap-x-4 overflow-x-auto border-b border-border/70 @min-[580px]:gap-x-7"
+        >
+          {RELEASE_TABS.map(({ value, label }) => (
+            <Tabs.Trigger
+              key={value}
+              value={value}
+              data-release-tab={value}
+              className="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap border-b-2 border-transparent py-2 text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:-outline-offset-2 focus-visible:outline-ring data-[state=active]:border-primary data-[state=active]:text-foreground"
+            >
+              {label}
+              {value === "platforms" && platformEntries.length > 0 ? (
+                <span className="text-xs tabular-nums text-muted-foreground">{platformEntries.length}</span>
+              ) : null}
+            </Tabs.Trigger>
+          ))}
+        </Tabs.List>
+
+        <Tabs.Content
+          value="overview"
+          forceMount
+          className="grid items-start gap-6 pt-5 data-[state=inactive]:hidden @min-[740px]:grid-cols-[minmax(0,1.8fr)_minmax(15rem,1fr)] @min-[740px]:gap-x-8"
+        >
+          {moderationNote ? (
+            <div className="@min-[740px]:col-span-2">
+              <ModerationNoteAside note={moderationNote} />
+            </div>
+          ) : null}
+
+          <div className="@container min-w-0 space-y-6">
+            <section className="space-y-3">
+              <div className="flex items-baseline justify-between gap-3">
+                <h2 className="text-lg font-semibold">Треклист</h2>
+                <span className="text-sm text-muted-foreground">{trackCountLabel}</span>
+              </div>
+              {tracks.length > 0 ? (
+                <ReleaseTrackListPlayer releaseId={audioReleaseId} tracks={tracks} isAlbum={isAlbum} />
+              ) : (
+                <p className="text-sm text-muted-foreground">Треки пока недоступны</p>
+              )}
+            </section>
+
+            <section className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-x-3">
+                <h2 className="text-lg font-semibold">Продвижение и инструменты</h2>
+                <button
+                  type="button"
+                  onClick={() => openTab("promotion")}
+                  className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 text-sm font-medium text-foreground/75 hover:text-primary"
+                >
+                  Все услуги <ArrowRight className="size-3.5" aria-hidden />
+                </button>
+              </div>
+              <ReleasePromotionLinks limit={PROMOTION_PREVIEW_LIMIT} />
+            </section>
+          </div>
+
+          <section className="min-w-0 space-y-4">
+            {pipelineStatus !== "released" ? <ReleaseStatusTimeline status={pipelineStatus} /> : null}
+            <div className="space-y-2">
+              <div className="flex items-baseline justify-between gap-3">
+                <h2 className="text-lg font-semibold">Где слушать</h2>
+                {platformEntries.length > 0 ? (
+                  <span className="text-sm tabular-nums text-muted-foreground">{platformEntries.length}</span>
+                ) : null}
+              </div>
+              <ReleasePlatformList entries={platformEntries.slice(0, PLATFORM_PREVIEW_LIMIT)} />
+              {platformEntries.length > PLATFORM_PREVIEW_LIMIT ? (
+                <button
+                  type="button"
+                  onClick={() => openTab("platforms")}
+                  className="flex min-h-9 w-full cursor-pointer items-center justify-between gap-2 text-left text-sm font-medium text-foreground/75 hover:text-primary"
+                >
+                  Все площадки <ArrowRight className="size-3.5" aria-hidden />
+                </button>
               ) : null}
             </div>
-            {moderationNote ? <ModerationNoteAside note={moderationNote} /> : null}
-            <ReleaseStatusTimeline status={pipelineStatus} />
+            {pipelineStatus === "released" ? <ReleaseStatusTimeline status={pipelineStatus} /> : null}
           </section>
+        </Tabs.Content>
 
-          <ReleasePlatformMeta
-            smartlinkSlug={smartlinkSlug}
-            platformLinks={platformLinks}
-            smartlinkEditHref={`/cabinet/distribution/music/${id}/smartlink`}
-            smartlinkLabel={canPromoSmartlink ? "Создать промо-смартлинк" : "Создать смартлинк"}
-          />
-        </section>
-
-        {hasAiAnalysisText(aiAnalysisText) ? (
-          <AiAnalysisDialog
-            open={aiOpen}
-            onOpenChange={setAiOpen}
-            title={title}
-            text={aiAnalysisText!}
-          />
-        ) : null}
-
-      </div>
-
-      {tracks.length > 0 ? (
-        <section className="space-y-3">
-          <h2 className="text-xl font-semibold">{isAlbum ? "Треки альбома" : "Трек"}</h2>
-          <ReleaseTrackListPlayer
-            releaseId={audioReleaseId}
-            tracks={tracks}
-            isAlbum={isAlbum}
-          />
-        </section>
-      ) : null}
-
-      <section className="space-y-4">
-        <h2 className="text-xl font-semibold">Продвижение и инструменты</h2>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {RELEASE_WORKFLOW_ACTIONS.map((action) => (
-            <Link
-              key={action.id}
-              href={action.href}
-              className="flex items-start gap-3 rounded-xl bg-muted/15 p-4 transition-colors hover:bg-muted/25"
-            >
-              <action.icon className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />
-              <div>
-                <p className="font-medium">{action.label}</p>
-                <p className="text-sm text-muted-foreground mt-0.5">{action.description}</p>
+        <Tabs.Content value="information" className="space-y-5 pt-5">
+          <h2 className="text-lg font-semibold">Информация о релизе</h2>
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-4 border-b border-border/50 pb-5 text-sm @min-[720px]:grid-cols-3">
+            {[
+              ["Название", title],
+              ["Артист", artist],
+              ["Тип релиза", kindLabel],
+              [dateCaption, dateLabel ?? "Не указана"],
+              ["Статус", statusLabel],
+              ["Треклист", trackCountLabel],
+            ].map(([label, value]) => (
+              <div key={label} className="min-w-0 space-y-1">
+                <dt className="text-muted-foreground">{label}</dt>
+                <dd className="font-medium [overflow-wrap:anywhere]">{value}</dd>
               </div>
-            </Link>
-          ))}
-        </div>
-      </section>
+            ))}
+          </dl>
+          <ReleaseTechnicalMetadata upc={upc} isrc={isrc} genre={genre} territory={territory} />
+          <ReleaseInformation release={entityRelease} tracks={tracks} isAlbum={isAlbum} />
+        </Tabs.Content>
+
+        <Tabs.Content value="platforms" className="space-y-3 pt-5">
+          <h2 className="text-lg font-semibold">Где слушать</h2>
+          <ReleasePlatformList entries={platformEntries} className="@min-[540px]:grid-cols-2" />
+        </Tabs.Content>
+
+        <Tabs.Content value="promotion" className="space-y-3 pt-5">
+          <h2 className="text-lg font-semibold">Продвижение и инструменты</h2>
+          <ReleasePromotionLinks />
+        </Tabs.Content>
+      </Tabs.Root>
+
+      {hasAiAnalysisText(aiAnalysisText) ? (
+        <AiAnalysisDialog open={aiOpen} onOpenChange={setAiOpen} title={title} text={aiAnalysisText!} />
+      ) : null}
     </div>
   )
 }

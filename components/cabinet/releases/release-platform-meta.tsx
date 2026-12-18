@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
-import { ArrowUpRight, Check, Copy, Pencil } from "lucide-react"
+import { ArrowUpRight, Check, ChevronDown, Copy, Link2, Pencil } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { cn } from "@/lib/utils"
 import { SMARTLINK_PLATFORMS, PLATFORM_ICON_SRC, type PlatformLinks, type PlatformLinkKey } from "@/lib/smartlink-platforms"
 import { smartlinkPublicUrl } from "@/lib/smartlink-public-origin"
@@ -64,7 +65,10 @@ function PlatformGlyph({ platformKey }: { platformKey: PlatformLinkKey }) {
     <img
       src={PLATFORM_ICON_SRC[platformKey]}
       alt=""
-      className="h-5 w-5 shrink-0 rounded-sm object-contain"
+      className={cn(
+        "h-5 w-5 shrink-0 rounded-sm object-contain",
+        platformKey === "tidal" && "[[data-cabinet-theme=dark]_&]:invert",
+      )}
       draggable={false}
     />
   )
@@ -103,14 +107,50 @@ export function ReleaseTechnicalMetadata({
   )
 }
 
-export function ReleasePlatformMeta({
+export function getReleasePlatformEntries(platformLinks: PlatformLinks) {
+  return SMARTLINK_PLATFORMS.flatMap((platform) => {
+    const url = platformLinks[platform.key]?.trim()
+    return url ? [{ ...platform, url }] : []
+  })
+}
+
+export function ReleasePlatformList({
+  entries,
+  className,
+}: {
+  entries: ReturnType<typeof getReleasePlatformEntries>
+  className?: string
+}) {
+  if (entries.length === 0) {
+    return <p className="text-sm text-muted-foreground">Ссылок на площадки пока нет</p>
+  }
+
+  return (
+    <ul className={cn("grid gap-x-6", className)}>
+      {entries.map((platform) => (
+        <li key={platform.key} className="min-w-0 border-b border-border/50">
+          <a
+            href={platform.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex min-h-10 items-center gap-2.5 py-2 text-sm hover:text-primary"
+          >
+            <PlatformGlyph platformKey={platform.key} />
+            <span className="flex-1">{platform.label}</span>
+            <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+          </a>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+export function ReleaseSmartlinkAction({
   smartlinkSlug,
-  platformLinks,
   smartlinkEditHref,
   smartlinkLabel,
 }: {
   smartlinkSlug?: string | null
-  platformLinks?: PlatformLinks | null
   smartlinkEditHref: string
   smartlinkLabel: string
 }) {
@@ -121,51 +161,42 @@ export function ReleasePlatformMeta({
     setSmartlinkUrl(slug ? smartlinkPublicUrl(slug) : null)
   }, [smartlinkSlug])
 
-  const linkedPlatforms = SMARTLINK_PLATFORMS.filter((platform) =>
-    Boolean(platformLinks?.[platform.key]?.trim())
-  )
+  if (!smartlinkSlug) {
+    return (
+      <Button asChild size="sm">
+        <Link href={smartlinkEditHref}>
+          <Link2 className="size-4" aria-hidden />
+          {smartlinkLabel}
+        </Link>
+      </Button>
+    )
+  }
 
   return (
-    <section className="min-w-0 space-y-3">
-      <h2 className="text-sm font-semibold">Где слушать</h2>
-      {linkedPlatforms.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Ссылок на площадки пока нет</p>
-      ) : (
-        <ul className="space-y-0.5">
-          {linkedPlatforms.map((platform) => {
-            const url = platformLinks?.[platform.key]?.trim() || ""
-            return (
-              <li key={platform.key}>
-                <a
-                  href={url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex min-h-9 items-center gap-2.5 rounded-md px-2 py-1 text-sm hover:bg-muted/30"
-                >
-                  <PlatformGlyph platformKey={platform.key} />
-                  <span className="flex-1">{platform.label}</span>
-                  <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                </a>
-              </li>
-            )
-          })}
-        </ul>
-      )}
-      <div className="flex flex-wrap items-center gap-2">
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button size="sm">
+          <Link2 className="size-4" aria-hidden />
+          Смартлинк
+          <ChevronDown className="size-4" aria-hidden />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
         {smartlinkUrl ? (
-          <Button asChild size="sm" variant="ghost">
+          <DropdownMenuItem asChild>
             <a href={smartlinkUrl} target="_blank" rel="noopener noreferrer">
-              Открыть смартлинк <ArrowUpRight className="size-3.5" aria-hidden />
+              <ArrowUpRight className="size-4" aria-hidden />
+              Открыть смартлинк
             </a>
-          </Button>
+          </DropdownMenuItem>
         ) : null}
-        <Button asChild size="sm" variant={smartlinkSlug || linkedPlatforms.length ? "outline" : "default"}>
+        <DropdownMenuItem asChild>
           <Link href={smartlinkEditHref}>
             <Pencil className="size-3.5" aria-hidden />
-            {smartlinkSlug ? "Редактировать смартлинк" : smartlinkLabel}
+            Редактировать смартлинк
           </Link>
-        </Button>
-      </div>
-    </section>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
