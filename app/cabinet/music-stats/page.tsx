@@ -9,11 +9,9 @@ import {
   AreaChart,
   Bar,
   BarChart,
-  Cell,
+  CartesianGrid,
   Line,
   LineChart,
-  Pie,
-  PieChart,
   XAxis,
   YAxis,
 } from "recharts"
@@ -25,7 +23,6 @@ import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } f
 import {
   CABINET_CHART_MARGIN,
   CabinetAreaGradient,
-  CabinetChartGrid,
   cabinetAreaSeriesProps,
   cabinetChartTooltipCursor,
 } from "@/components/cabinet/shared/cabinet-chart"
@@ -56,6 +53,9 @@ import {
   StatsSectionTabs,
 } from "@/components/cabinet/stats/stats-section-tabs"
 import { PublickaStatsPanel } from "@/components/cabinet/publicka/publicka-stats-panel"
+import { MusicStatsDistribution } from "@/components/cabinet/stats/music-stats-distribution"
+import { MusicStatsWorldMap } from "@/components/cabinet/stats/music-stats-world-map"
+import { getMusicStatsGeography } from "@/lib/music-stats-geography"
 
 type ChartDailyPoint = { date: string; shortDate: string } & Record<MusicPlatformKey, number>
 
@@ -392,25 +392,14 @@ function CabinetMusicStatsPageContent() {
     return { totalPlays, daysCount: filteredChartData.length }
   }, [filteredChartData, platformKeysForChart])
 
-  const pieConfig = useMemo(() => {
-    return Object.fromEntries(
-      platformKeysForChart.map((k) => [k, { label: MUSIC_PLATFORM_LABELS[k], color: PLATFORM_COLORS[k] }]),
-    ) as ChartConfig
-  }, [platformKeysForChart])
-
-  const pieData = useMemo(() => {
-    const total = platformKeysForChart.reduce((sum, k) => {
-      return sum + filteredChartData.reduce((s, p) => s + p[k]!, 0)
-    }, 0)
-
-    return platformKeysForChart
-      .map((k) => {
-        const value = filteredChartData.reduce((sum, p) => sum + p[k]!, 0)
-        const percent = total > 0 ? (value / total) * 100 : 0
-        return { key: k, name: MUSIC_PLATFORM_LABELS[k], value, percent }
-      })
-      .sort((a, b) => b.value - a.value)
-  }, [filteredChartData, platformKeysForChart])
+  const platformDistribution = useMemo(() => {
+    const total = periodTotals.totalPlays
+    if (!total) return []
+    return platformKeysForChart.map((key) => {
+      const value = filteredChartData.reduce((sum, point) => sum + point[key], 0)
+      return { key, name: MUSIC_PLATFORM_LABELS[key], value, percent: (value / total) * 100, color: PLATFORM_COLORS[key] }
+    })
+  }, [filteredChartData, periodTotals.totalPlays, platformKeysForChart])
 
   const trackCompareBarData = useMemo(() => {
     if (!perTrackPlatformResponses?.length || !trackIdsForCompareChart.length) return []
@@ -499,84 +488,16 @@ function CabinetMusicStatsPageContent() {
     platformKeysForChart,
   ])
 
-  const { countryPieData, countryUnknownPlays, countryGeoTotalPlays } = useMemo(() => {
-    type PieRow = { key: string; name: string; value: number; percent: number }
-    const empty = {
-      countryPieData: [] as PieRow[],
-      countryUnknownPlays: 0,
-      countryGeoTotalPlays: 0,
-    }
-
-    const rows = stats?.countryStatsByDate ?? []
-    if (!rows.length || !chartData.length) {
-      return empty
-    }
-
-    const minDate = chartData[0]!.date
-    const maxDate = chartData[chartData.length - 1]!.date
-    let startIso = customPeriodStart || minDate
-    let endIso = customPeriodEnd || maxDate
-    if (startIso > endIso) {
-      const tmp = startIso
-      startIso = endIso
-      endIso = tmp
-    }
-
-    const byCountry = new Map<string, number>()
-    let unknownPlays = 0
-    let geoTotalPlays = 0
-
-    for (const r of rows) {
-      if (r.date < startIso || r.date > endIso) continue
-      geoTotalPlays += r.plays
-      if (r.country === "Unknown") {
-        unknownPlays += r.plays
-        continue
-      }
-      byCountry.set(r.country, (byCountry.get(r.country) ?? 0) + r.plays)
-    }
-
-    const totalKnown = [...byCountry.values()].reduce((a, b) => a + b, 0)
-    if (totalKnown <= 0) {
-      return {
-        countryPieData: [] as PieRow[],
-        countryUnknownPlays: unknownPlays,
-        countryGeoTotalPlays: geoTotalPlays,
-      }
-    }
-
-    const sorted = [...byCountry.entries()]
-      .map(([name, value]) => ({
-        key: name,
-        name,
-        value,
-        percent: (value / totalKnown) * 100,
-      }))
-      .sort((a, b) => b.value - a.value)
-
-    const topCountryCount = 6
-    const top = sorted.slice(0, topCountryCount)
-    const rest = sorted.slice(topCountryCount)
-    const othersValue = rest.reduce((s, r) => s + r.value, 0)
-    const countryPieData =
-      rest.length > 0 && othersValue > 0
-        ? [
-            ...top,
-            {
-              key: "__country_others__",
-              name: "Прочие",
-              value: othersValue,
-              percent: (othersValue / totalKnown) * 100,
-            },
-          ]
-        : top
-
-    return {
-      countryPieData,
-      countryUnknownPlays: unknownPlays,
-      countryGeoTotalPlays: geoTotalPlays,
-    }
+  const geography = useMemo(() => {
+    const range = resolvePeriodRangeForCompare(chartData, customPeriodStart, customPeriodEnd, null)
+    if (!range) return { countries: [], unknown: 0, unknownPercent: 0 }
+    return getMusicStatsGeography(stats?.countryStatsByDate ?? [], range.startIso, range.endIso)
   }, [stats?.countryStatsByDate, chartData, customPeriodStart, customPeriodEnd])
+
+  const countryDistribution = useMemo(() => geography.countries.map((country, index) => ({
+    ...country,
+    color: COUNTRY_COLORS[index] ?? `hsl(${Math.round((index * 137.508) % 360)} 62% 55%)`,
+  })), [geography.countries])
 
   const topTracksPeriod = useMemo(() => {
     let startIso = customPeriodStart
@@ -771,7 +692,7 @@ function CabinetMusicStatsPageContent() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="@container space-y-4">
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-xl font-semibold tracking-tight md:text-2xl">Статистика</h1>
           <StatsSectionTabs active="streaming" />
@@ -963,7 +884,7 @@ function CabinetMusicStatsPageContent() {
                         />
                       ))}
                     </defs>
-                    <CabinetChartGrid />
+                    <CartesianGrid vertical={false} strokeDasharray="3 6" className="stroke-border/60" />
                     <XAxis
                       dataKey="shortDate"
                       tickLine={false}
@@ -973,7 +894,7 @@ function CabinetMusicStatsPageContent() {
                     />
                     <YAxis tickLine={false} axisLine={false} width={40} tickMargin={6} />
                     <ChartTooltip
-                      cursor={cabinetChartTooltipCursor}
+                      cursor={{ ...cabinetChartTooltipCursor, stroke: "var(--muted-foreground)" }}
                       content={({ active, payload, label }) => {
                         if (!active || !payload?.length) return null
 
@@ -1012,7 +933,8 @@ function CabinetMusicStatsPageContent() {
                                   <span className="font-mono font-medium tabular-nums">
                                     {Number(value).toLocaleString("ru-RU")}
                                   </span>
-                                  <span style={{ color }} className="font-medium">
+                                  <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />
+                                  <span className="font-medium">
                                     {platformLabel}
                                   </span>
                                 </span>
@@ -1036,193 +958,24 @@ function CabinetMusicStatsPageContent() {
               </CardContent>
             </Card>
 
-            <div className="grid gap-4 md:grid-cols-2">
-            <Card className="min-w-0">
-              <CardHeader>
-                <CardTitle className="text-sm">Распределение по платформам</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="flex flex-col items-center gap-3">
-                  <ChartContainer config={pieConfig} className="h-[220px] w-full max-w-[320px]">
-                    <PieChart>
-                      <ChartTooltip
-                        cursor={false}
-                        content={
-                          <ChartTooltipContent
-                            hideLabel
-                            formatter={(value, name, _item, _index, payload) => {
-                              const count =
-                                typeof value === "number" ? value : Number(value)
-
-                              const abs = Math.abs(count)
-                              const mod100 = abs % 100
-                              const mod10 = mod100 % 10
-
-                              const noun =
-                                mod100 > 10 && mod100 < 20
-                                  ? "прослушиваний"
-                                  : mod10 === 1
-                                    ? "прослушивание"
-                                    : mod10 >= 2 && mod10 <= 4
-                                      ? "прослушивания"
-                                      : "прослушиваний"
-
-                              const itemPayload = (payload as any) ?? (null as any)
-                              const percent =
-                                typeof itemPayload?.percent === "number"
-                                  ? itemPayload.percent
-                                  : null
-
-                              return (
-                                <div className="flex items-center gap-2">
-                                  <span className="text-muted-foreground">{name}</span>
-                                  <span className="text-foreground font-mono font-medium tabular-nums">
-                                    {count.toLocaleString("ru-RU")} {noun}
-                                  </span>
-                                  {percent !== null ? (
-                                    <span className="text-muted-foreground">
-                                      {percent.toFixed(1)}%
-                                    </span>
-                                  ) : null}
-                                </div>
-                              )
-                            }}
-                          />
-                        }
-                      />
-                      <Pie
-                        data={pieData}
-                        dataKey="value"
-                        nameKey="name"
-                        innerRadius={50}
-                        outerRadius={80}
-                        paddingAngle={2}
-                        stroke="transparent"
-                      >
-                        {pieData.map((d) => (
-                          <Cell key={d.key} fill={PLATFORM_COLORS[d.key]} />
-                        ))}
-                      </Pie>
-                    </PieChart>
-                  </ChartContainer>
-                  <div className="flex w-full flex-wrap justify-center gap-1.5">
-                    {pieData.map((d) => (
-                      <div
-                        key={d.key}
-                        className="inline-flex items-center gap-2 rounded-md bg-muted/30 px-2 py-1 text-xs"
-                      >
-                        <span
-                          className="h-2.5 w-2.5 shrink-0 rounded-full"
-                          style={{ backgroundColor: PLATFORM_COLORS[d.key] }}
-                        />
-                        <span className="max-w-[160px] truncate">{d.name}</span>
-                        <span className="whitespace-nowrap font-medium">{d.percent.toFixed(1)}%</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="min-w-0">
-              <CardHeader>
-                <CardTitle className="text-sm">Распределение по странам</CardTitle>
-              </CardHeader>
-              <CardContent>
-                {countryPieData.length > 0 ? (
-                  <div className="flex flex-col items-center gap-3">
-                    <ChartContainer config={{}} className="h-[220px] w-full max-w-[320px]">
-                      <PieChart>
-                        <ChartTooltip
-                          cursor={false}
-                          content={
-                            <ChartTooltipContent
-                              hideLabel
-                              formatter={(value, name, _item, _index, payload) => {
-                                const count = typeof value === "number" ? value : Number(value)
-                                const itemPayload = (payload as any) ?? (null as any)
-                                const percent =
-                                  typeof itemPayload?.percent === "number"
-                                    ? itemPayload.percent
-                                    : null
-
-                                return (
-                                  <div className="flex items-center gap-2">
-                                    <span className="text-muted-foreground">{name}</span>
-                                    <span className="text-foreground font-mono font-medium tabular-nums">
-                                      {count.toLocaleString("ru-RU")}
-                                    </span>
-                                    {percent !== null ? (
-                                      <span className="text-muted-foreground">{percent.toFixed(1)}%</span>
-                                    ) : null}
-                                  </div>
-                                )
-                              }}
-                            />
-                          }
-                        />
-                        <Pie
-                          data={countryPieData}
-                          dataKey="value"
-                          nameKey="name"
-                          innerRadius={50}
-                          outerRadius={80}
-                          paddingAngle={2}
-                          stroke="transparent"
-                        >
-                          {countryPieData.map((d, i) => (
-                            <Cell key={d.key} fill={COUNTRY_COLORS[i % COUNTRY_COLORS.length]} />
-                          ))}
-                        </Pie>
-                      </PieChart>
-                    </ChartContainer>
-                    <div className="flex w-full flex-col items-center gap-2">
-                      <div className="flex w-full flex-wrap justify-center gap-1.5">
-                        {countryPieData.map((d, i) => (
-                          <div
-                            key={d.key}
-                            className="inline-flex items-center gap-2 rounded-md bg-muted/30 px-2 py-1 text-xs"
-                          >
-                            <span
-                              className="h-2.5 w-2.5 shrink-0 rounded-full"
-                              style={{ backgroundColor: COUNTRY_COLORS[i % COUNTRY_COLORS.length] }}
-                            />
-                            <span className="max-w-[160px] truncate">{d.name}</span>
-                            <span className="whitespace-nowrap font-medium">{d.percent.toFixed(1)}%</span>
-                          </div>
-                        ))}
-                      </div>
-                      {countryUnknownPlays > 0 ? (
-                        <p className="w-full text-center text-xs text-muted-foreground">
-                          Справочно: Unknown - {countryUnknownPlays.toLocaleString("ru-RU")} прослушиваний
-                          {countryGeoTotalPlays > 0
-                            ? ` (${((countryUnknownPlays / countryGeoTotalPlays) * 100).toFixed(1)}% от общего числа прослушиваний по странам за период)`
-                            : null}
-                        </p>
-                      ) : null}
-                    </div>
-                  </div>
-                ) : countryUnknownPlays > 0 ? (
-                  <div className="flex flex-col items-center gap-3">
-                    <div className="flex h-[220px] w-full max-w-[320px] items-center justify-center rounded-md bg-muted/20 px-3 text-center text-sm text-muted-foreground">
-                      В диаграмме только страны с известным кодом; прослушивания без страны (Unknown) - справочно
-                      ниже.
-                    </div>
-                    <p className="w-full text-center text-xs text-muted-foreground">
-                      Справочно: Unknown - {countryUnknownPlays.toLocaleString("ru-RU")} прослушиваний
-                      {countryGeoTotalPlays > 0
-                        ? ` (${((countryUnknownPlays / countryGeoTotalPlays) * 100).toFixed(1)}% от общего числа прослушиваний по странам за период)`
-                        : null}
-                    </p>
-                  </div>
-                ) : (
-                  <div className="flex h-[220px] w-full items-center justify-center rounded-md bg-muted/20 text-sm text-muted-foreground">
-                    Нет данных по странам
-                  </div>
-                )}
-              </CardContent>
-            </Card>
+            <div className="grid gap-4 @min-[640px]:grid-cols-2">
+              <MusicStatsDistribution
+                title="Распределение по платформам"
+                items={platformDistribution}
+                emptyLabel="Нет прослушиваний по платформам"
+              />
+              <MusicStatsDistribution
+                title="Распределение по странам"
+                items={countryDistribution}
+                emptyLabel="Нет прослушиваний с указанной страной"
+              />
             </div>
+
+            <MusicStatsWorldMap
+              countries={geography.countries}
+              unknown={geography.unknown}
+              unknownPercent={geography.unknownPercent}
+            />
 
             <Card>
               <CardHeader>

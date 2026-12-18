@@ -56,6 +56,8 @@ export type ReleaseListLayout = "list" | "grid"
 
 const RELEASE_LIST_COLUMNS =
   "@min-[980px]:grid-cols-[4rem_minmax(0,1.35fr)_minmax(0,1fr)_minmax(7.5rem,0.65fr)_minmax(10.5rem,0.85fr)_minmax(6rem,0.6fr)_13.75rem]"
+const COVER_ACTION_CLASS =
+  "absolute top-2 z-20 bg-zinc-950/65 text-white/85 ring-1 ring-inset ring-white/15 backdrop-blur-md hover:bg-zinc-950/85 hover:text-white focus-visible:ring-white"
 
 export function ReleaseListColumnHeader() {
   return (
@@ -289,6 +291,24 @@ export function ReleaseListCard({
   )
 
   const cardTargetClass = "absolute inset-0 z-10 rounded-xl focus-visible:outline-2 focus-visible:outline-ring"
+  const smartlinkAction = publicSmartlinkHref ? (
+    <Button
+      asChild
+      size="icon-sm"
+      variant={tile ? "ghost" : "default"}
+      className={tile ? cn(COVER_ACTION_CLASS, "right-2") : "shadow-none hover:shadow-none"}
+    >
+      <a
+        href={publicSmartlinkHref}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={`Открыть смартлинк «${title}» в новой вкладке`}
+        title="Открыть смартлинк"
+      >
+        <Link2 className="size-4" aria-hidden />
+      </a>
+    </Button>
+  ) : null
 
   return (
     <article
@@ -315,6 +335,14 @@ export function ReleaseListCard({
         tile ? "aspect-square w-full" : "size-14 self-start @min-[980px]:size-16 @min-[980px]:self-center",
       )}>
         {coverInner}
+        {tile && canPromote && !showWizardCta ? (
+          <Button asChild size="icon-sm" variant="ghost" className={cn(COVER_ACTION_CLASS, "left-2")}>
+            <Link href="/cabinet/promotion" aria-label={`Продвижение релиза «${title}»`} title="Продвижение">
+              <Megaphone className="size-4" aria-hidden />
+            </Link>
+          </Button>
+        ) : null}
+        {tile ? smartlinkAction : null}
       </div>
 
       <div className="min-w-0">
@@ -381,36 +409,24 @@ export function ReleaseListCard({
               {continueBusy ? <Spinner className="mr-1.5 h-4 w-4" /> : null}
               {actionLabel}
             </Button>
-          ) : canPromote ? (
+          ) : !tile && canPromote ? (
             <Button
               size="sm"
               className={cn(
                 "h-8 max-w-full gap-1.5 px-2 text-xs shadow-none hover:shadow-none",
-                !tile && "@min-[980px]:w-full @min-[980px]:text-sm",
+                "@min-[980px]:w-full @min-[980px]:text-sm",
               )}
               asChild
             >
               <Link href="/cabinet/promotion">
-                {!tile ? <Megaphone className="hidden size-4 @min-[520px]:block" aria-hidden /> : null}
+                <Megaphone className="hidden size-4 @min-[520px]:block" aria-hidden />
                 Продвижение
               </Link>
             </Button>
           ) : null}
         </div>
 
-        {publicSmartlinkHref ? (
-          <Button
-            asChild
-            size="icon-sm"
-            className={cn("shadow-none hover:shadow-none", tile && "absolute right-4 top-4")}
-          >
-            <a href={publicSmartlinkHref} target="_blank" rel="noopener noreferrer" aria-label={`Открыть смартлинк «${title}» в новой вкладке`} title="Открыть смартлинк">
-              <Link2 className="size-4" aria-hidden />
-            </a>
-          </Button>
-        ) : (
-          !tile && <span className="hidden @min-[980px]:block" aria-hidden />
-        )}
+        {!tile ? smartlinkAction ?? <span className="hidden @min-[980px]:block" aria-hidden /> : null}
 
         <div className={cn("flex size-8 shrink-0 items-center justify-center", !hasMenu && (tile ? "hidden" : "hidden @min-[980px]:flex"))}>
           {hasMenu ? (
