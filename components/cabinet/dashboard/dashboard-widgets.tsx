@@ -470,7 +470,7 @@ export function DashboardNextRelease({ release }: { release: ReleaseView | null 
     <section
       className={cn(
         dashboardGlassPanelClass,
-        "relative h-full min-h-[280px] overflow-hidden rounded-2xl p-0",
+        "@container relative h-full min-h-[280px] overflow-hidden rounded-2xl p-0",
       )}
     >
       <button
@@ -517,21 +517,23 @@ export function DashboardNextRelease({ release }: { release: ReleaseView | null 
             ) : null}
           </div>
 
-          <div className="space-y-2">
-            {showArtist ? (
-              <p className="text-xs font-medium text-white/75 line-clamp-1">{artist}</p>
-            ) : null}
-            <p className="text-xl font-semibold leading-snug line-clamp-2 drop-shadow-sm">{title}</p>
-            <StatusBadge
-              status={release.status}
-              kind="generic"
-              withIcon
-              className="border-white/15 text-[10px] backdrop-blur-sm"
-            />
-            <p className="text-sm text-white/80">
-              {dateLabel || "Дата выхода не указана"}
-            </p>
-            <span className="inline-flex items-center gap-1 text-sm font-semibold">
+          <div className="grid gap-y-2 @min-[440px]:grid-cols-[minmax(0,1fr)_auto] @min-[440px]:items-end @min-[440px]:gap-x-5">
+            <div className="min-w-0 space-y-2 [overflow-wrap:anywhere] @min-[440px]:col-start-1 @min-[440px]:row-start-1">
+              {showArtist ? (
+                <p className="text-xs font-medium text-white/75 line-clamp-1">{artist}</p>
+              ) : null}
+              <p className="text-xl font-semibold leading-snug line-clamp-2 drop-shadow-sm">{title}</p>
+            </div>
+            <div className="space-y-2 @min-[440px]:col-start-2 @min-[440px]:row-span-2 @min-[440px]:row-start-1 @min-[440px]:text-right">
+              <StatusBadge
+                status={release.status}
+                kind="generic"
+                withIcon
+                className="border-white/15 text-[10px] backdrop-blur-sm"
+              />
+              <p className="text-sm text-white/80">{dateLabel || "Дата выхода не указана"}</p>
+            </div>
+            <span className="inline-flex items-center gap-1 text-sm font-semibold @min-[440px]:col-start-1 @min-[440px]:row-start-2">
               {actionLabel}
               <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
             </span>

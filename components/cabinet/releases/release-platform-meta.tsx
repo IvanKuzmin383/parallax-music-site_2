@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
-import { Check, Copy, ExternalLink, Pencil } from "lucide-react"
+import { ArrowUpRight, Check, Copy, Pencil } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -38,7 +38,7 @@ function CopyField({
     <div className="min-w-0 space-y-1">
       <p className="text-[11px] uppercase tracking-wider text-muted-foreground">{label}</p>
       <div className="flex items-center gap-1.5 min-w-0">
-        <p className={cn("min-w-0 truncate text-sm", canCopy ? "font-medium" : "text-muted-foreground")}>
+        <p className={cn("min-w-0 text-sm [overflow-wrap:anywhere]", canCopy ? "font-medium" : "text-muted-foreground")}>
           {canCopy ? trimmed : emptyText}
         </p>
         {canCopy ? (
@@ -64,43 +64,61 @@ function PlatformGlyph({ platformKey }: { platformKey: PlatformLinkKey }) {
     <img
       src={PLATFORM_ICON_SRC[platformKey]}
       alt=""
-      className="h-8 w-8 shrink-0 rounded-[22%] object-contain"
+      className="h-5 w-5 shrink-0 rounded-sm object-contain"
       draggable={false}
     />
   )
 }
 
-type ReleasePlatformMetaProps = {
+type ReleaseTechnicalMetadataProps = {
   upc?: string | null
   isrc?: string | null
   genre?: string | null
   territory?: string | null
-  smartlinkSlug?: string | null
-  platformLinks?: PlatformLinks | null
-  /** id релиза/трека для ссылки на редактор смартлинка */
-  smartlinkEditHref?: string | null
-  className?: string
 }
 
-export function ReleasePlatformMeta({
+export function ReleaseTechnicalMetadata({
   upc,
   isrc,
   genre,
   territory,
+}: ReleaseTechnicalMetadataProps) {
+  return (
+    <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+      <CopyField label="UPC" value={upc} />
+      <CopyField label="ISRC" value={isrc} />
+      <div className="min-w-0 space-y-1">
+        <p className="text-[11px] uppercase tracking-wider text-muted-foreground">Жанр</p>
+        <p className={cn("text-sm", genre?.trim() ? "font-medium" : "text-muted-foreground")}>
+          {genre?.trim() || "-"}
+        </p>
+      </div>
+      <div className="min-w-0 space-y-1">
+        <p className="text-[11px] uppercase tracking-wider text-muted-foreground">Территория</p>
+        <p className={cn("text-sm", territory?.trim() ? "font-medium" : "text-muted-foreground")}>
+          {territory?.trim() || "-"}
+        </p>
+      </div>
+    </div>
+  )
+}
+
+export function ReleasePlatformMeta({
   smartlinkSlug,
   platformLinks,
   smartlinkEditHref,
-  className,
-}: ReleasePlatformMetaProps) {
+  smartlinkLabel,
+}: {
+  smartlinkSlug?: string | null
+  platformLinks?: PlatformLinks | null
+  smartlinkEditHref: string
+  smartlinkLabel: string
+}) {
   const [smartlinkUrl, setSmartlinkUrl] = useState<string | null>(null)
 
   useEffect(() => {
     const slug = smartlinkSlug?.trim()
-    if (!slug) {
-      setSmartlinkUrl(null)
-      return
-    }
-    setSmartlinkUrl(smartlinkPublicUrl(slug))
+    setSmartlinkUrl(slug ? smartlinkPublicUrl(slug) : null)
   }, [smartlinkSlug])
 
   const linkedPlatforms = SMARTLINK_PLATFORMS.filter((platform) =>
@@ -108,93 +126,46 @@ export function ReleasePlatformMeta({
   )
 
   return (
-    <div className={cn("min-w-0 space-y-4", className)}>
-      <div className="grid grid-cols-2 gap-x-4 gap-y-3">
-        <CopyField label="UPC" value={upc} />
-        <CopyField label="ISRC" value={isrc} />
-        <div className="min-w-0 space-y-1">
-          <p className="text-[11px] uppercase tracking-wider text-muted-foreground">Жанр</p>
-          <p className={cn("text-sm", genre?.trim() ? "font-medium" : "text-muted-foreground")}>
-            {genre?.trim() || "-"}
-          </p>
-        </div>
-        <div className="min-w-0 space-y-1">
-          <p className="text-[11px] uppercase tracking-wider text-muted-foreground">Территория</p>
-          <p className={cn("text-sm", territory?.trim() ? "font-medium" : "text-muted-foreground")}>
-            {territory?.trim() || "-"}
-          </p>
-        </div>
-        <div className="col-span-2 min-w-0 space-y-1">
-          <p className="text-[11px] uppercase tracking-wider text-muted-foreground">Смартлинк</p>
-          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-            {smartlinkUrl ? (
-              <>
+    <section className="min-w-0 space-y-3">
+      <h2 className="text-sm font-semibold">Где слушать</h2>
+      {linkedPlatforms.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Ссылок на площадки пока нет</p>
+      ) : (
+        <ul className="space-y-0.5">
+          {linkedPlatforms.map((platform) => {
+            const url = platformLinks?.[platform.key]?.trim() || ""
+            return (
+              <li key={platform.key}>
                 <a
-                  href={smartlinkUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="min-w-0 truncate text-sm font-medium hover:underline"
-                >
-                  {smartlinkUrl}
-                </a>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="h-7 w-7 shrink-0"
-                  asChild
-                >
-                  <a
-                    href={smartlinkUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label="Открыть смартлинк"
-                    title="Открыть"
-                  >
-                    <ExternalLink className="h-3.5 w-3.5" />
-                  </a>
-                </Button>
-              </>
-            ) : (
-              <p className="text-sm text-muted-foreground">Ещё не создан</p>
-            )}
-            {smartlinkEditHref ? (
-              <Button type="button" variant="outline" size="sm" className="h-7 shrink-0 gap-1 px-2" asChild>
-                <Link href={smartlinkEditHref}>
-                  <Pencil className="h-3.5 w-3.5" />
-                  {smartlinkUrl ? "Редактировать" : "Создать смартлинк"}
-                </Link>
-              </Button>
-            ) : null}
-          </div>
-        </div>
-      </div>
-
-      <div className="space-y-2">
-        <p className="text-[11px] uppercase tracking-wider text-muted-foreground">Площадки</p>
-        {linkedPlatforms.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Ссылок на площадки пока нет</p>
-        ) : (
-          <div className="flex flex-wrap gap-3">
-            {linkedPlatforms.map((platform) => {
-              const url = platformLinks?.[platform.key]?.trim() || ""
-              return (
-                <a
-                  key={platform.key}
                   href={url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex h-9 w-9 items-center justify-center transition-transform hover:scale-110"
-                  aria-label={platform.label}
-                  title={platform.label}
+                  className="flex min-h-9 items-center gap-2.5 rounded-md px-2 py-1 text-sm hover:bg-muted/30"
                 >
                   <PlatformGlyph platformKey={platform.key} />
+                  <span className="flex-1">{platform.label}</span>
+                  <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
                 </a>
-              )
-            })}
-          </div>
-        )}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        {smartlinkUrl ? (
+          <Button asChild size="sm" variant="ghost">
+            <a href={smartlinkUrl} target="_blank" rel="noopener noreferrer">
+              Открыть смартлинк <ArrowUpRight className="size-3.5" aria-hidden />
+            </a>
+          </Button>
+        ) : null}
+        <Button asChild size="sm" variant={smartlinkSlug || linkedPlatforms.length ? "outline" : "default"}>
+          <Link href={smartlinkEditHref}>
+            <Pencil className="size-3.5" aria-hidden />
+            {smartlinkSlug ? "Редактировать смартлинк" : smartlinkLabel}
+          </Link>
+        </Button>
       </div>
-    </div>
+    </section>
   )
 }

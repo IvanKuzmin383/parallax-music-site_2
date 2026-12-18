@@ -183,7 +183,7 @@ function TrackMetaList({
           </>
         ) : null}
         <MetaRow label="Версия" value={track.trackVersion || null} />
-        <MetaRow label="Жанр" value={track.genre} />
+        {!omitReleaseOverlap ? <MetaRow label="Жанр" value={track.genre} /> : null}
         <MetaRow label="Настроение" value={track.mood || null} />
         <MetaRow label="Инструментал" value={track.isInstrumental} />
         {!track.isInstrumental ? (
@@ -227,7 +227,7 @@ function TrackMetaList({
 
       <MetaSection title="Коды и перенос">
         {!omitReleaseOverlap ? <MetaRow label="UPC" value={track.upc || null} /> : null}
-        <MetaRow label="ISRC" value={track.isrc || null} />
+        {!omitReleaseOverlap ? <MetaRow label="ISRC" value={track.isrc || null} /> : null}
         <MetaRow
           label="Перенос с другого дистрибьютора"
           value={track.transferFromOtherDistributor ? "Да" : null}
@@ -263,15 +263,11 @@ function ReleaseMetaList({
   return (
     <MetaSection title="Релиз">
       <MetaRow label="Лейбл" value={release?.labelName ?? first?.labelName} />
-      <MetaRow label="UPC / EAN" value={release?.upc ?? first?.upc} />
       <MetaRow
         label="Обложка (ИИ)"
         value={coverAi ? COVER_AI_LEVEL_LABELS[coverAi] : null}
       />
       <MetaRow label="Заказана AI-обложка" value={release?.requestAiCover ? "Да" : null} />
-      {first ? (
-        <MetaRow label="Площадки" value={streamingScopeShortLabel(first.streamingScope)} />
-      ) : null}
       <MetaRow label="Треков" value={tracks.length} />
     </MetaSection>
   )
@@ -521,9 +517,11 @@ export function ReleaseTrackListPlayer({
 export function ReleaseInfoButton({
   release,
   tracks,
+  children,
 }: {
   release: Release | null
   tracks: Track[]
+  children: ReactNode
 }) {
   const [open, setOpen] = useState(false)
   const isAlbum =
@@ -535,7 +533,13 @@ export function ReleaseInfoButton({
 
   return (
     <>
-      <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={() => setOpen(true)}>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="h-auto min-h-8 max-w-full gap-1.5 whitespace-normal py-1 text-left"
+        onClick={() => setOpen(true)}
+      >
         <Info className="h-4 w-4" />
         Информация о релизе
       </Button>
@@ -548,6 +552,7 @@ export function ReleaseInfoButton({
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
+            {children}
             <ReleaseMetaList release={release} tracks={tracks} />
             {!isAlbum && tracks[0] ? (
               <TrackMetaList track={tracks[0]} omitReleaseOverlap />

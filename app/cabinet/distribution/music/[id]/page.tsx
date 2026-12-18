@@ -4,19 +4,19 @@ import { use, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import Image from "next/image"
 import { useSearchParams } from "next/navigation"
-import { format } from "date-fns"
+import { format, isValid } from "date-fns"
 import { ru } from "date-fns/locale"
-import { ArrowLeft, Link2, Music } from "lucide-react"
+import { ArrowLeft, Music } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { StatusBadge } from "@/components/cabinet/shared/status-badge"
 import { useCabinetReleases } from "@/lib/cabinet/hooks/use-cabinet-releases"
 import {
-  formatReleaseKindMeta,
   releaseContinueHref,
   releaseContinueLabel,
+  mapReleaseEntityToView,
+  mapTrackToRelease,
 } from "@/lib/cabinet/adapters/map-track-to-release"
-import { formatReleaseRelativeDate } from "@/lib/cabinet/release-presenters"
 import { RELEASE_WORKFLOW_ACTIONS } from "@/lib/cabinet/release-workflow-actions"
 import {
   ModerationNoteAside,
@@ -29,22 +29,13 @@ import {
   hasAiAnalysisText,
 } from "@/components/cabinet/releases/release-ai-analysis"
 import { ReleaseStatusTimeline } from "@/components/cabinet/releases/release-status-timeline"
-import { ReleasePlatformMeta } from "@/components/cabinet/releases/release-platform-meta"
+import { ReleasePlatformMeta, ReleaseTechnicalMetadata } from "@/components/cabinet/releases/release-platform-meta"
 import type { Release } from "@/lib/releases"
 import type { Track } from "@/lib/tracks"
 import { shouldShowModerationNoteToArtist } from "@/lib/moderation-note-history"
 import { streamingScopeShortLabel } from "@/components/streaming-services-field"
 import type { PlatformLinks } from "@/lib/smartlink-platforms"
 import { PLATFORM_LINK_KEYS } from "@/lib/smartlink-platforms"
-import { cn } from "@/lib/utils"
-
-const ACCENT_BG: Record<string, string> = {
-  primary: "from-primary/15 via-transparent to-transparent",
-  violet: "from-violet-500/15 via-transparent to-transparent",
-  blue: "from-blue-500/15 via-transparent to-transparent",
-  amber: "from-amber-500/15 via-transparent to-transparent",
-  emerald: "from-emerald-500/15 via-transparent to-transparent",
-}
 
 export default function ReleaseDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
@@ -160,9 +151,13 @@ export default function ReleaseDetailPage({ params }: { params: Promise<{ id: st
 
   const title = releaseView?.title ?? entityRelease?.title ?? tracks[0]?.trackName ?? "Релиз"
   const artist = releaseView?.artist ?? entityRelease?.artistName ?? tracks[0]?.artistName ?? "-"
-  const statusLabel = releaseView?.status ?? "На модерации"
+  const statusLabel =
+    releaseView?.status ??
+    (entityRelease ? mapReleaseEntityToView(entityRelease, tracks).status : null) ??
+    (tracks[0] ? mapTrackToRelease(tracks[0]).status : "Статус неизвестен")
   const releaseDate = releaseView?.releaseDate ?? entityRelease?.releaseDate ?? tracks[0]?.releaseDate
-  const relativeDate = formatReleaseRelativeDate(releaseDate)
+  const parsedDate = releaseDate ? new Date(releaseDate) : null
+  const dateLabel = parsedDate && isValid(parsedDate) ? format(parsedDate, "d MMMM yyyy", { locale: ru }) : null
   const coverUrl =
     releaseView?.coverUrl ??
     (entityRelease?.coverPath ? `/api/cabinet/releases/${entityRelease.id}/cover` : undefined) ??
@@ -175,16 +170,8 @@ export default function ReleaseDetailPage({ params }: { params: Promise<{ id: st
     releaseView?.format === "album" ||
     entityRelease?.kind === "album" ||
     tracks.length > 1
-  const kindMeta =
-    releaseView != null
-      ? formatReleaseKindMeta(releaseView)
-      : isAlbum
-        ? `Альбом · ${tracks.length}`
-        : "Сингл"
   const audioReleaseId = entityRelease?.id ?? tracks[0]?.releaseId ?? null
-  const pipelineStatus = entityRelease?.status ?? tracks[0]?.status
-  const pipelineCreatedAt = entityRelease?.createdAt ?? tracks[0]?.createdAt
-  const pipelineUpdatedAt = entityRelease?.updatedAt ?? tracks[0]?.updatedAt
+  const pipelineStatus = entityRelease?.status ?? releaseView?.releaseStatus ?? tracks[0]?.status
 
   const upc =
     entityRelease?.upc?.trim() ||
@@ -225,7 +212,7 @@ export default function ReleaseDetailPage({ params }: { params: Promise<{ id: st
   })()
 
   return (
-    <div className="w-full max-w-none space-y-8">
+    <div className="@container w-full max-w-none space-y-8">
       <div className="space-y-3">
         <Button variant="ghost" size="sm" asChild className="-ml-2">
           <Link href="/cabinet/distribution/music">
@@ -234,8 +221,8 @@ export default function ReleaseDetailPage({ params }: { params: Promise<{ id: st
           </Link>
         </Button>
 
-        <section className="grid gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(16rem,0.85fr)] lg:items-start lg:gap-10">
-          <div className="space-y-4 min-w-0">
+        <section className="grid items-start gap-6 @min-[680px]:grid-cols-2 @min-[1080px]:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,1fr)] @min-[1080px]:gap-8">
+          <div className="min-w-0 @min-[680px]:col-span-2 @min-[1080px]:col-span-1">
             <div className="flex flex-row gap-4 sm:gap-6 items-start min-w-0">
               <div className="relative h-28 w-28 min-[380px]:h-36 min-[380px]:w-36 sm:h-48 sm:w-48 md:h-56 md:w-56 shrink-0 overflow-hidden rounded-xl">
                 {coverUrl ? (
@@ -258,42 +245,41 @@ export default function ReleaseDetailPage({ params }: { params: Promise<{ id: st
                   <p className="text-xs sm:text-sm text-muted-foreground uppercase tracking-widest">
                     {isAlbum ? "Альбом" : "Сингл"}
                   </p>
-                  <h1 className="text-xl font-semibold tracking-tight leading-tight min-[380px]:text-2xl sm:text-2xl md:text-3xl">
+                  <h1 className="text-xl font-semibold tracking-tight leading-tight [overflow-wrap:anywhere] min-[380px]:text-2xl md:text-3xl">
                     {title}
                   </h1>
                   <p className="text-base sm:text-lg text-muted-foreground mt-0.5 sm:mt-1">{artist}</p>
                 </div>
-                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                  <StatusBadge status={statusLabel} kind="generic" />
-                  {hasAiAnalysisText(aiAnalysisText) ? (
+                {hasAiAnalysisText(aiAnalysisText) ? (
+                  <div>
                     <AiAnalysisBadge onClick={() => setAiOpen(true)} />
-                  ) : null}
-                  {kindMeta ? (
-                    <span className="rounded-md bg-muted/30 px-2 py-0.5 text-xs text-muted-foreground">
-                      {kindMeta}
-                    </span>
-                  ) : null}
-                </div>
-                {releaseDate ? (
-                  <p className="text-xs sm:text-sm text-muted-foreground">
-                    {format(new Date(releaseDate), "d MMMM yyyy", { locale: ru })}
-                    {relativeDate ? ` · ${relativeDate}` : ""}
-                  </p>
+                  </div>
                 ) : null}
-                <ReleaseInfoButton release={entityRelease} tracks={tracks} />
+                <ReleaseInfoButton release={entityRelease} tracks={tracks}>
+                  <ReleaseTechnicalMetadata upc={upc} isrc={isrc} genre={genre} territory={territory} />
+                </ReleaseInfoButton>
               </div>
             </div>
-            {moderationNote ? <ModerationNoteAside note={moderationNote} /> : null}
           </div>
 
+          <section className="min-w-0 space-y-3">
+            <div className="space-y-1.5 rounded-xl bg-muted/20 p-3">
+              <StatusBadge status={statusLabel} kind="generic" />
+              {dateLabel ? (
+                <p className="text-sm text-foreground/75">
+                  {pipelineStatus === "released" ? "Дата выхода" : "Запланированная дата выхода"} · {dateLabel}
+                </p>
+              ) : null}
+            </div>
+            {moderationNote ? <ModerationNoteAside note={moderationNote} /> : null}
+            <ReleaseStatusTimeline status={pipelineStatus} />
+          </section>
+
           <ReleasePlatformMeta
-            upc={upc}
-            isrc={isrc}
-            genre={genre}
-            territory={territory}
             smartlinkSlug={smartlinkSlug}
             platformLinks={platformLinks}
             smartlinkEditHref={`/cabinet/distribution/music/${id}/smartlink`}
+            smartlinkLabel={canPromoSmartlink ? "Создать промо-смартлинк" : "Создать смартлинк"}
           />
         </section>
 
@@ -306,13 +292,6 @@ export default function ReleaseDetailPage({ params }: { params: Promise<{ id: st
           />
         ) : null}
 
-        <ReleaseStatusTimeline
-          status={pipelineStatus}
-          createdAt={pipelineCreatedAt}
-          updatedAt={pipelineUpdatedAt}
-          releaseDate={releaseDate}
-          className="pt-2 sm:pt-4"
-        />
       </div>
 
       {tracks.length > 0 ? (
@@ -327,59 +306,18 @@ export default function ReleaseDetailPage({ params }: { params: Promise<{ id: st
       ) : null}
 
       <section className="space-y-4">
-        <div>
-          <h2 className="text-xl font-semibold">Что можно сделать?</h2>
-          <p className="text-sm text-muted-foreground">
-            Следующие шаги для релиза "{title}" - продвижение, оформление и инструменты
-          </p>
-        </div>
+        <h2 className="text-xl font-semibold">Продвижение и инструменты</h2>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          <Link
-            href={`/cabinet/distribution/music/${id}/smartlink`}
-            className="group relative overflow-hidden rounded-xl bg-muted/15 p-4 transition-colors hover:bg-muted/25"
-          >
-            <div
-              className={cn(
-                "absolute inset-0 bg-gradient-to-br opacity-70 group-hover:opacity-100 transition-opacity",
-                ACCENT_BG.primary,
-              )}
-            />
-            <div className="relative flex gap-3 items-start">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-muted/30">
-                <Link2 className="h-5 w-5 text-primary" />
-              </div>
-              <div>
-                <p className="font-medium">
-                  {canPromoSmartlink ? "Промо-смартлинк" : "Смартлинк"}
-                </p>
-                <p className="text-sm text-muted-foreground mt-0.5">
-                  {canPromoSmartlink
-                    ? "Открыть публичную страницу до релиза и оформить ссылки"
-                    : "Оформить страницу релиза и получить ссылку для фанатов"}
-                </p>
-              </div>
-            </div>
-          </Link>
           {RELEASE_WORKFLOW_ACTIONS.map((action) => (
             <Link
               key={action.id}
               href={action.href}
-              className="group relative overflow-hidden rounded-xl bg-muted/15 p-4 transition-colors hover:bg-muted/25"
+              className="flex items-start gap-3 rounded-xl bg-muted/15 p-4 transition-colors hover:bg-muted/25"
             >
-              <div
-                className={cn(
-                  "absolute inset-0 bg-gradient-to-br opacity-70 group-hover:opacity-100 transition-opacity",
-                  ACCENT_BG[action.accent],
-                )}
-              />
-              <div className="relative flex gap-3 items-start">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-muted/30">
-                  <action.icon className="h-5 w-5 text-primary" />
-                </div>
-                <div>
-                  <p className="font-medium">{action.label}</p>
-                  <p className="text-sm text-muted-foreground mt-0.5">{action.description}</p>
-                </div>
+              <action.icon className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />
+              <div>
+                <p className="font-medium">{action.label}</p>
+                <p className="text-sm text-muted-foreground mt-0.5">{action.description}</p>
               </div>
             </Link>
           ))}
