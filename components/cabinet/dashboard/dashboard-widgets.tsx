@@ -380,7 +380,10 @@ export function DashboardStatsPanel() {
             <Spinner className="h-6 w-6" />
           </div>
         ) : (
-          <ChartContainer config={chartConfig} className="h-[220px] w-full aspect-auto">
+          <ChartContainer
+            config={chartConfig}
+            className="h-[220px] w-full aspect-auto [&_.recharts-cartesian-axis-tick_text]:fill-foreground/75!"
+          >
             <AreaChart data={chartData} margin={CABINET_CHART_MARGIN}>
               <defs>
                 <CabinetAreaGradient id="dashPlaysFill" color="var(--color-plays)" />
@@ -526,13 +529,7 @@ export function DashboardNextRelease({ release }: { release: ReleaseView | null 
               className="border-white/15 text-[10px] backdrop-blur-sm"
             />
             <p className="text-sm text-white/80">
-              {dateLabel
-                ? days != null && days > 0
-                  ? `${dateLabel} · через ${days} ${pluralDays(days)}`
-                  : days === 0
-                    ? `${dateLabel} · сегодня`
-                    : dateLabel
-                : "Дата выхода не указана"}
+              {dateLabel || "Дата выхода не указана"}
             </p>
             <span className="inline-flex items-center gap-1 text-sm font-semibold">
               {actionLabel}
@@ -655,12 +652,12 @@ function DashboardTaskRow({
                 {release.title || "Без названия"}
               </Link>
             )}
-            <span className="text-xs text-muted-foreground">{kindShort(release)}</span>
+            <span className="text-xs text-foreground/75">{kindShort(release)}</span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge status={release.status} kind="generic" withIcon className="text-[10px]" />
           </div>
-          <p className="text-xs text-muted-foreground line-clamp-1">{releaseStatusHint(release)}</p>
+          <p className="text-xs text-foreground/75 line-clamp-1">{releaseStatusHint(release)}</p>
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-1 self-end sm:self-center">
@@ -858,7 +855,7 @@ export function DashboardReleaseCalendar({ releases }: { releases: ReleaseView[]
         </div>
       </div>
 
-      <div className="mt-4 grid grid-cols-7 gap-1 text-center text-[11px] uppercase tracking-wide text-muted-foreground">
+        <div className="mt-4 grid grid-cols-7 gap-1 text-center text-[11px] uppercase tracking-wide text-foreground/75">
         {weekdays.map((d) => (
           <div key={d} className="py-1">
             {d}
@@ -883,7 +880,7 @@ export function DashboardReleaseCalendar({ releases }: { releases: ReleaseView[]
           const cell = (
             <div
               className={cn(
-                "relative flex aspect-square flex-col items-center justify-center overflow-hidden rounded-lg p-1 text-xs",
+                "relative flex aspect-square flex-col items-center justify-center overflow-hidden rounded-lg p-1 text-xs xl:aspect-auto xl:h-16",
                 inMonth ? "bg-muted/15" : "opacity-35",
                 today && "ring-1 ring-primary/50",
                 items.length > 0 && "bg-muted/30",
@@ -893,17 +890,17 @@ export function DashboardReleaseCalendar({ releases }: { releases: ReleaseView[]
               <span
                 className={cn(
                   "absolute right-1 top-0.5 z-[1] tabular-nums drop-shadow-sm",
-                  today ? "font-semibold text-primary" : "text-muted-foreground"
+                  today ? "font-semibold text-primary" : "text-foreground/75"
                 )}
               >
                 {format(day, "d")}
               </span>
               {cover ? (
-                <span className="relative h-[78%] w-[78%] overflow-hidden rounded-md">
+                <span className="relative h-[78%] w-[78%] overflow-hidden rounded-md xl:aspect-square xl:w-auto">
                   <Image src={cover} alt="" fill className="object-cover" unoptimized sizes="72px" />
                 </span>
               ) : items.length > 0 ? (
-                <span className="flex h-[78%] w-[78%] items-center justify-center rounded-md bg-primary/20">
+                <span className="flex h-[78%] w-[78%] items-center justify-center rounded-md bg-primary/20 xl:aspect-square xl:w-auto">
                   <Music className="h-5 w-5 text-primary" />
                 </span>
               ) : null}
