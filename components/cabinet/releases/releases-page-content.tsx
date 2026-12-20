@@ -384,6 +384,7 @@ export function MusicReleasesPageContent() {
                 <section key={group.artist} className="space-y-2.5">
                   <h2 className="flex items-baseline gap-2 text-base font-semibold tracking-tight text-foreground">
                     <span>{group.artist}</span>
+                    <span aria-hidden="true" className="text-sm text-muted-foreground">·</span>
                     <span className="text-sm font-normal tabular-nums text-foreground/65">
                       {group.items.length}{" "}
                       {group.items.length === 1

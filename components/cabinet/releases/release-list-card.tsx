@@ -66,17 +66,15 @@ export function ReleaseListColumnHeader() {
     <div
       aria-hidden
       className={cn(
-        "cabinet-table-heading hidden gap-x-3 px-3 @min-[980px]:grid",
+        "cabinet-table-heading hidden gap-x-3 border-b border-border/50 px-3 pb-2 @min-[980px]:grid",
         RELEASE_LIST_COLUMNS,
       )}
     >
-      <span>Обложка</span>
-      <span>Название</span>
+      <span className="col-span-2">Релиз</span>
       <span>Артист</span>
       <span>UPC</span>
       <span>Статус</span>
       <span>Дата релиза</span>
-      <span className="text-right">Действия</span>
     </div>
   )
 }
@@ -409,7 +407,11 @@ export function ReleaseListCard({
       </div>
 
       {!tile ? (
-        <div className="pointer-events-none z-20 col-start-2 flex min-w-0 flex-wrap items-center justify-end gap-1.5 @min-[980px]:col-auto @min-[980px]:grid @min-[980px]:grid-cols-[repeat(3,2rem)] [&_a]:pointer-events-auto [&_button]:pointer-events-auto">
+        <div
+          role="group"
+          aria-label="Действия с релизом"
+          className="pointer-events-none z-20 col-start-2 flex min-w-0 flex-wrap items-center justify-end gap-1.5 @min-[980px]:col-auto @min-[980px]:grid @min-[980px]:grid-cols-[repeat(3,2rem)] [&_a]:pointer-events-auto [&_button]:pointer-events-auto"
+        >
           {showWizardCta ? (
             <Button
               type="button"
