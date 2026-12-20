@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import Link from "next/link"
 import Image from "next/image"
 import { useRouter } from "next/navigation"
@@ -56,25 +56,26 @@ import { ReleaseRecallDialog } from "@/components/cabinet/releases/release-recal
 export type ReleaseListLayout = "list" | "grid"
 
 const RELEASE_LIST_COLUMNS =
-  "@min-[980px]:grid-cols-[4rem_minmax(0,1.35fr)_minmax(0,1fr)_minmax(7.5rem,0.65fr)_minmax(10.5rem,0.85fr)_minmax(6rem,0.6fr)_6.75rem]"
+  "@min-[980px]:grid-cols-[4rem_minmax(0,1.65fr)_minmax(8rem,0.65fr)_minmax(11rem,0.85fr)_minmax(7rem,0.6fr)_6.75rem]"
 const COVER_ACTION_CLASS =
   "absolute z-20 bg-zinc-900/85 text-white/90 ring-1 ring-inset ring-white/20 backdrop-blur-md hover:bg-zinc-800/95 hover:text-white focus-visible:ring-white"
 const LIST_ACTION_CLASS = "bg-muted/45 text-foreground/85 hover:bg-muted/85 hover:text-foreground"
 
-export function ReleaseListColumnHeader() {
+export function ReleaseListColumnHeader({ groupTitle }: { groupTitle?: ReactNode }) {
   return (
     <div
-      aria-hidden
       className={cn(
-        "cabinet-table-heading hidden gap-x-3 border-b border-border/50 px-3 pb-2 @min-[980px]:grid",
+        "gap-x-3 @min-[980px]:grid @min-[980px]:items-baseline @min-[980px]:border-b @min-[980px]:border-border/50 @min-[980px]:px-3 @min-[980px]:pb-2",
+        !groupTitle && "hidden",
         RELEASE_LIST_COLUMNS,
       )}
     >
-      <span className="col-span-2">Релиз</span>
-      <span>Артист</span>
-      <span>UPC</span>
-      <span>Статус</span>
-      <span>Дата релиза</span>
+      <div className="col-span-2 min-w-0">
+        {groupTitle ?? <span aria-hidden className="cabinet-table-heading">Релиз</span>}
+      </div>
+      <span aria-hidden className="cabinet-table-heading hidden @min-[980px]:block">UPC</span>
+      <span aria-hidden className="cabinet-table-heading hidden @min-[980px]:block">Статус</span>
+      <span aria-hidden className="cabinet-table-heading hidden @min-[980px]:block">Дата релиза</span>
     </div>
   )
 }
@@ -139,12 +140,14 @@ function CoverFallback() {
 export function ReleaseListCard({
   release,
   layout,
+  groupedByArtist = false,
   menuOpen,
   onMenuOpenChange,
   onDeleted,
 }: {
   release: ReleaseView
   layout: ReleaseListLayout
+  groupedByArtist?: boolean
   menuOpen: boolean
   onMenuOpenChange: (open: boolean) => void
   onDeleted?: () => void
@@ -373,7 +376,7 @@ export function ReleaseListCard({
         <p className="truncate text-sm font-semibold leading-tight" title={title}>
           {title}
         </p>
-        <p className={cn("mt-1 truncate text-xs text-foreground/75", !tile && "@min-[980px]:hidden")} title={artist}>
+        <p className={cn("mt-1 truncate text-xs text-foreground/75", groupedByArtist && "@min-[980px]:hidden")} title={artist}>
           {artist}
         </p>
         {!tile && kindMeta ? (
@@ -382,15 +385,10 @@ export function ReleaseListCard({
       </div>
 
       {!tile ? (
-        <>
-          <p className="hidden truncate text-sm text-foreground/80 @min-[980px]:block" title={artist}>
-            <span className="sr-only">Артист </span>{artist}
-          </p>
-          <p className="hidden truncate text-sm tabular-nums text-foreground/80 @min-[980px]:block" title={release.upc}>
-            <span className="sr-only">UPC </span>{release.upc || "—"}
-          </p>
-        </>
-    ) : null}
+        <p className="hidden truncate text-sm tabular-nums text-foreground/80 @min-[980px]:block" title={release.upc}>
+          <span className="sr-only">UPC </span>{release.upc || "—"}
+        </p>
+      ) : null}
 
       <div className={cn(
         "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1",

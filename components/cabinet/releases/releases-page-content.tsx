@@ -70,12 +70,14 @@ const RELEASE_LAYOUT_STORAGE_KEY = "cabinet.release-layout"
 function ReleaseCards({
   releases,
   layout,
+  groupedByArtist = false,
   activeMenuId,
   onMenuOpenChange,
   onDeleted,
 }: {
   releases: ReleaseView[]
   layout: ReleaseListLayout
+  groupedByArtist?: boolean
   activeMenuId: string | null
   onMenuOpenChange: (releaseId: string, open: boolean) => void
   onDeleted: () => void
@@ -89,6 +91,7 @@ function ReleaseCards({
           key={release.id}
           release={release}
           layout={layout}
+          groupedByArtist={groupedByArtist}
           menuOpen={activeMenuId === release.id}
           onMenuOpenChange={(open) => onMenuOpenChange(release.id, open)}
           onDeleted={onDeleted}
@@ -377,26 +380,28 @@ export function MusicReleasesPageContent() {
         />
       ) : (
         <div className="space-y-3">
-          {layout === "list" ? <ReleaseListColumnHeader /> : null}
           {layout === "list" && groupedForAllArtists ? (
             <div className="space-y-7">
               {groupedForAllArtists.map((group) => (
                 <section key={group.artist} className="space-y-2.5">
-                  <h2 className="flex items-baseline gap-2 text-base font-semibold tracking-tight text-foreground">
-                    <span>{group.artist}</span>
-                    <span aria-hidden="true" className="text-sm text-muted-foreground">·</span>
-                    <span className="text-sm font-normal tabular-nums text-foreground/65">
-                      {group.items.length}{" "}
-                      {group.items.length === 1
-                        ? "релиз"
-                        : group.items.length < 5
-                          ? "релиза"
-                          : "релизов"}
-                    </span>
-                  </h2>
+                  <ReleaseListColumnHeader groupTitle={
+                    <h2 className="flex flex-wrap items-baseline gap-x-2 text-base font-semibold tracking-tight text-foreground">
+                      <span>{group.artist}</span>
+                      <span aria-hidden="true" className="text-sm text-muted-foreground">·</span>
+                      <span className="text-sm font-normal tabular-nums text-foreground/65">
+                        {group.items.length}{" "}
+                        {group.items.length === 1
+                          ? "релиз"
+                          : group.items.length < 5
+                            ? "релиза"
+                            : "релизов"}
+                      </span>
+                    </h2>
+                  } />
                   <ReleaseCards
                     releases={group.items}
                     layout={layout}
+                    groupedByArtist
                     activeMenuId={activeMenuId}
                     onMenuOpenChange={changeReleaseMenu}
                     onDeleted={reload}
@@ -405,13 +410,16 @@ export function MusicReleasesPageContent() {
               ))}
             </div>
           ) : (
-            <ReleaseCards
-              releases={filtered}
-              layout={layout}
-              activeMenuId={activeMenuId}
-              onMenuOpenChange={changeReleaseMenu}
-              onDeleted={reload}
-            />
+            <>
+              {layout === "list" ? <ReleaseListColumnHeader /> : null}
+              <ReleaseCards
+                releases={filtered}
+                layout={layout}
+                activeMenuId={activeMenuId}
+                onMenuOpenChange={changeReleaseMenu}
+                onDeleted={reload}
+              />
+            </>
           )}
         </div>
       )}
