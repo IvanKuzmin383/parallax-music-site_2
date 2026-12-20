@@ -1,5 +1,6 @@
 "use client"
 
+import { cabinetPageTitleClass } from "@/components/cabinet/shared/page-header"
 import { useCallback, useEffect, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Gift } from "lucide-react"
@@ -51,12 +52,12 @@ export default function CabinetSettingsPage() {
         }}
       >
         <div className="mb-5 flex flex-col gap-3 sm:mb-6 sm:flex-row sm:items-center sm:gap-4">
-          <h1 className="shrink-0 text-xl font-semibold tracking-tight md:text-2xl md:leading-tight">
+          <h1 className={`shrink-0 ${cabinetPageTitleClass}`}>
             {tab === "achievements" ? "Достижения и бонусы" : "Настройки"}
           </h1>
 
           <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-            <TabsList className="grid w-full grid-cols-2 sm:grid-cols-4 sm:w-auto sm:min-w-[28rem]">
+            <TabsList aria-label="Разделы настроек" className="cabinet-section-tabs grid w-full grid-cols-2 sm:w-fit sm:grid-cols-4">
               <TabsTrigger value="profile">Профиль</TabsTrigger>
               <TabsTrigger value="security">Безопасность</TabsTrigger>
               <TabsTrigger value="notifications">Уведомления</TabsTrigger>

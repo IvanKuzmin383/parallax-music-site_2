@@ -1,5 +1,6 @@
 "use client"
 
+import { cabinetPageTitleClass } from "@/components/cabinet/shared/page-header"
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
@@ -94,12 +95,12 @@ function CabinetPublickaPageInner() {
     <div className="w-full max-w-none space-y-6">
       <div className="space-y-3">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <h1 className="text-2xl font-bold tracking-tight md:text-3xl">Музыка для бизнеса</h1>
+          <h1 className={cabinetPageTitleClass}>Музыка для бизнеса</h1>
           <div className="flex flex-wrap items-center gap-2 shrink-0 self-start">
             <BusinessMusicOrderDialog onPaidFromBalance={() => void loadData()} />
             <Button variant="outline" asChild>
               <Link href="/cabinet/music-stats?tab=publicka">
-                <BarChart3 className="h-4 w-4 mr-2" />
+                <BarChart3 className="size-4" />
                 Статистика
               </Link>
             </Button>

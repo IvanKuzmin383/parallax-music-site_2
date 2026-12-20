@@ -5,6 +5,7 @@ import Link from "next/link"
 import { toast } from "sonner"
 import { Send } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
 import {
   Dialog,
   DialogContent,
@@ -137,7 +138,7 @@ export function BusinessMusicOrderDialog({
       }}
     >
       <DialogTrigger asChild>
-        <Button variant={triggerVariant} className={triggerClassName}>
+        <Button variant={triggerVariant} className={cn("shadow-none hover:shadow-none", triggerClassName)}>
           <Send className="h-4 w-4 mr-2" />
           {triggerLabel}
         </Button>

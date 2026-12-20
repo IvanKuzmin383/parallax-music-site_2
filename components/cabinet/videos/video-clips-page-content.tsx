@@ -1,5 +1,6 @@
 "use client"
 
+import { cabinetPageTitleClass } from "@/components/cabinet/shared/page-header"
 import { Suspense, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { ExternalLink, Film, MessageSquareText, Search, Upload } from "lucide-react"
@@ -204,7 +205,7 @@ export function VideoClipsPageContent() {
     <div className="w-full max-w-none space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 flex-wrap items-center gap-3">
-          <h1 className="text-xl font-semibold tracking-tight leading-none md:text-2xl">
+          <h1 className={cabinetPageTitleClass}>
             Дистрибуция
           </h1>
           <DistributionSectionTabs active="videos" />

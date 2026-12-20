@@ -431,10 +431,10 @@ export default function FinanceBalancePage() {
             icon={Receipt}
           />
         ) : (
-          <div className="cabinet-scroll max-h-[min(28rem,55vh)] overflow-auto overscroll-contain rounded-xl bg-muted/15">
-            <table className="w-full min-w-[28rem] text-sm">
+          <div className="cabinet-scroll max-h-[min(28rem,55vh)] overflow-auto overscroll-contain cabinet-panel rounded-xl">
+            <table className="cabinet-table w-full min-w-[28rem] text-sm">
               <thead className="sticky top-0 z-10 bg-sidebar">
-                <tr className="border-b border-border/40 bg-muted/20 text-left text-muted-foreground">
+                <tr className="border-b border-border/40 text-left text-muted-foreground">
                   <th className="px-4 py-3 font-medium">Дата</th>
                   <th className="px-4 py-3 font-medium">Операция</th>
                   <th className="px-4 py-3 font-medium text-right">Сумма</th>
@@ -450,7 +450,7 @@ export default function FinanceBalancePage() {
                         : t.amount
                   return (
                     <tr key={t.id} className="border-b border-border last:border-0">
-                      <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
+                      <td className="whitespace-nowrap px-4 py-3 tabular-nums text-muted-foreground">
                         {(() => {
                           try {
                             return format(new Date(t.createdAt), "d MMM yyyy, HH:mm", {

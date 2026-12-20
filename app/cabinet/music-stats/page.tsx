@@ -1,5 +1,6 @@
 "use client"
 
+import { cabinetPageTitleClass } from "@/components/cabinet/shared/page-header"
 import { Suspense, useEffect, useMemo, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { format } from "date-fns"
@@ -693,8 +694,8 @@ function CabinetMusicStatsPageContent() {
 
   return (
     <div className="@container space-y-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-xl font-semibold tracking-tight md:text-2xl">Статистика</h1>
+        <div className="mb-6 flex flex-wrap items-center gap-3">
+          <h1 className={cabinetPageTitleClass}>Статистика</h1>
           <StatsSectionTabs active="streaming" />
         </div>
 
@@ -724,27 +725,30 @@ function CabinetMusicStatsPageContent() {
                   />
                 </div>
 
-                <Button
-                  variant={periodFilter === "week" ? "default" : "ghost"}
-                  className={periodFilter === "week" ? undefined : "border-0 bg-muted/25 hover:bg-muted/40"}
+                <button
+                  type="button"
+                  aria-pressed={periodFilter === "week"}
+                  className="cabinet-filter"
                   onClick={() => setPeriodFilter("week")}
                 >
                   Неделя
-                </Button>
-                <Button
-                  variant={periodFilter === "month" ? "default" : "ghost"}
-                  className={periodFilter === "month" ? undefined : "border-0 bg-muted/25 hover:bg-muted/40"}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={periodFilter === "month"}
+                  className="cabinet-filter"
                   onClick={() => setPeriodFilter("month")}
                 >
                   Месяц
-                </Button>
-                <Button
-                  variant={periodFilter === "quarter" ? "default" : "ghost"}
-                  className={periodFilter === "quarter" ? undefined : "border-0 bg-muted/25 hover:bg-muted/40"}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={periodFilter === "quarter"}
+                  className="cabinet-filter"
                   onClick={() => setPeriodFilter("quarter")}
                 >
                   Квартал
-                </Button>
+                </button>
 
               </div>
 

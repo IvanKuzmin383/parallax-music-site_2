@@ -101,13 +101,13 @@ export default function ReferralsPage() {
       </div>
 
       <div className="space-y-2">
-        <p className="text-sm font-medium">Рефералы</p>
-        <Table>
+        <h2 className="text-lg font-semibold">Рефералы</h2>
+        <Table className="cabinet-table">
           <TableHeader>
             <TableRow className="border-border/50 hover:bg-transparent">
               <TableHead className="h-8">Пользователь</TableHead>
               <TableHead className="h-8">Регистрация</TableHead>
-              <TableHead className="h-8">Бонус</TableHead>
+              <TableHead className="h-8 text-right">Бонус</TableHead>
               <TableHead className="h-8">Статус</TableHead>
             </TableRow>
           </TableHeader>
@@ -124,10 +124,10 @@ export default function ReferralsPage() {
                   <TableCell className="text-sm">
                     {row.artistName || row.emailMasked}
                   </TableCell>
-                  <TableCell className="text-sm text-muted-foreground">
+                  <TableCell className="text-sm tabular-nums text-muted-foreground">
                     {new Date(row.registeredAt).toLocaleDateString("ru-RU")}
                   </TableCell>
-                  <TableCell className="text-sm tabular-nums">
+                  <TableCell className="text-right text-sm tabular-nums">
                     {row.rewardedRub != null
                       ? `${row.rewardedRub.toLocaleString("ru-RU")} ₽`
                       : "—"}

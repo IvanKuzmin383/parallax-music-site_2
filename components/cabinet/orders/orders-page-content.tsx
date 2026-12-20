@@ -45,17 +45,15 @@ export function OrdersPageContent() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap gap-2">
           {FILTERS.map((f) => (
-            <Button
+            <button
               key={f.key}
-              size="sm"
-              variant={filter === f.key ? "default" : "ghost"}
-              className={
-                filter === f.key ? undefined : "border-0 bg-muted/25 hover:bg-muted/40"
-              }
+              type="button"
+              aria-pressed={filter === f.key}
+              className="cabinet-filter"
               onClick={() => setFilter(f.key)}
             >
               {f.label}
-            </Button>
+            </button>
           ))}
         </div>
         <div className="relative w-full sm:w-[16rem] sm:shrink-0">
@@ -101,16 +99,16 @@ export function OrdersPageContent() {
         <>
           <div className="hidden md:block">
             <Card className="border-0 shadow-none">
-              <Table>
+              <Table className="cabinet-table cabinet-orders-table">
                 <TableHeader>
                   <TableRow>
                     <TableHead>ID</TableHead>
                     <TableHead>Услуга</TableHead>
                     <TableHead>Категория</TableHead>
                     <TableHead>Дата</TableHead>
-                    <TableHead>Стоимость</TableHead>
+                    <TableHead className="text-right">Стоимость</TableHead>
                     <TableHead>Статус</TableHead>
-                    <TableHead />
+                    <TableHead className="text-right"><span className="sr-only">Действия</span></TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -141,10 +139,10 @@ export function OrdersPageContent() {
                         </div>
                       </TableCell>
                       <TableCell className="capitalize">{order.category}</TableCell>
-                      <TableCell>
+                      <TableCell className="tabular-nums text-muted-foreground">
                         {format(new Date(order.createdAt), "d MMM yyyy", { locale: ru })}
                       </TableCell>
-                      <TableCell>{order.amount.toLocaleString("ru-RU")} ₽</TableCell>
+                      <TableCell className="text-right tabular-nums">{order.amount.toLocaleString("ru-RU")} ₽</TableCell>
                       <TableCell>
                         <StatusBadge status={order.status} />
                       </TableCell>

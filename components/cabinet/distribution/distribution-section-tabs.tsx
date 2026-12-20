@@ -2,7 +2,6 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { cn } from "@/lib/utils"
 
 const TABS = [
   { id: "releases", label: "Релизы", href: "/cabinet/distribution/music" },
@@ -27,24 +26,20 @@ export function DistributionSectionTabs({ active }: { active?: DistributionTabId
   const current = active ?? resolveDistributionTab(pathname)
 
   return (
-    <div className="flex h-9 w-fit shrink-0 items-center gap-0.5 rounded-full bg-muted/25 p-0.5">
+    <nav aria-label="Подразделы дистрибуции" className="cabinet-section-tabs">
       {TABS.map((tab) => {
         const isActive = current === tab.id
         return (
           <Link
             key={tab.id}
             href={tab.href}
-            className={cn(
-              "inline-flex h-full items-center rounded-full px-3 text-sm font-medium leading-none transition-colors",
-              isActive
-                ? "bg-primary text-primary-foreground"
-                : "text-muted-foreground hover:bg-muted/40 hover:text-foreground",
-            )}
+            aria-current={isActive ? "page" : undefined}
+            className="cabinet-section-tab"
           >
             {tab.label}
           </Link>
         )
       })}
-    </div>
+    </nav>
   )
 }

@@ -1,5 +1,6 @@
 "use client"
 
+import { cabinetPageTitleClass } from "@/components/cabinet/shared/page-header"
 import { useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { LayoutGrid, List, Music, Search, Upload } from "lucide-react"
@@ -51,17 +52,6 @@ const STAT_LABELS: Record<ReleaseFilterKey, string> = {
   rejected: "Отклонённые",
 }
 
-const STAT_ACTIVE_ACCENT: Record<ReleaseFilterKey, string> = {
-  all: "bg-primary/20 ring-1 ring-primary/35",
-  draft: "bg-muted/50 ring-1 ring-border/60",
-  awaiting_payment: "bg-amber-500/15 ring-1 ring-amber-500/35",
-  upload_pending: "bg-amber-500/15 ring-1 ring-amber-500/35",
-  on_moderation: "bg-blue-500/15 ring-1 ring-blue-500/35",
-  on_platforms: "bg-violet-500/15 ring-1 ring-violet-500/35",
-  released: "bg-emerald-500/15 ring-1 ring-emerald-500/35",
-  rejected: "bg-zinc-500/15 ring-1 ring-zinc-500/35",
-}
-
 const COUNT_ACTIVE_TONE: Record<ReleaseFilterKey, string> = {
   all: "text-primary",
   draft: "text-foreground",
@@ -80,10 +70,14 @@ const RELEASE_LAYOUT_STORAGE_KEY = "cabinet.release-layout"
 function ReleaseCards({
   releases,
   layout,
+  activeMenuId,
+  onMenuOpenChange,
   onDeleted,
 }: {
   releases: ReleaseView[]
   layout: ReleaseListLayout
+  activeMenuId: string | null
+  onMenuOpenChange: (releaseId: string, open: boolean) => void
   onDeleted: () => void
 }) {
   return (
@@ -91,7 +85,14 @@ function ReleaseCards({
       ? "grid grid-cols-2 gap-3 @min-[520px]:grid-cols-3 @min-[720px]:grid-cols-4 @min-[940px]:grid-cols-5 @min-[1160px]:grid-cols-6"
       : "space-y-1.5"}>
       {releases.map((release) => (
-        <ReleaseListCard key={release.id} release={release} layout={layout} onDeleted={onDeleted} />
+        <ReleaseListCard
+          key={release.id}
+          release={release}
+          layout={layout}
+          menuOpen={activeMenuId === release.id}
+          onMenuOpenChange={(open) => onMenuOpenChange(release.id, open)}
+          onDeleted={onDeleted}
+        />
       ))}
     </div>
   )
@@ -169,6 +170,11 @@ export function MusicReleasesPageContent() {
   const [query, setQuery] = useState("")
   const [sort, setSort] = useState<SortKey>("newest")
   const [layout, setLayout] = useState<ReleaseListLayout>("list")
+  const [activeMenuId, setActiveMenuId] = useState<string | null>(null)
+
+  const changeReleaseMenu = (releaseId: string, open: boolean) => {
+    setActiveMenuId((current) => open ? releaseId : current === releaseId ? null : current)
+  }
 
   useEffect(() => {
     try {
@@ -180,6 +186,7 @@ export function MusicReleasesPageContent() {
 
   const changeLayout = (value: string) => {
     if (value !== "list" && value !== "grid") return
+    setActiveMenuId(null)
     setLayout(value)
     try {
       localStorage.setItem(RELEASE_LAYOUT_STORAGE_KEY, value)
@@ -248,7 +255,7 @@ export function MusicReleasesPageContent() {
     <div className="@container w-full max-w-none space-y-4">
       <div className="flex flex-col gap-3 @min-[850px]:flex-row @min-[850px]:items-center @min-[850px]:justify-between">
         <div className="flex min-w-0 flex-wrap items-center gap-3">
-          <h1 className="text-xl font-semibold tracking-tight leading-none md:text-2xl">
+          <h1 className={cabinetPageTitleClass}>
             Дистрибуция
           </h1>
           <DistributionSectionTabs active="releases" />
@@ -303,14 +310,8 @@ export function MusicReleasesPageContent() {
                 key={`stat-${f.key}`}
                 type="button"
                 onClick={() => setFilter(f.key)}
-                className={cn(
-                  "inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-left text-sm transition-colors",
-                  active
-                    ? cn("text-foreground", STAT_ACTIVE_ACCENT[f.key])
-                    : isZero
-                      ? "text-muted-foreground/45 hover:bg-muted/20 hover:text-muted-foreground/70"
-                      : "text-foreground/75 hover:bg-muted/30 hover:text-foreground",
-                )}
+                aria-pressed={active}
+                className="cabinet-filter"
               >
                 <span
                   className={cn(
@@ -318,7 +319,7 @@ export function MusicReleasesPageContent() {
                     active
                       ? COUNT_ACTIVE_TONE[f.key]
                       : isZero
-                        ? "text-muted-foreground/40"
+                        ? "text-muted-foreground"
                         : "text-foreground/90",
                   )}
                 >
@@ -392,12 +393,24 @@ export function MusicReleasesPageContent() {
                           : "релизов"}
                     </span>
                   </h2>
-                  <ReleaseCards releases={group.items} layout={layout} onDeleted={reload} />
+                  <ReleaseCards
+                    releases={group.items}
+                    layout={layout}
+                    activeMenuId={activeMenuId}
+                    onMenuOpenChange={changeReleaseMenu}
+                    onDeleted={reload}
+                  />
                 </section>
               ))}
             </div>
           ) : (
-            <ReleaseCards releases={filtered} layout={layout} onDeleted={reload} />
+            <ReleaseCards
+              releases={filtered}
+              layout={layout}
+              activeMenuId={activeMenuId}
+              onMenuOpenChange={changeReleaseMenu}
+              onDeleted={reload}
+            />
           )}
         </div>
       )}

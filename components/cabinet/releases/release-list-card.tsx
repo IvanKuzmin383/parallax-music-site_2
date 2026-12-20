@@ -66,7 +66,7 @@ export function ReleaseListColumnHeader() {
     <div
       aria-hidden
       className={cn(
-        "hidden gap-x-3 px-3 text-xs font-medium text-muted-foreground @min-[980px]:grid",
+        "cabinet-table-heading hidden gap-x-3 px-3 @min-[980px]:grid",
         RELEASE_LIST_COLUMNS,
       )}
     >
@@ -141,10 +141,14 @@ function CoverFallback() {
 export function ReleaseListCard({
   release,
   layout,
+  menuOpen,
+  onMenuOpenChange,
   onDeleted,
 }: {
   release: ReleaseView
   layout: ReleaseListLayout
+  menuOpen: boolean
+  onMenuOpenChange: (open: boolean) => void
   onDeleted?: () => void
 }) {
   const kindMeta = formatReleaseKindMeta(release)
@@ -261,7 +265,7 @@ export function ReleaseListCard({
 
   const cardTargetClass = "absolute inset-0 z-10 rounded-xl focus-visible:outline-2 focus-visible:outline-ring"
   const releaseMenu = hasMenu ? (
-    <DropdownMenu>
+    <DropdownMenu modal={false} open={menuOpen} onOpenChange={onMenuOpenChange}>
       <DropdownMenuTrigger asChild>
         <Button
           type="button"
@@ -274,7 +278,7 @@ export function ReleaseListCard({
           <MoreHorizontal className="h-4 w-4" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-48">
+      <DropdownMenuContent align="end" className="w-48 data-[state=closed]:hidden">
         {canRecall ? (
           <DropdownMenuItem
             onSelect={() => setRecallConfirmOpen(true)}
@@ -332,8 +336,9 @@ export function ReleaseListCard({
 
   return (
     <article
+      data-interactive
       className={cn(
-        "relative min-w-0 rounded-xl bg-muted/15 transition-colors hover:bg-muted/25",
+        "cabinet-panel relative min-w-0 rounded-xl transition-colors",
         tile
           ? "flex h-full flex-col gap-2 p-2.5"
           : cn("grid grid-cols-[3.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 p-3", RELEASE_LIST_COLUMNS),

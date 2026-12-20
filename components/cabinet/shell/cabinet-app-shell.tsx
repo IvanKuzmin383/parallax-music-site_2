@@ -16,7 +16,7 @@ export function CabinetAppShell({ children }: CabinetAppShellProps) {
       <CabinetSidebar />
       <SidebarInset className="cabinet-shell-main max-h-svh min-h-0 overflow-hidden bg-transparent">
         <CabinetTopbar />
-        <main className="relative min-h-0 min-w-0 w-full flex-1 overflow-y-auto overflow-x-hidden px-3 py-4 sm:px-4 md:px-6 md:py-6">
+        <main className="relative min-h-0 min-w-0 w-full flex-1 overflow-y-auto overflow-x-hidden px-3 py-4 sm:px-4 md:px-6 md:pt-6 md:pb-24">
           {children}
         </main>
       </SidebarInset>

@@ -16,6 +16,7 @@ import {
   type LucideIcon,
 } from "lucide-react"
 import { dashboardGlassPanelClass } from "@/components/cabinet/dashboard/dashboard-glass"
+import { CabinetCatalogCard, cabinetCatalogGridClass } from "@/components/cabinet/shared/catalog-card"
 import { ServicePriceText } from "@/components/cabinet/shared/service-price-text"
 import { cabinetAuthHref } from "@/components/cabinet/shared/service-landing-mode"
 import { publicPathForCabinetPath } from "@/lib/marketing/public-landings"
@@ -147,6 +148,19 @@ export function getToolItem(id: string): ToolItem | undefined {
   return TOOL_ITEMS.find((item) => item.id === id)
 }
 
+function ToolPrice({ item }: { item: ToolItem }) {
+  if (!item.priceKey) return item.priceLabel ?? null
+
+  const prefix = item.pricePrefix ?? ""
+  const label = item.priceLabel ?? ""
+  return (
+    <>
+      {prefix}
+      <ServicePriceText priceKey={item.priceKey} fallback={label.startsWith(prefix) ? label.slice(prefix.length) : label} />
+    </>
+  )
+}
+
 function ToolCard({ item, href }: { item: ToolItem; href: string }) {
   const Icon = item.icon
 
@@ -221,22 +235,8 @@ function ToolCard({ item, href }: { item: ToolItem; href: string }) {
         </p>
       </div>
 
-      <div className="relative mt-3">
-        {item.priceKey ? (
-          <p className="text-sm font-medium text-primary transition-colors group-hover:text-primary">
-            {item.pricePrefix ? <span>{item.pricePrefix}</span> : null}
-            <ServicePriceText
-              priceKey={item.priceKey}
-              fallback={
-                item.pricePrefix && item.priceLabel?.startsWith(item.pricePrefix)
-                  ? item.priceLabel.slice(item.pricePrefix.length)
-                  : (item.priceLabel ?? "")
-              }
-            />
-          </p>
-        ) : item.priceLabel ? (
-          <p className="text-sm font-medium text-primary">{item.priceLabel}</p>
-        ) : null}
+      <div className="relative mt-3 text-sm font-medium text-primary">
+        <ToolPrice item={item} />
       </div>
     </Link>
   )
@@ -255,9 +255,19 @@ export function ToolsCatalog({ publicLinks = false }: { publicLinks?: boolean })
       {TOOL_SECTIONS.map((section) => (
         <section key={section.title} className="space-y-4">
           <h2 className="text-lg font-semibold">{section.title}</h2>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {section.items.map((item) => (
+          <div className={cabinetCatalogGridClass}>
+            {section.items.map((item) => publicLinks ? (
               <ToolCard key={item.id} item={item} href={hrefFor(item)} />
+            ) : (
+              <CabinetCatalogCard
+                key={item.id}
+                href={item.href}
+                title={item.label}
+                description={item.description}
+                icon={item.icon}
+                soon={item.soon}
+                price={item.priceKey || item.priceLabel ? <ToolPrice item={item} /> : undefined}
+              />
             ))}
           </div>
         </section>

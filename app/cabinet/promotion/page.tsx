@@ -3,11 +3,20 @@
 import { useEffect, useMemo } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
-import { ArrowRight, Megaphone } from "lucide-react"
+import { Building2, ListMusic, Megaphone, Radio, Search, Video } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { CabinetCatalogCard, cabinetCatalogGridClass } from "@/components/cabinet/shared/catalog-card"
 import { PageHeader } from "@/components/cabinet/shared/page-header"
 import { SERVICES_CATALOG } from "@/lib/cabinet/services-catalog"
+
+const PROMOTION_ICONS: Record<string, typeof Megaphone> = {
+  "vk-ads": Megaphone,
+  "yandex-ads": Search,
+  playlists: ListMusic,
+  tiktok: Video,
+  radio: Radio,
+  "business-music": Building2,
+}
 
 export default function PromotionPage() {
   const router = useRouter()
@@ -36,29 +45,17 @@ export default function PromotionPage() {
         </Button>
       </PageHeader>
 
-      <div className="grid gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      <div className={cabinetCatalogGridClass}>
         {services.map((service) => (
-          <Card
+          <CabinetCatalogCard
             key={service.slug}
-            className="flex h-full flex-col overflow-hidden border-0 bg-muted/15 shadow-none transition-colors duration-200 hover:bg-muted/30"
-          >
-            <CardHeader className="flex flex-1 flex-col gap-2">
-              <div className="flex h-10 w-10 items-center justify-center rounded-md bg-primary/10 text-primary">
-                <Megaphone className="h-5 w-5" />
-              </div>
-              <CardTitle className="text-lg">{service.title}</CardTitle>
-              <CardDescription className="flex-1">{service.shortDescription}</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <p className="text-xl font-bold text-primary">{service.priceLabel}</p>
-              <Button className="w-full" asChild>
-                <Link href={service.href}>
-                  Подробнее
-                  <ArrowRight className="ml-2 h-4 w-4" />
-                </Link>
-              </Button>
-            </CardContent>
-          </Card>
+            href={service.href}
+            title={service.title}
+            description={service.shortDescription}
+            icon={PROMOTION_ICONS[service.slug] ?? Megaphone}
+            price={service.priceLabel}
+            soon={service.comingSoon}
+          />
         ))}
       </div>
     </div>
