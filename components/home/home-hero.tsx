@@ -54,17 +54,30 @@ export function HomeHero() {
 
 export function HomePlatforms() {
   return (
-    <ul aria-label="Музыкальные площадки" className={styles.platforms}>
-      {platforms.map(({ name, image, icon }) => (
-        <li key={name} className={styles.platform}>
-          {image ? (
-            <Image unoptimized src={image} alt="" width={44} height={44} className={styles.platformIcon} />
-          ) : (
-            <span className={`${styles.platformIcon} ${icon}`} aria-hidden="true" />
-          )}
-          {name}
-        </li>
-      ))}
-    </ul>
+    <div className={styles.platforms}>
+      <div className={styles.platformViewport}>
+        <div className={styles.platformTrack}>
+          {[0, 1].map((copy) => (
+            <ul
+              key={copy}
+              className={styles.platformList}
+              aria-label={copy === 0 ? "Музыкальные площадки" : undefined}
+              aria-hidden={copy === 1 ? true : undefined}
+            >
+              {platforms.map(({ name, image, icon }) => (
+                <li key={name} className={styles.platform}>
+                  {image ? (
+                    <Image unoptimized src={image} alt="" width={44} height={44} className={styles.platformIcon} />
+                  ) : (
+                    <span className={`${styles.platformIcon} ${icon}`} aria-hidden="true" />
+                  )}
+                  {name}
+                </li>
+              ))}
+            </ul>
+          ))}
+        </div>
+      </div>
+    </div>
   )
 }
