@@ -3,6 +3,7 @@ import { getPublishedArticles } from '@/lib/articles'
 import { getAllCaseStudies } from '@/data/cases'
 import { PROMOTION_SLUGS } from '@/lib/promotion-pages'
 import { PUBLIC_LANDINGS, SLOWED_REVERB_PUBLIC } from '@/lib/marketing/public-landings'
+import { EXTRA_SERVICE_PAGES } from '@/lib/marketing/extra-service-pages'
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://parallaxmusic.ru'
@@ -39,6 +40,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const landingPaths = new Set([
     ...PROMOTION_SLUGS.map((slug) => `/promotion/${slug}`),
     ...Object.values(PUBLIC_LANDINGS).map((landing) => landing.path),
+    ...Object.keys(EXTRA_SERVICE_PAGES).map((slug) => `/features/${slug}`),
   ])
   const landingUrls = [...landingPaths].map((path) => ({
     url: `${baseUrl}${path}`,

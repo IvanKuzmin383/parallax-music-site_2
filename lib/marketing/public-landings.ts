@@ -1,4 +1,5 @@
 import { PROMOTION_SEO } from "@/lib/promotion-pages"
+import { EXTRA_SERVICE_PAGES } from "@/lib/marketing/extra-service-pages"
 
 /**
  * Публичные страницы услуг. Контент - тот же компонент, что и в кабинете (public mode),
@@ -120,8 +121,12 @@ export function isPromotionLandingSlug(value: string): value is PromotionLanding
 /** Публичная страница услуги по её пути в кабинете (для каталога и ссылок с главной). */
 export function publicPathForCabinetPath(cabinetPath: string): string | null {
   if (cabinetPath === SLOWED_REVERB_PUBLIC.cabinetPath) return SLOWED_REVERB_PUBLIC.path
+  if (cabinetPath === "/cabinet/tools/smartlinks") return "/prllx"
   for (const landing of Object.values(PUBLIC_LANDINGS)) {
     if (landing.cabinetPath === cabinetPath) return landing.path
+  }
+  for (const [slug, landing] of Object.entries(EXTRA_SERVICE_PAGES)) {
+    if (landing.cabinetPath === cabinetPath) return `/features/${slug}`
   }
   return null
 }

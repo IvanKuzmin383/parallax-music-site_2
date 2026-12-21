@@ -1,46 +1,24 @@
-import dynamic from "next/dynamic"
 import type { Metadata } from "next"
+import { Suspense } from "react"
 import { getHeroBackgroundOgUrl } from "@/lib/hero-background"
 import { PARALLAX_MARK_SRC } from "@/lib/parallax-brand"
 import { ErrorBoundary } from "@/components/error-boundary"
-import { HomeHero } from "@/components/home/home-hero"
-import { HomeReleasePath } from "@/components/home/home-release-path"
-import { HomeWorkshop } from "@/components/home/home-workshop"
-import { HomeFinalCta } from "@/components/home/home-final-cta"
-
-const Pricing = dynamic(() => import("@/components/pricing").then((m) => m.Pricing))
-const ProofResults = dynamic(() =>
-  import("@/components/proof-results").then((m) => m.ProofResults)
-)
-const FaqSection = dynamic(() => import("@/components/faq-section").then((m) => m.FaqSection))
-const Reviews = dynamic(() => import("@/components/reviews").then((m) => m.Reviews))
+import { HomeHero, HomePlatforms } from "@/components/home/home-hero"
+import { HomeCatalog, HomeQuickLinks } from "@/components/home/home-catalog"
+import { HomeExamples, HomePricingSummary, HomeProductDemos, HomeReading } from "@/components/home/home-detail-sections"
+import { Reviews } from "@/components/reviews"
+import styles from "@/components/home/home-showcase.module.css"
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://parallaxmusic.ru"
 const heroOgImage = getHeroBackgroundOgUrl(siteUrl)
 
 const homeDescription =
-  "Дистрибуция музыки на Яндекс Музыку, VK, Spotify, Apple Music и 50+ площадок. Инструменты, продвижение и роялти без комиссии дистрибьютора в одном кабинете."
+  "Выпускайте музыку на Яндекс Музыке, VK, Spotify и других площадках. Продвижение релизов, мастеринг, AI-обложки, видео и смартлинки для артистов и лейблов."
 
 export const metadata: Metadata = {
-  title: "Дистрибуция и продвижение музыки | Parallax Music",
+  title: { absolute: "Дистрибуция и продвижение музыки | Parallax Music" },
   description: homeDescription,
-  keywords: [
-    "ИИ-музыка",
-    "дистрибуция ИИ-музыки",
-    "нейросетевая музыка",
-    "выпустить трек на Spotify",
-    "Яндекс Музыка дистрибуция",
-    "AI music distribution",
-    "Parallax Music",
-  ],
-  alternates: {
-    canonical: "/",
-    languages: {
-      ru: siteUrl,
-      en: siteUrl,
-      "x-default": siteUrl,
-    },
-  },
+  alternates: { canonical: "/", languages: {} },
   openGraph: {
     type: "website",
     url: siteUrl,
@@ -104,7 +82,7 @@ export default function HomePage() {
       },
       {
         "@type": "SiteNavigationElement",
-        name: "Возможности",
+        name: "Инструменты",
         url: `${siteUrl}/features`,
         description: "Мастеринг, смартлинки, обложки, видео и сниппеты",
       },
@@ -137,15 +115,22 @@ export default function HomePage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(navigationLd) }}
       />
-      <main id="main-content" className="min-h-screen bg-transparent">
-        <HomeHero />
-        <HomeReleasePath />
-        <HomeWorkshop />
-        <ProofResults />
-        <Pricing />
-        <Reviews />
-        <FaqSection />
-        <HomeFinalCta />
+      <main id="main-content" className={`${styles.page} min-h-screen pt-16 sm:pt-20`}>
+        <div className="mx-auto max-w-[1320px] px-4 pb-14 sm:px-7 sm:pb-20 lg:px-10">
+          <HomeHero />
+          <HomeQuickLinks />
+          <HomePlatforms />
+          <div className="mt-8 space-y-12 sm:mt-12 sm:space-y-16">
+            <HomeCatalog />
+            <HomeExamples />
+            <HomeProductDemos />
+            <HomePricingSummary />
+            <Reviews compact />
+            <Suspense>
+              <HomeReading />
+            </Suspense>
+          </div>
+        </div>
       </main>
     </ErrorBoundary>
   )

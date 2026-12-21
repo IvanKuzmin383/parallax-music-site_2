@@ -23,7 +23,7 @@ export function ParallaxLogo({
         src={PARALLAX_LOGO_LIGHT_SRC}
         alt={alt}
         width={1600}
-        height={323}
+        height={280}
         unoptimized
         className={cn(imageClassName, !onDarkBackground && "[[data-cabinet-theme=light]_&]:hidden")}
       />
@@ -32,7 +32,7 @@ export function ParallaxLogo({
           src={PARALLAX_LOGO_DARK_SRC}
           alt={alt}
           width={1600}
-          height={323}
+          height={280}
           unoptimized
           className={cn(imageClassName, "hidden [[data-cabinet-theme=light]_&]:block")}
         />

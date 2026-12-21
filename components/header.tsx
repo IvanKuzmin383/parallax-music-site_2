@@ -14,11 +14,12 @@ import { ParallaxLogo } from "@/components/parallax-logo"
 
 export function Header() {
   const pathname = usePathname()
+  const isHome = pathname === "/"
   const hideLogin = pathname === "/stihi"
   const [isScrolled, setIsScrolled] = useState(false)
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const [cabinetHref, setCabinetHref] = useState("/cabinet")
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
 
   const copyEmail = useCallback(async () => {
     try {
@@ -64,11 +65,13 @@ export function Header() {
 
   const nav = [
     { href: "/distribution", label: t.header.distribution },
-    { href: "/features", label: t.header.features },
+    { href: "/features", label: isHome ? (locale === "ru" ? "Инструменты" : "Tools") : t.header.features },
     { href: "/promotion", label: t.header.promotion },
     { href: "/pricing", label: t.header.pricing },
-    { href: "/cases", label: t.header.cases },
-    { href: "/blog", label: t.header.blog },
+    ...(!isHome ? [
+      { href: "/cases", label: t.header.cases },
+      { href: "/blog", label: t.header.blog },
+    ] : []),
   ]
 
   return (
@@ -116,7 +119,12 @@ export function Header() {
           </button>
           <LanguageSwitcher />
           {!hideLogin && (
-            <Button size="sm" className="uppercase tracking-wider" asChild>
+            <Button
+              size="sm"
+              variant={isHome ? "outline" : "default"}
+              className={isHome ? "rounded-lg border-white/25 bg-transparent shadow-none" : "uppercase tracking-wider"}
+              asChild
+            >
               <Link href={cabinetHref} prefetch={false}>
                 {t.header.login}
               </Link>

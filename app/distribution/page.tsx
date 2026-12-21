@@ -56,8 +56,15 @@ export default function DistributionPage() {
           </div>
         </section>
 
-        <section className="border-t border-border/40 py-16 md:py-20">
+        <section id="analytics" className="scroll-mt-24 border-t border-border/40 py-16 md:py-20">
           <div className="container mx-auto max-w-3xl px-4 text-center">
+            <div className="mb-12 text-left">
+              <h2 className="mb-3 text-3xl font-semibold tracking-tight">Аналитика и роялти</h2>
+              <p className="text-muted-foreground">
+                Смотрите прослушивания по площадкам и периодам. В разделе финансов доступны отчёты,
+                начисления роялти и история операций. Условия выпуска и выплаты зависят от выбранного тарифа.
+              </p>
+            </div>
             <h2 className="mb-4 text-3xl font-bold md:text-4xl">Как начать</h2>
             <ol className="mb-10 space-y-3 text-left">
               {[
