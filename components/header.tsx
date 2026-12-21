@@ -11,6 +11,7 @@ import { useI18n } from "@/lib/i18n-context"
 import { readReferralCodeFromCookie } from "@/components/referral-capture"
 import { PARALLAX_EMAIL, PARALLAX_TELEGRAM_URL } from "@/lib/parallax-contacts"
 import { ParallaxLogo } from "@/components/parallax-logo"
+import homeStyles from "@/components/home/home-showcase.module.css"
 
 export function Header() {
   const pathname = usePathname()
@@ -19,6 +20,7 @@ export function Header() {
   const [isScrolled, setIsScrolled] = useState(false)
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const [cabinetHref, setCabinetHref] = useState("/cabinet")
+  const [registrationHref, setRegistrationHref] = useState("/cabinet?tab=register")
   const { t, locale } = useI18n()
 
   const copyEmail = useCallback(async () => {
@@ -35,6 +37,7 @@ export function Header() {
     const fromCookie = readReferralCodeFromCookie()
     const ref = fromUrl || fromCookie
     setCabinetHref(ref ? `/cabinet?tab=register&ref=${encodeURIComponent(ref)}` : "/cabinet")
+    setRegistrationHref(ref ? `/cabinet?tab=register&ref=${encodeURIComponent(ref)}` : "/cabinet?tab=register")
   }, [pathname])
 
   useEffect(() => {
@@ -63,15 +66,67 @@ export function Header() {
     }
   }, [isMobileMenuOpen])
 
+  const homeNav = [
+    { href: "/distribution", label: t.header.distribution },
+    { href: "/promotion", label: t.header.promotion },
+    { href: "/features", label: locale === "ru" ? "Инструменты" : "Tools" },
+    { href: "/pricing", label: t.header.pricing },
+  ]
+
+  if (isHome) {
+    const accountLinks = (
+      <>
+        <Link href="/cabinet" prefetch={false} onClick={() => setIsMobileMenuOpen(false)} className={`${homeStyles.headerAction} ${homeStyles.loginAction}`}>
+          {t.header.login}
+        </Link>
+        <Link href={registrationHref} prefetch={false} onClick={() => setIsMobileMenuOpen(false)} className={`${homeStyles.headerAction} ${homeStyles.registerAction}`}>
+          {locale === "ru" ? "Зарегистрироваться" : "Sign up"}
+        </Link>
+      </>
+    )
+
+    return (
+      <header className={`fixed inset-x-0 top-0 z-50 ${homeStyles.homeHeader} ${isScrolled || isMobileMenuOpen ? homeStyles.homeHeaderScrolled : ""}`}>
+        <div className={`${homeStyles.homeWidth} ${homeStyles.homeHeaderRow}`}>
+          <Link href="/" className="shrink-0" aria-label="Parallax Music">
+            <ParallaxLogo alt="" className={homeStyles.headerLogo} onDarkBackground />
+          </Link>
+          <nav aria-label="Основная навигация" className={homeStyles.headerNav}>
+            {homeNav.map(({ href, label }) => <Link key={href} href={href} prefetch={false}>{label}</Link>)}
+          </nav>
+          <div className={homeStyles.headerAccount}>{accountLinks}</div>
+          <button
+            type="button"
+            className={homeStyles.menuToggle}
+            aria-label={isMobileMenuOpen ? "Закрыть меню" : "Открыть меню"}
+            aria-expanded={isMobileMenuOpen}
+            aria-controls="home-mobile-menu"
+            onClick={() => setIsMobileMenuOpen((open) => !open)}
+          >
+            {isMobileMenuOpen ? <X size={24} aria-hidden /> : <Menu size={24} aria-hidden />}
+          </button>
+        </div>
+        {isMobileMenuOpen && (
+          <div id="home-mobile-menu" className={homeStyles.homeMobileMenu}>
+            <nav aria-label="Основная навигация" className={`${homeStyles.homeWidth} flex flex-col gap-4 py-5`}>
+              {homeNav.map(({ href, label }) => (
+                <Link key={href} href={href} prefetch={false} onClick={() => setIsMobileMenuOpen(false)}>{label}</Link>
+              ))}
+              <div className={homeStyles.headerAccount}>{accountLinks}</div>
+            </nav>
+          </div>
+        )}
+      </header>
+    )
+  }
+
   const nav = [
     { href: "/distribution", label: t.header.distribution },
-    { href: "/features", label: isHome ? (locale === "ru" ? "Инструменты" : "Tools") : t.header.features },
+    { href: "/features", label: t.header.features },
     { href: "/promotion", label: t.header.promotion },
     { href: "/pricing", label: t.header.pricing },
-    ...(!isHome ? [
-      { href: "/cases", label: t.header.cases },
-      { href: "/blog", label: t.header.blog },
-    ] : []),
+    { href: "/cases", label: t.header.cases },
+    { href: "/blog", label: t.header.blog },
   ]
 
   return (
@@ -119,12 +174,7 @@ export function Header() {
           </button>
           <LanguageSwitcher />
           {!hideLogin && (
-            <Button
-              size="sm"
-              variant={isHome ? "outline" : "default"}
-              className={isHome ? "rounded-lg border-white/25 bg-transparent shadow-none" : "uppercase tracking-wider"}
-              asChild
-            >
+            <Button size="sm" className="uppercase tracking-wider" asChild>
               <Link href={cabinetHref} prefetch={false}>
                 {t.header.login}
               </Link>

@@ -1,6 +1,6 @@
 import Link from "next/link"
 import {
-  ArrowDown, ArrowRight, AudioLines, BarChart3, Building2, Captions, Clapperboard,
+  ArrowRight, AudioLines, BarChart3, Building2, Captions, ChevronRight, Clapperboard,
   Disc3, Film, Gauge, Headphones, ImageIcon, Layers3, Link2, Megaphone, Mic2,
   Music2, Radio, Scissors, Search, Smartphone, Sparkles, Upload, Wallet, type LucideIcon,
 } from "lucide-react"
@@ -27,7 +27,7 @@ export const HOME_DIRECTIONS = [
     action: "Выпустить музыку",
     href: "/distribution",
     icon: Upload,
-    intro: "Выпустите сингл, EP или альбом на стримингах.",
+    intro: "Дистрибуция треков и релизов на стриминговых площадках.",
     summary: "Доставляем релизы на площадки. Статусы, прослушивания и роялти видны в кабинете.",
     services: [
       { title: "Выпуск треков", href: "/distribution", icon: Disc3, description: "Дистрибуция на Яндекс Музыку, VK и другие площадки" },
@@ -41,8 +41,8 @@ export const HOME_DIRECTIONS = [
     title: "Продвижение музыки",
     action: "Продвинуть релиз",
     href: "/promotion",
-    icon: Megaphone,
-    intro: "Реклама, плейлисты, радио и размещения у блогеров.",
+    icon: BarChart3,
+    intro: "Привлекайте новых слушателей и развивайте аудиторию релиза.",
     summary: "Выберите канал продвижения. Заказать услугу можно и для релиза другого дистрибьютора.",
     services: [
       { title: "Реклама в VK Музыке", href: PUBLIC_LANDINGS["vk-ads"].path, icon: Megaphone },
@@ -59,7 +59,7 @@ export const HOME_DIRECTIONS = [
     action: "Инструменты для артистов",
     href: "/features",
     icon: Layers3,
-    intro: "Мастеринг, обложки, видео, тексты и смартлинки.",
+    intro: "Профессиональные инструменты для создания и развития музыки.",
     summary: "Подготовьте звук, обложку и видео или соберите страницу со ссылками на релиз.",
     services: [
       { title: "Мастеринг онлайн", href: "/features/online-mastering", icon: Headphones, description: "Настройте звук и скачайте WAV" },
@@ -78,17 +78,17 @@ export const HOME_DIRECTIONS = [
 
 export function HomeQuickLinks() {
   return (
-    <nav aria-label="Направления" className="grid gap-3 md:grid-cols-3">
+    <nav aria-label="Направления" className={styles.directions}>
       {HOME_DIRECTIONS.map(({ id, action, intro, icon: Icon }) => (
-        <Link key={id} href={`#${id}`} className={`${styles.card} group flex items-start gap-4 p-4 sm:p-5`}>
-          <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-[#f86670]">
-            <Icon className="size-5" aria-hidden />
+        <Link key={id} href={`#${id}`} className={styles.directionCard}>
+          <span className={styles.directionIcon}>
+            <Icon aria-hidden strokeWidth={2.25} />
           </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-base font-semibold leading-tight">{action}</span>
-            <span className="mt-1.5 block text-sm leading-snug text-muted-foreground">{intro}</span>
+          <span className={styles.directionTitle}>{action}</span>
+          <span className={styles.directionDescription}>{intro}</span>
+          <span className={styles.directionMore}>
+            Подробнее <ChevronRight aria-hidden />
           </span>
-          <ArrowDown className="mt-0.5 size-4 shrink-0 text-muted-foreground group-hover:text-[#f86670]" aria-hidden />
         </Link>
       ))}
     </nav>

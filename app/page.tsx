@@ -115,11 +115,15 @@ export default function HomePage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(navigationLd) }}
       />
-      <main id="main-content" className={`${styles.page} min-h-screen pt-16 sm:pt-20`}>
+      <main id="main-content" className={`${styles.page} min-h-screen`}>
+        <div className={styles.firstScreen}>
+          <div className={styles.homeWidth}>
+            <HomeHero />
+            <HomeQuickLinks />
+            <HomePlatforms />
+          </div>
+        </div>
         <div className="mx-auto max-w-[1320px] px-4 pb-14 sm:px-7 sm:pb-20 lg:px-10">
-          <HomeHero />
-          <HomeQuickLinks />
-          <HomePlatforms />
           <div className="mt-8 space-y-12 sm:mt-12 sm:space-y-16">
             <HomeCatalog />
             <HomeExamples />
