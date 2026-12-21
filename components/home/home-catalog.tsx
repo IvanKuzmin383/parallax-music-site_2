@@ -1,12 +1,14 @@
+import Image from "next/image"
 import Link from "next/link"
 import {
-  ArrowRight, AudioLines, BarChart3, Building2, Captions, ChevronRight, Clapperboard,
-  Disc3, Film, Gauge, Headphones, ImageIcon, Layers3, Link2, Megaphone, Mic2,
-  Music2, Radio, Scissors, Search, Smartphone, Sparkles, Upload, Wallet, type LucideIcon,
+  ArrowRight, AudioLines, BarChart3, Building2, Captions, ChevronRight, Clapperboard, CloudUpload,
+  Gauge, Headphones, ImageIcon, Layers3, Link2, Megaphone, Mic2, Music2, Radio, Scissors, Search,
+  ShieldCheck, Smartphone, Sparkles, SquarePlay, Upload, type LucideIcon,
 } from "lucide-react"
 import { PUBLIC_LANDINGS, SLOWED_REVERB_PUBLIC } from "@/lib/marketing/public-landings"
 import { PARALLAX_TELEGRAM_URL } from "@/lib/parallax-contacts"
 import styles from "./home-showcase.module.css"
+import distributionStyles from "./home-distribution.module.css"
 
 type Service = { title: string; href: string; icon: LucideIcon; description?: string }
 type Direction = {
@@ -28,12 +30,12 @@ export const HOME_DIRECTIONS = [
     href: "/distribution",
     icon: Upload,
     intro: "Дистрибуция треков и релизов на стриминговых площадках.",
-    summary: "Доставляем релизы на площадки. Статусы, прослушивания и роялти видны в кабинете.",
+    summary: "Выпускайте музыку и клипы на цифровых площадках, отслеживайте статистику и получайте роялти.",
     services: [
-      { title: "Выпуск треков", href: "/distribution", icon: Disc3, description: "Дистрибуция на Яндекс Музыку, VK и другие площадки" },
-      { title: "Дистрибуция клипов", href: "/features/music-video", icon: Film, description: "Отправьте готовый клип на площадки" },
-      { title: "Аналитика и роялти", href: "/distribution#analytics", icon: BarChart3 },
-      { title: "Тарифы", href: "/pricing", icon: Wallet, description: "Подписка или разовая оплата за треки" },
+      { title: "Дистрибуция музыки", href: "/distribution", icon: Upload, description: "Выпуск синглов, EP и альбомов на стриминговых площадках." },
+      { title: "Дистрибуция видеоклипов", href: "/features/music-video", icon: SquarePlay, description: "Публикация музыкальных клипов на доступных видеоплощадках." },
+      { title: "Статистика и роялти", href: "/distribution#analytics", icon: BarChart3, description: "Прослушивания по площадкам, отчёты и начисления роялти." },
+      { title: "Тарифы", href: "/pricing", icon: Layers3, description: "Подписка или разовая оплата за нужное количество треков." },
     ],
   },
   {
@@ -76,6 +78,12 @@ export const HOME_DIRECTIONS = [
   },
 ] satisfies Direction[]
 
+const releaseSteps = [
+  { title: "Загрузите релиз", description: "Добавьте треки, обложку и информацию о релизе.", icon: CloudUpload },
+  { title: "Пройдите модерацию", description: "Мы проверим материалы по требованиям площадок.", icon: ShieldCheck },
+  { title: "Отслеживайте результат", description: "Смотрите статус публикации, прослушивания и роялти в кабинете.", icon: BarChart3 },
+]
+
 export function HomeQuickLinks() {
   return (
     <nav aria-label="Направления" className={styles.directions}>
@@ -95,14 +103,71 @@ export function HomeQuickLinks() {
   )
 }
 
+function HomeDistribution({ section }: { section: Direction }) {
+  const headingId = `${section.id}-title`
+
+  return (
+    <section id={section.id} aria-labelledby={headingId} className={distributionStyles.distribution}>
+      <div className={distributionStyles.intro}>
+        <div className={distributionStyles.artwork} aria-hidden="true">
+          <Image
+            src="/marketing/distribution-studio.webp"
+            alt=""
+            fill
+            unoptimized
+            sizes="(max-width: 640px) 90vw, 780px"
+          />
+        </div>
+        <h2 id={headingId} className={distributionStyles.title}>{section.title}</h2>
+        <p className={distributionStyles.summary}>{section.summary}</p>
+      </div>
+
+      <ul className={distributionStyles.services}>
+        {section.services.map(({ title, href, icon: Icon, description }) => (
+          <li key={href} className="min-w-0">
+            <Link href={href} className={`${styles.directionCard} ${distributionStyles.serviceCard}`}>
+              <span className={`${styles.directionIcon} ${distributionStyles.serviceIcon}`}>
+                <Icon aria-hidden strokeWidth={2} />
+              </span>
+              <span className={styles.directionTitle}>{title}</span>
+              <span className={styles.directionDescription}>{description}</span>
+              <span className={styles.directionMore}>
+                Подробнее <ChevronRight aria-hidden />
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+
+      <section aria-labelledby="home-release-steps" className={distributionStyles.process}>
+        <h3 id="home-release-steps" className={distributionStyles.processTitle}>Как работает выпуск релиза</h3>
+        <ol className={distributionStyles.steps}>
+          {releaseSteps.map(({ title, description, icon: Icon }, index) => (
+            <li key={title} className={distributionStyles.step}>
+              {index > 0 && <ArrowRight className={distributionStyles.stepArrow} aria-hidden />}
+              <Icon className={distributionStyles.stepIcon} aria-hidden />
+              <div className={distributionStyles.stepCopy}>
+                <h4>{title}</h4>
+                <p>{description}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </section>
+    </section>
+  )
+}
+
 export function HomeCatalog() {
   return (
     <div id="services" className="scroll-mt-24 space-y-12 sm:space-y-16">
-      {HOME_DIRECTIONS.map((section) => (
+      {HOME_DIRECTIONS.map((section) => section.id === "music-distribution" ? (
+        <HomeDistribution key={section.id} section={section} />
+      ) : (
         <section key={section.id} id={section.id} aria-labelledby={`${section.id}-title`} className="scroll-mt-24">
           <div className={`${styles.sectionBanner} ${styles[section.id]} rounded-2xl border border-white/[0.07]`}>
             <div className="relative grid items-end gap-4 p-5 sm:p-7 lg:grid-cols-[1fr_0.85fr_auto]">
-              <h2 id={`${section.id}-title`} className="max-w-[13ch] text-balance text-3xl font-semibold leading-[1.05] tracking-tight sm:text-4xl lg:text-5xl">
+              <h2 id={`${section.id}-title`} className="max-w-[18ch] text-balance text-2xl font-semibold leading-tight tracking-[-0.015em] sm:text-3xl lg:text-[2.25rem]">
                 {section.title}
               </h2>
               <p className="max-w-sm text-sm leading-relaxed text-neutral-300">{section.summary}</p>
