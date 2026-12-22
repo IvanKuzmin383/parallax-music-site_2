@@ -92,8 +92,8 @@ export function HomeQuickLinks() {
           <span className={styles.directionIcon}>
             <Icon aria-hidden strokeWidth={2.25} />
           </span>
-          <span className={styles.directionTitle}>{action}</span>
-          <span className={styles.directionDescription}>{intro}</span>
+          <span className="mb-2 mt-2 text-lg font-semibold tracking-tight">{action}</span>
+          <span className="text-sm leading-relaxed text-muted-foreground">{intro}</span>
           <span className={styles.directionMore}>
             Подробнее <ChevronRight aria-hidden />
           </span>

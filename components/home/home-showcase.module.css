@@ -54,19 +54,8 @@
   width: 56%;
 }
 
-.heroTitle {
-  font-size: calc(clamp(42px, 3.55vw, 57px) * var(--home-scale));
-  font-weight: 600;
-  line-height: 1.09;
-  letter-spacing: -0.005em;
-}
-
 .heroDescription {
   margin-top: clamp(18px, 1.5vw, 25px);
-  color: #bcbcc4;
-  font-size: max(15px, calc(clamp(17px, 1.28vw, 21px) * var(--home-scale)));
-  font-weight: 400;
-  line-height: 1.55;
 }
 
 .heroArtwork {
@@ -395,7 +384,6 @@
     padding: 2.15rem 0 1.8rem;
   }
   .heroCopy { width: 100%; }
-  .heroTitle { font-size: clamp(29px, 6vw, 43px); }
   .heroDescription { max-width: 34rem; }
   .heroArtwork { top: 18px; right: -10%; width: min(56%, 280px); opacity: 0.36; }
   .directions { grid-template-columns: 1fr; }
