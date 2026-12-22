@@ -2,7 +2,7 @@
 
 import Image from "next/image"
 import Link from "next/link"
-import { ChevronRight } from "lucide-react"
+import { ArrowRight } from "lucide-react"
 import { trackGoal } from "@/lib/analytics"
 import styles from "./home-showcase.module.css"
 
@@ -28,46 +28,70 @@ function logoView(src: string, bounds?: LogoBounds) {
   return bounds ? `${src}#svgView(viewBox(${bounds.join(",")}))` : src
 }
 
+const directions = [
+  { title: "Дистрибуция", description: "Выпускайте музыку на площадки", href: "#music-distribution" },
+  { title: "Продвижение", description: "Привлекайте новую аудиторию", href: "#music-promotion" },
+  { title: "Инструменты", description: "Мастеринг, обложки и видео", href: "#artist-tools" },
+]
+
+export function HomeStartLink({ location, children }: { location: string; children: React.ReactNode }) {
+  return (
+    <Link
+      href="/cabinet?tab=register"
+      prefetch={false}
+      onClick={() => trackGoal("cta_register_click", { location })}
+      className={`${styles.button} ${styles.primaryAction}`}
+    >
+      {children} <ArrowRight aria-hidden />
+    </Link>
+  )
+}
+
 export function HomeHero() {
   return (
-    <section className={styles.hero} aria-labelledby="home-title">
-      <div className={styles.heroArtwork} aria-hidden="true" />
-      <div className={styles.heroCopy}>
-        <h1 id="home-title" className={styles.heroTitle}>
-          <span className="block">Выпустите релиз.</span>{" "}
-          <span className="block">Продвигайте его дальше.</span>
-        </h1>
-        <p className={`${styles.heroDescription} text-base font-normal leading-relaxed text-[#bcbcc4]`}>
-          Дистрибуция, продвижение релизов и инструменты для артистов и лейблов в одном кабинете.
-        </p>
-        <div className={styles.heroActions}>
-          <Link
-            href="/cabinet?tab=register"
-            prefetch={false}
-            onClick={() => trackGoal("cta_register_click", { location: "hero" })}
-            className={`${styles.heroButton} ${styles.primaryAction}`}
-          >
-            Начать работу <ChevronRight aria-hidden />
-          </Link>
+    <section className={`${styles.screen} ${styles.hero}`} aria-labelledby="home-title">
+      <div className={`${styles.width} ${styles.heroContent}`}>
+        <div className={styles.heroCopy}>
+          <h1 id="home-title" className={styles.heroTitle}>
+            Выпускайте музыку <span>Развивайте свой проект</span>
+          </h1>
+          <p>Дистрибуция музыки, продвижение релизов и профессиональные инструменты для артистов и лейблов</p>
+          <div className={styles.heroActions}>
+            <HomeStartLink location="hero">Начать работу</HomeStartLink>
+            <Link href="#services" className={`${styles.button} ${styles.secondaryAction}`}>
+              Все возможности <ArrowRight aria-hidden />
+            </Link>
+          </div>
         </div>
+        <nav aria-label="Возможности Parallax Music" className={styles.directions}>
+          {directions.map(({ href, title, description }) => (
+            <Link key={href} href={href} className={styles.directionLink}>
+              <strong>{title} <ArrowRight className={styles.arrow} aria-hidden /></strong>
+              <span>{description}</span>
+            </Link>
+          ))}
+        </nav>
+        <HomePlatforms />
       </div>
     </section>
   )
 }
 
-export function HomePlatforms() {
+export function HomePlatforms({ compact = false }: { compact?: boolean }) {
+  const entries = compact ? platforms.slice(0, 4) : platforms
+
   return (
-    <div className={styles.platforms}>
+    <div className={compact ? styles.distributionPlatforms : styles.platforms}>
       <div className={styles.platformViewport}>
         <div className={styles.platformTrack}>
-          {[0, 1].map((copy) => (
+          {(compact ? [0] : [0, 1]).map((copy) => (
             <ul
               key={copy}
               className={styles.platformList}
               aria-label={copy === 0 ? "Музыкальные площадки" : undefined}
               aria-hidden={copy === 1 ? true : undefined}
             >
-              {platforms.map(({ name, image, icon, wordmark, bounds }) => (
+              {entries.map(({ name, image, icon, wordmark, bounds }) => (
                 <li key={name} className={styles.platform}>
                   {wordmark && bounds ? (
                     <Image unoptimized src={logoView(wordmark, bounds)} alt={name} width={bounds[2]} height={bounds[3]} className={styles.platformWordmark} style={{ width: `calc(var(--wordmark-height) * ${bounds[2] / bounds[3]})` }} />

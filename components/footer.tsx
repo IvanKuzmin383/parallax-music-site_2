@@ -5,6 +5,7 @@ import Link from "next/link"
 import Image from "next/image"
 import { PARALLAX_TELEGRAM_URL } from "@/lib/parallax-contacts"
 import { ParallaxLogo } from "@/components/parallax-logo"
+import homeStyles from "@/components/home/home-showcase.module.css"
 
 // Custom Telegram icon SVG
 const TelegramIcon = ({ size = 20 }: { size?: number }) => (
@@ -30,8 +31,51 @@ const VkIcon = ({ size = 20 }: { size?: number }) => (
   </svg>
 )
 
-export function Footer() {
-  const { t } = useI18n()
+export function Footer({ compact = false }: { compact?: boolean }) {
+  const { t, locale } = useI18n()
+
+  if (compact) {
+    const navigation = [
+      ["/distribution", t.header.distribution],
+      ["/promotion", t.header.promotion],
+      ["/features", locale === "ru" ? "Инструменты" : "Tools"],
+      ["/pricing", t.header.pricing],
+      ["/cases", t.header.cases],
+      ["/blog", t.header.blog],
+    ]
+    const documents = [
+      ["/privacy", t.footer.privacyPolicy],
+      ["/cookies", t.footer.cookiePolicy],
+      ["/terms", t.footer.termsOfService],
+      ["/offer", t.footer.publicOffer],
+      ["/personal-data-consent", t.footer.personalDataConsent],
+    ]
+
+    return (
+      <footer id="contact" className={homeStyles.footer}>
+        <div className={homeStyles.width}>
+          <div className={homeStyles.footerTop}>
+            <Link href="/" aria-label="Parallax Music"><ParallaxLogo alt="" className="h-7" /></Link>
+            <nav aria-label={t.footer.services}>
+              {navigation.map(([href, label]) => <Link key={href} href={href} prefetch={false}>{label}</Link>)}
+            </nav>
+          </div>
+          <div className={homeStyles.footerBottom}>
+            <p>{t.footer.copyright}</p>
+            <nav aria-label={t.footer.documents}>
+              {documents.map(([href, label]) => <Link key={href} href={href} prefetch={false}>{label}</Link>)}
+            </nav>
+          </div>
+          <div id="follow-us" className={homeStyles.footerContacts}>
+            <span><Image src="/rkn-logo.png" alt="" width={18} height={18} />Реестр Роскомнадзора</span>
+            <a href={PARALLAX_TELEGRAM_URL} target="_blank" rel="noopener noreferrer" aria-label="Telegram"><TelegramIcon size={16} /></a>
+            <a href="https://vk.com/parallaxmusic_releaseteam" target="_blank" rel="noopener noreferrer" aria-label="VK"><VkIcon size={16} /></a>
+            <a href="mailto:parallaxmusiclabel@gmail.com">parallaxmusiclabel@gmail.com</a>
+          </div>
+        </div>
+      </footer>
+    )
+  }
 
   return (
     <footer id="contact" className="bg-background border-t border-border py-12 scroll-mt-20">

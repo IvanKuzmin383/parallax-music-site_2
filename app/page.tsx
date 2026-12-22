@@ -1,12 +1,10 @@
 import type { Metadata } from "next"
-import { Suspense } from "react"
 import { getHeroBackgroundOgUrl } from "@/lib/hero-background"
 import { PARALLAX_MARK_SRC } from "@/lib/parallax-brand"
 import { ErrorBoundary } from "@/components/error-boundary"
-import { HomeHero, HomePlatforms } from "@/components/home/home-hero"
-import { HomeCatalog, HomeQuickLinks } from "@/components/home/home-catalog"
-import { HomeExamples, HomePricingSummary, HomeProductDemos, HomeReading } from "@/components/home/home-detail-sections"
-import { Reviews } from "@/components/reviews"
+import { HomeHero } from "@/components/home/home-hero"
+import { HomeCatalog } from "@/components/home/home-catalog"
+import { HomeExamples, HomePricingSummary, HomeClosing } from "@/components/home/home-detail-sections"
 import styles from "@/components/home/home-showcase.module.css"
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://parallaxmusic.ru"
@@ -115,41 +113,12 @@ export default function HomePage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(navigationLd) }}
       />
-      <main id="main-content" className={`${styles.page} min-h-screen`}>
-        <div className={styles.firstScreen}>
-          <div className={`sl-film-grain ${styles.grain}`} aria-hidden="true" />
-          <div className={styles.homeWidth}>
-            <HomeHero />
-            <HomeQuickLinks />
-            <dl aria-label="Parallax Music в цифрах" className={styles.homeStats}>
-              <div>
-                <dt>Артистов и лейблов выпустили релиз или заказали услугу</dt>
-                <dd>2 000+</dd>
-              </div>
-              <div>
-                <dt>Выпущенных треков</dt>
-                <dd>5 000+</dd>
-              </div>
-              <div>
-                <dt>Музыкальных площадок</dt>
-                <dd>50+</dd>
-              </div>
-            </dl>
-            <HomePlatforms />
-          </div>
-        </div>
-        <div className="mx-auto max-w-[1320px] px-4 pb-14 sm:px-7 sm:pb-20 lg:px-10">
-          <div className="mt-8 space-y-12 sm:mt-12 sm:space-y-16">
-            <HomeCatalog />
-            <HomeExamples />
-            <HomeProductDemos />
-            <HomePricingSummary />
-            <Reviews compact />
-            <Suspense>
-              <HomeReading />
-            </Suspense>
-          </div>
-        </div>
+      <main id="main-content" className={styles.page}>
+        <HomeHero />
+        <HomeCatalog />
+        <HomeExamples />
+        <HomePricingSummary />
+        <HomeClosing />
       </main>
     </ErrorBoundary>
   )

@@ -58,7 +58,7 @@ export function SiteShell({ children, bareShell = false }: SiteShellProps) {
       <div className="relative z-10">
         <Header />
         {children}
-        <Footer />
+        <Footer compact={pathname === "/"} />
       </div>
       <CookieConsentBanner />
     </>
