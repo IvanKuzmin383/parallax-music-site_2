@@ -117,6 +117,7 @@ export default function HomePage() {
       />
       <main id="main-content" className={`${styles.page} min-h-screen`}>
         <div className={styles.firstScreen}>
+          <div className={`sl-film-grain ${styles.grain}`} aria-hidden="true" />
           <div className={styles.homeWidth}>
             <HomeHero />
             <HomeQuickLinks />

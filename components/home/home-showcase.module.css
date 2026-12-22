@@ -95,12 +95,22 @@
 }
 
 .firstScreen {
+  position: relative;
+  isolation: isolate;
   overflow: hidden;
-  padding-top: var(--home-header-height);
+  padding-top: calc(var(--home-header-height) + clamp(16px, 2.45vw, 40px));
   background:
-    radial-gradient(ellipse at 74% 21%, #48151c45 0%, transparent 36%),
-    radial-gradient(ellipse at 26% 50%, #18181ae0 0%, transparent 61%),
-    #0e0f10;
+    radial-gradient(ellipse at 15% 13%, #47252b4d, transparent 62%),
+    radial-gradient(ellipse at 92% 43%, #26303a48, transparent 61%),
+    linear-gradient(#121315, #0c0c0e);
+}
+
+.firstScreen > .grain {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: 0.1;
+  pointer-events: none;
 }
 
 .hero {
@@ -135,7 +145,7 @@
   z-index: -1;
   top: calc(clamp(22px, 1.8vw, 31px) * var(--home-scale));
   right: 3.6%;
-  width: min(40.3%, calc(37.1vw * var(--home-scale)));
+  width: min(32.2%, calc(29.7vw * var(--home-scale)));
   aspect-ratio: 620 / 360;
   pointer-events: none;
 }
@@ -146,7 +156,7 @@
   left: 0;
   width: 68%;
   height: 81%;
-  filter: drop-shadow(0 -5px 13px #f62c4269) drop-shadow(0 0 28px #f633403d);
+  filter: drop-shadow(0 0 13px #ed344229);
 }
 
 .heroPlate::before,
@@ -159,15 +169,13 @@
 .heroPlate::before {
   inset: 0;
   background:
-    radial-gradient(ellipse at 48% 0%, #fff, #ffd0d5 18%, transparent 57%),
-    linear-gradient(150deg, #fff 12%, #ff9aab 29%, #ff5b6b 41%, #e33544 58%, #751d25 79%, #ff405752 100%);
+    linear-gradient(150deg, #d9737a 12%, #bd515d 38%, #87333f 65%, #481f29 100%);
 }
 
 .heroPlate::after {
   inset: 1.6px 2.2px;
   background:
-    radial-gradient(ellipse 64% 30% at 48% 0%, #ff5d69, #ff293e80 51%, transparent 100%),
-    linear-gradient(155deg, #fa3749 6%, #ac202b 33%, #48161b 53%, #1e1216 76%, #100f10 98%);
+    linear-gradient(155deg, #ba3f4b 5%, #88303c 34%, #421d27 64%, #141216 98%);
 }
 
 .heroPlate + .heroPlate {
@@ -249,23 +257,19 @@
   min-height: calc(clamp(205px, 16.4vw, 277px) * var(--home-scale));
   flex-direction: column;
   align-items: flex-start;
-  border: 1px solid transparent;
+  border: 1px solid #ffffff20;
   border-radius: calc(clamp(16px, 1.4vw, 24px) * var(--home-scale));
   padding: calc(clamp(14px, 1.2vw, 21px) * var(--home-scale)) calc(clamp(17px, 1.98vw, 34px) * var(--home-scale)) calc(clamp(17px, 1.4vw, 24px) * var(--home-scale));
   color: #faf9fa;
-  background:
-    radial-gradient(ellipse 92% 39% at 12% -8%, #52262a 0%, transparent 78%) padding-box,
-    radial-gradient(ellipse 30% 10% at 6% 101%, #8d292f 0%, transparent 94%) padding-box,
-    radial-gradient(ellipse 61% 30% at 0% 107%, #401a20 0%, transparent 75%) padding-box,
-    linear-gradient(152deg, #19191b, #121214 74%) padding-box,
-    linear-gradient(180deg, #ff8c95 0%, #99454d 18%, #75464a 62%, #ed5867 95%, #ff8b95 100%) border-box;
-  box-shadow: 0 9px 30px -15px #e8374b88;
-  transition: box-shadow 180ms ease, filter 180ms ease;
+  background: #17181a;
+  transition: border-color 180ms ease, box-shadow 180ms ease;
 }
 
-.directionCard:hover {
-  box-shadow: 0 10px 32px -10px #ef3a50a8;
-  filter: brightness(1.12);
+@media (hover: hover) {
+  .directionCard:hover {
+    border-color: #ef5c6577;
+    box-shadow: 0 8px 26px -8px #e22b3933;
+  }
 }
 
 .directionIcon {
@@ -486,7 +490,7 @@
   .heroCopy { width: 100%; }
   .heroTitle { font-size: clamp(29px, 6vw, 43px); }
   .heroDescription { max-width: 34rem; }
-  .heroArtwork { top: 18px; right: -14%; width: min(70%, 350px); opacity: 0.36; }
+  .heroArtwork { top: 18px; right: -10%; width: min(56%, 280px); opacity: 0.36; }
   .directions { grid-template-columns: 1fr; }
   .directionCard { min-height: 0; }
   .directionTitle { font-size: 19px; }
