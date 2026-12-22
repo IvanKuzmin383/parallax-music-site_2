@@ -11,6 +11,7 @@ import { useI18n } from "@/lib/i18n-context"
 import { readReferralCodeFromCookie } from "@/components/referral-capture"
 import { PARALLAX_EMAIL, PARALLAX_TELEGRAM_URL } from "@/lib/parallax-contacts"
 import { ParallaxLogo } from "@/components/parallax-logo"
+import homeStyles from "@/components/home/home-showcase.module.css"
 
 export function Header() {
   const pathname = usePathname()
@@ -121,7 +122,7 @@ export function Header() {
           </button>
           <LanguageSwitcher />
           {!hideLogin && (
-            <Button size="sm" className="uppercase tracking-wider" asChild>
+            <Button size="sm" className={`uppercase tracking-wider ${pathname === "/" ? homeStyles.primaryAction : ""}`} asChild>
               <Link href={cabinetHref} prefetch={false}>
                 {t.header.login}
               </Link>
@@ -176,7 +177,7 @@ export function Header() {
               </button>
               <LanguageSwitcher />
               {!hideLogin && (
-                <Button size="sm" className="ml-auto uppercase tracking-wider" asChild>
+                <Button size="sm" className={`ml-auto uppercase tracking-wider ${pathname === "/" ? homeStyles.primaryAction : ""}`} asChild>
                   <Link
                     href={cabinetHref}
                     prefetch={false}

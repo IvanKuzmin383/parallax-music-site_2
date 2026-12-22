@@ -137,11 +137,13 @@
 }
 
 .primaryAction {
-  background: #d70735;
+  background: #e94b57;
+  color: #180b0d;
+  box-shadow: none;
 }
 
 .primaryAction:hover {
-  background: #bc082f;
+  background: #f45d69;
 }
 
 .secondaryAction {
