@@ -68,6 +68,7 @@ const TOOL_SECTIONS: Array<{ title: string; items: ToolItem[] }> = [
         href: "/cabinet/tools/slowed-reverb",
         description: "Скорость, басы, реверб и пресеты. Полностью бесплатно",
         icon: Gauge,
+        cabinetIcon: "/marketing/home-icons/audio-effects.webp",
         priceLabel: "Бесплатно",
       },
       {
@@ -87,6 +88,7 @@ const TOOL_SECTIONS: Array<{ title: string; items: ToolItem[] }> = [
         href: "/cabinet/tools/story-video",
         description: "5-30 сек для Reels / Shorts / TikTok: обложка, хук, шаблоны. 1 скачивание бесплатно",
         icon: Clapperboard,
+        cabinetIcon: "/marketing/home-icons/snippet.webp",
         priceKey: "tools_story_video",
         pricePrefix: "далее ",
         priceLabel: "далее 100 ₽",
@@ -132,6 +134,7 @@ const TOOL_SECTIONS: Array<{ title: string; items: ToolItem[] }> = [
         href: "/cabinet/ai/tracks",
         description: "Песни с вокалом и инструментал по вашей идее",
         icon: Music2,
+        cabinetIcon: "/marketing/home-icons/music-generation.webp",
         priceLabel: "Открыть студию",
       },
       {

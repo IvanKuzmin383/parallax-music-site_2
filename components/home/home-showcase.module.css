@@ -363,12 +363,18 @@
   flex: 0 1 auto;
   justify-content: flex-start;
   flex-wrap: wrap;
-  gap: 0.9rem clamp(0.75rem, 1.4vw, 1.6rem);
+  gap: 0.9rem clamp(0.625rem, 1vw, 1.25rem);
   padding: 0;
 }
 
-.distributionPlatforms .platform {
+.distributionPlatforms .platform,
+.platformMore {
   font-size: 0.875rem;
+}
+
+.platformMore {
+  color: var(--home-muted);
+  white-space: nowrap;
 }
 
 .distributionPlatforms .platformIcon {
@@ -462,7 +468,6 @@
   color: var(--home-ink);
 }
 
-.distributionLink .serviceIcon,
 .articleList .serviceIcon {
   border: 1px solid rgb(255 255 255 / 8%);
   background: var(--home-surface);

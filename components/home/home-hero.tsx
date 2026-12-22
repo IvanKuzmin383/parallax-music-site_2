@@ -103,6 +103,11 @@ export function HomePlatforms({ compact = false }: { compact?: boolean }) {
                   {wordmark ? null : name}
                 </li>
               ))}
+              {compact && (
+                <li className={styles.platformMore}>
+                  и ещё 40+ <span className="sr-only">площадок</span>
+                </li>
+              )}
             </ul>
           ))}
         </div>
