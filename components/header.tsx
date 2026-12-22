@@ -18,7 +18,7 @@ export function Header() {
   const [isScrolled, setIsScrolled] = useState(false)
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const [cabinetHref, setCabinetHref] = useState("/cabinet")
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
 
   const copyEmail = useCallback(async () => {
     try {
@@ -62,7 +62,12 @@ export function Header() {
     }
   }, [isMobileMenuOpen])
 
-  const nav = [
+  const nav = pathname === "/" ? [
+    { href: "/distribution", label: t.header.distribution },
+    { href: "/promotion", label: t.header.promotion },
+    { href: "/features", label: locale === "ru" ? "Инструменты" : "Tools" },
+    { href: "/pricing", label: t.header.pricing },
+  ] : [
     { href: "/distribution", label: t.header.distribution },
     { href: "/features", label: t.header.features },
     { href: "/promotion", label: t.header.promotion },

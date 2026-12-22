@@ -22,11 +22,11 @@ export function HomeHero() {
         <span className={styles.heroPlate} />
       </div>
       <div className={styles.heroCopy}>
-        <h1 id="home-title" className="text-3xl font-bold tracking-tight md:text-4xl">
+        <h1 id="home-title" className="text-3xl font-semibold leading-tight tracking-tight md:text-[2.625rem]">
           <span className="block">Дистрибуция и</span>{" "}
           <span className="block">продвижение музыки<span className="text-[#ff4a56]">.</span></span>
         </h1>
-        <p className={`${styles.heroDescription} text-sm leading-relaxed text-muted-foreground`}>
+        <p className={`${styles.heroDescription} text-base font-normal leading-relaxed text-[#bcbcc4]`}>
           Выпускайте треки на музыкальных площадках,<br className="hidden xl:block" />{" "}
           продвигайте релизы и управляйте своим музыкальным проектом.
         </p>
