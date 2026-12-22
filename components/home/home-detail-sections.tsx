@@ -30,8 +30,8 @@ export function HomeExamples() {
   return (
     <section className={`${styles.screen} ${styles.results}`} aria-labelledby="home-results">
       <div className={styles.width}>
-        <h2 id="home-results" className={styles.heading}>Музыка <span>в цифрах</span></h2>
-        <dl className={styles.stats}>
+        <h2 id="home-results" className={styles.heading} data-home-reveal="up">Музыка <span>в цифрах</span></h2>
+        <dl className={styles.stats} data-home-reveal="fade">
           {stats.map(({ value, label }) => (
             <div key={label}>
               <dt>{label}</dt>
@@ -41,13 +41,13 @@ export function HomeExamples() {
         </dl>
 
         <div className={styles.examples}>
-          <div className={styles.titleRow}>
+          <div className={styles.titleRow} data-home-reveal="up">
             <h3 className={styles.subheading}>Примеры работ</h3>
             <Link href="/cases" className={styles.textLink}>Все кейсы <ArrowRight className={styles.arrow} aria-hidden /></Link>
           </div>
           <div className={styles.examplesGrid}>
             {examples.map(({ title, detail, image, href }) => (
-              <Link key={title} href={href} className={styles.exampleCard}>
+              <Link key={title} href={href} className={styles.exampleCard} data-home-reveal="up">
                 <Image src={image} alt="" fill sizes="(min-width: 760px) 30vw, 94vw" />
                 <div className={styles.exampleCopy}>
                   <div><h4>{title}</h4><p>{detail}</p></div>
@@ -85,13 +85,13 @@ export function HomePricingSummary() {
   return (
     <section className={`${styles.screen} ${styles.pricing}`} aria-labelledby="home-pricing">
       <div className={styles.width}>
-        <div className={styles.centeredIntro}>
+        <div className={styles.centeredIntro} data-home-reveal="up">
           <h2 id="home-pricing" className={styles.heading}>Тарифы</h2>
           <p className={styles.lead}>Выберите подписку для регулярных релизов или оплатите выпуск треков один раз</p>
         </div>
         <div className={styles.plans}>
           {plans.map(({ title, description, features, href, label, icon: Icon }, index) => (
-            <article key={title} className={styles.plan}>
+            <article key={title} className={styles.plan} data-home-reveal="up">
               <span className={styles.serviceIcon} data-tone={index === 0 ? "coral" : "cyan"}><Icon aria-hidden strokeWidth={1.6} /></span>
               <h3>{title}</h3>
               <p>{description}</p>
@@ -143,7 +143,7 @@ export function HomeClosing() {
     <section className={`${styles.screen} ${styles.closing}`} aria-labelledby="home-closing">
       <div className={styles.width}>
         <div className={styles.reading}>
-          <section aria-labelledby="home-faq">
+          <section aria-labelledby="home-faq" data-home-reveal="up">
             <h2 id="home-faq" className={styles.subheading}>Частые вопросы</h2>
             <div className={styles.questions}>
               {questions.map(({ title, answer, href, label }) => (
@@ -155,7 +155,7 @@ export function HomeClosing() {
               ))}
             </div>
           </section>
-          <section aria-labelledby="home-blog">
+          <section aria-labelledby="home-blog" data-home-reveal="up">
             <div className={styles.titleRow}>
               <h2 id="home-blog" className={styles.subheading}>Блог</h2>
               <Link href="/blog" className={styles.textLink}>Все статьи <ArrowRight className={styles.arrow} aria-hidden /></Link>
@@ -165,7 +165,7 @@ export function HomeClosing() {
             </Suspense>
           </section>
         </div>
-        <div className={styles.closingCta}>
+        <div className={styles.closingCta} data-home-reveal="up">
           <h2 id="home-closing" className={styles.subheading}>Ваш следующий релиз начинается здесь</h2>
           <HomeStartLink location="homepage_footer">Начать работу</HomeStartLink>
         </div>

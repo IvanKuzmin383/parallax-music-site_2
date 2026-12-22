@@ -3,9 +3,9 @@ import { getHeroBackgroundOgUrl } from "@/lib/hero-background"
 import { PARALLAX_MARK_SRC } from "@/lib/parallax-brand"
 import { ErrorBoundary } from "@/components/error-boundary"
 import { HomeHero } from "@/components/home/home-hero"
+import { HomeMotion } from "@/components/home/home-motion"
 import { HomeCatalog } from "@/components/home/home-catalog"
 import { HomeExamples, HomePricingSummary, HomeClosing } from "@/components/home/home-detail-sections"
-import styles from "@/components/home/home-showcase.module.css"
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://parallaxmusic.ru"
 const heroOgImage = getHeroBackgroundOgUrl(siteUrl)
@@ -113,13 +113,13 @@ export default function HomePage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(navigationLd) }}
       />
-      <main id="main-content" className={styles.page}>
+      <HomeMotion>
         <HomeHero />
         <HomeCatalog />
         <HomeExamples />
         <HomePricingSummary />
         <HomeClosing />
-      </main>
+      </HomeMotion>
     </ErrorBoundary>
   )
 }

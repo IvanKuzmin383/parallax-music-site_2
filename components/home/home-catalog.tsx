@@ -1,8 +1,8 @@
 import Image from "next/image"
 import Link from "next/link"
 import {
-  ArrowRight, ArrowUpRight, AudioLines, BarChart3, BriefcaseBusiness, Captions, Clapperboard,
-  ImageIcon, Layers3, Link2, Megaphone, Music2, Radio, ShieldCheck,
+  ArrowRight, AudioLines, BarChart3, BriefcaseBusiness, Captions, Clapperboard,
+  ImageIcon, Layers3, Link2, Music2, Radio, ShieldCheck,
   Smartphone, SquarePlay, UserRound, type LucideIcon,
 } from "lucide-react"
 import { PUBLIC_LANDINGS } from "@/lib/marketing/public-landings"
@@ -13,8 +13,7 @@ type Service = {
   title: string
   href: string
   description: string
-  icon: LucideIcon
-  logo?: string
+  icon: LucideIcon | string
   tone?: string
 }
 
@@ -26,9 +25,9 @@ const distribution = [
 ] satisfies Service[]
 
 const promotion = [
-  { title: "Реклама в VK Музыке", href: PUBLIC_LANDINGS["vk-ads"].path, icon: Megaphone, logo: "/platforms/vk.png", description: "Настроим рекламу релиза на аудиторию, которой близка ваша музыка" },
-  { title: "Плейлисты Яндекс Музыки", href: PUBLIC_LANDINGS["yandex-playlists"].path, icon: Music2, logo: "/platforms/yandex.svg", description: "Подберите подходящие плейлисты для своего трека" },
-  { title: "Яндекс Директ", href: PUBLIC_LANDINGS["yandex-direct"].path, icon: ArrowUpRight, tone: "amber", description: "Запустим рекламную кампанию для релиза, концерта или проекта" },
+  { title: "Реклама в VK Музыке", href: PUBLIC_LANDINGS["vk-ads"].path, icon: "/platforms/vk.png", description: "Настроим рекламу релиза на аудиторию, которой близка ваша музыка" },
+  { title: "Плейлисты Яндекс Музыки", href: PUBLIC_LANDINGS["yandex-playlists"].path, icon: "/platforms/yandex.svg", description: "Подберите подходящие плейлисты для своего трека" },
+  { title: "Яндекс Директ", href: PUBLIC_LANDINGS["yandex-direct"].path, icon: "/marketing/yandex-direct.svg", description: "Запустим рекламную кампанию для релиза, концерта или проекта" },
   { title: "Ротация на радио", href: PUBLIC_LANDINGS.radio.path, icon: Radio, description: "Подадим трек на рассмотрение радиостанциям" },
   { title: "Продвижение у блогеров", href: PUBLIC_LANDINGS["tiktok-shorts"].path, icon: UserRound, description: "Познакомьте слушателей с треком через короткие видео" },
   { title: "Музыка для бизнеса", href: "/features/business-music", icon: BriefcaseBusiness, description: "Подайте трек для фоновых плейлистов в кафе, магазинах и других заведениях" },
@@ -47,12 +46,12 @@ const tools = [
 function ServiceGrid({ services, className }: { services: Service[]; className: string }) {
   return (
     <ul className={className}>
-      {services.map(({ title, href, icon: Icon, logo, tone, description }) => (
-        <li key={href}>
+      {services.map(({ title, href, icon: Icon, tone, description }) => (
+        <li key={href} data-home-reveal="up">
           <Link href={href} className={styles.serviceCard}>
             <span className={styles.serviceIcon} data-tone={tone}>
-              {logo
-                ? <Image src={logo} alt="" width={32} height={32} unoptimized />
+              {typeof Icon === "string"
+                ? <Image src={Icon} alt="" width={32} height={32} unoptimized />
                 : <Icon aria-hidden strokeWidth={1.6} />}
             </span>
             <strong>{title}</strong>
@@ -70,7 +69,7 @@ export function HomeCatalog() {
     <div id="services" className={styles.anchor}>
       <section id="music-distribution" className={`${styles.screen} ${styles.distribution}`} aria-labelledby="home-distribution">
         <div className={`${styles.width} ${styles.distributionLayout}`}>
-          <div className={styles.distributionIntro}>
+          <div className={styles.distributionIntro} data-home-reveal="up">
             <h2 id="home-distribution" className={styles.heading}>Дистрибуция<br />{" "}музыки</h2>
             <p className={styles.lead}>Выпускайте музыку и клипы на цифровых площадках, отслеживайте статистику и получайте роялти</p>
             <Link href="/cabinet?tab=register&next=%2Fcabinet%2Fupload" prefetch={false} className={`${styles.button} ${styles.primaryAction}`}>
@@ -80,7 +79,7 @@ export function HomeCatalog() {
           </div>
           <ul className={styles.distributionServices}>
             {distribution.map(({ title, href, icon: Icon, description }) => (
-              <li key={href}>
+              <li key={href} data-home-reveal="side">
                 <Link href={href} className={styles.distributionLink}>
                   <span className={styles.serviceIcon}><Icon aria-hidden strokeWidth={1.6} /></span>
                   <span><strong>{title}</strong><span>{description}</span></span>
@@ -94,7 +93,7 @@ export function HomeCatalog() {
 
       <section id="music-promotion" className={`${styles.screen} ${styles.promotion}`} aria-labelledby="home-promotion">
         <div className={styles.width}>
-          <div className={styles.screenIntro}>
+          <div className={styles.screenIntro} data-home-reveal="up">
             <h2 id="home-promotion" className={styles.heading}>Продвижение музыки</h2>
             <p className={styles.lead}>Помогите слушателям найти ваш релиз через рекламу, плейлисты, радио и короткие видео</p>
           </div>
@@ -104,7 +103,7 @@ export function HomeCatalog() {
 
       <section id="artist-tools" className={`${styles.screen} ${styles.tools}`} aria-labelledby="home-tools">
         <div className={styles.width}>
-          <div className={styles.titleRow}>
+          <div className={styles.titleRow} data-home-reveal="up">
             <div className={styles.screenIntro}>
               <h2 id="home-tools" className={styles.heading}>Инструменты для артистов</h2>
               <p className={styles.lead}>Подготовьте звук, обложку и видео, оформите релиз и поделитесь им со слушателями</p>

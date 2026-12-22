@@ -554,17 +554,6 @@
   height: 100%;
 }
 
-.promotion .serviceIcon[data-tone="amber"] {
-  border-radius: 50%;
-  color: #ffdf4c;
-  background: #1549ba;
-}
-
-.promotion .serviceIcon[data-tone="amber"] svg {
-  width: 68%;
-  height: 68%;
-}
-
 .serviceCard p,
 .plan p,
 .exampleCopy p {
@@ -814,7 +803,6 @@
 
 .questions details {
   padding-inline: clamp(0.9rem, 1.7vw, 1.55rem);
-  border: 1px solid var(--home-line);
   border-radius: 0.875rem;
   background: var(--home-surface);
 }
@@ -1047,6 +1035,94 @@
   .promotion .serviceCard p {
     padding-inline-end: 0;
   }
+}
+
+@keyframes home-reveal {
+  from {
+    opacity: 0;
+    transform: translate(var(--reveal-x, 0), var(--reveal-y, 12px));
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .heroTitle,
+  .heroCopy p,
+  .heroActions,
+  .directions,
+  .platforms,
+  .page [data-home-motion="shown"]:not(:focus-within) {
+    animation: home-reveal 300ms cubic-bezier(0.2, 0.65, 0.35, 1) var(--reveal-delay, 0ms) backwards;
+  }
+
+  .heroCopy p { --reveal-delay: 65ms; }
+  .heroActions { --reveal-delay: 130ms; }
+  .directions { --reveal-delay: 175ms; }
+  .platforms { --reveal-delay: 215ms; }
+
+  .heroActions:focus-within,
+  .directions:focus-within {
+    animation: none;
+  }
+
+  .page [data-home-motion="pending"]:not(:focus-within) {
+    opacity: 0;
+  }
+
+  .page [data-home-reveal="fade"] {
+    --reveal-y: 0px;
+  }
+
+  .questions summary svg {
+    transition: transform 230ms ease;
+  }
+
+  @supports selector(details::details-content) and (interpolate-size: allow-keywords) and (transition-behavior: allow-discrete) {
+    .questions details {
+      interpolate-size: allow-keywords;
+    }
+
+    .questions details::details-content {
+      block-size: 0;
+      opacity: 0;
+      overflow: clip;
+      transition: block-size 280ms ease, opacity 240ms ease, content-visibility 280ms allow-discrete;
+    }
+
+    .questions details[open]::details-content {
+      block-size: auto;
+      opacity: 1;
+    }
+  }
+}
+
+@media (min-width: 48.0625rem) and (prefers-reduced-motion: no-preference) {
+  .distributionServices > li {
+    --reveal-x: 12px;
+    --reveal-y: 0px;
+  }
+
+  .distributionServices > :nth-child(2),
+  .promotionGrid > :nth-child(3n + 2),
+  .examplesGrid > :nth-child(2),
+  .plans > :nth-child(2) {
+    --reveal-delay: 45ms;
+  }
+
+  .distributionServices > :nth-child(3),
+  .promotionGrid > :nth-child(3n),
+  .examplesGrid > :nth-child(3) {
+    --reveal-delay: 90ms;
+  }
+
+  .distributionServices > :nth-child(4) {
+    --reveal-delay: 135ms;
+  }
+}
+
+@media (min-width: 62.0625rem) and (prefers-reduced-motion: no-preference) {
+  .toolsGrid > :nth-child(4n + 2) { --reveal-delay: 45ms; }
+  .toolsGrid > :nth-child(4n + 3) { --reveal-delay: 90ms; }
+  .toolsGrid > :nth-child(4n) { --reveal-delay: 135ms; }
 }
 
 @media (prefers-reduced-motion: reduce) {
