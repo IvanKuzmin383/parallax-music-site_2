@@ -23,9 +23,9 @@ export function LanguageSwitcher() {
     <DropdownMenu>
       <DropdownMenuTrigger
         className={cn(
-          "inline-flex h-8 items-center gap-1 rounded-full border border-border/70 bg-background/40 px-2.5",
+          "inline-flex h-8 items-center gap-1 rounded-full bg-background/40 px-2.5",
           "text-xs font-medium uppercase tracking-wider text-foreground outline-none",
-          "transition-colors hover:border-primary/50 hover:bg-primary/10",
+          "transition-colors hover:bg-primary/10",
           "focus-visible:ring-2 focus-visible:ring-ring/50",
         )}
         aria-label="Language"
@@ -33,7 +33,7 @@ export function LanguageSwitcher() {
         {current.label}
         <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-[7rem]">
+      <DropdownMenuContent align="end" className="min-w-[7rem] border-0">
         {LOCALE_OPTIONS.map((item) => (
           <DropdownMenuItem
             key={item.value}

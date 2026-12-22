@@ -1,9 +1,6 @@
 import Image from "next/image"
 import Link from "next/link"
-import {
-  ArrowRight, BarChart3, BriefcaseBusiness, Layers3, Music2, Radio, SquarePlay,
-  UserRound, type LucideIcon,
-} from "lucide-react"
+import { ArrowRight } from "lucide-react"
 import { PUBLIC_LANDINGS } from "@/lib/marketing/public-landings"
 import { HomePlatforms } from "./home-hero"
 import styles from "./home-showcase.module.css"
@@ -12,23 +9,24 @@ type Service = {
   title: string
   href: string
   description: string
-  icon: LucideIcon | string
+  icon: string
+  artwork?: boolean
 }
 
 const distribution = [
-  { title: "Выпуск музыки", href: "/distribution", icon: Music2, description: "Дистрибуция синглов, EP и альбомов на 50+ площадок" },
-  { title: "Дистрибуция видеоклипов", href: "/features/music-video", icon: SquarePlay, description: "Публикация клипов на видеоплощадках и в музыкальных сервисах" },
-  { title: "Статистика и роялти", href: "/distribution#analytics", icon: BarChart3, description: "Прослушивания, отчёты и начисления по релизам в кабинете" },
-  { title: "Тарифы", href: "/pricing", icon: Layers3, description: "Подписка или разовая оплата за нужное количество треков" },
+  { title: "Выпуск музыки", href: "/distribution", icon: "/marketing/home-icons/music-release.webp", description: "Дистрибуция синглов, EP и альбомов на 50+ площадок" },
+  { title: "Дистрибуция видеоклипов", href: "/features/music-video", icon: "/marketing/home-icons/music-videos.webp", description: "Публикация клипов на видеоплощадках и в музыкальных сервисах" },
+  { title: "Статистика и роялти", href: "/distribution#analytics", icon: "/marketing/home-icons/analytics-royalties.webp", description: "Прослушивания, отчёты и начисления по релизам в кабинете" },
+  { title: "Тарифы", href: "/pricing", icon: "/marketing/home-icons/pricing.webp", description: "Подписка или разовая оплата за нужное количество треков" },
 ] satisfies Service[]
 
 const promotion = [
   { title: "Реклама в VK Музыке", href: PUBLIC_LANDINGS["vk-ads"].path, icon: "/platforms/vk.png", description: "Настроим рекламу релиза на аудиторию, которой близка ваша музыка" },
   { title: "Плейлисты Яндекс Музыки", href: PUBLIC_LANDINGS["yandex-playlists"].path, icon: "/platforms/yandex.svg", description: "Подберите подходящие плейлисты для своего трека" },
   { title: "Яндекс Директ", href: PUBLIC_LANDINGS["yandex-direct"].path, icon: "/marketing/yandex-direct.svg", description: "Запустим рекламную кампанию для релиза, концерта или проекта" },
-  { title: "Ротация на радио", href: PUBLIC_LANDINGS.radio.path, icon: Radio, description: "Подадим трек на рассмотрение радиостанциям" },
-  { title: "Продвижение у блогеров", href: PUBLIC_LANDINGS["tiktok-shorts"].path, icon: UserRound, description: "Познакомьте слушателей с треком через короткие видео" },
-  { title: "Музыка для бизнеса", href: "/features/business-music", icon: BriefcaseBusiness, description: "Подайте трек для фоновых плейлистов в кафе, магазинах и других заведениях" },
+  { title: "Ротация на радио", href: PUBLIC_LANDINGS.radio.path, icon: "/marketing/home-icons/radio-promotion.webp", artwork: true, description: "Подадим трек на рассмотрение радиостанциям" },
+  { title: "Продвижение у блогеров", href: PUBLIC_LANDINGS["tiktok-shorts"].path, icon: "/marketing/home-icons/influencer-promotion.webp", artwork: true, description: "Познакомьте слушателей с треком через короткие видео" },
+  { title: "Музыка для бизнеса", href: "/features/business-music", icon: "/marketing/home-icons/business-music.webp", artwork: true, description: "Подайте трек для фоновых плейлистов в кафе, магазинах и других заведениях" },
 ] satisfies Service[]
 
 const tools = [
@@ -44,13 +42,11 @@ const tools = [
 function ServiceGrid({ services, className }: { services: Service[]; className: string }) {
   return (
     <ul className={className}>
-      {services.map(({ title, href, icon: Icon, description }) => (
+      {services.map(({ title, href, icon, artwork, description }) => (
         <li key={href} data-home-reveal="up">
           <Link href={href} className={styles.serviceCard}>
-            <span className={styles.serviceIcon}>
-              {typeof Icon === "string"
-                ? <Image src={Icon} alt="" width={32} height={32} unoptimized />
-                : <Icon aria-hidden strokeWidth={1.6} />}
+            <span className={artwork ? `${styles.serviceIcon} ${styles.serviceArtwork}` : styles.serviceIcon}>
+              <Image src={icon} alt="" width={32} height={32} unoptimized />
             </span>
             <strong>{title}</strong>
             <p>{description}</p>
@@ -76,10 +72,12 @@ export function HomeCatalog() {
             <HomePlatforms compact />
           </div>
           <ul className={styles.distributionServices}>
-            {distribution.map(({ title, href, icon: Icon, description }) => (
+            {distribution.map(({ title, href, icon, description }) => (
               <li key={href} data-home-reveal="side">
                 <Link href={href} className={styles.distributionLink}>
-                  <span className={styles.serviceIcon}><Icon aria-hidden strokeWidth={1.6} /></span>
+                  <span className={styles.serviceIcon}>
+                    <Image src={icon} alt="" width={64} height={64} unoptimized />
+                  </span>
                   <span><strong>{title}</strong><span>{description}</span></span>
                   <ArrowRight className={styles.arrow} aria-hidden />
                 </Link>

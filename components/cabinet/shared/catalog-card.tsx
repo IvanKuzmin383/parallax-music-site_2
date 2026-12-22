@@ -1,4 +1,5 @@
 import type { ReactNode } from "react"
+import Image from "next/image"
 import Link from "next/link"
 import { ArrowUpRight, type LucideIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -16,7 +17,7 @@ export function CabinetCatalogCard({
   href: string
   title: string
   description: string
-  icon: LucideIcon
+  icon: LucideIcon | string
   price?: ReactNode
   soon?: boolean
 }) {
@@ -27,12 +28,16 @@ export function CabinetCatalogCard({
       className="cabinet-panel group flex h-full flex-col rounded-xl p-4 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
     >
       <div className="flex items-start justify-between gap-3">
-        <span className={cn(
-          "grid size-10 shrink-0 place-items-center rounded-lg",
-          soon ? "bg-amber-500/10 text-amber-700 dark:text-amber-300" : "bg-primary/10 text-primary",
-        )}>
-          <Icon aria-hidden="true" className="size-5" />
-        </span>
+        {typeof Icon === "string" ? (
+          <Image src={Icon} alt="" width={40} height={40} unoptimized className="size-10 shrink-0 object-contain" />
+        ) : (
+          <span className={cn(
+            "grid size-10 shrink-0 place-items-center rounded-lg",
+            soon ? "bg-amber-500/10 text-amber-700 dark:text-amber-300" : "bg-primary/10 text-primary",
+          )}>
+            <Icon aria-hidden="true" className="size-5" />
+          </span>
+        )}
         <ArrowUpRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground group-hover:text-foreground" />
       </div>
       <div className="mt-3 flex flex-1 flex-col gap-1">

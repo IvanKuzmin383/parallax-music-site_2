@@ -30,6 +30,7 @@ export type ToolItem = {
   href: string
   description: string
   icon: LucideIcon
+  cabinetIcon?: string
   soon?: boolean
   priceLabel?: string
   priceKey?: ServicePriceKey
@@ -46,6 +47,7 @@ const TOOL_SECTIONS: Array<{ title: string; items: ToolItem[] }> = [
         href: "/cabinet/design/covers",
         description: "AI-обложка для релиза",
         icon: ImageIcon,
+        cabinetIcon: "/marketing/home-icons/ai-covers.webp",
         priceKey: "track_cover",
         priceLabel: "500 ₽",
       },
@@ -55,6 +57,7 @@ const TOOL_SECTIONS: Array<{ title: string; items: ToolItem[] }> = [
         href: "/cabinet/tools/mastering",
         description: "Пресеты и параметры, 1 бесплатное скачивание",
         icon: AudioLines,
+        cabinetIcon: "/marketing/home-icons/mastering.webp",
         priceKey: "tools_mastering",
         pricePrefix: "далее ",
         priceLabel: "далее 100 ₽",
@@ -73,6 +76,7 @@ const TOOL_SECTIONS: Array<{ title: string; items: ToolItem[] }> = [
         href: "/cabinet/tools/smartlinks",
         description: "Страница со ссылками на площадки: промо до релиза или без дистрибуции",
         icon: Link2,
+        cabinetIcon: "/marketing/home-icons/smartlinks.webp",
         priceKey: "tools_smartlink",
         pricePrefix: "от ",
         priceLabel: "от 490 ₽ / год",
@@ -93,6 +97,7 @@ const TOOL_SECTIONS: Array<{ title: string; items: ToolItem[] }> = [
         href: "/cabinet/design/vertical-videos",
         description: "Монтаж со сток-видеорядом под трек (заказ)",
         icon: Smartphone,
+        cabinetIcon: "/marketing/home-icons/vertical-video.webp",
         priceLabel: `от ${VERTICAL_VIDEO_PRICE_TIER_3_RUB.toLocaleString("ru-RU")} ₽`,
       },
       {
@@ -101,6 +106,7 @@ const TOOL_SECTIONS: Array<{ title: string; items: ToolItem[] }> = [
         href: "/cabinet/design/video-shots",
         description: "Загрузим готовый ролик или создадим видеошот под ваш трек",
         icon: Sparkles,
+        cabinetIcon: "/marketing/home-icons/videoshots.webp",
         priceKey: "yandex_videoshot",
         pricePrefix: "от ",
         priceLabel: "от 900 ₽",
@@ -111,6 +117,7 @@ const TOOL_SECTIONS: Array<{ title: string; items: ToolItem[] }> = [
         href: "/cabinet/design/lyrics-sync",
         description: "Строки в такт вокалу - только VK Музыка и Apple Music",
         icon: Captions,
+        cabinetIcon: "/marketing/home-icons/lyrics-sync.webp",
         priceKey: "lyrics_sync",
         priceLabel: "1 500 ₽",
       },
@@ -133,6 +140,7 @@ const TOOL_SECTIONS: Array<{ title: string; items: ToolItem[] }> = [
         href: "/cabinet/protect/deposit",
         description: "Фиксация авторства",
         icon: ShieldCheck,
+        cabinetIcon: "/marketing/home-icons/copyright.webp",
         soon: true,
         priceLabel: "от 1 490 ₽",
       },
@@ -264,7 +272,7 @@ export function ToolsCatalog({ publicLinks = false }: { publicLinks?: boolean })
                 href={item.href}
                 title={item.label}
                 description={item.description}
-                icon={item.icon}
+                icon={item.cabinetIcon ?? item.icon}
                 soon={item.soon}
                 price={item.priceKey || item.priceLabel ? <ToolPrice item={item} /> : undefined}
               />

@@ -10,7 +10,7 @@ function animateStats(stats: HTMLElement, reducedMotion: MediaQueryList) {
     finalText: element.textContent,
   }))
   const formatter = new Intl.NumberFormat("ru-RU")
-  const duration = 1050
+  const duration = 1800
   const start = performance.now()
   let frame: number
 
@@ -25,7 +25,7 @@ function animateStats(stats: HTMLElement, reducedMotion: MediaQueryList) {
       return
     }
 
-    const eased = 1 - (1 - progress) ** 2.5
+    const eased = 1 - (1 - progress) ** 2
     for (const { element, value } of counters) {
       element.textContent = `${formatter.format(Math.floor(value * eased))}+`
     }
