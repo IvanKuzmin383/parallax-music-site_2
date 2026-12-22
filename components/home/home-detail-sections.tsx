@@ -2,7 +2,7 @@ import Image from "next/image"
 import Link from "next/link"
 import { Suspense } from "react"
 import {
-  ArrowRight, CalendarDays, Check, ChevronRight, FileText, Layers3, Plus,
+  ArrowRight, Check, ChevronRight, FileText, Plus,
 } from "lucide-react"
 import { getPublishedArticles } from "@/lib/articles"
 import { getFeaturedCaseStudies } from "@/data/cases"
@@ -16,9 +16,9 @@ const proofExamples = [
 ]
 
 const stats = [
-  { value: "2 000+", label: "Артистов и лейблов выпустили релиз или заказали услугу" },
-  { value: "5 000+", label: "Выпущенных треков" },
-  { value: "50+", label: "Музыкальных площадок" },
+  { value: 3000, label: "Артистов и лейблов выпустили релиз или заказали услугу" },
+  { value: 7000, label: "Выпущенных релизов" },
+  { value: 50, label: "Музыкальных площадок" },
 ]
 
 export function HomeExamples() {
@@ -31,13 +31,20 @@ export function HomeExamples() {
     <section className={`${styles.screen} ${styles.results}`} aria-labelledby="home-results">
       <div className={styles.width}>
         <h2 id="home-results" className={styles.heading} data-home-reveal="up">Музыка <span>в цифрах</span></h2>
-        <dl className={styles.stats} data-home-reveal="fade">
-          {stats.map(({ value, label }) => (
-            <div key={label}>
-              <dt>{label}</dt>
-              <dd>{value}</dd>
-            </div>
-          ))}
+        <dl className={styles.stats} data-home-reveal="fade" data-home-stats>
+          {stats.map(({ value, label }) => {
+            const formatted = `${value.toLocaleString("ru-RU")}+`
+
+            return (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>
+                  <span className="sr-only">{formatted}</span>
+                  <span data-home-count={value} aria-hidden="true">{formatted}</span>
+                </dd>
+              </div>
+            )
+          })}
         </dl>
 
         <div className={styles.examples}>
@@ -69,7 +76,7 @@ const plans = [
     features: ["Несколько релизов в рамках тарифа", "Дистрибуция на музыкальные площадки", "Статистика и отчёты по роялти в кабинете"],
     href: "/pricing",
     label: "Посмотреть подписки",
-    icon: CalendarDays,
+    icon: "/marketing/home-icons/subscription.webp",
   },
   {
     title: "Разовая дистрибуция Fix",
@@ -77,7 +84,7 @@ const plans = [
     features: ["Выбираете количество треков", "Разовая оплата без автопродления", "Статистика и отчёты по роялти в кабинете"],
     href: "/pricing?billing=onetime",
     label: "Посмотреть тарифы Fix",
-    icon: Layers3,
+    icon: "/marketing/home-icons/fix.webp",
   },
 ]
 
@@ -90,9 +97,9 @@ export function HomePricingSummary() {
           <p className={styles.lead}>Выберите подписку для регулярных релизов или оплатите выпуск треков один раз</p>
         </div>
         <div className={styles.plans}>
-          {plans.map(({ title, description, features, href, label, icon: Icon }, index) => (
+          {plans.map(({ title, description, features, href, label, icon }, index) => (
             <article key={title} className={styles.plan} data-home-reveal="up">
-              <span className={styles.serviceIcon} data-tone={index === 0 ? "coral" : "cyan"}><Icon aria-hidden strokeWidth={1.6} /></span>
+              <Image src={icon} width={512} height={512} alt="" unoptimized className={styles.planIcon} />
               <h3>{title}</h3>
               <p>{description}</p>
               <ul>

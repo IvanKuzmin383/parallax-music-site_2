@@ -1,9 +1,8 @@
 import Image from "next/image"
 import Link from "next/link"
 import {
-  ArrowRight, AudioLines, BarChart3, BriefcaseBusiness, Captions, Clapperboard,
-  ImageIcon, Layers3, Link2, Music2, Radio, ShieldCheck,
-  Smartphone, SquarePlay, UserRound, type LucideIcon,
+  ArrowRight, BarChart3, BriefcaseBusiness, Layers3, Music2, Radio, SquarePlay,
+  UserRound, type LucideIcon,
 } from "lucide-react"
 import { PUBLIC_LANDINGS } from "@/lib/marketing/public-landings"
 import { HomePlatforms } from "./home-hero"
@@ -14,7 +13,6 @@ type Service = {
   href: string
   description: string
   icon: LucideIcon | string
-  tone?: string
 }
 
 const distribution = [
@@ -34,22 +32,22 @@ const promotion = [
 ] satisfies Service[]
 
 const tools = [
-  { title: "Мастеринг онлайн", href: "/features/online-mastering", icon: AudioLines, tone: "cyan", description: "Настройте звук и скачайте мастер в WAV" },
-  { title: "AI-обложки", href: PUBLIC_LANDINGS["ai-covers"].path, icon: ImageIcon, tone: "violet", description: "Создайте обложку для сингла или альбома" },
-  { title: "Вертикальные видео", href: PUBLIC_LANDINGS["vertical-videos"].path, icon: Smartphone, tone: "coral", description: "Закажите монтаж ролика для соцсетей" },
-  { title: "Видеошоты", href: PUBLIC_LANDINGS["video-shots"].path, icon: Clapperboard, tone: "blue", description: "Добавьте анимацию в плеер Яндекс Музыки" },
-  { title: "Смартлинки", href: "/prllx", icon: Link2, tone: "teal", description: "Соберите ссылки на релиз на одной странице" },
-  { title: "Синхронизация текста", href: PUBLIC_LANDINGS["lyrics-sync"].path, icon: Captions, tone: "amber", description: "Синхронизируйте строки с музыкой в VK и Apple Music" },
-  { title: "Депонирование", href: "/cabinet?tab=register&next=%2Fcabinet%2Fprotect%2Fdeposit", icon: ShieldCheck, tone: "green", description: "Узнайте, как зафиксировать авторство произведения" },
+  { title: "Мастеринг онлайн", href: "/features/online-mastering", icon: "/marketing/home-icons/mastering.webp", description: "Настройте звук и скачайте мастер в WAV" },
+  { title: "AI-обложки", href: PUBLIC_LANDINGS["ai-covers"].path, icon: "/marketing/home-icons/ai-covers.webp", description: "Создайте обложку для сингла или альбома" },
+  { title: "Вертикальные видео", href: PUBLIC_LANDINGS["vertical-videos"].path, icon: "/marketing/home-icons/vertical-video.webp", description: "Закажите монтаж ролика для соцсетей" },
+  { title: "Видеошоты", href: PUBLIC_LANDINGS["video-shots"].path, icon: "/marketing/home-icons/videoshots.webp", description: "Добавьте анимацию в плеер Яндекс Музыки" },
+  { title: "Смартлинки", href: "/prllx", icon: "/marketing/home-icons/smartlinks.webp", description: "Соберите ссылки на релиз на одной странице" },
+  { title: "Синхронизация текста", href: PUBLIC_LANDINGS["lyrics-sync"].path, icon: "/marketing/home-icons/lyrics-sync.webp", description: "Синхронизируйте строки с музыкой в VK и Apple Music" },
+  { title: "Депонирование", href: "/cabinet?tab=register&next=%2Fcabinet%2Fprotect%2Fdeposit", icon: "/marketing/home-icons/copyright.webp", description: "Узнайте, как зафиксировать авторство произведения" },
 ] satisfies Service[]
 
 function ServiceGrid({ services, className }: { services: Service[]; className: string }) {
   return (
     <ul className={className}>
-      {services.map(({ title, href, icon: Icon, tone, description }) => (
+      {services.map(({ title, href, icon: Icon, description }) => (
         <li key={href} data-home-reveal="up">
           <Link href={href} className={styles.serviceCard}>
-            <span className={styles.serviceIcon} data-tone={tone}>
+            <span className={styles.serviceIcon}>
               {typeof Icon === "string"
                 ? <Image src={Icon} alt="" width={32} height={32} unoptimized />
                 : <Icon aria-hidden strokeWidth={1.6} />}
