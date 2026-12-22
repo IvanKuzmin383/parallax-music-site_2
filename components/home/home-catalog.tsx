@@ -87,16 +87,13 @@ const releaseSteps = [
 export function HomeQuickLinks() {
   return (
     <nav aria-label="Направления" className={styles.directions}>
-      {HOME_DIRECTIONS.map(({ id, action, intro, icon: Icon }) => (
-        <Link key={id} href={`#${id}`} className={styles.directionCard}>
-          <span className={styles.directionIcon}>
-            <Icon aria-hidden strokeWidth={2.25} />
+      {HOME_DIRECTIONS.map(({ id, action, intro }) => (
+        <Link key={id} href={`#${id}`} className={styles.quickLink}>
+          <span>
+            <span className="block text-base font-semibold">{action}</span>
+            <span className="mt-1 block text-sm leading-relaxed text-muted-foreground">{intro}</span>
           </span>
-          <span className="mb-2 mt-2 text-lg font-semibold tracking-tight">{action}</span>
-          <span className="text-sm leading-relaxed text-muted-foreground">{intro}</span>
-          <span className={styles.directionMore}>
-            Подробнее <ChevronRight aria-hidden />
-          </span>
+          <ChevronRight className="size-4 shrink-0" aria-hidden />
         </Link>
       ))}
     </nav>

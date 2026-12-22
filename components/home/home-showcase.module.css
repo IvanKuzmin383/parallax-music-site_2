@@ -46,64 +46,43 @@
 .hero {
   position: relative;
   isolation: isolate;
-  min-height: calc(clamp(308px, 22.8vw, 384px) * var(--home-scale));
-  padding: calc(clamp(30px, 2.45vw, 42px) * var(--home-scale)) clamp(10px, 1.15vw, 20px) calc(2rem * var(--home-scale));
+  padding: clamp(32px, 4vw, 64px) 0 clamp(32px, 4vw, 64px);
+  text-align: center;
 }
 
 .heroCopy {
   position: relative;
-  width: 56%;
+  max-width: 62rem;
+  margin-inline: auto;
+}
+
+.heroTitle {
+  font-size: clamp(32px, 4.15vw, 64px);
+  font-weight: 600;
+  line-height: 1.07;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
 }
 
 .heroDescription {
-  margin-top: clamp(18px, 1.5vw, 25px);
+  max-width: 41rem;
+  margin: clamp(16px, 1.5vw, 24px) auto 0;
+  text-wrap: balance;
 }
 
 .heroArtwork {
   position: absolute;
   z-index: -1;
-  top: calc(clamp(22px, 1.8vw, 31px) * var(--home-scale));
-  right: 3.6%;
-  width: min(32.2%, calc(29.7vw * var(--home-scale)));
-  aspect-ratio: 620 / 360;
+  inset: -10% 0;
+  background: #e94b57;
+  opacity: 0.075;
+  mask: url("/brand/parallax-favicon.png") center / min(78vw, 650px) no-repeat;
   pointer-events: none;
-}
-
-.heroPlate {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 68%;
-  height: 81%;
-  filter: drop-shadow(0 0 13px #ed344229);
-}
-
-.heroPlate::before,
-.heroPlate::after {
-  content: "";
-  position: absolute;
-  clip-path: polygon(47% 0, 100% 0, 53% 100%, 0 100%);
-}
-
-.heroPlate::before {
-  inset: 0;
-  background:
-    linear-gradient(150deg, #d9737a 12%, #bd515d 38%, #87333f 65%, #481f29 100%);
-}
-
-.heroPlate::after {
-  inset: 1.6px 2.2px;
-  background:
-    linear-gradient(155deg, #ba3f4b 5%, #88303c 34%, #421d27 64%, #141216 98%);
-}
-
-.heroPlate + .heroPlate {
-  inset: 23.5% 0 auto auto;
-  mask-image: linear-gradient(to bottom, #000 48%, #000b 68%, transparent 100%);
 }
 
 .heroActions {
   display: flex;
+  justify-content: center;
   flex-wrap: wrap;
   gap: calc(clamp(10px, 1.35vw, 23px) * var(--home-scale));
   margin-top: clamp(26px, 2.2vw, 36px);
@@ -147,18 +126,9 @@
   background: #f45d69;
 }
 
-.secondaryAction {
-  border-color: #ffffff20;
-  background: #1c1c20;
-}
-
-.secondaryAction:hover {
-  border-color: #ffffff42;
-  background: #222225;
-}
-
 .heroButton:focus-visible,
-.directionCard:focus-visible {
+.directionCard:focus-visible,
+.quickLink:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 3px;
 }
@@ -183,8 +153,19 @@
   transition: border-color 180ms ease, box-shadow 180ms ease;
 }
 
-.directions .directionCard {
-  border-radius: 6px;
+.quickLink {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-top: 1px solid #ffffff24;
+  padding: 1rem 0.75rem 0.85rem;
+  transition: border-color 180ms ease, color 180ms ease;
+}
+
+.quickLink:hover {
+  border-color: #e94b57;
+  color: #ff828c;
 }
 
 @media (hover: hover) {
@@ -238,6 +219,35 @@
   font-weight: 600;
 }
 
+.homeStats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-top: clamp(20px, 2vw, 30px);
+  text-align: center;
+}
+
+.homeStats > div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  gap: 0.25rem;
+}
+
+.homeStats dt {
+  font-size: 0.875rem;
+  line-height: 1.35;
+  color: #bcbcc4;
+  text-wrap: balance;
+}
+
+.homeStats dd {
+  font-size: clamp(1.25rem, 2vw, 1.75rem);
+  font-weight: 600;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
 .platforms {
   margin: calc(clamp(24px, 2.9vw, 49px) * var(--home-scale)) clamp(0px, 0.42vw, 7px) 0;
   padding-block: calc(clamp(18px, 1.85vw, 32px) * var(--home-scale)) calc(clamp(25px, 3vw, 51px) * var(--home-scale));
@@ -252,7 +262,7 @@
   display: flex;
   width: max-content;
   min-width: 200%;
-  animation: platform-marquee 95s linear infinite;
+  animation: platform-marquee 72s linear infinite;
 }
 
 .platformViewport:hover .platformTrack {
@@ -292,11 +302,10 @@
 }
 
 .platformWordmark {
-  width: auto;
-  max-width: 8rem;
-  height: clamp(32px, 3.2vw, 46px);
+  --wordmark-height: clamp(16px, 1.3vw, 21px);
+  height: var(--wordmark-height);
   flex: none;
-  object-fit: contain;
+  object-fit: fill;
 }
 
 .appleLogo {
@@ -325,6 +334,11 @@
 .zvukLogo {
   background: linear-gradient(40deg, #00e4fa 12%, #168bd7 45%, #ab68e4 80%, #7441cb 100%);
   mask: url("/platforms/sberzvuk.svg") center / contain no-repeat;
+}
+
+.tidalLogo {
+  background: #f5f5f6;
+  mask: url("/platforms/tidal.svg#svgView(viewBox(3.1,6,17.8,12))") center / contain no-repeat;
 }
 
 .card {
@@ -388,8 +402,6 @@
 }
 
 @media (max-width: 1050px) {
-  .heroCopy { width: 64%; }
-  .heroArtwork { right: 0; top: 42px; }
 }
 
 @media (max-width: 760px) {
@@ -397,13 +409,11 @@
     min-height: 0;
     padding: 2.15rem 0 1.8rem;
   }
-  .heroCopy { width: 100%; }
   .heroDescription { max-width: 34rem; }
-  .heroArtwork { top: 18px; right: -10%; width: min(56%, 280px); opacity: 0.36; }
   .directions { grid-template-columns: 1fr; }
   .directionCard { min-height: 0; }
   .directionTitle { font-size: 19px; }
-  .platformTrack { animation-duration: 76s; }
+  .platformTrack { animation-duration: 58s; }
 }
 
 @media (max-width: 360px) {
@@ -419,7 +429,8 @@
 
   .card,
   .heroButton,
-  .directionCard {
+  .directionCard,
+  .quickLink {
     transition: none;
   }
 }

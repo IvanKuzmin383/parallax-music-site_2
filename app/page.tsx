@@ -121,6 +121,20 @@ export default function HomePage() {
           <div className={styles.homeWidth}>
             <HomeHero />
             <HomeQuickLinks />
+            <dl aria-label="Parallax Music в цифрах" className={styles.homeStats}>
+              <div>
+                <dt>Артистов и лейблов выпустили релиз или заказали услугу</dt>
+                <dd>2 000+</dd>
+              </div>
+              <div>
+                <dt>Выпущенных треков</dt>
+                <dd>5 000+</dd>
+              </div>
+              <div>
+                <dt>Музыкальных площадок</dt>
+                <dd>50+</dd>
+              </div>
+            </dl>
             <HomePlatforms />
           </div>
         </div>
