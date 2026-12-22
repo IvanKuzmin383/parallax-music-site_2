@@ -10,7 +10,6 @@ type Service = {
   href: string
   description: string
   icon: string
-  artwork?: boolean
 }
 
 const distribution = [
@@ -21,12 +20,12 @@ const distribution = [
 ] satisfies Service[]
 
 const promotion = [
-  { title: "Реклама в VK Музыке", href: PUBLIC_LANDINGS["vk-ads"].path, icon: "/platforms/vk.png", description: "Настроим рекламу релиза на аудиторию, которой близка ваша музыка" },
-  { title: "Плейлисты Яндекс Музыки", href: PUBLIC_LANDINGS["yandex-playlists"].path, icon: "/platforms/yandex.svg", description: "Подберите подходящие плейлисты для своего трека" },
-  { title: "Яндекс Директ", href: PUBLIC_LANDINGS["yandex-direct"].path, icon: "/marketing/yandex-direct.svg", description: "Запустим рекламную кампанию для релиза, концерта или проекта" },
-  { title: "Ротация на радио", href: PUBLIC_LANDINGS.radio.path, icon: "/marketing/home-icons/radio-promotion.webp", artwork: true, description: "Подадим трек на рассмотрение радиостанциям" },
-  { title: "Продвижение у блогеров", href: PUBLIC_LANDINGS["tiktok-shorts"].path, icon: "/marketing/home-icons/influencer-promotion.webp", artwork: true, description: "Познакомьте слушателей с треком через короткие видео" },
-  { title: "Музыка для бизнеса", href: "/features/business-music", icon: "/marketing/home-icons/business-music.webp", artwork: true, description: "Подайте трек для фоновых плейлистов в кафе, магазинах и других заведениях" },
+  { title: "Реклама в VK Музыке", href: PUBLIC_LANDINGS["vk-ads"].path, icon: "/marketing/home-icons/vk-music.webp", description: "Настроим рекламу релиза на аудиторию, которой близка ваша музыка" },
+  { title: "Плейлисты Яндекс Музыки", href: PUBLIC_LANDINGS["yandex-playlists"].path, icon: "/marketing/home-icons/yandex-music.webp", description: "Подберите подходящие плейлисты для своего трека" },
+  { title: "Яндекс Директ", href: PUBLIC_LANDINGS["yandex-direct"].path, icon: "/marketing/home-icons/yandex-direct.webp", description: "Запустим рекламную кампанию для релиза, концерта или проекта" },
+  { title: "Ротация на радио", href: PUBLIC_LANDINGS.radio.path, icon: "/marketing/home-icons/radio-promotion.webp", description: "Подадим трек на рассмотрение радиостанциям" },
+  { title: "Продвижение у блогеров", href: PUBLIC_LANDINGS["tiktok-shorts"].path, icon: "/marketing/home-icons/influencer-promotion.webp", description: "Познакомьте слушателей с треком через короткие видео" },
+  { title: "Музыка для бизнеса", href: "/features/business-music", icon: "/marketing/home-icons/business-music.webp", description: "Подайте трек для фоновых плейлистов в кафе, магазинах и других заведениях" },
 ] satisfies Service[]
 
 const tools = [
@@ -42,10 +41,10 @@ const tools = [
 function ServiceGrid({ services, className }: { services: Service[]; className: string }) {
   return (
     <ul className={className}>
-      {services.map(({ title, href, icon, artwork, description }) => (
+      {services.map(({ title, href, icon, description }) => (
         <li key={href} data-home-reveal="up">
           <Link href={href} className={styles.serviceCard}>
-            <span className={artwork ? `${styles.serviceIcon} ${styles.serviceArtwork}` : styles.serviceIcon}>
+            <span className={styles.serviceIcon}>
               <Image src={icon} alt="" width={32} height={32} unoptimized />
             </span>
             <strong>{title}</strong>

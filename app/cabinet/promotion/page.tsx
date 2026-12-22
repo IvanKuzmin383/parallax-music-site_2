@@ -3,19 +3,19 @@
 import { useEffect, useMemo } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
-import { Building2, ListMusic, Megaphone, Radio, Search, Video } from "lucide-react"
+import { Megaphone } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { CabinetCatalogCard, cabinetCatalogGridClass } from "@/components/cabinet/shared/catalog-card"
 import { PageHeader } from "@/components/cabinet/shared/page-header"
 import { SERVICES_CATALOG } from "@/lib/cabinet/services-catalog"
 
-const PROMOTION_ICONS: Record<string, typeof Megaphone> = {
-  "vk-ads": Megaphone,
-  "yandex-ads": Search,
-  playlists: ListMusic,
-  tiktok: Video,
-  radio: Radio,
-  "business-music": Building2,
+const PROMOTION_ICONS: Partial<Record<string, string>> = {
+  "vk-ads": "/marketing/home-icons/vk-music.webp",
+  "yandex-ads": "/marketing/home-icons/yandex-direct.webp",
+  playlists: "/marketing/home-icons/yandex-music.webp",
+  tiktok: "/marketing/home-icons/influencer-promotion.webp",
+  radio: "/marketing/home-icons/radio-promotion.webp",
+  "business-music": "/marketing/home-icons/business-music.webp",
 }
 
 export default function PromotionPage() {
