@@ -12,8 +12,13 @@
 
 .page,
 .footer {
+  --home-backdrop: linear-gradient(90deg, #28111d, #17131b 54%, #111722);
   color: var(--home-ink);
-  background-color: #121319;
+  background: var(--home-backdrop);
+}
+
+.page {
+  --home-body-size: clamp(0.875rem, 1.08vw, 1rem);
 }
 
 .header {
@@ -42,15 +47,34 @@
 }
 
 .screen {
+  --edge-fade: clamp(3rem, 7.5vw, 7.5rem);
+  --fade-top: var(--edge-fade);
+  position: relative;
+  isolation: isolate;
   display: grid;
   align-items: center;
   scroll-margin-top: 4.25rem;
   padding-block: clamp(3.75rem, 6vw, 6rem);
+}
+
+.screen::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
   background:
     linear-gradient(90deg, rgb(53 14 29 / 54%), rgb(25 20 29 / 45%) 55%, rgb(18 27 43 / 60%)),
     radial-gradient(ellipse at 2% 28%, rgb(133 14 46 / 23%), transparent 62%),
     var(--scene, none) var(--scene-position, center) / cover no-repeat,
     #121319;
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 var(--fade-top),
+    #000 calc(100% - var(--edge-fade)),
+    transparent
+  );
 }
 
 .anchor {
@@ -60,6 +84,7 @@
 .hero {
   --scene: url("/marketing/home-atmospheric/01-hero-musician.webp");
   --scene-position: right center;
+  --fade-top: 0px;
   min-height: 100svh;
   padding-block: clamp(6.5rem, 11vh, 8.5rem) clamp(2.5rem, 8vh, 5rem);
 }
@@ -82,12 +107,12 @@
   color: var(--home-ink);
   font-weight: 700;
   letter-spacing: -0.035em;
-  line-height: 1.07;
+  line-height: 1.12;
   text-wrap: balance;
 }
 
 .heroTitle {
-  font-size: clamp(2.45rem, 4.4vw, 4.625rem);
+  font-size: clamp(1.875rem, 1.5rem + 2vw, 3.75rem);
 }
 
 .heroTitle span,
@@ -102,7 +127,7 @@
 .heroCopy p,
 .lead {
   color: var(--home-muted);
-  font-size: clamp(1rem, 1.45vw, 1.45rem);
+  font-size: clamp(1rem, 1.22vw, 1.1875rem);
   line-height: 1.5;
   font-weight: 400;
   text-wrap: pretty;
@@ -132,7 +157,7 @@
   padding: 0.72rem clamp(1rem, 2vw, 2rem);
   border: 1px solid transparent;
   border-radius: 999px;
-  font-size: clamp(0.75rem, 0.9vw, 0.9375rem);
+  font-size: clamp(0.75rem, 0.9vw, 0.875rem);
   font-weight: 650;
   letter-spacing: 0.025em;
   line-height: 1.3;
@@ -197,7 +222,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.6em;
-  font-size: clamp(1.15rem, 1.75vw, 1.75rem);
+  font-size: clamp(1.125rem, 1.45vw, 1.375rem);
   line-height: 1.2;
   transition: color 200ms ease;
 }
@@ -209,7 +234,7 @@
 
 .directionLink span {
   color: var(--home-muted);
-  font-size: clamp(0.875rem, 1.08vw, 1.0625rem);
+  font-size: var(--home-body-size);
 }
 
 .arrow {
@@ -259,7 +284,7 @@
   align-items: center;
   gap: 0.55rem;
   color: #e0dade;
-  font-size: clamp(0.8125rem, 1.2vw, 1.125rem);
+  font-size: clamp(0.8125rem, 1.07vw, 1rem);
   font-weight: 500;
   white-space: nowrap;
 }
@@ -356,11 +381,11 @@
 }
 
 .heading {
-  font-size: clamp(2.375rem, 4.05vw, 4.25rem);
+  font-size: clamp(1.8125rem, 3.2vw, 3.25rem);
 }
 
 .subheading {
-  font-size: clamp(1.75rem, 3vw, 3.05rem);
+  font-size: clamp(1.625rem, 2.45vw, 2.375rem);
 }
 
 .screenIntro .lead,
@@ -380,10 +405,6 @@
   grid-template-columns: 1fr 1fr;
   align-items: center;
   gap: clamp(1.5rem, 4vw, 4rem);
-}
-
-.distributionIntro .heading {
-  font-size: clamp(2.5rem, 4.6vw, 4.75rem);
 }
 
 .distributionIntro .lead {
@@ -412,7 +433,7 @@
 .distributionLink strong,
 .serviceCard strong {
   display: block;
-  font-size: clamp(1.125rem, 1.58vw, 1.65rem);
+  font-size: clamp(1.0625rem, 1.37vw, 1.3125rem);
   font-weight: 650;
   line-height: 1.2;
 }
@@ -421,7 +442,7 @@
   display: block;
   margin-top: 0.35rem;
   color: var(--home-muted);
-  font-size: clamp(0.875rem, 1.13vw, 1.13rem);
+  font-size: var(--home-body-size);
   line-height: 1.4;
 }
 
@@ -508,7 +529,7 @@
 .serviceCard {
   position: relative;
   display: flex;
-  min-height: clamp(10.5rem, 13.5vw, 14rem);
+  min-height: clamp(10rem, 12.6vw, 13rem);
   height: 100%;
   flex-direction: column;
   align-items: flex-start;
@@ -549,7 +570,7 @@
 .exampleCopy p {
   margin-top: 0.45rem;
   color: var(--home-muted);
-  font-size: clamp(0.875rem, 1.15vw, 1.125rem);
+  font-size: var(--home-body-size);
   line-height: 1.45;
 }
 
@@ -580,7 +601,7 @@
   align-items: center;
   gap: 0.55rem;
   color: var(--home-ink);
-  font-size: clamp(0.875rem, 1.15vw, 1.1rem);
+  font-size: var(--home-body-size);
   font-weight: 600;
   transition: color 200ms ease;
 }
@@ -612,13 +633,13 @@
 .stats dt {
   max-width: 26ch;
   color: var(--home-muted);
-  font-size: clamp(0.875rem, 1.45vw, 1.4rem);
+  font-size: clamp(0.875rem, 1.18vw, 1.125rem);
   line-height: 1.35;
   text-wrap: pretty;
 }
 
 .stats dd {
-  font-size: clamp(2rem, 4.6vw, 4.75rem);
+  font-size: clamp(1.875rem, 3.45vw, 3.5rem);
   line-height: 1;
   letter-spacing: -0.045em;
   font-weight: 700;
@@ -676,7 +697,7 @@
 }
 
 .exampleCopy h4 {
-  font-size: clamp(1rem, 1.3vw, 1.3rem);
+  font-size: clamp(1rem, 1.18vw, 1.125rem);
   font-weight: 650;
 }
 
@@ -687,6 +708,9 @@
 
 .pricing {
   min-height: min(88svh, 49rem);
+}
+
+.pricing::before {
   background:
     radial-gradient(ellipse at 0% 40%, rgb(111 19 43 / 38%), transparent 65%),
     radial-gradient(ellipse at 100% 65%, rgb(32 54 82 / 38%), transparent 66%),
@@ -720,7 +744,7 @@
 }
 
 .plan h3 {
-  font-size: clamp(1.35rem, 2.3vw, 2.3rem);
+  font-size: clamp(1.25rem, 1.9vw, 1.875rem);
   line-height: 1.15;
   font-weight: 650;
 }
@@ -740,7 +764,7 @@
   display: flex;
   align-items: flex-start;
   gap: 0.75rem;
-  font-size: clamp(0.875rem, 1.2vw, 1.125rem);
+  font-size: var(--home-body-size);
 }
 
 .plan li svg {
@@ -758,8 +782,10 @@
   --scene: url("/marketing/home-atmospheric/07-footer-audio-cable.webp");
   --scene-position: right bottom;
   padding-bottom: clamp(3rem, 6vw, 6rem);
+}
+
+.closing::before {
   background:
-    linear-gradient(0deg, #19151d, transparent 26%),
     linear-gradient(90deg, rgb(58 14 31 / 56%), rgb(24 22 33 / 49%) 62%, rgb(16 24 38 / 58%)),
     var(--scene) var(--scene-position) / cover no-repeat,
     #19151d;
@@ -802,7 +828,7 @@
   padding-block: 0.7rem;
   cursor: pointer;
   list-style: none;
-  font-size: clamp(0.9rem, 1.2vw, 1.16rem);
+  font-size: var(--home-body-size);
   font-weight: 600;
   transition: color 200ms ease;
 }
@@ -831,7 +857,7 @@
   align-items: center;
   gap: clamp(0.65rem, 1.4vw, 1.2rem);
   padding-block: 0.7rem;
-  font-size: clamp(0.9rem, 1.2vw, 1.16rem);
+  font-size: var(--home-body-size);
   font-weight: 600;
   transition: color 200ms ease;
 }
@@ -856,7 +882,6 @@
 .footer {
   padding-bottom: 2rem;
   scroll-margin-top: 4.25rem;
-  background: #19151d;
 }
 
 .footer > div {
@@ -955,10 +980,6 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .distributionIntro .heading {
-    font-size: clamp(2.35rem, 7vw, 3.6rem);
-  }
-
   .distributionIntro .heading br {
     display: none;
   }
@@ -1001,10 +1022,6 @@
 }
 
 @media (max-width: 30rem) {
-  .heroTitle {
-    font-size: clamp(1.95rem, 8.4vw, 2.45rem);
-  }
-
   .heroActions {
     gap: 0.625rem;
   }
