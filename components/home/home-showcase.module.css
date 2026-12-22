@@ -129,15 +129,15 @@
   font-size: calc(clamp(42px, 3.55vw, 57px) * var(--home-scale));
   font-weight: 600;
   line-height: 1.09;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.005em;
 }
 
 .heroDescription {
-  margin-top: calc(clamp(14px, 1.16vw, 20px) * var(--home-scale));
+  margin-top: clamp(18px, 1.5vw, 25px);
   color: #bcbcc4;
   font-size: max(15px, calc(clamp(17px, 1.28vw, 21px) * var(--home-scale)));
   font-weight: 400;
-  line-height: 1.45;
+  line-height: 1.55;
 }
 
 .heroArtwork {
@@ -187,7 +187,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: calc(clamp(10px, 1.35vw, 23px) * var(--home-scale));
-  margin-top: calc(clamp(22px, 2.23vw, 37px) * var(--home-scale));
+  margin-top: clamp(26px, 2.2vw, 36px);
 }
 
 .heroButton,
@@ -205,10 +205,11 @@
 }
 
 .heroButton {
-  min-height: max(44px, calc(clamp(46px, 3.47vw, 58px) * var(--home-scale)));
+  min-height: 44px;
   border: 1px solid transparent;
-  border-radius: clamp(11px, 1vw, 17px);
-  padding-inline: calc(clamp(15px, 2.16vw, 37px) * var(--home-scale));
+  border-radius: 9999px;
+  padding-inline: clamp(16px, 1.55vw, 26px);
+  letter-spacing: 0.015em;
 }
 
 .heroButton svg,
@@ -219,22 +220,20 @@
 }
 
 .primaryAction {
-  border-color: #ff6c7280;
-  background: linear-gradient(120deg, #e53846, #f34d57 55%, #e94750);
-  box-shadow: inset 0 9px 18px #ffb0ac42, 0 5px 16px #2c0f13a8;
+  background: #d70735;
 }
 
 .primaryAction:hover {
-  filter: brightness(1.13);
+  background: #bc082f;
 }
 
 .secondaryAction {
-  border-color: #8d8d91;
-  background: #101113b8;
+  border-color: #ffffff20;
+  background: #1c1c20;
 }
 
 .secondaryAction:hover {
-  border-color: #d3d1d5;
+  border-color: #ffffff42;
   background: #222225;
 }
 
