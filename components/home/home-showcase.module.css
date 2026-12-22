@@ -15,6 +15,7 @@
 @media (min-width: 1051px) {
   .firstScreen {
     --home-scale: 0.85;
+    min-height: 100svh;
   }
 }
 
@@ -124,7 +125,7 @@
 .heroButton {
   min-height: 44px;
   border: 1px solid transparent;
-  border-radius: 9999px;
+  border-radius: 4px;
   padding-inline: clamp(16px, 1.55vw, 26px);
   letter-spacing: 0.015em;
 }
@@ -182,6 +183,10 @@
   transition: border-color 180ms ease, box-shadow 180ms ease;
 }
 
+.directions .directionCard {
+  border-radius: 6px;
+}
+
 @media (hover: hover) {
   .directionCard:hover {
     border-color: #ef5c6577;
@@ -235,7 +240,6 @@
 
 .platforms {
   margin: calc(clamp(24px, 2.9vw, 49px) * var(--home-scale)) clamp(0px, 0.42vw, 7px) 0;
-  border-top: 1px solid #ffffff36;
   padding-block: calc(clamp(18px, 1.85vw, 32px) * var(--home-scale)) calc(clamp(25px, 3vw, 51px) * var(--home-scale));
 }
 
@@ -248,7 +252,7 @@
   display: flex;
   width: max-content;
   min-width: 200%;
-  animation: platform-marquee 34s linear infinite;
+  animation: platform-marquee 95s linear infinite;
 }
 
 .platformViewport:hover .platformTrack {
@@ -283,6 +287,14 @@
   display: block;
   width: calc(clamp(23px, 2.62vw, 44px) * var(--home-scale));
   height: calc(clamp(23px, 2.62vw, 44px) * var(--home-scale));
+  flex: none;
+  object-fit: contain;
+}
+
+.platformWordmark {
+  width: auto;
+  max-width: 8rem;
+  height: clamp(32px, 3.2vw, 46px);
   flex: none;
   object-fit: contain;
 }
@@ -391,7 +403,7 @@
   .directions { grid-template-columns: 1fr; }
   .directionCard { min-height: 0; }
   .directionTitle { font-size: 19px; }
-  .platformTrack { animation-duration: 22s; }
+  .platformTrack { animation-duration: 76s; }
 }
 
 @media (max-width: 360px) {
