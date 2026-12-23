@@ -5,6 +5,8 @@ import { PublicLandingView } from "@/components/marketing/public-landing-view"
 import { isFeatureLandingSlug, PUBLIC_LANDINGS } from "@/lib/marketing/public-landings"
 import { EXTRA_SERVICE_PAGES, isExtraServiceSlug } from "@/lib/marketing/extra-service-pages"
 import { MarketingHero } from "@/components/marketing/marketing-hero"
+import { MasteringComparePlayer } from "@/components/home/mastering-compare-player"
+import { TOOLS_MASTERING_DOWNLOAD_PRICE_RUB, TOOLS_MASTERING_FILE_TTL_DAYS } from "@/lib/tools-mastering-pricing"
 
 /** Лендинги читают searchParams (возврат с оплаты в кабинете) - без dynamic контент не попал бы в SSR. */
 export const dynamic = "force-dynamic"
@@ -57,15 +59,32 @@ export default async function FeaturePage({ params }: PageProps) {
           secondaryHref="/#services"
           secondaryLabel="Все услуги"
         />
-        <div className="mx-auto grid max-w-5xl gap-5 px-4 pb-20 sm:grid-cols-2 sm:px-6">
+        {slug === "online-mastering" && (
+          <section aria-labelledby="mastering-demo-title" className="mx-auto grid max-w-5xl gap-6 px-4 pb-10 sm:px-6 md:grid-cols-2">
+            <div className="space-y-3">
+              <h2 id="mastering-demo-title" className="text-xl font-semibold">Послушайте до и после мастеринга</h2>
+              <p className="text-sm text-muted-foreground">Переключайте версии одного фрагмента во время воспроизведения.</p>
+              <MasteringComparePlayer beforeLabel="До мастеринга" afterLabel="После мастеринга" />
+            </div>
+            <div className="space-y-3">
+              <h2 className="text-xl font-semibold">Скачивание мастера</h2>
+              <p className="text-muted-foreground">
+                Сравните исходный звук и обработку в кабинете перед экспортом. Первое скачивание WAV бесплатно,
+                каждое следующее стоит {TOOLS_MASTERING_DOWNLOAD_PRICE_RUB} ₽. Сохранённый мастер можно повторно
+                скачать из заказов в течение {TOOLS_MASTERING_FILE_TTL_DAYS} дней.
+              </p>
+            </div>
+          </section>
+        )}
+        <div className={`mx-auto grid max-w-5xl gap-5 px-4 pb-20 sm:px-6${slug === "online-mastering" ? "" : " sm:grid-cols-2"}`}>
           <section className="rounded-2xl border border-border bg-card/60 p-6">
             <h2 className="mb-2 text-xl font-semibold">Что понадобится</h2>
             <p className="text-muted-foreground">{service.requirements}</p>
           </section>
-          <section className="rounded-2xl border border-border bg-card/60 p-6">
+          {slug !== "online-mastering" && <section className="rounded-2xl border border-border bg-card/60 p-6">
             <h2 className="mb-2 text-xl font-semibold">Условия</h2>
             <p className="text-muted-foreground">{service.terms}</p>
-          </section>
+          </section>}
         </div>
       </main>
     )

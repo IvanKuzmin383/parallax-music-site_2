@@ -37,8 +37,9 @@ function PricingContent({ asPageHeader }: { asPageHeader: boolean }) {
   const [billingMode, setBillingMode] = useState<BillingMode>("subscription")
 
   useEffect(() => {
-    if (searchParams.get("billing") === "onetime") {
-      setBillingMode("onetime")
+    const mode = searchParams.get("billing")
+    if (mode === "onetime" || mode === "subscription") {
+      setBillingMode(mode)
     }
   }, [searchParams])
   const [period, setPeriod] = useState<Period>("year")

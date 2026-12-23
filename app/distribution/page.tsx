@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils"
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://parallaxmusic.ru"
 
 export const metadata: Metadata = {
-  title: "Дистрибуция музыки на 50+ площадок | Parallax Music",
+  title: "Дистрибуция музыки на 50+ площадок",
   description:
     "Выпустите трек на Яндекс Музыку, VK, Spotify, Apple Music и другие площадки. Роялти без комиссии дистрибьютора, ИИ-релизы принимаем, релизы остаются в дистрибуции после окончания подписки.",
   alternates: { canonical: "/distribution" },
@@ -29,13 +29,36 @@ export default function DistributionPage() {
       <main id="main-content" className="min-h-screen">
         <MarketingHero
           title="Выпустите музыку"
-          titleHighlight="на все площадки"
-          description="Загрузите трек в кабинет - мы проверим материалы и доставим на Яндекс Музыку, VK, Spotify, Apple Music и 50+ сервисов. Роялти выплачиваются без комиссии дистрибьютора."
+          titleHighlight="на 50+ площадок"
+          description="Выпускайте синглы, EP и альбомы. Загрузите материалы в кабинет, пройдите модерацию и следите за статусом отправки."
           primaryHref="/pricing"
           primaryLabel="Выбрать тариф"
           secondaryHref="/cabinet?tab=register"
           secondaryLabel="Создать кабинет"
         />
+
+        <section id="platforms" className="scroll-mt-24 border-t border-border/40 py-16 md:py-20">
+          <div className="container mx-auto grid gap-10 px-4 md:grid-cols-2">
+            <div className="space-y-4">
+              <h2 className="text-3xl font-semibold tracking-tight">На каких площадках выйдет релиз</h2>
+              <p className="text-muted-foreground">
+                Среди площадок дистрибуции Яндекс Музыка, VK Музыка, Spotify, Apple Music, YouTube и TikTok.
+                Список площадок для вашего релиза доступен при оформлении заявки в кабинете.
+              </p>
+            </div>
+            <div className="space-y-4">
+              <h2 className="text-3xl font-semibold tracking-tight">Что подготовить к выпуску</h2>
+              <ul className="list-disc space-y-2 pl-5 text-muted-foreground">
+                <li>Треки в несжатом WAV PCM, 44,1 кГц, 16 или 24 бит.</li>
+                <li>Обложку JPEG или PNG, 3000 × 3000 пикселей.</li>
+                <li>Названия релиза и треков, имена исполнителей и авторов, желаемую дату выпуска.</li>
+              </ul>
+              <p className="text-muted-foreground">
+                Перед отправкой мы проверяем материалы. Закладывайте время на модерацию и обработку площадками.
+              </p>
+            </div>
+          </div>
+        </section>
 
         <section className="border-t border-border/40 py-16 md:py-20">
           <div className="container mx-auto px-4">

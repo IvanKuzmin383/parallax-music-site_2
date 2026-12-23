@@ -6,7 +6,10 @@ import { PROMOTION_SEO } from "@/lib/promotion-pages"
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://parallaxmusic.ru"
 
-export const metadata: Metadata = buildPromotionMetadata("/promotion", "hub")
+export const metadata: Metadata = {
+  ...buildPromotionMetadata("/promotion", "hub"),
+  title: { absolute: PROMOTION_SEO.hub.title },
+}
 
 export default function PromotionHubPage() {
   const serviceLd = {

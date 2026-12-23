@@ -7,6 +7,7 @@ export const metadata: Metadata = {
   title: "Блог",
   description:
     "Инсайты, советы и истории о дистрибуции музыки, продвижении и индустрии - блог Parallax Music.",
+  alternates: { canonical: "/blog" },
 }
 
 export const dynamic = "force-dynamic"
