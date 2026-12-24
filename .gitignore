@@ -59,6 +59,7 @@ released_missing_vk_or_yandex*.csv
 scripts/export-*-csv.mjs
 # Временные lock-файлы Excel (создаются при открытой книге)
 ~$*
+/Parallax-Music-pricing-2026-12-24.xlsx
 
 # SQLite (локальная dev-БД; на VPS — /data/app.db, не в репозитории)
 data/app.db

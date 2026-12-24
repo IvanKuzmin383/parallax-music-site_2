@@ -1,143 +1,237 @@
 import type { Metadata } from "next"
+import Image from "next/image"
 import Link from "next/link"
-import { Check } from "lucide-react"
-import { ErrorBoundary } from "@/components/error-boundary"
-import { MarketingHero } from "@/components/marketing/marketing-hero"
-import { marketingGlassPanelClass } from "@/components/marketing/marketing-glass"
+import { ArrowRight, Check } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { calculateFixPackTotalRub } from "@/lib/fix-pack-pricing"
+import { PLAN_PRICES } from "@/lib/plan-pricing"
+import { getTrackLimit } from "@/lib/subscription-plans"
+import { PLATFORM_ICON_SRC } from "@/lib/smartlink-platforms"
 import { DISTRIBUTION_POINTS } from "@/lib/marketing/distribution-points"
-import { MIN_RELEASE_WORKING_DAYS_AHEAD } from "@/lib/release-date-validation"
-import { RELEASE_DATE_STANDARD_FROM_CALENDAR_DAYS, RELEASE_DATE_TIER_PRICE_RUB } from "@/lib/release-date-tiers"
-import { cn } from "@/lib/utils"
+import {
+  RELEASE_DATE_ACCELERATED_WORKING_DAYS,
+  RELEASE_DATE_FAST_WORKING_DAYS,
+  RELEASE_DATE_STANDARD_FROM_CALENDAR_DAYS,
+  RELEASE_DATE_TIER_PRICE_RUB,
+} from "@/lib/release-date-tiers"
+import { ReleaseCost } from "./release-cost"
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://parallaxmusic.ru"
+const fix = calculateFixPackTotalRub(1)
+const start = PLAN_PRICES.start.priceMonth
+const standardDays = RELEASE_DATE_STANDARD_FROM_CALENDAR_DAYS
+const accelerated = RELEASE_DATE_ACCELERATED_WORKING_DAYS
+const uploadHref = "/cabinet?tab=register&next=%2Fcabinet%2Fupload"
+const title = "Дистрибуция музыки на 50+ площадок"
+const description = `Выпустите трек в Яндекс Музыке, VK Музыке, Spotify и Apple Music. Fix — ${fix} ₽ за один трек, Start — ${start} ₽ в месяц. Рассчитайте стоимость по дате выхода.`
 
 export const metadata: Metadata = {
-  title: "Дистрибуция музыки на 50+ площадок",
-  description:
-    "Выпустите трек на Яндекс Музыку, VK, Spotify, Apple Music и другие площадки. Роялти без комиссии дистрибьютора, ИИ-релизы принимаем, релизы остаются в дистрибуции после окончания подписки.",
+  title,
+  description,
   alternates: { canonical: "/distribution" },
-  openGraph: {
-    title: "Дистрибуция музыки на 50+ площадок | Parallax Music",
-    description:
-      "Один кабинет: загрузка, модерация, релиз и роялти. Без комиссии с доходов артиста.",
-    url: `${siteUrl}/distribution`,
-  },
+  openGraph: { title: `${title} | Parallax Music`, description, url: "/distribution" },
+}
+
+const platforms = [
+  ["yandex", "Яндекс Музыка"],
+  ["vk", "VK Музыка"],
+  ["sberzvuk", "Звук"],
+  ["spotify", "Spotify"],
+  ["appleMusic", "Apple Music"],
+  ["youtubeMusic", "YouTube Music"],
+] as const
+
+const linkClass = "font-medium text-foreground underline decoration-muted-foreground/60 underline-offset-4 hover:decoration-primary"
+const sectionClass = "scroll-mt-24 border-t border-border/40 py-12 md:py-16"
+const headingClass = "text-balance text-2xl font-semibold tracking-tight md:text-3xl"
+
+function UploadLink() {
+  return (
+    <Button size="lg" asChild>
+      <Link href={uploadHref} prefetch={false}>Загрузить релиз <ArrowRight aria-hidden /></Link>
+    </Button>
+  )
 }
 
 export default function DistributionPage() {
   return (
-    <ErrorBoundary>
-      <main id="main-content" className="min-h-screen">
-        <MarketingHero
-          title="Выпустите музыку"
-          titleHighlight="на 50+ площадок"
-          description="Выпускайте синглы, EP и альбомы. Загрузите материалы в кабинет, пройдите модерацию и следите за статусом отправки."
-          primaryHref="/pricing"
-          primaryLabel="Выбрать тариф"
-          secondaryHref="/cabinet?tab=register"
-          secondaryLabel="Создать кабинет"
-        />
-
-        <section id="platforms" className="scroll-mt-24 border-t border-border/40 py-16 md:py-20">
-          <div className="container mx-auto grid gap-10 px-4 md:grid-cols-2">
-            <div className="space-y-4">
-              <h2 className="text-3xl font-semibold tracking-tight">На каких площадках выйдет релиз</h2>
-              <p className="text-muted-foreground">
-                Среди площадок дистрибуции Яндекс Музыка, VK Музыка, Spotify, Apple Music, YouTube и TikTok.
-                Список площадок для вашего релиза доступен при оформлении заявки в кабинете.
-              </p>
-            </div>
-            <div className="space-y-4">
-              <h2 className="text-3xl font-semibold tracking-tight">Что подготовить к выпуску</h2>
-              <ul className="list-disc space-y-2 pl-5 text-muted-foreground">
-                <li>Стереотреки в несжатом WAV PCM, 44,1 кГц, 16 или 24 бит.</li>
-                <li>Обложку JPEG или PNG, 3000 × 3000 пикселей.</li>
-                <li>Названия релиза и треков, имена исполнителей и авторов, желаемую дату выпуска.</li>
-              </ul>
-            </div>
-          </div>
-        </section>
-
-        <section id="release-timing" className="scroll-mt-24 border-t border-border/40 py-14 md:py-16">
-          <div className="container mx-auto max-w-3xl space-y-4 px-4">
-            <h2 className="text-3xl font-semibold tracking-tight">Как быстро можно выпустить трек на площадках?</h2>
-            <p className="text-muted-foreground">
-              В кабинете можно выбрать ускоренную загрузку за {RELEASE_DATE_TIER_PRICE_RUB.accelerated.toLocaleString("ru-RU")} ₽
-              и запланировать выход уже через {MIN_RELEASE_WORKING_DAYS_AHEAD} рабочих дня.
-              При коротком сроке площадки могут обработать релиз позже выбранной даты.
+    <main id="main-content" className="min-h-screen">
+      <section className="relative isolate overflow-hidden pb-12 pt-24 md:pb-16 md:pt-36">
+        <div className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_10%_35%,var(--primary),transparent_65%)] opacity-10" />
+        <div className="container mx-auto grid items-center gap-7 px-4 lg:grid-cols-[1.25fr_1fr] lg:gap-16">
+          <div className="space-y-4 sm:space-y-6">
+            <h1 className="text-balance text-4xl font-bold leading-[1.07] tracking-tight sm:text-5xl xl:text-6xl">
+              Дистрибуция музыки <span className="text-primary">на 50+ площадок</span>
+            </h1>
+            <p className="max-w-xl text-pretty leading-relaxed text-muted-foreground sm:text-lg">
+              Отправьте сингл, EP или альбом одной заявкой. Мы проверим релиз и доставим его
+              в Яндекс Музыку, VK Музыку и другие сервисы.
             </p>
-            <p className="text-muted-foreground">
-              Для стандартного выпуска и питчинга планируйте не менее {RELEASE_DATE_STANDARD_FROM_CALENDAR_DAYS} календарных дней.
-            </p>
-          </div>
-        </section>
-
-        <section className="border-t border-border/40 py-16 md:py-20">
-          <div className="container mx-auto px-4">
-            <h2 className="mb-10 text-3xl font-bold tracking-tight md:text-4xl">
-              Почему артисты выбирают нас
-            </h2>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {DISTRIBUTION_POINTS.map((point) => (
-                <article key={point.title} className={cn(marketingGlassPanelClass, "p-5")}>
-                  <div className="mb-3 inline-flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                    <Check className="h-4 w-4" aria-hidden />
-                  </div>
-                  <h3 className="mb-2 text-lg font-semibold">{point.title}</h3>
-                  <p className="text-sm leading-relaxed text-muted-foreground">{point.description}</p>
-                </article>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <section id="analytics" className="scroll-mt-24 border-t border-border/40 py-16 md:py-20">
-          <div className="container mx-auto max-w-3xl px-4 text-center">
-            <div className="mb-12 text-left">
-              <h2 className="mb-3 text-3xl font-semibold tracking-tight">Аналитика и роялти</h2>
-              <p className="text-muted-foreground">
-                Смотрите прослушивания по площадкам и периодам. В разделе финансов доступны отчёты,
-                начисления роялти и история операций. Условия выпуска и выплаты зависят от выбранного тарифа.
-              </p>
-            </div>
-            <h2 className="mb-4 text-3xl font-bold md:text-4xl">Как выпустить релиз</h2>
-            <ol className="mb-4 space-y-3 text-left">
+            <ul className="space-y-2 text-base">
               {[
-                { title: "Подготовьте материалы", description: "Соберите треки, обложку, названия и данные об исполнителях и авторах." },
-                { title: "Выберите способ оплаты", description: "Откройте кабинет и выберите подписку или разовую оплату Fix." },
-                { title: "Назначьте дату выхода", description: "Загрузите материалы, выберите площадки и отправьте релиз на модерацию." },
-                { title: "Следите за статусом", description: "После проверки мы отправим релиз на площадки. Если нужны правки, проверьте замечания в кабинете." },
-              ].map(({ title, description }, index) => (
-                <li key={title} className={cn(marketingGlassPanelClass, "p-4")}>
-                  <h3 className="mb-1 font-semibold">{index + 1}. {title}</h3>
-                  <p className="text-muted-foreground">{description}</p>
+                `Fix — ${fix} ₽ за один трек без подписки`,
+                `Start — ${start} ₽ в месяц за каталог до ${getTrackLimit("Start")} треков`,
+                "0% комиссии Parallax Music с роялти",
+              ].map((item) => (
+                <li key={item} className="flex items-start gap-2">
+                  <Check aria-hidden className="mt-1 size-4 shrink-0 text-primary" /> {item}
                 </li>
               ))}
-            </ol>
-            <Link
-              href="/blog/kak-vypustit-pervyy-trek-na-muzykalnyh-ploschadkah"
-              className="mb-8 inline-block text-sm font-medium underline underline-offset-4"
-            >
-              Подробный гайд первого релиза
-            </Link>
-            <div className="flex flex-col items-center justify-center gap-3 sm:flex-row">
-              <Button
-                size="lg"
-                className="bg-primary px-8 uppercase tracking-wider text-primary-foreground hover:bg-primary/90"
-                asChild
-              >
-                <Link href="/pricing">Выбрать тариф</Link>
-              </Button>
-              <Button size="lg" variant="outline" className="uppercase tracking-wider" asChild>
-                <Link href="/features" prefetch={false}>
-                  Все возможности
-                </Link>
-              </Button>
+            </ul>
+            <div className="flex flex-wrap items-center gap-5">
+              <UploadLink />
+              <Link className={linkClass} href="#release-timing">Сроки и доплаты</Link>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              Перед загрузкой нужно заполнить профиль и выбрать тариф.
+            </p>
+          </div>
+          <ReleaseCost />
+        </div>
+      </section>
+
+      <section id="platforms" className={sectionClass}>
+        <div className="container mx-auto px-4">
+          <h2 className={headingClass}>Где слушатели найдут ваш трек</h2>
+          <ul className="my-7 grid grid-cols-2 gap-x-3 gap-y-5 md:grid-cols-3 xl:grid-cols-6">
+            {platforms.map(([key, name]) => (
+              <li key={key} className="flex items-center gap-2.5 text-sm font-medium sm:text-base">
+                <Image src={PLATFORM_ICON_SRC[key]} alt="" width={28} height={28} unoptimized className="size-7 shrink-0 object-contain" />
+                {name}
+              </li>
+            ))}
+          </ul>
+          <p className="max-w-3xl text-muted-foreground">
+            Если вы уже выпускали музыку, заранее скопируйте ссылки на свои карточки артиста.
+            При оформлении заявки проверьте, что в карточках указаны именно ваши треки.
+            Если выпускаете музыку впервые, не указывайте профиль другого артиста с таким же именем.
+          </p>
+        </div>
+      </section>
+
+      <section id="pricing" className={sectionClass}>
+        <div className="container mx-auto px-4">
+          <h2 className={headingClass}>Что выбрать для выпуска музыки: Fix или подписку?</h2>
+          <div className="mt-7 grid gap-6 md:grid-cols-2">
+            <div className="space-y-3">
+              <h3 className="text-xl font-semibold">Fix · оплата за треки</h3>
+              <p className="max-w-xl leading-relaxed text-muted-foreground">
+                Вы платите один раз за выбранное количество треков. Например, три трека в одном заказе стоят
+                {" "}{calculateFixPackTotalRub(3).toLocaleString("ru-RU")} ₽, а шесть — {calculateFixPackTotalRub(6).toLocaleString("ru-RU")} ₽.
+                Ежемесячных списаний по Fix нет.
+              </p>
+              <Link className={linkClass} href="/pricing?billing=onetime#pricing">Посмотреть цены Fix</Link>
+            </div>
+            <div className="space-y-3">
+              <h3 className="text-xl font-semibold">Start · подписка на месяц</h3>
+              <p className="max-w-xl leading-relaxed text-muted-foreground">
+                Для первого сингла месяц Start стоит {start} ₽. Если продлить подписку ещё на месяц,
+                два месяца обойдутся в {start * 2} ₽. Лимит в {getTrackLimit("Start")} трека действует на весь каталог
+                и не обнуляется при продлении. Автопродление можно отключить при оплате.
+              </p>
+              <Link className={linkClass} href="/pricing?billing=subscription#pricing">Сравнить подписки</Link>
             </div>
           </div>
-        </section>
-      </main>
-    </ErrorBoundary>
+        </div>
+      </section>
+
+      <section id="release-timing" className={sectionClass}>
+        <div className="container mx-auto grid gap-8 px-4 lg:grid-cols-2 lg:gap-16">
+          <div className="space-y-4">
+            <h2 className={headingClass}>Как быстро можно выпустить трек на площадках?</h2>
+            <p className="leading-relaxed text-muted-foreground">
+              Ближайшая плановая дата выхода — через {accelerated.from} рабочих дня. Например, если отправить
+              трек в понедельник, можно выбрать четверг. Сингл на Fix с ускоренной загрузкой обойдётся в
+              {" "}{(fix + RELEASE_DATE_TIER_PRICE_RUB.accelerated).toLocaleString("ru-RU")} ₽ без дополнительных услуг.
+            </p>
+            <p className="leading-relaxed text-muted-foreground">
+              Выход можно назначить на будний день. Для питчинга оставьте минимум {standardDays} календарных дней.
+              При более коротком сроке площадки могут опубликовать трек позже выбранной даты.
+            </p>
+          </div>
+          <div>
+            <h3 className="text-lg font-semibold">Доплата за срок на один релиз</h3>
+            <dl className="mt-3 divide-y divide-border/60">
+              {[
+                { label: `От ${standardDays} календарных дней`, fee: RELEASE_DATE_TIER_PRICE_RUB.standard },
+                { label: `От ${RELEASE_DATE_FAST_WORKING_DAYS.from} рабочих дней, если осталось меньше ${standardDays} календарных`, fee: RELEASE_DATE_TIER_PRICE_RUB.fast },
+                { label: `${accelerated.from}–${accelerated.to} рабочих дней`, fee: RELEASE_DATE_TIER_PRICE_RUB.accelerated },
+              ].map(({ label, fee }) => (
+                <div key={label} className="flex justify-between gap-5 py-4">
+                  <dt className="text-muted-foreground">{label}</dt>
+                  <dd className="shrink-0 font-semibold tabular-nums">{fee.toLocaleString("ru-RU")} ₽</dd>
+                </div>
+              ))}
+            </dl>
+            <p className="text-sm text-muted-foreground">День загрузки в расчёт не входит. Рабочие дни считаем с понедельника по пятницу.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="how-to-release" className={sectionClass}>
+        <div className="container mx-auto px-4">
+          <h2 className={headingClass}>Как выпустить первый трек на стриминговых площадках</h2>
+          <ol className="my-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              { title: "Подготовьте файлы", description: "Стерео WAV PCM, 44,1 кГц, 16 или 24 бита. Обложка JPEG или PNG, ровно 3000 × 3000 пикселей, до 20 МБ." },
+              { title: "Выберите тариф", description: "Создайте кабинет и подтвердите профиль. Оплатите нужное количество треков по Fix или оформите подписку." },
+              { title: "Заполните заявку", description: "Загрузите треки и обложку. Укажите исполнителей, авторов и дату выхода. Отправьте релиз на модерацию." },
+              { title: "Проверьте статус", description: "Откройте релиз в разделе «Дистрибуция». Если нужны правки, прочитайте комментарий модератора, нажмите «Исправить» и отправьте заявку повторно." },
+            ].map(({ title, description }, index) => (
+              <li key={title} className="border-t border-border/60 pt-4">
+                <h3 className="mb-2 text-lg font-semibold"><span className="mr-2 text-primary">{index + 1}.</span>{title}</h3>
+                <p className="text-sm leading-relaxed text-muted-foreground">{description}</p>
+              </li>
+            ))}
+          </ol>
+          <Link className={linkClass} href="/blog/kak-vypustit-pervyy-trek-na-muzykalnyh-ploschadkah">
+            Подробный гайд первого релиза
+          </Link>
+        </div>
+      </section>
+
+      <section id="analytics" className={sectionClass}>
+        <div className="container mx-auto grid gap-8 px-4 lg:grid-cols-[2fr_3fr] lg:gap-16">
+          <div className="space-y-4">
+            <h2 className={headingClass}>Права, роялти и условия выпуска</h2>
+            <p className="leading-relaxed text-muted-foreground">
+              Сравнивайте прослушивания по площадкам и периодам в кабинете. В разделе финансов вы увидите отчёты,
+              начисления и историю операций.
+            </p>
+            <Link href="/offer" className={linkClass}>Оферта и условия лицензии</Link>
+            <figure className="max-w-sm pt-3">
+              <a href="/proofs/aduardo-bandlink.png" target="_blank" rel="noopener noreferrer" className="block">
+                <Image src="/proofs/aduardo-bandlink.png" alt="Активность релиза Aduardo в BandLink" width={1024} height={1024}
+                  sizes="(max-width: 420px) 90vw, 384px" className="w-full rounded-2xl" />
+                <span className="mt-2 block text-sm underline underline-offset-4">Пример из BandLink: релиз Aduardo ↗</span>
+              </a>
+            </figure>
+          </div>
+          <div className="divide-y divide-border/60 border-y border-border/60">
+            {DISTRIBUTION_POINTS.map(({ title, description, link }) => (
+              <details key={title} className="group">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-5 font-semibold [&::-webkit-details-marker]:hidden">
+                  {title}
+                  <span aria-hidden className="text-xl text-primary group-open:rotate-45">+</span>
+                </summary>
+                <div className="space-y-3 pb-5 leading-relaxed text-muted-foreground">
+                  <p>{description}</p>
+                  {link && <Link className={linkClass} href={link.href}>{link.label}</Link>}
+                </div>
+              </details>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="border-t border-border/40 py-14">
+        <div className="container mx-auto flex flex-wrap items-center justify-between gap-6 px-4">
+          <h2 className={headingClass}>Готовы выпустить трек?</h2>
+          <div className="flex flex-wrap items-center gap-5">
+            <UploadLink />
+            <Link href="/pricing" className={linkClass}>Сравнить тарифы</Link>
+          </div>
+        </div>
+      </section>
+    </main>
   )
 }

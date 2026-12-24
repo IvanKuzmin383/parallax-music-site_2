@@ -57,12 +57,15 @@ export async function generateMetadata({ params }: BlogPostPageProps): Promise<M
   const defaultOg = getHeroBackgroundOgUrl(siteUrl)
   // Для соцсетей предпочтительна 16:9 обложка страницы
   const ogImage = resolveOgImageUrl(article.heroImage || article.ogImage, siteUrl, defaultOg)
+  const articlePath = `/blog/${article.slug}`
 
   return {
     title: article.title,
+    alternates: { canonical: articlePath },
     description: article.metaDescription || article.excerpt || article.title,
     keywords: article.keywords,
     openGraph: {
+      url: articlePath,
       title: article.title,
       description: article.metaDescription || article.excerpt || article.title,
       images: [
