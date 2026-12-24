@@ -60,6 +60,11 @@ scripts/export-*-csv.mjs
 # Временные lock-файлы Excel (создаются при открытой книге)
 ~$*
 /Parallax-Music-pricing-2026-12-24.xlsx
+/Parallax-Direct-costs-2026-12-24.xlsx
+/Parallax-first-payments-2026-12-24.xlsx
+/Parallax-Metrika-Fix-2026-12-24.xlsx
+/Parallax-Music-Direct-API.pdf
+/Parallax-Music-finance-2026-12-24.xlsx
 
 # SQLite (локальная dev-БД; на VPS — /data/app.db, не в репозитории)
 data/app.db
