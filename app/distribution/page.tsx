@@ -55,12 +55,6 @@ export default function DistributionPage() {
                 <li>Обложку JPEG или PNG, 3000 × 3000 пикселей.</li>
                 <li>Названия релиза и треков, имена исполнителей и авторов, желаемую дату выпуска.</li>
               </ul>
-              <Link
-                href="/blog/kak-vypustit-pervyy-trek-na-muzykalnyh-ploschadkah"
-                className="inline-block text-sm font-medium underline underline-offset-4"
-              >
-                Чек-лист первого релиза
-              </Link>
             </div>
           </div>
         </section>
@@ -108,21 +102,25 @@ export default function DistributionPage() {
               </p>
             </div>
             <h2 className="mb-4 text-3xl font-bold md:text-4xl">Как выпустить релиз</h2>
-            <ol className="mb-10 space-y-3 text-left">
+            <ol className="mb-4 space-y-3 text-left">
               {[
-                "Создайте кабинет",
-                "Выберите подписку или тариф Fix и оплатите в кабинете",
-                "Загрузите треки, обложку и данные релиза. Выберите дату выхода и отправьте релиз на модерацию",
-                "После проверки мы отправим релиз на площадки. Статус можно отслеживать в кабинете",
-              ].map((step, index) => (
-                <li key={step} className={cn(marketingGlassPanelClass, "p-4")}>
-                  <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-primary">
-                    Шаг {index + 1}
-                  </p>
-                  <p className="text-muted-foreground">{step}</p>
+                { title: "Подготовьте материалы", description: "Соберите треки, обложку, названия и данные об исполнителях и авторах." },
+                { title: "Выберите способ оплаты", description: "Откройте кабинет и выберите подписку или разовую оплату Fix." },
+                { title: "Назначьте дату выхода", description: "Загрузите материалы, выберите площадки и отправьте релиз на модерацию." },
+                { title: "Следите за статусом", description: "После проверки мы отправим релиз на площадки. Если нужны правки, проверьте замечания в кабинете." },
+              ].map(({ title, description }, index) => (
+                <li key={title} className={cn(marketingGlassPanelClass, "p-4")}>
+                  <h3 className="mb-1 font-semibold">{index + 1}. {title}</h3>
+                  <p className="text-muted-foreground">{description}</p>
                 </li>
               ))}
             </ol>
+            <Link
+              href="/blog/kak-vypustit-pervyy-trek-na-muzykalnyh-ploschadkah"
+              className="mb-8 inline-block text-sm font-medium underline underline-offset-4"
+            >
+              Подробный гайд первого релиза
+            </Link>
             <div className="flex flex-col items-center justify-center gap-3 sm:flex-row">
               <Button
                 size="lg"
