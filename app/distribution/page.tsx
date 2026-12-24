@@ -6,6 +6,8 @@ import { MarketingHero } from "@/components/marketing/marketing-hero"
 import { marketingGlassPanelClass } from "@/components/marketing/marketing-glass"
 import { Button } from "@/components/ui/button"
 import { DISTRIBUTION_POINTS } from "@/lib/marketing/distribution-points"
+import { MIN_RELEASE_WORKING_DAYS_AHEAD } from "@/lib/release-date-validation"
+import { RELEASE_DATE_STANDARD_FROM_CALENDAR_DAYS, RELEASE_DATE_TIER_PRICE_RUB } from "@/lib/release-date-tiers"
 import { cn } from "@/lib/utils"
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://parallaxmusic.ru"
@@ -49,14 +51,31 @@ export default function DistributionPage() {
             <div className="space-y-4">
               <h2 className="text-3xl font-semibold tracking-tight">Что подготовить к выпуску</h2>
               <ul className="list-disc space-y-2 pl-5 text-muted-foreground">
-                <li>Треки в несжатом WAV PCM, 44,1 кГц, 16 или 24 бит.</li>
+                <li>Стереотреки в несжатом WAV PCM, 44,1 кГц, 16 или 24 бит.</li>
                 <li>Обложку JPEG или PNG, 3000 × 3000 пикселей.</li>
                 <li>Названия релиза и треков, имена исполнителей и авторов, желаемую дату выпуска.</li>
               </ul>
-              <p className="text-muted-foreground">
-                Перед отправкой мы проверяем материалы. Закладывайте время на модерацию и обработку площадками.
-              </p>
+              <Link
+                href="/blog/kak-vypustit-pervyy-trek-na-muzykalnyh-ploschadkah"
+                className="inline-block text-sm font-medium underline underline-offset-4"
+              >
+                Чек-лист первого релиза
+              </Link>
             </div>
+          </div>
+        </section>
+
+        <section id="release-timing" className="scroll-mt-24 border-t border-border/40 py-14 md:py-16">
+          <div className="container mx-auto max-w-3xl space-y-4 px-4">
+            <h2 className="text-3xl font-semibold tracking-tight">Как быстро можно выпустить трек на площадках?</h2>
+            <p className="text-muted-foreground">
+              В кабинете можно выбрать ускоренную загрузку за {RELEASE_DATE_TIER_PRICE_RUB.accelerated.toLocaleString("ru-RU")} ₽
+              и запланировать выход уже через {MIN_RELEASE_WORKING_DAYS_AHEAD} рабочих дня.
+              При коротком сроке площадки могут обработать релиз позже выбранной даты.
+            </p>
+            <p className="text-muted-foreground">
+              Для стандартного выпуска и питчинга планируйте не менее {RELEASE_DATE_STANDARD_FROM_CALENDAR_DAYS} календарных дней.
+            </p>
           </div>
         </section>
 
@@ -88,13 +107,13 @@ export default function DistributionPage() {
                 начисления роялти и история операций. Условия выпуска и выплаты зависят от выбранного тарифа.
               </p>
             </div>
-            <h2 className="mb-4 text-3xl font-bold md:text-4xl">Как начать</h2>
+            <h2 className="mb-4 text-3xl font-bold md:text-4xl">Как выпустить релиз</h2>
             <ol className="mb-10 space-y-3 text-left">
               {[
                 "Создайте кабинет",
                 "Выберите подписку или тариф Fix и оплатите в кабинете",
-                "Загрузите трек, обложку и метаданные",
-                "Мы модерируем и отправляем на площадки - роялти выплачиваются без комиссии дистрибьютора",
+                "Загрузите треки, обложку и данные релиза. Выберите дату выхода и отправьте релиз на модерацию",
+                "После проверки мы отправим релиз на площадки. Статус можно отслеживать в кабинете",
               ].map((step, index) => (
                 <li key={step} className={cn(marketingGlassPanelClass, "p-4")}>
                   <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-primary">

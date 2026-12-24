@@ -1,9 +1,5 @@
 export const DISTRIBUTION_POINTS = [
   {
-    title: "50+ площадок",
-    description: "Яндекс Музыка, VK, Spotify, Apple Music, TikTok, YouTube и другие.",
-  },
-  {
     title: "Роялти без комиссии",
     description:
       "Мы не берём комиссию с роялти. Налоги и обязательные платежи при выплате удерживаются по закону и зависят от статуса получателя.",
