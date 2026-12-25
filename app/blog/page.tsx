@@ -6,7 +6,7 @@ import { ErrorBoundary } from "@/components/error-boundary"
 export const metadata: Metadata = {
   title: "Блог для артистов о выпуске и продвижении музыки",
   description:
-    "Инсайты, советы и истории о дистрибуции музыки, продвижении и индустрии - блог Parallax Music.",
+    "Как подготовить первый релиз, выпустить трек в Яндекс Музыке, перенести каталог и продвигать песни. Инструкции для артистов и лейблов Parallax Music.",
   alternates: { canonical: "/blog" },
 }
 

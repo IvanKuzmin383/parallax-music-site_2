@@ -61,7 +61,7 @@ export default function PricingPage() {
             между загрузками, прибавляйте по {PLAN_PRICES.start.priceMonth} ₽ за каждый дополнительный месяц.
             Проверьте автопродление в настройках профиля. Эти суммы не включают доплату за срочность.
           </p>
-          <Link className="mt-4 inline-block underline underline-offset-4" href="/distribution#pricing">Рассчитать выпуск с учётом даты</Link>
+          <Link className="mt-4 inline-block underline underline-offset-4" href="/distribution#release-cost">Рассчитать выпуск с учётом даты</Link>
         </section>
         <FaqSection />
         <Contact />
