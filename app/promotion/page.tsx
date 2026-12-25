@@ -58,6 +58,11 @@ export default function PromotionHubPage() {
                 </li>
               ))}
             </ol>
+            <nav aria-label="Подготовка кампании" className="mt-8 flex flex-wrap gap-x-6 gap-y-3 text-sm underline underline-offset-4">
+              <a href="/promotion/first-listeners">Как привлечь первых слушателей</a>
+              <a href="/offer/promotion">Условия продвижения релизов</a>
+              <a href="/offer/playlist">Условия размещения в плейлистах</a>
+            </nav>
           </div>
         </section>
       </main>

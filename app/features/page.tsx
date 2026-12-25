@@ -33,6 +33,7 @@ export default function FeaturesPage() {
               Сделайте обложку, подготовьте мастер или соберите ролик для премьеры.
               <Link className="ml-1 underline underline-offset-4" href="/tools/slowed-reverb">Изменить скорость и добавить реверберацию</Link> можно без регистрации.
               Для сохранения заказов и работы с релизами войдите в кабинет.
+              {" "}Если у вас пока только текст, можно <Link href="/stihi" className="underline underline-offset-4">заказать песню на свои стихи</Link>.
             </p>
             <div className="flex flex-wrap gap-3">
               <Button asChild className="h-11 min-h-11 px-5">
