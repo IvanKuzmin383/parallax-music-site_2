@@ -105,7 +105,7 @@ export function buildCaseStudyBreadcrumbJsonLd(slug: string, title: string) {
 export const casesListMetadata: Metadata = {
   title: "Кейсы",
   description:
-    "Истории успеха артистов Parallax Music: дистрибуция, продвижение релизов, таргет и результаты на стриминговых платформах.",
+    "Примеры публикаций артистов, плейлистов и статистики релизов. Как сравнивать результаты продвижения музыки с учётом бюджета и периода кампании.",
   keywords: [
     "кейсы музыкального лейбла",
     "продвижение музыки",
@@ -120,7 +120,7 @@ export const casesListMetadata: Metadata = {
   openGraph: {
     title: "Кейсы Parallax Music",
     description:
-      "Реальные истории артистов: задачи, решения и измеримые результаты работы с Parallax Music.",
+      "Примеры публикаций артистов, плейлистов и статистики релизов. Как сравнивать результаты продвижения музыки с учётом бюджета и периода кампании.",
     url: "/cases",
     type: "website",
   },
@@ -128,6 +128,6 @@ export const casesListMetadata: Metadata = {
     card: "summary_large_image",
     title: "Кейсы Parallax Music",
     description:
-      "Реальные истории артистов: задачи, решения и измеримые результаты работы с Parallax Music.",
+      "Примеры публикаций артистов, плейлистов и статистики релизов. Как сравнивать результаты продвижения музыки с учётом бюджета и периода кампании.",
   },
 }

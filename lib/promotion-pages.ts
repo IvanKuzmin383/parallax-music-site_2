@@ -58,7 +58,7 @@ export const PROMOTION_SEO: Record<"hub" | PromotionSlug, PromotionSeo> = {
     ],
   },
   "vk-ads": {
-    title: "Таргетированная реклама в VK - Parallax Music",
+    title: "Реклама трека в VK Музыке через VK Рекламу | Parallax Music",
     description:
       "Продвижение треков и музыкальных проектов в VK. Подготовка объявлений, тестирование аудиторий и ведение кампании. Работа Parallax от 5 000 ₽",
     keywords: [
@@ -70,7 +70,7 @@ export const PROMOTION_SEO: Record<"hub" | PromotionSlug, PromotionSeo> = {
     ],
   },
   "yandex-direct": {
-    title: "Продвижение в Яндекс Директ - Parallax Music",
+    title: "Яндекс Директ для музыкантов - реклама релизов и концертов | Parallax Music",
     description:
       "Продвижение релизов, концертов и музыкальных проектов через Яндекс Директ. Подготовка объявлений, настройка и ведение кампании. Работа Parallax от 5 000 ₽",
     keywords: [
@@ -82,9 +82,9 @@ export const PROMOTION_SEO: Record<"hub" | PromotionSlug, PromotionSeo> = {
     ],
   },
   "tiktok-shorts": {
-    title: "TikTok и Shorts продвижение музыки - вирусный охват | Parallax Music",
+    title: "Продвижение музыки у блогеров в TikTok и Shorts | Parallax Music",
     description:
-      "Вертикальные видео для TikTok, Reels и YouTube Shorts. Рост узнаваемости артиста, новая аудитория за пределами стримингов и вирусный потенциал.",
+      "Как заказать ролики у блогеров под ваш трек, выбрать фрагмент песни, согласовать сроки и проверить публикации в TikTok, Reels и Shorts.",
     keywords: [
       "TikTok продвижение музыки",
       "YouTube Shorts музыка",

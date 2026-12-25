@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import Image from "next/image"
 import {
   ArrowUpRight,
   AudioLines,
@@ -203,24 +204,10 @@ function ToolCard({ item, href }: { item: ToolItem; href: string }) {
       />
 
       <div className="relative flex items-start justify-between gap-3">
-        <div
-          className={cn(
-            "flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl transition-all duration-300",
-            "motion-safe:group-hover:scale-110 motion-safe:group-hover:-rotate-3",
-            item.soon
-              ? "bg-amber-500/10 ring-1 ring-amber-400/25 group-hover:bg-amber-500/20 group-hover:ring-amber-300/45 group-hover:shadow-[0_0_28px_rgba(245,158,11,0.28)]"
-              : "bg-primary/10 ring-1 ring-primary/25 group-hover:bg-primary/20 group-hover:ring-primary/45 group-hover:shadow-[0_0_28px_rgba(240,31,67,0.28)]",
-          )}
-        >
-          <Icon
-            className={cn(
-              "h-5 w-5 transition-all duration-300",
-              item.soon
-                ? "text-amber-300 group-hover:drop-shadow-[0_0_8px_rgba(251,191,36,0.7)]"
-                : "text-primary group-hover:drop-shadow-[0_0_8px_rgba(240,31,67,0.65)]",
-            )}
-          />
-        </div>
+        {item.cabinetIcon ? (
+          <Image unoptimized src={item.cabinetIcon} width={60} height={60} alt=""
+            className="motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:-rotate-3 motion-safe:group-hover:scale-105" />
+        ) : <Icon className="size-12 text-primary" />}
         <ArrowUpRight
           className={cn(
             "h-4 w-4 shrink-0 text-muted-foreground transition-all duration-300",
@@ -267,7 +254,7 @@ export function ToolsCatalog({ publicLinks = false }: { publicLinks?: boolean })
         <section key={section.title} className="space-y-4">
           <h2 className="text-lg font-semibold">{section.title}</h2>
           <div className={cabinetCatalogGridClass}>
-            {section.items.map((item) => publicLinks ? (
+            {section.items.filter(item => !publicLinks || !item.soon).map((item) => publicLinks ? (
               <ToolCard key={item.id} item={item} href={hrefFor(item)} />
             ) : (
               <CabinetCatalogCard

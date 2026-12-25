@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useEffect, useState, useMemo, Suspense } from "react"
+import { useState, useMemo, Suspense } from "react"
 import { useSearchParams } from "next/navigation"
 import {
   Music,
@@ -13,7 +13,6 @@ import {
 import * as AccordionPrimitive from "@radix-ui/react-accordion"
 import { Minus, Plus } from "lucide-react"
 import { toast } from "sonner"
-import { HeroBackgroundImage } from "@/components/hero-background-image"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import {
@@ -142,7 +141,6 @@ function OrderDialog({
 function StihiLandingContent() {
   const { t } = useI18n()
   const searchParams = useSearchParams()
-  const containerRef = useRef<HTMLDivElement>(null)
   const [orderOpen, setOrderOpen] = useState(false)
 
   const variantKey = searchParams.get("v")
@@ -177,24 +175,6 @@ function StihiLandingContent() {
     [t]
   )
 
-  useEffect(() => {
-    const handleScroll = () => {
-      if (!containerRef.current) return
-
-      const scrolled = window.scrollY
-      const elements = containerRef.current.querySelectorAll(".parallax-layer")
-
-      elements.forEach((element, index) => {
-        const speed = (index + 1) * 0.15
-        const yPos = -(scrolled * speed)
-        ;(element as HTMLElement).style.transform = `translateY(${yPos}px)`
-      })
-    }
-
-    window.addEventListener("scroll", handleScroll, { passive: true })
-    return () => window.removeEventListener("scroll", handleScroll)
-  }, [])
-
   const scrollToPricing = () => {
     document.getElementById("stihi-pricing")?.scrollIntoView({ behavior: "smooth", block: "start" })
   }
@@ -202,36 +182,11 @@ function StihiLandingContent() {
   return (
     <>
       <section id="about-stihi" className="relative min-h-screen flex items-center justify-center overflow-hidden">
-        <div className="absolute inset-0 z-0">
-          <HeroBackgroundImage alt={t.stihiLanding.hero.imageAlt} />
-          <div className="absolute inset-0 bg-gradient-to-b from-background/80 via-background/50 to-background" />
-        </div>
-
         <div className="container mx-auto px-4 z-10 text-center">
           <div className="max-w-4xl mx-auto space-y-8">
-            <div ref={containerRef} className="relative">
-              <div className="relative inline-block">
-                <div
-                  className="parallax-layer text-3xl sm:text-4xl md:text-5xl lg:text-6xl xl:text-7xl font-serif font-bold tracking-tight leading-tight text-pretty whitespace-pre-line"
-                  aria-hidden="true"
-                >
-                  <span className="absolute inset-0 text-primary/20 blur-sm">{hero.title}</span>
-                </div>
-                <div
-                  className="parallax-layer text-3xl sm:text-4xl md:text-5xl lg:text-6xl xl:text-7xl font-serif font-bold tracking-tight leading-tight text-pretty whitespace-pre-line"
-                  aria-hidden="true"
-                >
-                  <span className="absolute inset-0 text-primary/40 blur-[2px] translate-x-1 translate-y-1">
-                    {hero.title}
-                  </span>
-                </div>
-                <h1 className="parallax-layer text-3xl sm:text-4xl md:text-5xl lg:text-6xl xl:text-7xl font-serif font-bold tracking-tight leading-tight text-pretty relative whitespace-pre-line">
-                  <span className="bg-gradient-to-r from-primary via-foreground to-primary bg-clip-text text-transparent">
-                    {hero.title}
-                  </span>
-                </h1>
-              </div>
-            </div>
+            <h1 className="text-balance whitespace-pre-line text-4xl font-bold leading-tight tracking-tight sm:text-5xl lg:text-6xl">
+              {hero.title}
+            </h1>
             <p className="text-lg md:text-xl text-muted-foreground max-w-2xl mx-auto text-pretty whitespace-pre-line">
               {hero.subtitle}
             </p>

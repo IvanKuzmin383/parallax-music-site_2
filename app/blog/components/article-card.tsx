@@ -1,3 +1,4 @@
+import { publicCover } from "./public-cover"
 import Link from "next/link"
 import { format } from "date-fns"
 import { ru } from "date-fns/locale"
@@ -13,7 +14,8 @@ interface ArticleCardProps {
   article: Article
 }
 
-export function ArticleCard({ article }: ArticleCardProps) {
+export async function ArticleCard({ article }: ArticleCardProps) {
+  const cover = await publicCover(article.slug, article.ogImage, article.heroImage)
   return (
     <Link
       href={`/blog/${article.slug}`}
@@ -24,10 +26,10 @@ export function ArticleCard({ article }: ArticleCardProps) {
         "group flex h-full flex-col overflow-hidden",
       )}
     >
-      {article.ogImage ? (
+      {cover ? (
         <div className="relative aspect-[16/10] w-full shrink-0 overflow-hidden bg-muted/40">
           <img
-            src={article.ogImage}
+            src={cover}
             alt=""
             className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
             sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"

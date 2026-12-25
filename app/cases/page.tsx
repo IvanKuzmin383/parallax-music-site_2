@@ -1,3 +1,5 @@
+import Image from "next/image"
+import { proofExamples } from "@/lib/marketing/release-examples"
 import { ServiceGuide } from "@/components/marketing/service-guide"
 import Link from "next/link"
 import { ArrowRight } from "lucide-react"
@@ -41,7 +43,7 @@ export default function CasesPage() {
                 <span className="text-primary">кейсы</span>
               </h1>
               <p className="mx-auto mb-8 max-w-2xl text-lg text-muted-foreground">
-                Реальные истории артистов: задачи, решения и результаты работы с Parallax Music
+                Примеры релизов, публикаций в плейлистах и статистики артистов
               </p>
               <div className="flex flex-col items-center justify-center gap-3 sm:flex-row">
                 <Button
@@ -74,9 +76,21 @@ export default function CasesPage() {
             </div>
 
             {cases.length === 0 ? (
-              <div className="py-12 text-center">
-                <p className="text-muted-foreground">Кейсов пока нет. Загляните позже!</p>
-              </div>
+              <section>
+                <h2 className="mb-6 text-2xl font-semibold">Примеры релизов на площадках</h2>
+                <div className="grid gap-6 md:grid-cols-3">
+                  {proofExamples.map(({ title, detail, image, href }) => (
+                    <article key={title}>
+                      <a href={image} target="_blank" rel="noopener noreferrer" className="group relative block aspect-video overflow-hidden rounded-2xl bg-black/30">
+                        <Image unoptimized src={image} alt={title + " - " + detail} fill className="object-contain motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-105" />
+                      </a>
+                      <h3 className="mt-4 text-xl font-bold">{title}</h3>
+                      <Link href={href} className="mt-2 block text-muted-foreground hover:underline">{detail}</Link>
+                    </article>
+                  ))}
+                </div>
+                <p className="mt-6 text-sm text-muted-foreground">Нажмите на снимок, чтобы открыть его целиком. Эти примеры показывают публикации и активность слушателей. По ним нельзя определить стоимость привлечения или вклад конкретной рекламы.</p>
+              </section>
             ) : (
               <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
                 {cases.map((caseStudy) => (

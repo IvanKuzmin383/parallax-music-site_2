@@ -265,7 +265,7 @@ export function Contact() {
                         </a>{" "}
                         и{" "}
                         <a
-                          href="/terms-of-use"
+                          href="/terms"
                           target="_blank"
                           rel="noopener noreferrer"
                           className="underline hover:no-underline"

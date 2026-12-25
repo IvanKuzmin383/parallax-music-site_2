@@ -5,6 +5,9 @@ import { PROMOTION_SLUGS } from '@/lib/promotion-pages'
 import { PUBLIC_LANDINGS, SLOWED_REVERB_PUBLIC } from '@/lib/marketing/public-landings'
 import { EXTRA_SERVICE_PAGES } from '@/lib/marketing/extra-service-pages'
 
+// Статьи публикуются из админки и при старте приложения после сборки.
+export const dynamic = 'force-dynamic'
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://parallaxmusic.ru'
   

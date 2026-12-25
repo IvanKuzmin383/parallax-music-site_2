@@ -346,7 +346,7 @@ export function DemoSubmissionDialog({ open, onOpenChange }: DemoSubmissionDialo
                       </a>{" "}
                       и{" "}
                       <a
-                        href="/terms-of-use"
+                        href="/terms"
                         target="_blank"
                         rel="noopener noreferrer"
                         className="underline hover:no-underline"

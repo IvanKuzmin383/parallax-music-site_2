@@ -6,7 +6,7 @@ import { FeaturesCatalog } from "@/components/marketing/features-catalog"
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://parallaxmusic.ru"
 
-const title = "Возможности кабинета - обложки, мастеринг, видео, смартлинки, продвижение | Parallax Music"
+const title = "Инструменты для музыкантов онлайн - мастеринг, обложки и видео | Parallax Music"
 const description =
   "Всё для релиза в одном кабинете: AI-обложки, мастеринг, slowed / reverb, сниппеты, видеошоты, смартлинки, синхронизация текста (VK и Apple Music) и продвижение."
 

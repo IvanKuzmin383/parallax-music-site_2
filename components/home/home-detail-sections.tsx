@@ -1,3 +1,4 @@
+import { proofExamples } from "@/lib/marketing/release-examples"
 import Image from "next/image"
 import Link from "next/link"
 import { Suspense } from "react"
@@ -8,12 +9,6 @@ import { getPublishedArticles } from "@/lib/articles"
 import { getFeaturedCaseStudies } from "@/data/cases"
 import { HomeStartLink } from "./home-hero"
 import styles from "./home-showcase.module.css"
-
-const proofExamples = [
-  { title: "Milarada03", detail: "Видеошот и появление релиза в плейлистах", image: "/proofs/milarada03-playlists.png", href: "/features/video-shots" },
-  { title: "Aduardo", detail: "Активность релиза в BandLink", image: "/proofs/aduardo-bandlink.png", href: "/distribution#analytics" },
-  { title: "Nebolubvi", detail: "Релиз в редакторских плейлистах Яндекс Музыки", image: "/proofs/nebolubvi-editorial.png", href: "/distribution" },
-]
 
 const stats = [
   { value: 3000, label: "Артистов и лейблов работали с нами" },
@@ -31,6 +26,11 @@ export function HomeExamples() {
     <section className={`${styles.screen} ${styles.results}`} aria-labelledby="home-results">
       <div className={styles.width}>
         <h2 id="home-results" className={styles.heading} data-home-reveal="up">Музыка <span>в цифрах</span></h2>
+        <p id="about" className="mt-5 max-w-2xl leading-relaxed text-[var(--home-muted)]" data-home-reveal="up">
+          Parallax Music помогает артистам и лейблам готовить записи, выпускать музыку и продвигать релизы.
+          {" "}<Link href="/offer" className="underline underline-offset-4">Условия работы и реквизиты</Link>
+          {" · "}<Link href="#follow-us" className="underline underline-offset-4">Связаться с командой</Link>
+        </p>
         <dl className={styles.stats} data-home-reveal="fade" data-home-stats>
           {stats.map(({ value, label }) => {
             const formatted = `${value.toLocaleString("ru-RU")}+`

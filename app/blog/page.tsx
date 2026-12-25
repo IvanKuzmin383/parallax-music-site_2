@@ -4,7 +4,7 @@ import type { Metadata } from "next"
 import { ErrorBoundary } from "@/components/error-boundary"
 
 export const metadata: Metadata = {
-  title: "Блог",
+  title: "Блог для артистов о выпуске и продвижении музыки",
   description:
     "Инсайты, советы и истории о дистрибуции музыки, продвижении и индустрии - блог Parallax Music.",
   alternates: { canonical: "/blog" },
@@ -49,7 +49,7 @@ export default async function BlogPage() {
               Блог
             </p>
             <h1 className="text-[2.15rem] font-bold leading-[1.1] tracking-tight sm:text-[2.75rem] md:text-[3.25rem]">
-              Инсайты и истории <span className="text-primary">индустрии</span>
+              Блог для артистов <span className="text-primary">и лейблов</span>
             </h1>
             <p className="text-[15px] leading-relaxed text-muted-foreground md:text-base">
               Дистрибуция, продвижение и кабинет артиста - коротко и по делу

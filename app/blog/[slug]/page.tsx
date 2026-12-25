@@ -1,3 +1,4 @@
+import { publicCover } from "../components/public-cover"
 import { getArticleBySlug, getPublishedArticles, getDisplayDate } from "@/lib/articles"
 import { ArticleContent } from "../components/article-content"
 import { notFound } from "next/navigation"
@@ -56,7 +57,8 @@ export async function generateMetadata({ params }: BlogPostPageProps): Promise<M
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://parallaxmusic.ru"
   const defaultOg = getHeroBackgroundOgUrl(siteUrl)
   // Для соцсетей предпочтительна 16:9 обложка страницы
-  const ogImage = resolveOgImageUrl(article.heroImage || article.ogImage, siteUrl, defaultOg)
+  const cover = await publicCover(slug, article.heroImage, article.ogImage)
+  const ogImage = resolveOgImageUrl(cover, siteUrl, defaultOg)
   const articlePath = `/blog/${article.slug}`
 
   return {
@@ -102,7 +104,8 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://parallaxmusic.ru"
   const defaultOg = getHeroBackgroundOgUrl(siteUrl)
   // Для соцсетей предпочтительна 16:9 обложка страницы
-  const ogImage = resolveOgImageUrl(article.heroImage || article.ogImage, siteUrl, defaultOg)
+  const cover = await publicCover(slug, article.heroImage, article.ogImage)
+  const ogImage = resolveOgImageUrl(cover, siteUrl, defaultOg)
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -153,10 +156,10 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
           </nav>
         </div>
 
-        {(article.heroImage || article.ogImage) && (
+        {cover && (
           <div className="relative mb-8 aspect-video max-h-[420px] w-full overflow-hidden rounded-2xl border border-border/40 bg-muted/30">
             <img
-              src={article.heroImage || article.ogImage}
+              src={cover}
               alt=""
               className="h-full w-full object-cover"
               sizes="(max-width: 1024px) 100vw, 860px"

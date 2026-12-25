@@ -582,6 +582,7 @@ export function SmartlinkLanding({
     )
   }
 
+  const ReleaseHeading = preview ? "h2" : "h1"
   const titleBlock = (
     <div
       className={cn(
@@ -591,7 +592,7 @@ export function SmartlinkLanding({
       )}
       style={animStyle(theme, animIndex++)}
     >
-          <h1
+          <ReleaseHeading
             className={cn(
               "font-semibold tracking-tight",
               preview ? "text-lg" : "text-2xl sm:text-[1.7rem]",
@@ -599,7 +600,7 @@ export function SmartlinkLanding({
             )}
           >
             {title}
-          </h1>
+          </ReleaseHeading>
       <p
         className={cn(
           "opacity-70",
@@ -794,14 +795,14 @@ export function SmartlinkLanding({
       />
       {isPoster ? (
         <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/55 to-transparent px-3 pb-3 pt-10 text-left text-white">
-          <h1
+          <ReleaseHeading
             className={cn(
               "font-bold leading-tight tracking-tight",
               preview ? "text-xl" : "text-3xl sm:text-4xl",
             )}
           >
             {title}
-          </h1>
+          </ReleaseHeading>
           <p className={cn("mt-0.5 opacity-80", preview ? "text-sm" : "text-base")}>{artist}</p>
         </div>
       ) : null}

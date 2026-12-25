@@ -1,6 +1,8 @@
 "use client"
 
 import Link from "next/link"
+import Image from "next/image"
+import { serviceIcons } from "@/lib/marketing/service-icons"
 import { ArrowRight } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { ServicePriceText } from "@/components/cabinet/shared/service-price-text"
@@ -37,8 +39,12 @@ export function FeaturesCatalog() {
                 return (
                   <div
                     key={service.slug}
-                    className={cn(dashboardGlassPanelClass, "flex h-full flex-col gap-3 p-4")}
+                    className={cn(dashboardGlassPanelClass, "group flex h-full flex-col gap-3 p-4")}
                   >
+                    {serviceIcons[href] && (
+                      <Image unoptimized src={"/marketing/home-icons/" + serviceIcons[href] + ".webp"} alt="" width={60} height={60}
+                        className="motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:-rotate-3 motion-safe:group-hover:scale-105" />
+                    )}
                     <div className="min-w-0 flex-1 space-y-1">
                       <p className="font-medium leading-snug">{service.title}</p>
                       <p className="text-sm text-muted-foreground">{service.shortDescription}</p>
