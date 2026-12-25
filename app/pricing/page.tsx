@@ -53,6 +53,16 @@ export default function PricingPage() {
             </div>
           </div>
         </section>
+        <section className="mx-auto max-w-4xl px-6 pb-12">
+          <h2 className="mb-4 text-2xl font-bold">Два сингла с перерывом в несколько месяцев</h2>
+          <p className="leading-relaxed text-muted-foreground">
+            Если оплачивать каждый сингл отдельно по Fix, два заказа обойдутся в {2 * calculateFixPackTotalRub(1)} ₽.
+            Два отдельных месяца Start стоят {2 * PLAN_PRICES.start.priceMonth} ₽. Если оставите подписку активной
+            между загрузками, прибавляйте по {PLAN_PRICES.start.priceMonth} ₽ за каждый дополнительный месяц.
+            Проверьте автопродление в настройках профиля. Эти суммы не включают доплату за срочность.
+          </p>
+          <Link className="mt-4 inline-block underline underline-offset-4" href="/distribution#pricing">Рассчитать выпуск с учётом даты</Link>
+        </section>
         <FaqSection />
         <Contact />
       </main>

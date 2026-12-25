@@ -10,16 +10,11 @@ export function buildPromotionMetadata(path: string, key: "hub" | PromotionSlug)
   const url = promotionOgUrl(path)
 
   return {
-    title: seo.title,
+    title: { absolute: seo.title },
     description: seo.description,
     keywords: seo.keywords,
     alternates: {
       canonical: path,
-      languages: {
-        ru: url,
-        en: url,
-        "x-default": url,
-      },
     },
     openGraph: {
       type: "website",

@@ -199,11 +199,68 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
           <ArticleContent content={article.content} />
         </div>
 
+        <ArticleNextStep slug={slug} />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
         />
       </article>
     </main>
+  )
+}
+
+const readingPaths: Record<string, [string, string, string, string]> = {
+  "kak-vypustit-ai-muzyku-na-ploschadki-i-mozhno-li-eyo-monetizirovat": [
+    "Как заполнить сведения об ИИ в Parallax Music",
+    "Если нейросеть только обработала звук, разделите работу над фонограммой и авторство музыки и текста. Если сгенерирована вся песня, укажите участие ИИ на каждом соответствующем этапе. Сохраните условия тарифа сервиса на дату создания и подтверждение права на коммерческий выпуск. В обоих случаях Parallax отправляет запись на те же площадки, что и обычный трек. Решение о публикации принимает каждая площадка.",
+    "/distribution#how-to-release", "Подготовить файлы и заявку",
+  ],
+  "kak-vypustit-pervyy-trek-na-muzykalnyh-ploschadkah": [
+    "Пример исправления после модерации",
+    "В заявке указано имя дуэта, а на обложке остался только один исполнитель. Сверьте роли с участниками, обновите макет или данные заявки по замечанию модератора. В разделе «Дистрибуция» нажмите «Исправить», проверьте дату выхода и отправьте релиз повторно.",
+    "/distribution#release-timing", "Проверить срок до премьеры",
+  ],
+  "kak-smenit-distribyutora-i-sohranit-proslushivaniya-i-isrc": [
+    "Какие идентификаторы собрать",
+    "ISRC относится к записи, UPC к релизу. Для альбома составьте список ISRC по порядку треков. Если меняли аудио, уточните у дистрибьютора, можно ли использовать прежний код для этой версии. Совпадение кодов само по себе не гарантирует перенос статистики.",
+    "/blog/kak-perenesti-reliz-k-drugomu-distribyutoru-i-sohranit-statistiku", "Порядок переноса каталога",
+  ],
+  "kak-perenesti-reliz-k-drugomu-distribyutoru-i-sohranit-statistiku": [
+    "Как проверить результат переноса",
+    "Сохраните ссылки на страницы релиза до переноса. Сравните их с новой поставкой по трекам, длительности и карточкам артистов. До снятия прежней версии согласуйте порядок действий с обеими командами.",
+    "/blog/kak-smenit-distribyutora-i-sohranit-proslushivaniya-i-isrc", "Как сверить ISRC и UPC",
+  ],
+  "kak_popast_v_plejlisty": [
+    "Что написать куратору",
+    "Укажите стиль, конкретную подборку и момент, с которого стоит слушать трек. Например, «Для вашей вечерней акустической подборки предлагаю балладу с двумя гитарами. На 0:32 вступает второй голос». Добавьте одну рабочую ссылку.",
+    "/blog/kak-popast-v-pleylisty-yandex-muzyki", "Виды подборок в Яндекс Музыке",
+  ],
+  "kak-popast-v-pleylisty-yandex-muzyki": [
+    "Как выбрать способ подачи",
+    "Для редакции подготовьте историю релиза и дату премьеры. Для пользовательской подборки проверьте соответствие аудитории и условия куратора. Платное размещение у куратора не даёт места в редакционном плейлисте.",
+    "/promotion/yandex-playlists", "Посмотреть условия размещения",
+  ],
+  "kak-sozdat-kartochku-artista-v-yandeks-muzyke-i-drugih-servisah": [
+    "Проверка перед первой публикацией",
+    "Найдите свой псевдоним в каталоге. Если обнаружили тёзку, не привязывайте заявку к чужой странице. Для уже вышедших треков сохраните ссылки на правильные профили по каждой площадке.",
+    "/blog/kak-vylozhit-pesnyu-v-yandeks-muzyku", "Выпуск песни в Яндекс Музыке",
+  ],
+  "kak-vybrat-distribyutora-muzyki-v-rossii": [
+    "Сравните затраты на свой график выхода",
+    "Посчитайте число треков, месяцы загрузок и расходы за перерывы между премьерами. Уточните условия обслуживания каталога после окончания подписки.",
+    "/pricing", "Сравнить подписку и разовый выпуск",
+  ],
+}
+
+function ArticleNextStep({ slug }: { slug: string }) {
+  const item = readingPaths[slug]
+  if (!item) return null
+  const [title, body, href, label] = item
+  return (
+    <aside className="mt-10 border-t border-white/15 pt-7">
+      <h2 className="text-2xl font-semibold tracking-tight">{title}</h2>
+      <p className="my-4 leading-relaxed text-muted-foreground">{body}</p>
+      <Link href={href} className="font-semibold underline underline-offset-4">{label}</Link>
+    </aside>
   )
 }

@@ -35,6 +35,31 @@ export default function PromotionHubPage() {
       />
       <main id="main-content" className="min-h-screen">
         <PromotionHubLanding />
+        <section data-guide id="calendar" className="mx-auto max-w-6xl px-5 py-16">
+          <div>
+            <h2 className="text-3xl font-bold tracking-tight">План продвижения релиза на 30 дней</h2>
+            <p className="mt-4 max-w-3xl leading-relaxed text-muted-foreground">
+              Возьмём премьеру на 15-й день. Если хотите проверить спрос на песню, выберите один канал и цель,
+              например переходы к треку. Для эфира заранее подайте запись на радио, для коротких роликов
+              согласуйте публикации с блогерами. Если срок уже близко, уточните доступные даты до оплаты.
+            </p>
+            <ol className="mt-9 grid gap-6 md:grid-cols-2 lg:grid-cols-4">
+              {[
+                ["1-7", "Подготовьте релиз", "Проверьте статус доставки. Снимите исходные показатели за неделю. Отделите расходы на работу команды от денег на показы.", "/distribution#release-timing", "Сроки выхода"],
+                ["8-14", "Проверьте анонс", "Соберите страницу премьеры. Сделайте две версии ролика с разными фрагментами. Для каждой используйте отдельную метку ссылки.", "/features/snippets", "Сделать сниппет"],
+                ["15-21", "Запустите рекламу", "Проверьте ссылки после выхода. При бюджете на показы 10 000 ₽ можно выделить по 2 000 ₽ на каждый из двух тестов и оставить 6 000 ₽ на лучший вариант.", "/promotion/vk-ads", "Реклама в VK"],
+                ["22-30", "Сравните результаты", "Рассчитайте стоимость перехода и сверьте динамику сохранений. Если клики есть, а слушателей мало, проверьте страницу релиза, прежде чем тратить остаток.", "/distribution#analytics", "Как читать отчёты"],
+              ].map(([days, title, copy, href, label]) => (
+                <li key={days} className="flex flex-col gap-3 border-t border-white/15 pt-5">
+                  <span className="text-sm font-semibold text-primary">Дни {days}</span>
+                  <h3 className="text-lg font-semibold">{title}</h3>
+                  <p className="grow text-sm leading-relaxed text-muted-foreground">{copy}</p>
+                  <a className="font-medium underline underline-offset-4" href={href}>{label}</a>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
       </main>
     </ErrorBoundary>
   )

@@ -35,7 +35,7 @@ const tools = [
   { title: "Видеошоты", href: PUBLIC_LANDINGS["video-shots"].path, icon: "/marketing/home-icons/videoshots.webp", description: "Добавьте анимацию в плеер Яндекс Музыки" },
   { title: "Смартлинки", href: "/prllx", icon: "/marketing/home-icons/smartlinks.webp", description: "Соберите ссылки на релиз на одной странице" },
   { title: "Синхронизация текста", href: PUBLIC_LANDINGS["lyrics-sync"].path, icon: "/marketing/home-icons/lyrics-sync.webp", description: "Синхронизируйте строки с музыкой в VK и Apple Music" },
-  { title: "Депонирование", href: "/cabinet?tab=register&next=%2Fcabinet%2Fprotect%2Fdeposit", icon: "/marketing/home-icons/copyright.webp", description: "Узнайте, как зафиксировать авторство произведения" },
+  { title: "Сниппеты", href: "/features/snippets", icon: "/marketing/home-icons/snippet.webp", description: "Соберите короткое видео с обложкой и фрагментом трека" },
 ] satisfies Service[]
 
 function ServiceGrid({ services, className }: { services: Service[]; className: string }) {

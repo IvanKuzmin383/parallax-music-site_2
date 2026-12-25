@@ -37,11 +37,6 @@ export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   alternates: {
     canonical: "/",
-    languages: {
-      ru: siteUrl,
-      en: siteUrl,
-      "x-default": siteUrl,
-    },
   },
   openGraph: {
     type: "website",

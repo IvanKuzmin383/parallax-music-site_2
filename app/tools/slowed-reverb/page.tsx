@@ -1,3 +1,4 @@
+import { ServiceGuide } from "@/components/marketing/service-guide"
 import type { Metadata } from "next"
 import { ErrorBoundary } from "@/components/error-boundary"
 import { SlowedReverbLanding } from "@/components/tools/slowed-reverb-landing"
@@ -21,11 +22,6 @@ export const metadata: Metadata = {
   ],
   alternates: {
     canonical: SLOWED_REVERB_PUBLIC.path,
-    languages: {
-      ru: `${siteUrl}${SLOWED_REVERB_PUBLIC.path}`,
-      en: `${siteUrl}${SLOWED_REVERB_PUBLIC.path}`,
-      "x-default": `${siteUrl}${SLOWED_REVERB_PUBLIC.path}`,
-    },
   },
   openGraph: {
     type: "website",
@@ -117,6 +113,7 @@ export default function SlowedReverbPublicPage() {
       />
       <main id="main-content" className="min-h-screen">
         <SlowedReverbLanding />
+        <ServiceGuide slug="slowed-reverb" />
       </main>
     </ErrorBoundary>
   )

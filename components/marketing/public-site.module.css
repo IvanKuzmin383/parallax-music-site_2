@@ -1,0 +1,76 @@
+.site {
+  --primary: var(--home-action);
+  --muted-foreground: var(--home-muted);
+  --foreground: var(--home-ink);
+  --studio: url("/marketing/home-atmospheric/04-tools-studio-console.webp");
+  isolation: isolate;
+  background: linear-gradient(180deg, transparent, #0d0c11 65rem), var(--home-backdrop);
+}
+
+.site[data-section="distribution"], .site[data-section="pricing"] {
+  --studio: url("/marketing/home-atmospheric/02-distribution-vinyl-mic.webp");
+}
+.site[data-section="promotion"], .site[data-section="cases"] {
+  --studio: url("/marketing/home-atmospheric/03-promotion-concert.webp");
+}
+.site[data-section="blog"], .site[data-section="stihi"] {
+  --studio: url("/marketing/home-atmospheric/01-hero-musician.webp");
+}
+
+.site::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  height: clamp(36rem, 85svh, 60rem);
+  background: linear-gradient(90deg, #20081588, #100e16b8 50%, #0c0c155c), var(--studio) center / cover;
+  mask-image: linear-gradient(black 54%, transparent);
+  pointer-events: none;
+}
+
+.site main {
+  background-color: transparent;
+  overflow-wrap: anywhere;
+}
+.site main :is([id], :focus-visible) { scroll-margin-top: 7rem; }
+.site main :global(.text-primary) { color: #ff526d; }
+.site main [class~="bg-card/60"] {
+  background-color: var(--home-surface);
+  border-color: var(--home-line);
+  border-radius: var(--home-radius);
+}
+.site[data-illustrated] main h1::before {
+  content: "";
+  display: block;
+  width: clamp(3.5rem, 5vw, 5rem);
+  aspect-ratio: 1;
+  background: var(--service-icon) center / contain no-repeat;
+  margin-bottom: 0.75rem;
+}
+.site main :global(.text-center) h1::before,
+.site main h1:global(.text-center)::before { margin-inline: auto; }
+.site main :is(a, button, summary):focus-visible {
+  outline: 2px solid var(--home-accent);
+  outline-offset: 4px;
+}
+@media (min-width: 80rem) {
+  .site main { padding-top: 2.5rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .site main h1::before, .site main h1 {
+    animation: arrive 470ms cubic-bezier(.24,.62,.36,1) backwards;
+  }
+  .site main h1::before { transition: transform 320ms ease; }
+  .site main h1:hover::before { transform: translateY(-3px) rotate(-4deg) scale(1.05); }
+  @supports (animation-timeline: view()) {
+    .site main [data-guide] > div:not(:focus-within) {
+      animation: arrive linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 30%;
+    }
+  }
+}
+@keyframes arrive {
+  from { opacity: 0.25; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}

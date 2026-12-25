@@ -1,3 +1,4 @@
+import { ServiceGuide } from "@/components/marketing/service-guide"
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import { ErrorBoundary } from "@/components/error-boundary"
@@ -86,6 +87,7 @@ export default async function PromotionServicePage({ params }: PageProps) {
         ) : isPromotionSlug(slug) ? (
           <PromotionServiceLanding slug={slug} />
         ) : null}
+        <ServiceGuide slug={slug} />
       </main>
     </ErrorBoundary>
   )

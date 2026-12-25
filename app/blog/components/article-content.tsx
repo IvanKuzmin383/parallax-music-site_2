@@ -10,7 +10,7 @@ interface ArticleContentProps {
 export function ArticleContent({ content }: ArticleContentProps) {
   return (
     <div>
-      <ReactMarkdown remarkPlugins={[remarkGfm]}>
+      <ReactMarkdown components={{ h1: ({ children }) => <h2>{children}</h2> }} remarkPlugins={[remarkGfm]}>
         {content}
       </ReactMarkdown>
     </div>

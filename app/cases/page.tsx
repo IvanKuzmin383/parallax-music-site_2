@@ -1,3 +1,4 @@
+import { ServiceGuide } from "@/components/marketing/service-guide"
 import Link from "next/link"
 import { ArrowRight } from "lucide-react"
 import { getAllCaseStudies } from "@/data/cases"
@@ -85,6 +86,7 @@ export default function CasesPage() {
             )}
           </div>
         </div>
+        <ServiceGuide slug="cases" />
       </main>
     </>
   )

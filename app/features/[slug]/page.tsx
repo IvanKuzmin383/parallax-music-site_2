@@ -1,4 +1,7 @@
+import { ServiceGuide } from "@/components/marketing/service-guide"
 import type { Metadata } from "next"
+import { getServicePriceRub } from "@/lib/service-prices"
+import { TOOLS_STORY_VIDEO_DOWNLOAD_PRICE_RUB } from "@/lib/tools-story-video-pricing"
 import { notFound } from "next/navigation"
 import { ErrorBoundary } from "@/components/error-boundary"
 import { PublicLandingView } from "@/components/marketing/public-landing-view"
@@ -47,17 +50,21 @@ export default async function FeaturePage({ params }: PageProps) {
   const { slug } = await params
   if (isExtraServiceSlug(slug)) {
     const service = EXTRA_SERVICE_PAGES[slug]
+    const cost = slug === "music-video" ? (await getServicePriceRub("music_video")) + " ₽ за клип"
+      : slug === "business-music" ? (await getServicePriceRub("business_music")) + " ₽ за трек"
+      : slug === "snippets" ? "Первое скачивание бесплатно, далее " + TOOLS_STORY_VIDEO_DOWNLOAD_PRICE_RUB + " ₽"
+      : undefined
     return (
       <main id="main-content" className="min-h-screen">
         <MarketingHero
           align="left"
           className="min-h-0 md:min-h-0"
           title={service.title}
-          description={service.description}
+          description={cost ? service.description + " " + cost : service.description}
           primaryHref={`/cabinet?next=${encodeURIComponent(service.cabinetPath)}`}
           primaryLabel={service.action}
-          secondaryHref="/#services"
-          secondaryLabel="Все услуги"
+          secondaryHref="/features"
+          secondaryLabel="Все инструменты"
         />
         {slug === "online-mastering" && (
           <section aria-labelledby="mastering-demo-title" className="mx-auto grid max-w-5xl gap-6 px-4 pb-10 sm:px-6 md:grid-cols-2">
@@ -86,6 +93,7 @@ export default async function FeaturePage({ params }: PageProps) {
             <p className="text-muted-foreground">{service.terms}</p>
           </section>}
         </div>
+        <ServiceGuide slug={slug} />
       </main>
     )
   }
@@ -115,6 +123,7 @@ export default async function FeaturePage({ params }: PageProps) {
       />
       <main id="main-content" className="min-h-screen">
         <PublicLandingView landing={slug} />
+        <ServiceGuide slug={slug} />
       </main>
     </ErrorBoundary>
   )

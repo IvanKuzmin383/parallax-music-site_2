@@ -15,7 +15,6 @@ import homeStyles from "@/components/home/home-showcase.module.css"
 
 export function Header() {
   const pathname = usePathname()
-  const isHome = pathname === "/"
   const hideLogin = pathname === "/stihi"
   const [isScrolled, setIsScrolled] = useState(false)
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
@@ -64,17 +63,10 @@ export function Header() {
     }
   }, [isMobileMenuOpen])
 
-  const nav = isHome ? [
+  const nav = [
     { href: "/distribution", label: t.header.distribution },
     { href: "/promotion", label: t.header.promotion },
     { href: "/features", label: locale === "ru" ? "Инструменты" : "Tools" },
-    { href: "/pricing", label: t.header.pricing },
-    { href: "/cases", label: t.header.cases },
-    { href: "/blog", label: t.header.blog },
-  ] : [
-    { href: "/distribution", label: t.header.distribution },
-    { href: "/features", label: t.header.features },
-    { href: "/promotion", label: t.header.promotion },
     { href: "/pricing", label: t.header.pricing },
     { href: "/cases", label: t.header.cases },
     { href: "/blog", label: t.header.blog },
@@ -84,7 +76,7 @@ export function Header() {
     <header
       className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
         isScrolled ? "bg-background/90 backdrop-blur-md border-b border-border/60" : "bg-transparent"
-      } ${isHome ? homeStyles.header : ""}`}
+      } ${homeStyles.header}`}
     >
       <div className="container mx-auto flex items-center justify-between px-4 py-4 xl:grid xl:grid-cols-[auto_minmax(0,1fr)_auto] xl:items-center xl:gap-4 2xl:gap-6">
         <Link href="/" className="shrink-0" aria-label="Parallax Music">
@@ -125,7 +117,7 @@ export function Header() {
           </button>
           <LanguageSwitcher />
           {!hideLogin && (
-            <Button size="sm" className={`uppercase tracking-wider ${isHome ? homeStyles.primaryAction : ""}`} asChild>
+            <Button size="sm" className={`uppercase tracking-wider ${homeStyles.primaryAction}`} asChild>
               <Link href={cabinetHref} prefetch={false}>
                 {t.header.login}
               </Link>
@@ -180,7 +172,7 @@ export function Header() {
               </button>
               <LanguageSwitcher />
               {!hideLogin && (
-                <Button size="sm" className={`ml-auto uppercase tracking-wider ${isHome ? homeStyles.primaryAction : ""}`} asChild>
+                <Button size="sm" className={`ml-auto uppercase tracking-wider ${homeStyles.primaryAction}`} asChild>
                   <Link
                     href={cabinetHref}
                     prefetch={false}

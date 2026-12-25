@@ -22,7 +22,7 @@ const standardDays = RELEASE_DATE_STANDARD_FROM_CALENDAR_DAYS
 const accelerated = RELEASE_DATE_ACCELERATED_WORKING_DAYS
 const uploadHref = "/cabinet?tab=register&next=%2Fcabinet%2Fupload"
 const title = "Дистрибуция музыки на 50+ площадок"
-const description = `Выпустите трек в Яндекс Музыке, VK Музыке, Spotify и Apple Music. Fix — ${fix} ₽ за один трек, Start — ${start} ₽ в месяц. Рассчитайте стоимость по дате выхода.`
+const description = `Выпустите музыку в Яндекс Музыке, VK Музыке, Spotify и Apple Music. Fix — ${fix} ₽ за один трек, Start — ${start} ₽ в месяц. Расчёт по числу треков и дате выхода.`
 
 export const metadata: Metadata = {
   title,
@@ -105,6 +105,24 @@ export default function DistributionPage() {
             При оформлении заявки проверьте, что в карточках указаны именно ваши треки.
             Если выпускаете музыку впервые, не указывайте профиль другого артиста с таким же именем.
           </p>
+          <div className="mt-7 grid gap-6 sm:grid-cols-2">
+            {[
+              ["Яндекс Музыка", "Чтобы песню могли слушать другие, отправьте релиз в каталог через дистрибьютора. Личная загрузка файла этого не делает.", "/blog/kak-vylozhit-pesnyu-v-yandeks-muzyku", "Как выложить песню в Яндекс Музыку"],
+              ["VK Музыка", "Для выпуска в каталоге укажите исполнителя и ссылку на его музыкальную карточку, если она уже есть. После выхода откройте имя артиста под треком и проверьте, что там ваши релизы.", "/blog/kak-sozdat-kartochku-artista-v-yandeks-muzyke-i-drugih-servisah", "Как проверить карточку артиста"],
+              ["Apple Music", "Сначала отправьте релиз на площадку. Когда запись доступна не менее пяти рабочих дней, найдите свою страницу в Apple Music for Artists и запросите доступ к профилю.", "https://artists.apple.com/support/1101-claim-your-account", "Инструкция Apple для артистов"],
+              ["YouTube Music", "У видеоклипа на вашем канале и аудиозаписи в каталоге разные пути публикации. Для музыкального релиза отправьте мастер, обложку и данные трека. Для клипа подготовьте отдельный видеофайл.", "/features/music-video", "Как выпустить видеоклип"],
+            ].map(([name, text, href, label]) => (
+              <div key={name}>
+                <h3 className="text-xl font-semibold">{name}</h3>
+                <p className="my-3 text-muted-foreground">{text}</p>
+                <Link className={linkClass} href={href}>{label}</Link>
+              </div>
+            ))}
+          </div>
+          <p className="mt-7 max-w-3xl leading-relaxed">
+            Статус «Отправлен на площадки» подтверждает отправку. В день выхода проверьте ссылки в карточке релиза.
+            Если песня попала к тёзке, пришлите в поддержку UPC релиза, ссылку на ошибочную страницу и на свой профиль.
+          </p>
         </div>
       </section>
 
@@ -183,6 +201,11 @@ export default function DistributionPage() {
               </li>
             ))}
           </ol>
+          <p id="requirements" className="mb-5 max-w-3xl leading-relaxed text-muted-foreground">
+            Если исходник в MP3, запросите WAV из проекта у звукорежиссёра. Простое переименование файла
+            не меняет формат, а конвертация не восстанавливает потерянные данные. Если обложка прямоугольная,
+            вернитесь к исходному макету и сделайте квадратную версию без растяжения.
+          </p>
           <Link className={linkClass} href="/blog/kak-vypustit-pervyy-trek-na-muzykalnyh-ploschadkah">
             Подробный гайд первого релиза
           </Link>
@@ -195,7 +218,13 @@ export default function DistributionPage() {
             <h2 className={headingClass}>Права, роялти и условия выпуска</h2>
             <p className="leading-relaxed text-muted-foreground">
               Сравнивайте прослушивания по площадкам и периодам в кабинете. В разделе финансов вы увидите отчёты,
-              начисления и историю операций.
+              начисления и историю операций. Статистика показывает активность слушателей. Для начисления
+              роялти нужен финансовый отчёт площадки, который может прийти позже.
+            </p>
+            <p className="leading-relaxed text-muted-foreground">
+              Например, если трек вышел в конце месяца и деньги ещё не появились, проверьте период последнего
+              отчёта. Если он заканчивается раньше премьеры, релиз в него не входит. Если нужный период уже
+              учтён, сверьте площадку и ISRC записи. Для проверки отправьте эти данные в поддержку вместе с датами.
             </p>
             <Link href="/offer" className={linkClass}>Оферта и условия лицензии</Link>
             <figure className="max-w-sm pt-3">

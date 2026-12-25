@@ -11,6 +11,8 @@ import { Button } from "@/components/ui/button"
 import { PromotionOrderDialog } from "@/components/promotion-order-dialog"
 import { PartnerMarquee } from "@/components/partner-marquee"
 import { cabinetAuthHref } from "@/components/cabinet/shared/service-landing-mode"
+import Image from "next/image"
+import { serviceIcons } from "@/lib/marketing/service-icons"
 import { getVisibleServicesCatalog } from "@/lib/cabinet/services-catalog"
 import { useI18n } from "@/lib/i18n-context"
 import { isPromotionLandingSlug, publicPathForCabinetPath } from "@/lib/marketing/public-landings"
@@ -112,6 +114,10 @@ export function PromotionHubLanding() {
                   "group flex h-full flex-col gap-3 p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
                 )}
               >
+                {serviceIcons[service.href] && (
+                  <Image alt="" width={64} height={64} unoptimized src={"/marketing/home-icons/" + serviceIcons[service.href] + ".webp"}
+                    className="motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:-rotate-3 motion-safe:group-hover:scale-105" />
+                )}
                 <h3 className="font-medium leading-snug transition-colors group-hover:text-foreground">
                   {service.title}
                 </h3>

@@ -23,7 +23,7 @@ export function LegalDocumentPage({ content }: LegalDocumentPageProps) {
           </div>
 
           <CopyProtected className="prose prose-lg dark:prose-invert max-w-none [&_ul]:list-disc [&_ol]:list-decimal [&_li]:my-1">
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>{content}</ReactMarkdown>
+            <ReactMarkdown remarkPlugins={[remarkGfm]}>{content.replace(/^## /, "# ")}</ReactMarkdown>
           </CopyProtected>
         </div>
       </article>

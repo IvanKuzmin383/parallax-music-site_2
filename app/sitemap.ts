@@ -20,7 +20,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   const caseUrls = cases.map((c) => ({
     url: `${baseUrl}/cases/${c.slug}`,
-    lastModified: c.updatedAt ? new Date(c.updatedAt) : new Date(),
+    lastModified: c.updatedAt ? new Date(c.updatedAt) : undefined,
     changeFrequency: 'monthly' as const,
     priority: 0.8,
   }))
@@ -32,7 +32,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     '/promotion',
   ].map((path) => ({
     url: `${baseUrl}${path}`,
-    lastModified: new Date(),
     changeFrequency: 'monthly' as const,
     priority: 0.9,
   }))
@@ -44,7 +43,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   ])
   const landingUrls = [...landingPaths].map((path) => ({
     url: `${baseUrl}${path}`,
-    lastModified: new Date(),
     changeFrequency: 'monthly' as const,
     priority: 0.85,
   }))
@@ -52,19 +50,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   return [
     {
       url: baseUrl,
-      lastModified: new Date(),
       changeFrequency: 'monthly' as const,
       priority: 1,
     },
     {
       url: `${baseUrl}/stihi`,
-      lastModified: new Date(),
       changeFrequency: 'monthly' as const,
       priority: 0.9,
     },
     {
       url: `${baseUrl}${SLOWED_REVERB_PUBLIC.path}`,
-      lastModified: new Date(),
       changeFrequency: 'weekly' as const,
       priority: 0.95,
     },
@@ -72,55 +67,46 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...landingUrls,
     {
       url: `${baseUrl}/blog`,
-      lastModified: new Date(),
       changeFrequency: 'weekly' as const,
       priority: 0.9,
     },
     {
       url: `${baseUrl}/cases`,
-      lastModified: new Date(),
       changeFrequency: 'weekly' as const,
       priority: 0.9,
     },
     {
       url: `${baseUrl}/terms`,
-      lastModified: new Date(),
       changeFrequency: 'monthly' as const,
       priority: 0.6,
     },
     {
       url: `${baseUrl}/offer`,
-      lastModified: new Date(),
       changeFrequency: 'monthly' as const,
       priority: 0.6,
     },
     {
       url: `${baseUrl}/offer/playlist`,
-      lastModified: new Date(),
       changeFrequency: 'monthly' as const,
       priority: 0.6,
     },
     {
       url: `${baseUrl}/personal-data-consent`,
-      lastModified: new Date(),
       changeFrequency: 'monthly' as const,
       priority: 0.5,
     },
     {
       url: `${baseUrl}/privacy`,
-      lastModified: new Date(),
       changeFrequency: 'monthly' as const,
       priority: 0.5,
     },
     {
       url: `${baseUrl}/cookies`,
-      lastModified: new Date(),
       changeFrequency: 'monthly' as const,
       priority: 0.5,
     },
     {
       url: `${baseUrl}/offer/promotion`,
-      lastModified: new Date(),
       changeFrequency: 'monthly' as const,
       priority: 0.5,
     },

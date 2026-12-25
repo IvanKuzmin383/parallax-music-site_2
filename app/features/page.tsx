@@ -30,8 +30,9 @@ export default function FeaturesPage() {
               Всё для релиза - <span className="text-primary">в одном кабинете</span>
             </h1>
             <p className="text-[15px] leading-relaxed text-muted-foreground md:text-base">
-              Оформление, звук, видео и продвижение рядом с дистрибуцией. Те же инструменты и цены,
-              что внутри кабинета.
+              Сделайте обложку, подготовьте мастер или соберите ролик для премьеры.
+              <Link className="ml-1 underline underline-offset-4" href="/tools/slowed-reverb">Изменить скорость и добавить реверберацию</Link> можно без регистрации.
+              Для сохранения заказов и работы с релизами войдите в кабинет.
             </p>
             <div className="flex flex-wrap gap-3">
               <Button asChild className="h-11 min-h-11 px-5">

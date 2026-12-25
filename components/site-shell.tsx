@@ -6,6 +6,9 @@ import { Header } from "@/components/header"
 import { Footer } from "@/components/footer"
 import { CookieConsentBanner } from "@/components/cookie-consent"
 import { ReferralCapture } from "@/components/referral-capture"
+import home from "@/components/home/home-showcase.module.css"
+import styles from "@/components/marketing/public-site.module.css"
+import { serviceIcons } from "@/lib/marketing/service-icons"
 import { SiteAtmosphere } from "@/components/site-atmosphere"
 
 type SiteShellProps = {
@@ -25,6 +28,10 @@ export function SiteShell({ children, bareShell = false }: SiteShellProps) {
     pathname?.startsWith("/admin26081993") ||
     pathname === "/admin" ||
     pathname?.startsWith("/admin/")
+
+  const section = pathname?.split("/")[1] ?? ""
+  const marketing = ["distribution", "pricing", "features", "promotion", "cases", "blog", "tools", "stihi"].includes(section)
+  const icon = serviceIcons[pathname ?? ""]
 
   const referral = (
     <Suspense fallback={null}>
@@ -54,11 +61,16 @@ export function SiteShell({ children, bareShell = false }: SiteShellProps) {
   return (
     <>
       {referral}
-      <SiteAtmosphere />
-      <div className="relative z-10">
+      {!marketing && <SiteAtmosphere />}
+      <div
+        className={marketing ? "relative z-10 " + home.page + " " + styles.site : "relative z-10"}
+        data-section={section}
+        style={icon ? { "--service-icon": "url(/marketing/home-icons/" + icon + ".webp)" } as React.CSSProperties : undefined}
+        data-illustrated={icon ? "" : undefined}
+      >
         <Header />
         {children}
-        <Footer compact={pathname === "/"} />
+        <Footer compact={marketing || pathname === "/"} />
       </div>
       <CookieConsentBanner />
     </>

@@ -120,6 +120,16 @@ export function PrllxLanding() {
         <SmartlinkLivePreview />
       </section>
 
+      <section className="relative z-10 mx-auto grid max-w-6xl gap-8 px-6 pb-14 md:grid-cols-2">
+        <div>
+          <h2 className="text-xl font-semibold">Промо-смартлинк до премьеры</h2>
+          <p className="mt-3 text-white/75">Откройте релиз в кабинете и создайте промо-страницу. Проверьте обложку, название и дату. Один адрес можно заранее поставить в анонс и описание ролика.</p>
+        </div>
+        <div>
+          <h2 className="text-xl font-semibold">Ссылки после выхода</h2>
+          <p className="mt-3 text-white/75">Проверьте каждую кнопку с телефона. Она должна открывать нужный релиз, а не каталог артиста. Добавляйте ссылки по мере публикации на площадках.</p>
+        </div>
+      </section>
       {/* Features */}
       <section className="relative z-10 border-t border-white/10 bg-black/30 py-16 sm:py-20">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
