@@ -311,7 +311,7 @@ export function SmartlinkLanding({
             : "1px solid transparent",
           boxShadow: "0 8px 22px rgba(0,0,0,0.28)",
           ["--sl-ink-icon-filter" as string]:
-            inkText === "#FAFAFA" ? "brightness(0) invert(1)" : "brightness(0)",
+            inkText === "#FFFFFF" ? "brightness(0) invert(1)" : "brightness(0)",
         },
         { keepBorder: true },
       )

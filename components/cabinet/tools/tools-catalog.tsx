@@ -266,7 +266,7 @@ export function ToolsCatalog({ publicLinks = false }: { publicLinks?: boolean })
   return (
     <>
       {TOOL_SECTIONS.map((section) => (
-        <section key={section.title} id={section.items[0]?.href.startsWith("/tools/") ? "free-tools" : undefined} className="space-y-4">
+        <section key={section.title} id={section.items[0]?.href.startsWith("/tools/") ? "free-tools" : undefined} className="scroll-mt-24 space-y-4">
           <h2 className="text-lg font-semibold">{section.title}</h2>
           <div className={cabinetCatalogGridClass}>
             {section.items.filter(item => !publicLinks || !item.soon).map((item) => publicLinks ? (

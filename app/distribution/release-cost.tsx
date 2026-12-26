@@ -5,6 +5,7 @@ import Link from "next/link"
 import { Input } from "@/components/ui/input"
 import {
   calculateFixPackTotalRub,
+  cheaperFixPack,
   FIX_PACK_TRACKS_MIN,
   getFixPackUnitPriceRub,
   isValidFixPackTracksCount,
@@ -48,7 +49,8 @@ function rub(value: number) {
 
 export function ReleaseCost() {
   const [count, setCount] = useState("1")
-  const tracks = Number(count)
+  const tracks = /^\d+$/.test(count) ? Number(count) : NaN
+  const betterPack = cheaperFixPack(tracks)
   const validCount = isValidFixPackTracksCount(tracks)
   const [date, setDate] = useState("")
   const selected = parseLocalDateFromYyyyMmDd(date)
@@ -119,6 +121,12 @@ export function ReleaseCost() {
                 </div>
               ))}
             </dl>
+            {betterPack && (
+              <p className="text-sm leading-relaxed">
+                Выгоднее купить пакет Fix на {betterPack.count} треков за {rub(betterPack.total)}.
+                Скидка действует на весь пакет. Доплата за срок рассчитывается отдельно.
+              </p>
+            )}
             {fee > 0 && <p className="text-sm text-muted-foreground">Площадки могут опубликовать релиз позже выбранной даты.</p>}
           </>
         )}

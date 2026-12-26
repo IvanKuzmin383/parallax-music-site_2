@@ -458,6 +458,8 @@ function AiMasteringPageInner() {
 }
 
 export default function AiMasteringPage() {
+  if (useIsPublicLanding()) return <AiMasteringPageInner />
+
   return (
     <Suspense fallback={<div className="min-h-screen bg-background p-4" />}>
       <AiMasteringPageInner />

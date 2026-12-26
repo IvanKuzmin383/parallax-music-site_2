@@ -1059,6 +1059,8 @@ function AiCoverLandingInner() {
 }
 
 export default function AiCoverLanding() {
+  if (useIsPublicLanding()) return <AiCoverLandingInner />
+
   return (
     <Suspense fallback={<div className="min-h-[40vh] bg-background p-4" />}>
       <AiCoverLandingInner />

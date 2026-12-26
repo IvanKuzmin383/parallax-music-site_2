@@ -140,7 +140,7 @@ export function SmartlinkLivePreview({
         )}
       >
         <div className="border-b border-white/10 px-4 py-2.5">
-          <span className="text-[11px] uppercase tracking-[0.18em] text-white/45">{label}</span>
+          <span className="text-[11px] uppercase tracking-[0.18em] text-white/65">{label}</span>
         </div>
         <div
           className={cn(
@@ -184,11 +184,12 @@ export function SmartlinkLivePreview({
               key={p}
               type="button"
               onClick={() => pickPreset(p)}
+              aria-pressed={preset === p}
               className={cn(
                 "rounded-full px-3 py-1 text-[11px] font-medium transition",
                 preset === p
-                  ? "bg-[#E2532F] text-white"
-                  : "bg-white/8 text-white/60 hover:bg-white/14 hover:text-white",
+                  ? "bg-[#bd4021] text-white"
+                  : "bg-white/8 text-white/65 hover:bg-white/14 hover:text-white",
               )}
             >
               {SMARTLINK_PRESET_META[p].label}

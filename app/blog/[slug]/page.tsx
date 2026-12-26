@@ -107,6 +107,8 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
   const cover = await publicCover(slug, article.heroImage, article.ogImage)
   const ogImage = resolveOgImageUrl(cover, siteUrl, defaultOg)
 
+  const tool = articleTools[slug]
+  const showAdviceFirst = slug === "kak-vypustit-ai-muzyku-na-ploschadki-i-mozhno-li-eyo-monetizirovat"
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Article",
@@ -146,28 +148,9 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
             <span aria-hidden="true">←</span>
             <span>Назад к списку статей</span>
           </Link>
-
-          <nav className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
-            <Link href="/blog" className="transition-colors hover:text-primary">
-              Блог
-            </Link>
-            <span className="text-muted-foreground/70">/</span>
-            <span className="line-clamp-1 text-foreground">{article.title}</span>
-          </nav>
         </div>
 
-        {cover && (
-          <div className="relative mb-8 aspect-video max-h-[420px] w-full overflow-hidden rounded-2xl border border-border/40 bg-muted/30">
-            <img
-              src={cover}
-              alt=""
-              className="h-full w-full object-cover"
-              sizes="(max-width: 1024px) 100vw, 860px"
-            />
-          </div>
-        )}
-
-        <header className="mb-8 space-y-4">
+        <header className="mb-7 space-y-4">
           <div className="flex flex-wrap items-center gap-3">
             <span className="rounded-full border border-border/60 px-3 py-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
               {article.category}
@@ -180,47 +163,70 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
             {article.title}
           </h1>
           {article.excerpt ? (
-            <p className="text-lg leading-relaxed text-muted-foreground md:text-xl">
+            <p className="text-base leading-relaxed text-muted-foreground md:text-lg">
               {article.excerpt}
             </p>
           ) : null}
-          {article.tags.length > 0 ? (
-            <div className="flex flex-wrap gap-2">
-              {article.tags.map((tag) => (
-                <span
-                  key={tag}
-                  className="rounded-md bg-white/5 px-3 py-1 text-sm text-muted-foreground"
-                >
-                  #{tag}
-                </span>
-              ))}
-            </div>
-          ) : null}
+          {tool && (
+            <Link href={tool.href} className="inline-flex items-center gap-2 font-semibold underline underline-offset-4 hover:text-primary">
+              {tool.label} <span aria-hidden>→</span>
+            </Link>
+          )}
         </header>
+
+        {showAdviceFirst && <ArticleNextStep slug={slug} />}
+        {cover && (
+          <div className="mb-8 overflow-hidden rounded-2xl bg-muted/30">
+            <img src={cover} alt="" className="aspect-video w-full object-cover" />
+          </div>
+        )}
+
 
         <div className="prose prose-lg dark:prose-invert max-w-none text-muted-foreground">
           <ArticleContent content={article.content} />
         </div>
 
-        <ArticleNextStep slug={slug} />
+        {!showAdviceFirst && <ArticleNextStep slug={slug} />}
+        {article.tags.length > 0 ? (
+          <div className="mt-8 flex flex-wrap gap-2">
+            {article.tags.map((tag) => (
+              <span
+                key={tag}
+                className="rounded-md bg-white/5 px-3 py-1 text-sm text-muted-foreground"
+              >
+                #{tag}
+              </span>
+            ))}
+          </div>
+        ) : null}
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
         />
       </article>
     </main>
   )
 }
 
+const checkAudio = { href: "/tools/release-check", label: "Проверить трек и обложку бесплатно" }
+const checkName = { href: "/tools/artist-name-check", label: "Проверить имя артиста на площадках" }
+const articleTools: Record<string, { href: string; label: string }> = {
+  "kak-vypustit-pervyy-trek-na-muzykalnyh-ploschadkah": checkAudio,
+  "kak-vypustit-ai-muzyku-na-ploschadki-i-mozhno-li-eyo-monetizirovat": checkAudio,
+  "kak-vylozhit-pesnyu-v-yandeks-muzyku": checkName,
+  "kak-sozdat-kartochku-artista-v-yandeks-muzyke-i-drugih-servisah": checkName,
+  "kak-vybrat-distribyutora-muzyki-v-rossii": { href: "/distribution#release-cost", label: "Рассчитать стоимость выпуска" },
+}
+
 const readingPaths: Record<string, [string, string, string, string]> = {
   "kak-vypustit-ai-muzyku-na-ploschadki-i-mozhno-li-eyo-monetizirovat": [
     "Как заполнить сведения об ИИ в Parallax Music",
-    "Если нейросеть только обработала звук, разделите работу над фонограммой и авторство музыки и текста. Если сгенерирована вся песня, укажите участие ИИ на каждом соответствующем этапе. Сохраните условия тарифа сервиса на дату создания и подтверждение права на коммерческий выпуск. В обоих случаях Parallax отправляет запись на те же площадки, что и обычный трек. Решение о публикации принимает каждая площадка.",
+    "Parallax Music отправляет треки с ИИ на те же площадки, что и обычные релизы. Решение о публикации принимает каждая площадка. Если нейросеть только обработала звук, выберите «Частично - ИИ + человек» и укажите её вклад в разделе «Обработка записи». Если нейросеть создала текст, музыку и вокал, выберите «Трек полностью создан ИИ». В этом режиме заполнять этапы не нужно. Отдельно укажите, использовали ли вы ИИ для обложки.",
     "/distribution#how-to-release", "Подготовить файлы и заявку",
   ],
   "kak-vypustit-pervyy-trek-na-muzykalnyh-ploschadkah": [
     "Пример исправления после модерации",
-    "В заявке указано имя дуэта, а на обложке остался только один исполнитель. Сверьте роли с участниками, обновите макет или данные заявки по замечанию модератора. В разделе «Дистрибуция» нажмите «Исправить», проверьте дату выхода и отправьте релиз повторно.",
+    "Если на обложке указан один исполнитель вместо дуэта, откройте замечание модератора по статусу релиза. Сверьте роли с участниками. Откройте релиз или нажмите на значок ключа в списке. Обновите обложку или исправьте данные заявки, проверьте дату выхода и отправьте релиз повторно.",
     "/distribution#release-timing", "Проверить срок до премьеры",
   ],
   "kak-smenit-distribyutora-i-sohranit-proslushivaniya-i-isrc": [
@@ -260,7 +266,7 @@ function ArticleNextStep({ slug }: { slug: string }) {
   if (!item) return null
   const [title, body, href, label] = item
   return (
-    <aside className="mt-10 border-t border-white/15 pt-7">
+    <aside className="my-8 border-t border-white/15 pt-6">
       <h2 className="text-2xl font-semibold tracking-tight">{title}</h2>
       <p className="my-4 leading-relaxed text-muted-foreground">{body}</p>
       <Link href={href} className="font-semibold underline underline-offset-4">{label}</Link>

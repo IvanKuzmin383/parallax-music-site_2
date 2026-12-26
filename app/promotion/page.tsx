@@ -3,6 +3,9 @@ import { ErrorBoundary } from "@/components/error-boundary"
 import { PromotionHubLanding } from "@/components/promotion-hub-landing"
 import { buildPromotionMetadata } from "@/lib/promotion-metadata"
 import { PROMOTION_SEO } from "@/lib/promotion-pages"
+import { getServicePriceRubMap, formatRub } from "@/lib/service-prices"
+
+export const dynamic = "force-dynamic"
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://parallaxmusic.ru"
 
@@ -11,7 +14,8 @@ export const metadata: Metadata = {
   title: { absolute: PROMOTION_SEO.hub.title },
 }
 
-export default function PromotionHubPage() {
+export default async function PromotionHubPage() {
+  const prices = await getServicePriceRubMap()
   const serviceLd = {
     "@context": "https://schema.org",
     "@type": "Service",
@@ -35,6 +39,28 @@ export default function PromotionHubPage() {
       />
       <main id="main-content" className="min-h-screen">
         <PromotionHubLanding />
+        <section data-guide id="budget" className="mx-auto max-w-6xl px-5 pt-14">
+          <h2 className="text-3xl font-bold tracking-tight">Сколько стоит продвижение трека</h2>
+          <p className="mt-4 max-w-3xl leading-relaxed text-muted-foreground">
+            Выберите, где слушатель впервые услышит песню. У каждого канала своя единица оплаты.
+            Количество прослушиваний зависит от реакции аудитории.
+          </p>
+          <dl className="mt-8 divide-y divide-white/15">
+            {[
+              ["/promotion/vk-ads", "VK Музыка", `от ${formatRub(prices.vk_ads)} за работу`, "Для теста двух фрагментов песни на одной аудитории. Отдельно заложите бюджет на показы."],
+              ["/promotion/yandex-direct", "Яндекс Директ", `от ${formatRub(prices.yandex_ads)} за работу`, "Для переходов на страницу релиза или концерта. Рекламный бюджет рассчитывается отдельно."],
+              ["/promotion/yandex-playlists", "Плейлисты Яндекс Музыки", `${formatRub(prices.playlisthub)} за плейлист`, "Для трека, который уже вышел. Итоговую цену с учётом количества подборок проверьте в PlaylistHub."],
+              ["/promotion/tiktok-shorts", "Ролики у блогеров", `от ${formatRub(prices.tiktok)}`, "Для продвижения конкретного фрагмента. Заранее согласуйте число роликов и даты публикаций."],
+              ["/promotion/radio", "Радио", `от ${formatRub(prices.radio)}`, "Для подачи трека на рассмотрение радиостанций. Решение о выходе в эфир принимает редакция."],
+            ].map(([href, label, price, details]) => (
+              <div key={href} className="grid items-baseline gap-2 py-4 md:grid-cols-[1fr_1fr_2fr] md:gap-6">
+                <dt><a className="font-semibold underline underline-offset-4 hover:text-primary" href={href}>{label}</a></dt>
+                <dd className="font-medium tabular-nums">{price}</dd>
+                <dd className="text-sm leading-relaxed text-muted-foreground">{details}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
         <section data-guide id="calendar" className="mx-auto max-w-6xl px-5 py-16">
           <div>
             <h2 className="text-3xl font-bold tracking-tight">План продвижения релиза на 30 дней</h2>

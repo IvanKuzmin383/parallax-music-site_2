@@ -1,3 +1,4 @@
+import { HERO_BACKGROUND } from "@/lib/hero-background"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { ErrorBoundary } from "@/components/error-boundary"
@@ -14,6 +15,7 @@ export const metadata: Metadata = {
     "Подписка или тариф Fix за трек. Создайте кабинет, выберите тариф и выпустите релиз на 50+ площадок без комиссии с роялти.",
   alternates: { canonical: "/pricing" },
   openGraph: {
+    images: [HERO_BACKGROUND.jpg],
     title: "Тарифы дистрибуции музыки | Parallax Music",
     description: "Прозрачные тарифы: подписка или разовая оплата Fix.",
     url: `${siteUrl}/pricing`,

@@ -999,6 +999,8 @@ function VerticalVideoLandingInner() {
 }
 
 export default function VerticalVideoLanding() {
+  if (useIsPublicLanding()) return <VerticalVideoLandingInner />
+
   return (
     <Suspense fallback={<div className="min-h-[40vh] bg-background p-4" />}>
       <VerticalVideoLandingInner />

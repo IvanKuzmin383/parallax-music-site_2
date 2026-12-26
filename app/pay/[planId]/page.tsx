@@ -1,16 +1,16 @@
 "use client"
 
-import { Suspense, useState, useMemo, useEffect } from "react"
+import { Suspense, useState, useEffect } from "react"
 import { useParams, useSearchParams } from "next/navigation"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { PriceChoice } from "@/components/payments/price-choice"
 import { useI18n } from "@/lib/i18n-context"
 import { formatMonthsCountLabel, formatPayPeriodOptionLabel } from "@/lib/pay-period-labels"
-import { isPlanId } from "@/lib/plan-pricing"
+import { calculateTotalAmount, getMaxPeriods, isPlanId } from "@/lib/plan-pricing"
 import { PaymentReturnStatus } from "@/components/payments/payment-return-status"
 import { Disc3, ChevronLeft } from "lucide-react"
 import { toast } from "sonner"
@@ -82,26 +82,15 @@ function PayPageContent() {
     }
   }, [fromCabinet, returnPath, searchParams])
 
-  const plans = t.pricing.plans as Array<{
-    id: string
-    title: string
-    subtitle: string
-    releasesLimit: string
-    priceMonth: number
-    priceYear: number
-  }>
-
-  const plan = useMemo(() => {
-    const id = params.planId
-    if (!id || !isPlanId(id)) return null
-    return plans.find((p) => p.id === id) ?? null
-  }, [params.planId, plans])
-
-  const maxPeriods = period === "month" ? 12 : 3
-  const pricePerMonth =
-    plan && (period === "month" ? plan.priceMonth : plan.priceYear)
+  const planId = params.planId
+  const plan = isPlanId(planId) ? t.pricing.plans.find((p) => p.id === planId) : null
+  const maxPeriods = getMaxPeriods(period)
   const totalMonths = periodsCount * (period === "month" ? 1 : 12)
-  const totalAmount = pricePerMonth ? pricePerMonth * totalMonths : 0
+  const totalAmount = isPlanId(planId) ? calculateTotalAmount(planId, period, periodsCount) : 0
+  const pricePerMonth = totalAmount / totalMonths
+  const backHref = fromCabinet || emailLocked
+    ? "/cabinet/subscription"
+    : `/pricing?billing=subscription&period=${period}#pricing`
 
   const canSubmit =
     !!plan &&
@@ -161,14 +150,14 @@ function PayPageContent() {
   if (returnPaymentParam && returnOrderId && !fromCabinet && !returnPath) {
     return (
       <main className="min-h-screen bg-background pt-20">
-        <div className="container mx-auto px-4 py-12">
-          <div className="mx-auto max-w-xl space-y-6">
+        <div className="container mx-auto px-4 py-5">
+          <div className="mx-auto max-w-xl space-y-4">
             <PaymentReturnStatus
               orderId={returnOrderId}
               hint={returnPaymentParam === "fail" ? "fail" : "return"}
               guest={!emailLocked}
               continueHref="/cabinet/subscription"
-              continueLabel="К подписке в кабинете"
+              continueLabel={t.pay.backToCabinet}
             />
           </div>
         </div>
@@ -179,12 +168,12 @@ function PayPageContent() {
   if (!plan) {
     return (
       <main className="min-h-screen bg-background pt-20">
-        <div className="container mx-auto px-4 py-12">
+        <div className="container mx-auto px-4 py-5">
           <div className="max-w-xl mx-auto text-center space-y-4">
             <h1 className="text-2xl font-bold">{t.pay.planNotFound}</h1>
-            <Link href="/#pricing">
-              <Button variant="outline">{t.pay.backToPricing}</Button>
-            </Link>
+            <Button variant="outline" asChild>
+              <Link href={backHref}>{fromCabinet || emailLocked ? t.pay.backToCabinet : t.pay.backToPricing}</Link>
+            </Button>
           </div>
         </div>
       </main>
@@ -193,22 +182,22 @@ function PayPageContent() {
 
   return (
     <main className="min-h-screen bg-background pt-20">
-      <div className="container mx-auto px-4 py-12">
-        <div className="max-w-xl mx-auto space-y-6">
+      <div className="container mx-auto px-4 py-5">
+        <div className="max-w-xl mx-auto space-y-4">
           <Link
-            href={fromCabinet || emailLocked ? "/cabinet/subscription" : "/#pricing"}
-            className="inline-flex items-center gap-2 text-sm text-primary hover:text-primary/80"
+            href={backHref}
+            className="inline-flex items-center gap-2 text-sm text-foreground hover:underline"
           >
             <ChevronLeft className="h-4 w-4" />
-            {fromCabinet || emailLocked ? "К подписке в кабинете" : t.pay.backToPricing}
+            {fromCabinet || emailLocked ? t.pay.backToCabinet : t.pay.backToPricing}
           </Link>
 
           <div className="text-center">
-            <h1 className="text-3xl font-bold mb-2">{t.pay.title}</h1>
-            <p className="text-muted-foreground">{t.pay.description}</p>
+            <h1 className="text-2xl font-bold mb-2">{t.pay.title}</h1>
+            <p className="text-sm text-muted-foreground">{t.pay.description}</p>
           </div>
 
-          <Card>
+          <Card className="gap-3 py-4">
             <CardHeader>
               <CardTitle>{t.pay.planInfo}</CardTitle>
               <CardDescription>
@@ -223,8 +212,52 @@ function PayPageContent() {
             </CardContent>
           </Card>
 
-          <form onSubmit={handleSubmit} className="space-y-6">
-            <Card>
+          <form onSubmit={handleSubmit} className="space-y-4 [&_:is(input,button,select)]:scroll-mb-48">
+            <Card className="gap-3 py-4">
+              <CardHeader>
+                <CardTitle>{t.pay.period}</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <PriceChoice<Period>
+                  legend={t.pay.period}
+                  value={period}
+                  options={[
+                    { value: "month", label: t.pay.periodMonth },
+                    { value: "year", label: t.pay.periodYear },
+                  ]}
+                  onChange={(nextPeriod) => {
+                    setPeriod(nextPeriod)
+                    setPeriodsCount(1)
+                  }}
+                  disabled={loading}
+                />
+
+                <div>
+                  <label htmlFor="pay-periods" className="block text-sm font-medium mb-1">
+                    {t.pay.periodsCount}
+                  </label>
+                  <select
+                    id="pay-periods"
+                    className="w-full h-9 rounded-md border border-input bg-white text-black dark:bg-background dark:text-foreground px-3 text-sm"
+                    value={periodsCount}
+                    onChange={(e) => setPeriodsCount(parseInt(e.target.value, 10))}
+                    disabled={loading}
+                  >
+                    {Array.from({ length: maxPeriods }, (_, i) => i + 1).map((n) => (
+                      <option key={n} value={n}>
+                        {formatPayPeriodOptionLabel(n, period, locale)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <p aria-live="polite" className="text-sm text-muted-foreground">
+                  {pricePerMonth} {t.pricing.perMonth} × {formatMonthsCountLabel(totalMonths, locale)} ={" "}
+                  <span className="font-semibold text-foreground">{totalAmount} ₽</span>
+                </p>
+              </CardContent>
+            </Card>
+
+            <Card className="gap-3 py-4">
               <CardHeader>
                 <CardTitle>{t.pay.yourData}</CardTitle>
               </CardHeader>
@@ -244,7 +277,7 @@ function PayPageContent() {
                   />
                   {emailLocked ? (
                     <p className="mt-1 text-xs text-muted-foreground">
-                      Email из аккаунта кабинета - подписка привяжется к нему
+                      {t.pay.lockedEmail}
                     </p>
                   ) : null}
                 </div>
@@ -265,50 +298,6 @@ function PayPageContent() {
             </Card>
 
             <Card>
-              <CardHeader>
-                <CardTitle>{t.pay.period}</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <Tabs
-                  value={period}
-                  onValueChange={(v) => {
-                    const nextPeriod = v as Period
-                    setPeriod(nextPeriod)
-                    if (nextPeriod === "year") {
-                      setPeriodsCount(1)
-                    }
-                  }}
-                >
-                  <TabsList className="grid w-full grid-cols-2">
-                    <TabsTrigger value="month">{t.pay.periodMonth}</TabsTrigger>
-                    <TabsTrigger value="year">{t.pay.periodYear}</TabsTrigger>
-                  </TabsList>
-                </Tabs>
-                <div>
-                  <label className="block text-sm font-medium mb-1">
-                    {t.pay.periodsCount}
-                  </label>
-                  <select
-                    className="w-full h-9 rounded-md border border-input bg-white text-black dark:bg-background dark:text-foreground px-3 text-sm"
-                    value={periodsCount}
-                    onChange={(e) => setPeriodsCount(parseInt(e.target.value, 10))}
-                    disabled={loading}
-                  >
-                    {Array.from({ length: maxPeriods }, (_, i) => i + 1).map((n) => (
-                      <option key={n} value={n}>
-                        {formatPayPeriodOptionLabel(n, period, locale)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <p className="text-sm text-muted-foreground">
-                  {pricePerMonth ?? 0} ₽/мес × {formatMonthsCountLabel(totalMonths, locale)} ={" "}
-                  <span className="font-semibold text-foreground">{totalAmount} ₽</span>
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card>
               <CardContent className="pt-6 space-y-4">
                 <div className="flex items-start gap-3">
                   <Checkbox
@@ -319,14 +308,14 @@ function PayPageContent() {
                   />
                   <label
                     htmlFor="agree-offer"
-                    className="text-sm leading-none cursor-pointer"
+                    className="text-sm leading-snug cursor-pointer"
                   >
                     {t.pay.agreeOffer}{" "}
                     <Link
                       href="/offer"
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-primary hover:underline"
+                      className="text-foreground underline underline-offset-4 hover:text-rose-300"
                       onClick={(e) => e.stopPropagation()}
                     >
                       {t.pay.offerLink}
@@ -342,14 +331,14 @@ function PayPageContent() {
                   />
                   <label
                     htmlFor="agree-terms"
-                    className="text-sm leading-none cursor-pointer"
+                    className="text-sm leading-snug cursor-pointer"
                   >
                     {t.pay.agreeTerms}{" "}
                     <Link
                       href="/terms"
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-primary hover:underline"
+                      className="text-foreground underline underline-offset-4 hover:text-rose-300"
                       onClick={(e) => e.stopPropagation()}
                     >
                       {t.pay.termsLink}
@@ -372,7 +361,7 @@ function PayPageContent() {
                       href="/personal-data-consent"
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-primary hover:underline"
+                      className="text-foreground underline underline-offset-4 hover:text-rose-300"
                       onClick={(e) => e.stopPropagation()}
                     >
                       {t.pay.personalDataConsentLink}
@@ -392,7 +381,7 @@ function PayPageContent() {
                       href="/privacy"
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-primary hover:underline"
+                      className="text-foreground underline underline-offset-4 hover:text-rose-300"
                       onClick={(e) => e.stopPropagation()}
                     >
                       {t.pay.privacyPolicyLink}

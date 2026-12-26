@@ -21,45 +21,19 @@ export const metadata: Metadata = {
     template: "%s | Parallax Music",
   },
   description:
-    "Дистрибуция ИИ-музыки на Яндекс Музыку, VK, Spotify, Apple Music и 50+ площадок. Роялти без комиссии дистрибьютора, релизы остаются в дистрибуции после окончания подписки, принимаем нейросетевые релизы.",
-  keywords: [
-    "ИИ-музыка",
-    "дистрибуция ИИ-музыки",
-    "нейросетевая музыка",
-    "выпустить трек на Spotify",
-    "Яндекс Музыка дистрибуция",
-    "AI music distribution",
-    "Parallax Music",
-  ],
+    "Дистрибуция музыки, продвижение релизов и инструменты для артистов и лейблов в Parallax Music.",
   authors: [{ name: "Parallax Music" }],
   creator: "Parallax Music",
   publisher: "Parallax Music",
   metadataBase: new URL(siteUrl),
-  alternates: {
-    canonical: "/",
-  },
   openGraph: {
     type: "website",
     locale: "ru_RU",
-    url: siteUrl,
     siteName: "Parallax Music",
-    title: "Дистрибуция и продвижение музыки | Parallax Music",
-    description:
-      "Дистрибуция музыки на Яндекс Музыку, VK, Spotify, Apple Music и 50+ площадок. Роялти без комиссии дистрибьютора, релизы остаются в дистрибуции после окончания подписки.",
-    images: [
-      {
-        url: heroOgImage,
-        width: 1200,
-        height: 630,
-        alt: "Parallax Music - дистрибуция ИИ-музыки",
-      },
-    ],
+    images: [{ url: heroOgImage, alt: "Parallax Music" }],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Дистрибуция и продвижение музыки | Parallax Music",
-    description:
-      "Дистрибуция музыки на стриминговые площадки. Роялти без комиссии дистрибьютора, релизы остаются в дистрибуции после окончания подписки.",
     images: [heroOgImage],
     creator: "@parallaxmusic",
   },
@@ -115,7 +89,7 @@ export default async function RootLayout({
             <>
               <Script
                 id="yandex-metrika-queue"
-                strategy="lazyOnload"
+                strategy="beforeInteractive"
                 dangerouslySetInnerHTML={{
                   __html: `
                     (function(m,e,t,r,i,k,a){m[i]=m[i]||function(){(m[i].a=m[i].a||[]).push(arguments)};

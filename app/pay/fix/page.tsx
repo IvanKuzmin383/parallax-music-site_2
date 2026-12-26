@@ -1,6 +1,6 @@
 "use client"
 
-import { Suspense, useEffect, useMemo, useState } from "react"
+import { Suspense, useEffect, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
@@ -10,6 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { useI18n } from "@/lib/i18n-context"
 import {
   calculateFixPackTotalRub,
+  cheaperFixPack,
   getFixPackUnitPriceRub,
   isValidFixPackTracksCount,
   MAX_FIX_PACK_ORDER,
@@ -18,22 +19,15 @@ import { PaymentReturnStatus } from "@/components/payments/payment-return-status
 import { Disc3, ChevronLeft } from "lucide-react"
 import { toast } from "sonner"
 
-function parseTracksFromSearchParams(searchParams: URLSearchParams): number {
-  const raw = searchParams.get("tracks")
-  const n = raw ? parseInt(raw, 10) : NaN
-  if (isValidFixPackTracksCount(n)) return n
-  return 5
-}
-
 function PayFixPageContent() {
   const { t } = useI18n()
   const fix = t.payFix
   const searchParams = useSearchParams()
 
-  const [tracksCount, setTracksCount] = useState(() => parseTracksFromSearchParams(searchParams))
+  const [tracksInput, setTracksInput] = useState(() => searchParams.get("tracks") ?? "5")
 
   useEffect(() => {
-    setTracksCount(parseTracksFromSearchParams(searchParams))
+    setTracksInput(searchParams.get("tracks") ?? "5")
   }, [searchParams])
   const [email, setEmail] = useState("")
   const [telegram, setTelegram] = useState("")
@@ -43,18 +37,11 @@ function PayFixPageContent() {
   const [agreePrivacy, setAgreePrivacy] = useState(false)
   const [loading, setLoading] = useState(false)
 
-  const unitPrice = useMemo(
-    () => (tracksCount >= 1 && tracksCount <= MAX_FIX_PACK_ORDER ? getFixPackUnitPriceRub(tracksCount) : 0),
-    [tracksCount]
-  )
-  const totalAmount = useMemo(
-    () =>
-      tracksCount >= 1 && tracksCount <= MAX_FIX_PACK_ORDER ? calculateFixPackTotalRub(tracksCount) : 0,
-    [tracksCount]
-  )
-
-  const validCount =
-    Number.isInteger(tracksCount) && tracksCount >= 1 && tracksCount <= MAX_FIX_PACK_ORDER
+  const tracksCount = /^\d+$/.test(tracksInput) ? Number(tracksInput) : NaN
+  const validCount = isValidFixPackTracksCount(tracksCount)
+  const unitPrice = validCount ? getFixPackUnitPriceRub(tracksCount) : 0
+  const totalAmount = validCount ? calculateFixPackTotalRub(tracksCount) : 0
+  const betterPack = cheaperFixPack(tracksCount)
 
   const canSubmit =
     validCount &&
@@ -107,8 +94,8 @@ function PayFixPageContent() {
   if (returnPaymentParam && returnOrderId) {
     return (
       <main className="min-h-screen bg-background pt-20">
-        <div className="container mx-auto px-4 py-12">
-          <div className="mx-auto max-w-xl space-y-6">
+        <div className="container mx-auto px-4 py-5">
+          <div className="mx-auto max-w-xl space-y-4">
             <PaymentReturnStatus
               orderId={returnOrderId}
               hint={returnPaymentParam === "fail" ? "fail" : "return"}
@@ -122,45 +109,80 @@ function PayFixPageContent() {
 
   return (
     <main className="min-h-screen bg-background pt-20">
-      <div className="container mx-auto px-4 py-12">
-        <div className="max-w-xl mx-auto space-y-6">
+      <div className="container mx-auto px-4 py-5">
+        <div className="max-w-xl mx-auto space-y-4">
           <Link
-            href="/?billing=onetime#pricing"
-            className="inline-flex items-center gap-2 text-sm text-primary hover:text-primary/80"
+            href="/pricing?billing=onetime#pricing"
+            className="inline-flex items-center gap-2 text-sm text-foreground hover:underline"
           >
             <ChevronLeft className="h-4 w-4" />
             {fix.backToPricing}
           </Link>
 
           <div className="text-center">
-            <h1 className="text-3xl font-bold mb-2">{fix.title}</h1>
-            <p className="text-muted-foreground">{fix.description}</p>
+            <h1 className="text-2xl font-bold mb-2">{fix.title}</h1>
+            <p className="text-sm text-muted-foreground">{fix.description}</p>
           </div>
 
-          <Card>
+          <Card className="gap-3 py-4">
             <CardHeader>
               <CardTitle>{fix.planInfo}</CardTitle>
               <CardDescription>{fix.planSubtitle}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-2 text-sm">
-              <div className="flex items-start gap-3 rounded-lg border bg-muted/40 p-3">
-                <Disc3 className="h-5 w-5 text-primary mt-0.5" />
-                <span>{fix.tier1}</span>
-              </div>
-              <div className="flex items-start gap-3 rounded-lg border bg-muted/40 p-3">
-                <Disc3 className="h-5 w-5 text-primary mt-0.5" />
-                <span>{fix.tier2}</span>
-              </div>
-              <div className="flex items-start gap-3 rounded-lg border bg-muted/40 p-3">
-                <Disc3 className="h-5 w-5 text-primary mt-0.5" />
-                <span>{fix.tier3}</span>
-              </div>
+              {t.pricing.fixTiers.map((tier) => (
+                <div key={tier.id} className="flex items-start gap-2">
+                  <Disc3 className="h-4 w-4 shrink-0 text-primary mt-0.5" aria-hidden />
+                  <span>{tier.title} · {getFixPackUnitPriceRub(tier.defaultTracks)} {t.pricing.perTrack}</span>
+                </div>
+              ))}
               <p className="text-muted-foreground text-xs pt-1">{fix.royaltyNote}</p>
             </CardContent>
           </Card>
 
-          <form onSubmit={handleSubmit} className="space-y-6">
-            <Card>
+          <form onSubmit={handleSubmit} className="space-y-4 [&_:is(input,button,select)]:scroll-mb-48">
+            <Card className="gap-3 py-4">
+              <CardHeader>
+                <CardTitle><label htmlFor="fix-tracks">{fix.tracksCountLabel}</label></CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <Input
+                  id="fix-tracks"
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={MAX_FIX_PACK_ORDER}
+                  step={1}
+                  required
+                  value={tracksInput}
+                  aria-invalid={!validCount}
+                  aria-describedby="track-count-hint"
+                  onChange={(e) => setTracksInput(e.target.value)}
+                  disabled={loading}
+                />
+                <p id="track-count-hint" aria-live="polite" className={validCount ? "text-sm text-muted-foreground" : "text-sm text-rose-300"}>
+                  {(validCount ? fix.tracksCountHint : fix.invalidTracksCount).replace("{max}", String(MAX_FIX_PACK_ORDER))}
+                </p>
+                {validCount && (
+                  <p aria-live="polite" className="text-sm text-muted-foreground">
+                    {unitPrice} ₽ × {tracksCount} ={" "}
+                    <span className="font-semibold text-foreground">{totalAmount} ₽</span>
+                  </p>
+                )}
+                {betterPack && (
+                  <button
+                    type="button"
+                    className="rounded-lg bg-muted px-3 py-2 text-left text-sm hover:bg-muted/70"
+                    onClick={() => setTracksInput(String(betterPack.count))}
+                    disabled={loading}
+                  >
+                    {fix.betterPack.replace("{count}", String(betterPack.count)).replace("{amount}", String(betterPack.total))}
+                  </button>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card className="gap-3 py-4">
               <CardHeader>
                 <CardTitle>{t.pay.yourData}</CardTitle>
               </CardHeader>
@@ -196,29 +218,6 @@ function PayFixPageContent() {
             </Card>
 
             <Card>
-              <CardHeader>
-                <CardTitle>{fix.tracksCountLabel}</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <Input
-                  type="number"
-                  min={1}
-                  max={MAX_FIX_PACK_ORDER}
-                  value={tracksCount}
-                  onChange={(e) => setTracksCount(Number(e.target.value) || 0)}
-                  disabled={loading}
-                />
-                <p className="text-sm text-muted-foreground">
-                  {fix.tracksCountHint.replace("{max}", String(MAX_FIX_PACK_ORDER))}
-                </p>
-                <p className="text-sm text-muted-foreground">
-                  {unitPrice} ₽ × {tracksCount} ={" "}
-                  <span className="font-semibold text-foreground">{totalAmount} ₽</span>
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card>
               <CardContent className="pt-6 space-y-4">
                 <div className="flex items-start gap-3">
                   <Checkbox
@@ -227,9 +226,9 @@ function PayFixPageContent() {
                     onCheckedChange={(checked) => setAgreeOffer(Boolean(checked))}
                     disabled={loading}
                   />
-                  <label htmlFor="fix-agree-offer" className="text-sm leading-none cursor-pointer">
+                  <label htmlFor="fix-agree-offer" className="text-sm leading-snug cursor-pointer">
                     {t.pay.agreeOffer}{" "}
-                    <Link href="/offer" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
+                    <Link href="/offer" target="_blank" rel="noopener noreferrer" className="text-foreground underline underline-offset-4 hover:text-rose-300">
                       {t.pay.offerLink}
                     </Link>
                   </label>
@@ -241,9 +240,9 @@ function PayFixPageContent() {
                     onCheckedChange={(checked) => setAgreeTerms(Boolean(checked))}
                     disabled={loading}
                   />
-                  <label htmlFor="fix-agree-terms" className="text-sm leading-none cursor-pointer">
+                  <label htmlFor="fix-agree-terms" className="text-sm leading-snug cursor-pointer">
                     {t.pay.agreeTerms}{" "}
-                    <Link href="/terms" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
+                    <Link href="/terms" target="_blank" rel="noopener noreferrer" className="text-foreground underline underline-offset-4 hover:text-rose-300">
                       {t.pay.termsLink}
                     </Link>
                   </label>
@@ -261,7 +260,7 @@ function PayFixPageContent() {
                       href="/personal-data-consent"
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-primary hover:underline"
+                      className="text-foreground underline underline-offset-4 hover:text-rose-300"
                     >
                       {t.pay.personalDataConsentLink}
                     </Link>
@@ -276,7 +275,7 @@ function PayFixPageContent() {
                   />
                   <label htmlFor="fix-agree-privacy" className="text-sm leading-snug cursor-pointer">
                     {t.pay.agreePrivacy}{" "}
-                    <Link href="/privacy" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
+                    <Link href="/privacy" target="_blank" rel="noopener noreferrer" className="text-foreground underline underline-offset-4 hover:text-rose-300">
                       {t.pay.privacyPolicyLink}
                     </Link>
                   </label>
@@ -287,7 +286,7 @@ function PayFixPageContent() {
             <div className="flex flex-col gap-4">
               <div className="flex items-center justify-between rounded-lg border p-4">
                 <span className="font-medium">{t.pay.total}</span>
-                <span className="text-2xl font-bold">{totalAmount} ₽</span>
+                <span className="text-2xl font-bold">{validCount ? totalAmount + " ₽" : "-"}</span>
               </div>
               <Button type="submit" size="lg" className="w-full" disabled={!canSubmit || loading}>
                 {loading ? t.pay.loading : t.pay.payButton}

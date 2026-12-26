@@ -159,6 +159,9 @@ export function SlowedReverbLanding() {
           <Button asChild variant="outline">
             <Link href="/distribution">О дистрибуции</Link>
           </Button>
+          <Button asChild variant="outline">
+            <Link href="/features/online-mastering">Мастеринг онлайн</Link>
+          </Button>
         </div>
       </section>
 

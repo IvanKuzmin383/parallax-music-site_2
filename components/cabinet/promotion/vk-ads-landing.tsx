@@ -97,10 +97,10 @@ const ORDER_POINTS = [
   "Анализ доступной статистики",
 ] as const
 
-const FAQ_ITEMS = [
+const getFaqItems = (priceLabel: string) => [
   {
     q: "Какой бюджет нужен для старта?",
-    a: `Наша работа стоит ${VK_ADS_PRICE_LABEL}. Рекламный бюджет обсуждаем отдельно с учётом задачи и объёма кампании`,
+    a: `Наша работа стоит ${priceLabel}. Рекламный бюджет обсуждаем отдельно с учётом задачи и объёма кампании`,
   },
   {
     q: "Где будет показываться реклама?",
@@ -586,7 +586,7 @@ export function VkAdsLanding({ service }: { service: ServiceCatalogEntry }) {
             </div>
             <div className="space-y-2 px-5 py-5 md:px-6 md:py-6">
               <p className="text-sm font-medium text-muted-foreground">Рекламный бюджет</p>
-              <p className="text-2xl font-bold tracking-tight text-foreground">{priceLabel}</p>
+              <p className="text-2xl font-bold tracking-tight text-foreground">По согласованию</p>
               <p className="text-[13px] leading-relaxed text-muted-foreground">
                 Средства на размещение рекламы. Размер подбираем под вашу задачу и возможности
               </p>
@@ -863,7 +863,7 @@ export function VkAdsLanding({ service }: { service: ServiceCatalogEntry }) {
           collapsible
           className="w-full"
         >
-          {FAQ_ITEMS.map((item, i) => (
+          {getFaqItems(priceLabel).map((item, i) => (
             <AccordionItem key={item.q} value={`vk-faq-${i}`} className="border-border">
               <AccordionTrigger className="text-left text-[15px] text-foreground">
                 {item.q}

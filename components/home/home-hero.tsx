@@ -58,7 +58,7 @@ export function HomeHero() {
           <p>Дистрибуция музыки, продвижение релизов и профессиональные инструменты для артистов и лейблов</p>
           <div className={styles.heroActions}>
             <HomeStartLink location="hero">Начать работу</HomeStartLink>
-            <Link href="#services" className={`${styles.button} ${styles.secondaryAction}`}>
+            <Link href="#services" onClick={() => trackGoal("cta_features_click", { location: "hero" })} className={`${styles.button} ${styles.secondaryAction}`}>
               Все возможности <ArrowRight aria-hidden />
             </Link>
           </div>

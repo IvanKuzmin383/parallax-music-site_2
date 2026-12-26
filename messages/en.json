@@ -173,7 +173,7 @@
             {
               "id": "what-is-free",
               "question": "What is free after sign-up?",
-              "answer": "The cabinet is free. In online mastering, Slowed/Reverb and the snippet tool the first download in each tool is free, previews have no limit. Distribution and releasing a track are paid by plan."
+              "answer": "Registration and Slowed/Reverb are free, including downloads. Online mastering and the snippet editor each include free previews and one free download. You need a paid plan to release music."
             },
             {
               "id": "when-to-pay",
@@ -208,7 +208,7 @@
             {
               "id": "payout",
               "question": "How are royalties paid out?",
-              "answer": "Payouts are quarterly. The minimum amount to transfer is 1,000 RUB. Withdrawal is available after verification."
+              "answer": "Once verified, you can request a withdrawal of at least 1,000 RUB before deductions. You may receive less. See sections 4.11 and 4.12 of the offer."
             },
             {
               "id": "subscription-expired",
@@ -476,7 +476,7 @@
   "pricing": {
     "title": "Our",
     "titleHighlight": "Pricing",
-    "description": "1. Create a cabinet → 2. Choose a plan in the cabinet → 3. Upload your track.\nQuestions before paying? Message us on Telegram.",
+    "description": "Compare a subscription with a one-time release",
     "modeOnetime": "One-time payment",
     "modeSubscription": "Subscription",
     "onetimeIntro": "Fix plan - pay only for the tracks you need, no subscription or auto-renewal",
@@ -484,7 +484,6 @@
     "periodMonth": "Month",
     "periodYear": "Year",
     "perMonth": "₽/mo",
-    "discount": "-40%",
     "popularBadge": "Popular",
     "royaltyTitle": "No commission on royalties",
     "royaltyDescription": "We take no commission on royalties. Taxes and mandatory payments are withheld by law at payout.",
@@ -493,10 +492,10 @@
     "ctaButton": "Choose in the cabinet",
     "yearTotal": "Billed yearly: {amount} ₽",
     "monthNote": "Billed monthly",
-    "activeTrackNote": "An active track is a release that is not rejected or postponed: it takes up a plan slot.",
+    "activeTrackNote": "Each track on an album counts towards your plan limit. Rejected and postponed tracks are excluded.",
     "fixStrip": {
       "title": "Do not need a subscription?",
-      "description": "Fix plan: pay only for the number of tracks you need, from 350 ₽ per track, with no auto-renewal.",
+      "description": "From {amount} ₽ per track in a pack, with no auto-renewal.",
       "cta": "See Fix"
     },
     "sharedTitle": "In every plan",
@@ -511,38 +510,26 @@
         "id": "start",
         "title": "Start",
         "subtitle": "For first releases.",
-        "releasesLimit": "Up to 3 active releases. Track uploads are limited to one artist per plan",
-        "discount": "-25%",
-        "priceMonth": 350,
-        "priceYear": 250
+        "releasesLimit": "Up to 3 active tracks. Track uploads are limited to one artist per plan"
       },
       {
         "id": "medium",
         "title": "Medium",
         "subtitle": "For developing artists.",
-        "releasesLimit": "Up to 6 active releases. Track uploads are limited to one artist per plan",
-        "discount": "-30%",
-        "priceMonth": 490,
-        "priceYear": 350
+        "releasesLimit": "Up to 6 active tracks. Track uploads are limited to one artist per plan"
       },
       {
         "id": "pro",
         "title": "Pro",
         "subtitle": "For creative freedom.",
         "popular": true,
-        "releasesLimit": "Unlimited active releases. Track uploads are limited to one artist per plan",
-        "discount": "-30%",
-        "priceMonth": 770,
-        "priceYear": 550
+        "releasesLimit": "Unlimited active tracks. Track uploads are limited to one artist per plan"
       },
       {
         "id": "label",
         "title": "Label",
         "subtitle": "For labels and teams.",
-        "releasesLimit": "Unlimited active releases + unlimited artists and the ability to specify your own label",
-        "discount": "-35%",
-        "priceMonth": 2999,
-        "priceYear": 1999
+        "releasesLimit": "Unlimited active tracks + unlimited artists and the ability to specify your own label"
       }
     ],
     "fixPlanHint": "1 track = 1 upload slot",
@@ -555,47 +542,43 @@
         "id": "1-5",
         "title": "1-5 tracks",
         "subtitle": "For single releases",
-        "pricePerTrack": 500,
         "defaultTracks": 1,
-        "popular": false,
-        "discount": null
+        "popular": false
       },
       {
         "id": "6-10",
         "title": "6-10 tracks",
-        "subtitle": "20% off per track",
-        "pricePerTrack": 400,
+        "subtitle": "For multiple releases",
         "defaultTracks": 6,
-        "popular": true,
-        "discount": "-20%"
+        "popular": true
       },
       {
         "id": "11plus",
-        "title": "11+ tracks",
+        "title": "11-50 tracks",
         "subtitle": "Best per-track rate",
-        "pricePerTrack": 350,
         "defaultTracks": 11,
-        "popular": false,
-        "discount": "-30%"
+        "popular": false
       }
-    ]
+    ],
+    "billingLabel": "Billing type"
   },
   "payFix": {
     "title": "Fix plan - pay per track",
-    "description": "A track pack without a calendar subscription. If you do not have an account yet, create one after payment with the same email - the tracks will appear automatically.",
+    "description": "After payment, sign in or register with the same email to use your pack.",
     "backToPricing": "Back to pricing",
     "planInfo": "Fix plan",
     "planSubtitle": "One-time payment, no auto-renewal",
-    "tier1": "1-5 tracks per order - 500 ₽ per track",
-    "tier2": "6-10 tracks - 400 ₽ per track (−20%)",
-    "tier3": "11+ tracks - 350 ₽ per track (−30%)",
     "tracksCountLabel": "Number of tracks",
     "tracksCountHint": "From 1 to {max} tracks per payment",
-    "royaltyNote": "We take no commission on royalties. Taxes and mandatory payments are withheld by law at payout."
+    "royaltyNote": "We take no commission on royalties. Taxes and mandatory payments are withheld by law at payout.",
+    "invalidTracksCount": "Enter a whole number between 1 and {max}",
+    "betterPack": "Save with {count} tracks for {amount} ₽. Select this pack"
   },
   "pay": {
   "title": "Checkout",
-  "description": "Pay for the selected plan. If you do not have an account yet, create one after payment with the same email - the plan will appear automatically. It is usually easier to pay inside the cabinet.",
+  "description": "After payment, sign in or register with the same email.",
+    "lockedEmail": "Your subscription will use your account email",
+    "backToCabinet": "Back to your subscription",
     "backToPricing": "Back to pricing",
     "planInfo": "Plan details",
     "yourData": "Contact details",
@@ -767,7 +750,7 @@
         {
           "id": "royalties",
           "title": "Royalties",
-          "description": "Royalty payouts every quarter. Minimum payout amount from ₽1,000."
+          "description": "Request a royalty withdrawal from 1,000 RUB before deductions."
         }
       ]
     },

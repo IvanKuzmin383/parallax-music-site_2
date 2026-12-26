@@ -48,7 +48,7 @@ function CtaLink({
       className={cn(
         "inline-flex items-center justify-center rounded-full px-6 py-3 text-sm font-semibold tracking-wide transition",
         variant === "primary" &&
-          "bg-[#E2532F] text-white shadow-[0_12px_40px_rgba(226,83,47,0.35)] hover:bg-[#c94728]",
+          "bg-[#bd4021] text-white shadow-[0_12px_40px_rgba(226,83,47,0.35)] hover:bg-[#a53619]",
         variant === "ghost" && "text-white/80 hover:bg-white/10 hover:text-white",
         variant === "outline" &&
           "border border-white/25 bg-white/5 text-white backdrop-blur-md hover:border-white/45 hover:bg-white/10",
@@ -79,7 +79,7 @@ export function PrllxLanding() {
       <header className="relative z-20 mx-auto flex max-w-6xl items-center justify-between px-4 py-5 sm:px-6">
         <div className="flex items-baseline gap-2">
           <span className="text-2xl font-black tracking-tighter sm:text-3xl">prllx</span>
-          <span className="hidden text-xs uppercase tracking-[0.2em] text-white/40 sm:inline">.link</span>
+          <span className="hidden text-xs uppercase tracking-[0.2em] text-white/65 sm:inline">.link</span>
         </div>
         <div className="flex items-center gap-2 sm:gap-3">
           <CtaLink href={loginHref} variant="ghost" className="px-4 py-2 text-xs sm:text-sm">
@@ -94,7 +94,7 @@ export function PrllxLanding() {
       {/* Hero */}
       <section className="relative z-10 mx-auto grid max-w-6xl gap-10 px-4 pb-16 pt-4 sm:px-6 lg:grid-cols-[1.05fr_0.95fr] lg:items-center lg:gap-12 lg:pb-24 lg:pt-8">
         <div className="sl-anim-rise space-y-6" style={{ ["--sl-anim-ms" as string]: "900ms" }}>
-          <p className="text-xs font-medium uppercase tracking-[0.28em] text-[#E2532F]">Smartlink by Parallax</p>
+          <p className="text-xs font-medium uppercase tracking-[0.28em] text-[#ff916e]">Smartlink by Parallax</p>
           <h1 className="max-w-xl text-4xl font-black leading-[1.05] tracking-tight sm:text-5xl lg:text-6xl">
             Музыка заслуживает
             <span className="block bg-gradient-to-r from-white via-white to-white/50 bg-clip-text text-transparent">
@@ -111,7 +111,7 @@ export function PrllxLanding() {
               Войти в кабинет
             </CtaLink>
           </div>
-          <p className="text-sm text-white/45">
+          <p className="text-sm text-white/65">
             {TOOLS_SMARTLINK_PRICE_RUB} ₽ · {TOOLS_SMARTLINK_ACTIVE_DAYS} дней публикации · ссылка вида{" "}
             <span className="text-white/80">prllx.link/ваш-трек</span>
           </p>
@@ -135,7 +135,7 @@ export function PrllxLanding() {
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <div className="mb-10 max-w-2xl">
             <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">Весь конструктор - в одной ссылке</h2>
-            <p className="mt-3 text-white/55">
+            <p className="mt-3 text-white/65">
               Те же пресеты, кнопки, шрифты и анимации, что в кабинете Parallax. Слушатель видит готовую сцену релиза.
             </p>
           </div>
@@ -153,7 +153,7 @@ export function PrllxLanding() {
                 }}
               >
                 <p className="text-sm font-semibold text-white">{f.title}</p>
-                <p className="mt-2 text-sm leading-relaxed text-white/55">{f.text}</p>
+                <p className="mt-2 text-sm leading-relaxed text-white/65">{f.text}</p>
               </div>
             ))}
           </div>
@@ -163,11 +163,11 @@ export function PrllxLanding() {
                 key={style}
                 className={cn(
                   "inline-flex items-center rounded-full px-3 py-1 text-[11px] uppercase tracking-wider",
-                  style === "solid" && "bg-[#E2532F] text-white",
+                  style === "solid" && "bg-[#bd4021] text-white",
                   style === "outline" && "border border-white/30 text-white/80",
                   style === "soft" && "bg-white/15 text-white/90",
                   style === "glass" && "border border-white/20 bg-white/10 text-white backdrop-blur-md",
-                  style === "bare" && "text-white/50 underline-offset-2",
+                  style === "bare" && "text-white/65 underline-offset-2",
                 )}
               >
                 {style}
@@ -182,7 +182,7 @@ export function PrllxLanding() {
         <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-8 px-4 py-16 sm:px-6 lg:flex-row lg:items-center">
           <div className="max-w-xl">
             <h2 className="text-3xl font-black tracking-tight sm:text-4xl">Ваш линк - prllx.link/…</h2>
-            <p className="mt-3 text-white/55">
+            <p className="mt-3 text-white/65">
               Создайте смартлинк в кабинете Parallax Music. Короткий домен, полный контроль над сценой и площадками.
             </p>
           </div>
@@ -197,7 +197,7 @@ export function PrllxLanding() {
         </div>
       </section>
 
-      <footer className="relative z-10 mx-auto flex max-w-6xl flex-col gap-3 px-4 py-10 text-sm text-white/40 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+      <footer className="relative z-10 mx-auto flex max-w-6xl flex-col gap-3 px-4 py-10 text-sm text-white/65 sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <p>
           <span className="font-semibold text-white/70">prllx.link</span>
           {" · "}
@@ -207,6 +207,9 @@ export function PrllxLanding() {
           </a>
         </p>
         <div className="flex flex-wrap gap-4">
+          <a href={`${site}/promotion`} className="hover:text-white/70">
+            Продвижение релиза
+          </a>
           <a href={`${site}/offer`} className="hover:text-white/70">
             Оферта
           </a>

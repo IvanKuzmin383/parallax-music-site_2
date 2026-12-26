@@ -1,3 +1,4 @@
+import { HERO_BACKGROUND } from "@/lib/hero-background"
 import type { Metadata } from "next"
 import { PrllxLanding } from "@/components/prllx/prllx-landing"
 import { getConfiguredSmartlinkOrigin } from "@/lib/smartlink-public-origin"
@@ -12,6 +13,7 @@ export const metadata: Metadata = {
     canonical: smartlinkOrigin,
   },
   openGraph: {
+    images: [HERO_BACKGROUND.jpg],
     title: "prllx.link - смартлинки для музыки",
     description:
       "Один адрес - все стриминги. Стиль как у релиза. Создайте смартлинк в кабинете Parallax Music.",
@@ -20,6 +22,7 @@ export const metadata: Metadata = {
     type: "website",
   },
   twitter: {
+    images: [HERO_BACKGROUND.jpg],
     card: "summary_large_image",
     title: "prllx.link - смартлинки для музыки",
     description: "Короткий линк на все площадки. Конструктор оформлений Parallax Music.",

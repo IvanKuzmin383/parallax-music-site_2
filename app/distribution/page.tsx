@@ -1,3 +1,5 @@
+import { HERO_BACKGROUND } from "@/lib/hero-background"
+import { MAX_CABINET_WAV_MB } from "@/lib/cabinet-wav-upload-limits"
 import type { Metadata } from "next"
 import Image from "next/image"
 import Link from "next/link"
@@ -22,13 +24,13 @@ const standardDays = RELEASE_DATE_STANDARD_FROM_CALENDAR_DAYS
 const accelerated = RELEASE_DATE_ACCELERATED_WORKING_DAYS
 const uploadHref = "/cabinet?tab=register&next=%2Fcabinet%2Fupload"
 const title = "Дистрибуция музыки на 50+ площадок"
-const description = `Выпустите музыку в Яндекс Музыке, VK Музыке, Spotify и Apple Music. Fix — ${fix} ₽ за один трек, Start — ${start} ₽ в месяц. Расчёт по числу треков и дате выхода.`
+const description = `Выпустите музыку в Яндекс Музыке, VK Музыке, Spotify и Apple Music. Fix - ${fix} ₽ за один трек, Start - ${start} ₽ в месяц. Расчёт по числу треков и дате выхода.`
 
 export const metadata: Metadata = {
   title,
   description,
   alternates: { canonical: "/distribution" },
-  openGraph: { title: `${title} | Parallax Music`, description, url: "/distribution" },
+  openGraph: { images: [HERO_BACKGROUND.jpg], title: `${title} | Parallax Music`, description, url: "/distribution" },
 }
 
 const platforms = [
@@ -68,8 +70,8 @@ export default function DistributionPage() {
             </p>
             <ul className="space-y-2 text-base">
               {[
-                `Fix — ${fix} ₽ за один трек без подписки`,
-                `Start — ${start} ₽ в месяц за каталог до ${getTrackLimit("Start")} треков`,
+                `Fix - ${fix} ₽ за один трек без подписки`,
+                `Start - ${start} ₽ в месяц за каталог до ${getTrackLimit("Start")} треков`,
                 "0% комиссии Parallax Music с роялти",
               ].map((item) => (
                 <li key={item} className="flex items-start gap-2">
@@ -82,7 +84,7 @@ export default function DistributionPage() {
               <Link className={linkClass} href="#release-timing">Сроки и доплаты</Link>
             </div>
             <p className="text-sm text-muted-foreground">
-              Перед загрузкой нужно заполнить профиль и выбрать тариф.
+              Перед загрузкой нужно подтвердить профиль и выбрать тариф.
               {" "}<Link href="/tools/release-check" className={linkClass}>Проверить трек и обложку бесплатно</Link>
               {" · "}<Link href="/tools/artist-name-check" className={linkClass}>Проверить имя артиста</Link>
             </p>
@@ -125,6 +127,14 @@ export default function DistributionPage() {
             Статус «Отправлен на площадки» подтверждает отправку. В день выхода проверьте ссылки в карточке релиза.
             Если песня попала к тёзке, пришлите в поддержку UPC релиза, ссылку на ошибочную страницу и на свой профиль.
           </p>
+          <details className="mt-4 max-w-3xl">
+            <summary className="cursor-pointer py-2 font-semibold">Что делать, если трек не появился в день выхода?</summary>
+            <p className="leading-relaxed text-muted-foreground">
+              Проверьте согласованную дату и статус в кабинете. Если релиз отправлен, поищите его по имени артиста
+              и названию на каждой площадке. Если песни нет только в одном сервисе, укажите в обращении название сервиса,
+              дату выхода, UPC релиза и ISRC трека. Приложите ссылку на релиз там, где он уже доступен.
+            </p>
+          </details>
         </div>
       </section>
 
@@ -136,7 +146,7 @@ export default function DistributionPage() {
               <h3 className="text-xl font-semibold">Fix · оплата за треки</h3>
               <p className="max-w-xl leading-relaxed text-muted-foreground">
                 Вы платите один раз за выбранное количество треков. Например, три трека в одном заказе стоят
-                {" "}{calculateFixPackTotalRub(3).toLocaleString("ru-RU")} ₽, а шесть — {calculateFixPackTotalRub(6).toLocaleString("ru-RU")} ₽.
+                {" "}{calculateFixPackTotalRub(3).toLocaleString("ru-RU")} ₽, а шесть - {calculateFixPackTotalRub(6).toLocaleString("ru-RU")} ₽.
                 Ежемесячных списаний по Fix нет.
               </p>
               <Link className={linkClass} href="/pricing?billing=onetime#pricing">Посмотреть цены Fix</Link>
@@ -159,7 +169,7 @@ export default function DistributionPage() {
           <div className="space-y-4">
             <h2 className={headingClass}>Как быстро можно выпустить трек на площадках?</h2>
             <p className="leading-relaxed text-muted-foreground">
-              Ближайшая плановая дата выхода — через {accelerated.from} рабочих дня. Например, если отправить
+              Ближайшая плановая дата выхода - через {accelerated.from} рабочих дня. Например, если отправить
               трек в понедельник, можно выбрать четверг. Сингл на Fix с ускоренной загрузкой обойдётся в
               {" "}{(fix + RELEASE_DATE_TIER_PRICE_RUB.accelerated).toLocaleString("ru-RU")} ₽ без дополнительных услуг.
             </p>
@@ -190,12 +200,12 @@ export default function DistributionPage() {
       <section id="how-to-release" className={sectionClass}>
         <div className="container mx-auto px-4">
           <h2 className={headingClass}>Как выпустить первый трек на стриминговых площадках</h2>
-          <ol className="my-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          <ol id="requirements" className="my-8 scroll-mt-24 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {[
-              { title: "Подготовьте файлы", description: "Стерео WAV PCM, 44,1 кГц, 16 или 24 бита. Обложка JPEG или PNG, ровно 3000 × 3000 пикселей, до 20 МБ." },
+              { title: "Подготовьте файлы", description: `Стерео WAV PCM, 44,1 кГц, 16 или 24 бита, до ${MAX_CABINET_WAV_MB} МБ на трек. Обложка JPEG или PNG, ровно 3000 × 3000 пикселей, до 20 МБ.` },
               { title: "Выберите тариф", description: "Создайте кабинет и подтвердите профиль. Оплатите нужное количество треков по Fix или оформите подписку." },
               { title: "Заполните заявку", description: "Загрузите треки и обложку. Укажите исполнителей, авторов и дату выхода. Отправьте релиз на модерацию." },
-              { title: "Проверьте статус", description: "Откройте релиз в разделе «Дистрибуция». Если нужны правки, прочитайте комментарий модератора, нажмите «Исправить» и отправьте заявку повторно." },
+              { title: "Проверьте статус", description: "Откройте релиз в разделе «Дистрибуция». Если нужны правки, прочитайте комментарий модератора, откройте релиз, исправьте данные и отправьте заявку повторно." },
             ].map(({ title, description }, index) => (
               <li key={title} className="border-t border-border/60 pt-4">
                 <h3 className="mb-2 text-lg font-semibold"><span className="mr-2 text-primary">{index + 1}.</span>{title}</h3>
@@ -203,14 +213,17 @@ export default function DistributionPage() {
               </li>
             ))}
           </ol>
-          <p id="requirements" className="mb-5 max-w-3xl leading-relaxed text-muted-foreground">
+          <p className="mb-5 max-w-3xl leading-relaxed text-muted-foreground">
             Если исходник в MP3, запросите WAV из проекта у звукорежиссёра. Простое переименование файла
             не меняет формат, а конвертация не восстанавливает потерянные данные. Если обложка прямоугольная,
             вернитесь к исходному макету и сделайте квадратную версию без растяжения.
           </p>
-          <Link className={linkClass} href="/blog/kak-vypustit-pervyy-trek-na-muzykalnyh-ploschadkah">
-            Подробный гайд первого релиза
-          </Link>
+          <div className="flex flex-wrap gap-x-6 gap-y-3">
+            <Link className={linkClass} href="/tools/release-check">Проверить WAV и обложку</Link>
+            <Link className={linkClass} href="/blog/kak-vypustit-pervyy-trek-na-muzykalnyh-ploschadkah">
+              Пошаговая инструкция для первого релиза
+            </Link>
+          </div>
         </div>
       </section>
 

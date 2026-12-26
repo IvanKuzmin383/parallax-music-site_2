@@ -60,17 +60,21 @@ function sanitize(params?: AnalyticsParams): Record<string, string> | undefined 
   return Object.keys(out).length > 0 ? out : undefined
 }
 
-export function trackGoal(goal: AnalyticsGoal, params?: AnalyticsParams): void {
-  if (typeof window === "undefined") return
+function enqueueGoal(goal: AnalyticsGoal, params?: AnalyticsParams): boolean {
+  if (typeof window === "undefined") return false
   const id = getCounterId()
-  if (id === null) return
   const ym = (window as unknown as { ym?: YmFn }).ym
-  if (typeof ym !== "function") return
+  if (id === null || typeof ym !== "function") return false
   try {
     ym(id, "reachGoal", goal, sanitize(params))
+    return true
   } catch {
-    // аналитика не должна ломать интерфейс
+    return false
   }
+}
+
+export function trackGoal(goal: AnalyticsGoal, params?: AnalyticsParams): void {
+  enqueueGoal(goal, params)
 }
 
 /** Отправить цель один раз за вкладку (для событий вроде успешной покупки). */
@@ -79,9 +83,13 @@ export function trackGoalOnce(key: string, goal: AnalyticsGoal, params?: Analyti
   const storageKey = `prllx-goal:${goal}:${key}`
   try {
     if (window.sessionStorage.getItem(storageKey)) return
+  } catch {
+    // Если доступ к хранилищу закрыт, цель всё равно можно поставить в очередь.
+  }
+  if (!enqueueGoal(goal, params)) return
+  try {
     window.sessionStorage.setItem(storageKey, "1")
   } catch {
     // sessionStorage недоступен - отправим без дедупликации
   }
-  trackGoal(goal, params)
 }

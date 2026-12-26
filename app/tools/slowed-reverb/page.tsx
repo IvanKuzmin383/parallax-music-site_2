@@ -1,3 +1,4 @@
+import { HERO_BACKGROUND } from "@/lib/hero-background"
 import { ServiceGuide } from "@/components/marketing/service-guide"
 import type { Metadata } from "next"
 import { ErrorBoundary } from "@/components/error-boundary"
@@ -24,6 +25,7 @@ export const metadata: Metadata = {
     canonical: SLOWED_REVERB_PUBLIC.path,
   },
   openGraph: {
+    images: [HERO_BACKGROUND.jpg],
     type: "website",
     url: `${siteUrl}${SLOWED_REVERB_PUBLIC.path}`,
     title: SLOWED_REVERB_PUBLIC.title,

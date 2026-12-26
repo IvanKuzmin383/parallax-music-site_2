@@ -1,7 +1,8 @@
+import { HERO_BACKGROUND } from "@/lib/hero-background"
 import { ServiceGuide } from "@/components/marketing/service-guide"
 import type { Metadata } from "next"
-import { getServicePriceRub } from "@/lib/service-prices"
-import { TOOLS_STORY_VIDEO_DOWNLOAD_PRICE_RUB } from "@/lib/tools-story-video-pricing"
+import { formatRub, getServicePriceRub } from "@/lib/service-prices"
+import { AI_TRACKS_PRICE_RUB } from "@/lib/ai-tracks-config"
 import { notFound } from "next/navigation"
 import { ErrorBoundary } from "@/components/error-boundary"
 import { PublicLandingView } from "@/components/marketing/public-landing-view"
@@ -9,7 +10,7 @@ import { isFeatureLandingSlug, PUBLIC_LANDINGS } from "@/lib/marketing/public-la
 import { EXTRA_SERVICE_PAGES, isExtraServiceSlug } from "@/lib/marketing/extra-service-pages"
 import { MarketingHero } from "@/components/marketing/marketing-hero"
 import { MasteringComparePlayer } from "@/components/home/mastering-compare-player"
-import { TOOLS_MASTERING_DOWNLOAD_PRICE_RUB, TOOLS_MASTERING_FILE_TTL_DAYS } from "@/lib/tools-mastering-pricing"
+import { TOOLS_MASTERING_FILE_TTL_DAYS } from "@/lib/tools-mastering-pricing"
 
 /** Лендинги читают searchParams (возврат с оплаты в кабинете) - без dynamic контент не попал бы в SSR. */
 export const dynamic = "force-dynamic"
@@ -20,47 +21,41 @@ type PageProps = {
   params: Promise<{ slug: string }>
 }
 
+function featureInfo(slug: string) {
+  if (isExtraServiceSlug(slug)) return EXTRA_SERVICE_PAGES[slug]
+  return isFeatureLandingSlug(slug) ? PUBLIC_LANDINGS[slug] : null
+}
+
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params
-  if (isExtraServiceSlug(slug)) {
-    const service = EXTRA_SERVICE_PAGES[slug]
-    return {
-      title: service.title,
-      description: service.description,
-      alternates: { canonical: `/features/${slug}` },
-      openGraph: { type: "website", title: service.title, description: service.description, url: `${siteUrl}/features/${slug}` },
-    }
-  }
-  if (!isFeatureLandingSlug(slug)) return {}
-  const landing = PUBLIC_LANDINGS[slug]
+  const landing = featureInfo(slug)
+  if (!landing) return {}
+  const path = `/features/${slug}`
+  const { title, description } = landing
   return {
-    title: { absolute: landing.title },
-    description: landing.description,
-    alternates: { canonical: landing.path },
-    openGraph: {
-      type: "website",
-      url: `${siteUrl}${landing.path}`,
-      title: landing.title,
-      description: landing.description,
-    },
+    title: isExtraServiceSlug(slug) ? title : { absolute: title },
+    description,
+    alternates: { canonical: path },
+    openGraph: { images: [HERO_BACKGROUND.jpg], type: "website", title, description, url: `${siteUrl}${path}` },
+    twitter: { card: "summary_large_image", title, description },
   }
 }
 
-export default async function FeaturePage({ params }: PageProps) {
-  const { slug } = await params
+async function FeatureContent({ slug }: { slug: string }) {
   if (isExtraServiceSlug(slug)) {
     const service = EXTRA_SERVICE_PAGES[slug]
-    const cost = slug === "music-video" ? (await getServicePriceRub("music_video")) + " ₽ за клип"
-      : slug === "business-music" ? (await getServicePriceRub("business_music")) + " ₽ за трек"
-      : slug === "snippets" ? "Первое скачивание бесплатно, далее " + TOOLS_STORY_VIDEO_DOWNLOAD_PRICE_RUB + " ₽"
-      : undefined
+    const cost = slug === "music-video" ? formatRub(await getServicePriceRub("music_video")) + " за клип"
+      : slug === "business-music" ? formatRub(await getServicePriceRub("business_music")) + " за трек"
+      : slug === "snippets" ? "Первое скачивание бесплатно, далее " + formatRub(await getServicePriceRub("tools_story_video"))
+      : slug === "music-generation" ? formatRub(AI_TRACKS_PRICE_RUB) + " за запуск"
+      : "Первое скачивание WAV бесплатно"
     return (
-      <main id="main-content" className="min-h-screen">
+      <>
         <MarketingHero
           align="left"
           className="min-h-0 md:min-h-0"
           title={service.title}
-          description={cost ? service.description + " " + cost : service.description}
+          description={`${service.description} ${cost}.`}
           primaryHref={`/cabinet?next=${encodeURIComponent(service.cabinetPath)}`}
           primaryLabel={service.action}
           secondaryHref="/features"
@@ -77,7 +72,7 @@ export default async function FeaturePage({ params }: PageProps) {
               <h2 className="text-xl font-semibold">Скачивание мастера</h2>
               <p className="text-muted-foreground">
                 Сравните исходный звук и обработку в кабинете перед экспортом. Первое скачивание WAV бесплатно,
-                каждое следующее стоит {TOOLS_MASTERING_DOWNLOAD_PRICE_RUB} ₽. Сохранённый мастер можно повторно
+                каждое следующее стоит {formatRub(await getServicePriceRub("tools_mastering"))}. Сохранённый мастер можно повторно
                 скачать из заказов в течение {TOOLS_MASTERING_FILE_TTL_DAYS} дней.
               </p>
             </div>
@@ -88,18 +83,22 @@ export default async function FeaturePage({ params }: PageProps) {
             <h2 className="mb-2 text-xl font-semibold">Что понадобится</h2>
             <p className="text-muted-foreground">{service.requirements}</p>
           </section>
-          {slug !== "online-mastering" && <section className="rounded-2xl border border-border bg-card/60 p-6">
+          {"terms" in service && <section className="rounded-2xl border border-border bg-card/60 p-6">
             <h2 className="mb-2 text-xl font-semibold">Условия</h2>
             <p className="text-muted-foreground">{service.terms}</p>
           </section>}
         </div>
-        <ServiceGuide slug={slug} />
-      </main>
+      </>
     )
   }
   if (!isFeatureLandingSlug(slug)) notFound()
-  const landing = PUBLIC_LANDINGS[slug]
+  return <PublicLandingView landing={slug} />
+}
 
+export default async function FeaturePage({ params }: PageProps) {
+  const { slug } = await params
+  const landing = featureInfo(slug)
+  if (!landing) notFound()
   const breadcrumbLd = {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
@@ -110,7 +109,7 @@ export default async function FeaturePage({ params }: PageProps) {
         "@type": "ListItem",
         position: 3,
         name: landing.title.split("|")[0].trim(),
-        item: `${siteUrl}${landing.path}`,
+        item: `${siteUrl}/features/${slug}`,
       },
     ],
   }
@@ -122,7 +121,7 @@ export default async function FeaturePage({ params }: PageProps) {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }}
       />
       <main id="main-content" className="min-h-screen">
-        <PublicLandingView landing={slug} />
+        <FeatureContent slug={slug} />
         <ServiceGuide slug={slug} />
       </main>
     </ErrorBoundary>

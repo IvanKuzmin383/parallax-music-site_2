@@ -102,7 +102,7 @@ const ORDER_POINTS = [
   "Понятный разбор результатов",
 ] as const
 
-const FAQ_ITEMS = [
+const getFaqItems = (priceLabel: string) => [
   {
     q: "Можно продвигать не только трек?",
     a: "Да. Концерт, мерч, сайт или сообщество артиста - выбираем подачу и страницу перехода под вашу задачу",
@@ -113,7 +113,7 @@ const FAQ_ITEMS = [
   },
   {
     q: "Как формируется бюджет?",
-    a: `Наша работа - ${YANDEX_ADS_PRICE_LABEL}. Рекламный бюджет обсуждаем отдельно. Перед оплатой должны быть понятны точная стоимость и состав заказа`,
+    a: `Наша работа - ${priceLabel}. Рекламный бюджет обсуждаем отдельно. Перед оплатой должны быть понятны точная стоимость и состав заказа`,
   },
   {
     q: "Какие результаты можно оценить?",
@@ -596,7 +596,7 @@ export function YandexAdsLanding({ service }: { service: ServiceCatalogEntry }) 
             </div>
             <div className="space-y-2 px-5 py-5 md:px-6 md:py-6">
               <p className="text-sm font-medium text-muted-foreground">Рекламный бюджет</p>
-              <p className="text-2xl font-bold tracking-tight text-foreground">{priceLabel}</p>
+              <p className="text-2xl font-bold tracking-tight text-foreground">По согласованию</p>
               <p className="text-[13px] leading-relaxed text-muted-foreground">
                 Средства на размещение объявлений. Подбираем бюджет с учётом задачи и ваших
                 возможностей
@@ -880,7 +880,7 @@ export function YandexAdsLanding({ service }: { service: ServiceCatalogEntry }) 
           collapsible
           className="w-full"
         >
-          {FAQ_ITEMS.map((item, i) => (
+          {getFaqItems(priceLabel).map((item, i) => (
             <AccordionItem key={item.q} value={`yandex-faq-${i}`} className="border-border">
               <AccordionTrigger className="text-left text-[15px] text-foreground">
                 {item.q}

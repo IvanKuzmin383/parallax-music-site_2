@@ -122,7 +122,7 @@ export function CabinetAudioPlayer({
         variant="secondary"
         className="h-9 w-9 shrink-0 rounded-full bg-primary text-primary-foreground hover:bg-primary/90"
         onClick={toggle}
-        aria-label={playing ? "Пауза" : "Слушать"}
+        aria-label={`${playing ? "Пауза" : "Слушать"}${title ? ` - ${title}` : ""}`}
       >
         {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 fill-current" />}
       </Button>
@@ -131,6 +131,8 @@ export function CabinetAudioPlayer({
       </span>
       <Slider
         className="flex-1"
+        aria-label={title ? `Позиция воспроизведения - ${title}` : "Позиция воспроизведения"}
+        aria-valuetext={`${formatClock(time)} из ${formatClock(duration)}`}
         min={0}
         max={max}
         step={0.05}

@@ -779,13 +779,17 @@ export function getOrderedSmartlinkLinks(
   return ordered
 }
 
-export function contrastTextOnAccent(accentHex: string): "#111111" | "#FAFAFA" {
+export function contrastTextOnAccent(accentHex: string): "#000000" | "#FFFFFF" {
   const hex = normalizeAccentHex(accentHex) ?? DEFAULT_SMARTLINK_THEME.accent
-  const r = Number.parseInt(hex.slice(1, 3), 16)
-  const g = Number.parseInt(hex.slice(3, 5), 16)
-  const b = Number.parseInt(hex.slice(5, 7), 16)
-  const luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255
-  return luminance > 0.62 ? "#111111" : "#FAFAFA"
+  // WCAG: сравниваем контраст с чёрным и белым по линейным каналам sRGB.
+  const channel = (offset: number) => {
+    const value = Number.parseInt(hex.slice(offset, offset + 2), 16) / 255
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+  }
+  const luminance = 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5)
+  const withBlack = (luminance + 0.05) / 0.05
+  const withWhite = 1.05 / (luminance + 0.05)
+  return withBlack >= withWhite ? "#000000" : "#FFFFFF"
 }
 
 /** Длительность анимации в ms при заданной скорости. 8% ≈ 18с, 100% ≈ 0.9с */

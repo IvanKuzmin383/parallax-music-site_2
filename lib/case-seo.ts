@@ -1,3 +1,4 @@
+import { HERO_BACKGROUND } from "@/lib/hero-background"
 import type { Metadata } from "next"
 import type { CaseStudyMeta } from "@/data/cases"
 import { PARALLAX_MARK_SRC } from "@/lib/parallax-brand"
@@ -118,6 +119,7 @@ export const casesListMetadata: Metadata = {
     canonical: "/cases",
   },
   openGraph: {
+    images: [HERO_BACKGROUND.jpg],
     title: "Кейсы Parallax Music",
     description:
       "Примеры публикаций артистов, плейлистов и статистики релизов. Как сравнивать результаты продвижения музыки с учётом бюджета и периода кампании.",
@@ -125,6 +127,7 @@ export const casesListMetadata: Metadata = {
     type: "website",
   },
   twitter: {
+    images: [HERO_BACKGROUND.jpg],
     card: "summary_large_image",
     title: "Кейсы Parallax Music",
     description:

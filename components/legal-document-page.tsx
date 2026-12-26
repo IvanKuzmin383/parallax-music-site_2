@@ -15,7 +15,7 @@ export function LegalDocumentPage({ content }: LegalDocumentPageProps) {
           <div className="mb-6">
             <Link
               href="/"
-              className="inline-flex items-center gap-2 text-sm text-primary hover:text-primary/80 transition-colors"
+              className="inline-flex items-center gap-2 text-sm text-rose-400 hover:text-rose-300 transition-colors"
             >
               <span aria-hidden="true">←</span>
               <span>На главную</span>

@@ -103,7 +103,10 @@ export function HomeCatalog() {
               <h2 id="home-tools" className={styles.heading}>Инструменты для артистов</h2>
               <p className={styles.lead}>Подготовьте звук, обложку и видео, оформите релиз и поделитесь им со слушателями</p>
             </div>
-            <Link href="/features" className={styles.textLink}>Все инструменты <ArrowRight className={styles.arrow} aria-hidden /></Link>
+            <div className="flex flex-wrap gap-x-6 gap-y-3">
+              <Link href="/features#free-tools" className={styles.textLink}>Бесплатные инструменты <ArrowRight className={styles.arrow} aria-hidden /></Link>
+              <Link href="/features" className={styles.textLink}>Все инструменты <ArrowRight className={styles.arrow} aria-hidden /></Link>
+            </div>
           </div>
           <ServiceGrid services={tools} className={styles.toolsGrid} />
         </div>

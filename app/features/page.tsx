@@ -1,3 +1,4 @@
+import { HERO_BACKGROUND } from "@/lib/hero-background"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { ErrorBoundary } from "@/components/error-boundary"
@@ -14,7 +15,7 @@ export const metadata: Metadata = {
   title: { absolute: title },
   description,
   alternates: { canonical: "/features" },
-  openGraph: { type: "website", url: `${siteUrl}/features`, title, description },
+  openGraph: { images: [HERO_BACKGROUND.jpg], type: "website", url: `${siteUrl}/features`, title, description },
 }
 
 export default function FeaturesPage() {
@@ -30,19 +31,21 @@ export default function FeaturesPage() {
               Инструменты <span className="text-primary">для музыкантов</span>
             </h1>
             <p className="text-[15px] leading-relaxed text-muted-foreground md:text-base">
-              Соберите промпт для Suno, сведите стемы, проверьте имя артиста и подготовьте релиз без регистрации.
-              Можно также <Link className="underline underline-offset-4" href="/tools/slowed-reverb">изменить скорость и добавить реверберацию</Link>.
-              Для сохранения заказов и работы с релизами войдите в кабинет.
-              {" "}Если у вас пока только текст, можно <Link href="/stihi" className="underline underline-offset-4">заказать песню на свои стихи</Link>.
+              Без регистрации можно проверить имя артиста, подобрать тональность и подготовить файлы к выпуску.
+              В кабинете доступны мастеринг, оформление обложки и заказы на видео.
             </p>
             <div className="flex flex-wrap gap-3">
               <Button asChild className="h-11 min-h-11 px-5">
-                <Link href="/cabinet?tab=register">Создать кабинет</Link>
+                <Link href="#free-tools">Бесплатные инструменты</Link>
               </Button>
               <Button asChild variant="outline" className="h-11 min-h-11 px-5">
-                <Link href="/distribution">Дистрибуция</Link>
+                <Link href="/tools/release-check">Проверить релиз</Link>
               </Button>
             </div>
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              Можно также <Link className="underline underline-offset-4" href="/tools/slowed-reverb">замедлить трек и добавить реверберацию</Link>
+              {" "}или <Link href="/stihi" className="underline underline-offset-4">заказать песню на свои стихи</Link>.
+            </p>
           </header>
 
           <FeaturesCatalog />

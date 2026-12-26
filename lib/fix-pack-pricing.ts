@@ -37,3 +37,10 @@ export function isValidFixPackTracksCount(tracksCount: unknown): tracksCount is 
     tracksCount <= MAX_FIX_PACK_ORDER
   )
 }
+
+/** На границе тарифа цена за трек снижается для всего заказа. */
+export function cheaperFixPack(count: number) {
+  if (!isValidFixPackTracksCount(count) || count >= MAX_FIX_PACK_ORDER) return null
+  const total = calculateFixPackTotalRub(count + 1)
+  return total < calculateFixPackTotalRub(count) ? { count: count + 1, total } : null
+}

@@ -1,3 +1,4 @@
+import { HERO_BACKGROUND } from "@/lib/hero-background"
 import type { Metadata } from "next"
 import {
   PROMOTION_SEO,
@@ -17,12 +18,14 @@ export function buildPromotionMetadata(path: string, key: "hub" | PromotionSlug)
       canonical: path,
     },
     openGraph: {
+      images: [HERO_BACKGROUND.jpg],
       type: "website",
       url,
       title: seo.title,
       description: seo.description,
     },
     twitter: {
+      images: [HERO_BACKGROUND.jpg],
       card: "summary_large_image",
       title: seo.title,
       description: seo.description,

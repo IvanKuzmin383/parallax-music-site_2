@@ -1,152 +1,34 @@
 "use client"
 
-import { useState, useMemo, Suspense } from "react"
-import { useSearchParams } from "next/navigation"
+import { useState, useMemo, type MouseEvent } from "react"
 import {
   Music,
   Globe,
   Wallet,
   Check,
-  Mail,
-  Copy,
 } from "lucide-react"
 import * as AccordionPrimitive from "@radix-ui/react-accordion"
 import { Minus, Plus } from "lucide-react"
-import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { PromotionOrderDialog } from "@/components/promotion-order-dialog"
+import { PARALLAX_EMAIL } from "@/lib/parallax-contacts"
 import { useI18n } from "@/lib/i18n-context"
 import { PartnerMarquee } from "@/components/partner-marquee"
 
 const STIHI_VARIANTS = ["hear", "write", "worthy", "income"] as const
 type StihiVariant = (typeof STIHI_VARIANTS)[number]
 
-const TELEGRAM_URL = "https://t.me/parallaxmusic_rt"
-const VK_URL = "https://vk.com/parallaxmusic_releaseteam"
-const EMAIL = "parallaxmusiclabel@gmail.com"
-
-function TelegramIcon({ size = 20 }: { size?: number }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden
-    >
-      <path d="M22 2L11 13" />
-      <path d="M22 2l-7 20-4-9-9-4 20-7z" />
-    </svg>
-  )
-}
-
-function VkIcon({ size = 20 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-      <path d="M15.684 0H8.316C1.592 0 0 1.592 0 8.316v7.368C0 22.408 1.592 24 8.316 24h7.368C22.408 24 24 22.408 24 15.684V8.316C24 1.592 22.391 0 15.684 0zm3.692 17.123h-1.744c-.66 0-.864-.525-2.05-1.727-1.033-1.01-1.49-1.135-1.744-1.135-.356 0-.458.102-.458.593v1.575c0 .424-.135.678-1.253.678-1.846 0-3.896-1.118-5.335-3.202C4.624 10.857 4.03 8.57 4.03 8.096c0-.254.102-.491.593-.491h1.744c.44 0 .61.203.78.678.847 2.462 2.253 4.624 2.836 4.624.22 0 .322-.102.322-.66V9.721c-.068-1.186-.695-1.287-.695-1.71 0-.203.17-.407.44-.407h2.744c.373 0 .508.203.508.643v3.473c0 .372.17.508.271.508.22 0 .407-.136.813-.542 1.254-1.406 2.154-3.574 2.154-3.574.119-.254.322-.491.763-.491h1.744c.525 0 .644.27.525.643-.22 1.017-2.354 4.031-2.354 4.031-.203.339-.271.508 0 .847.203.271.847 1.017 1.287 1.677.847 1.186 1.49 2.186 1.662 2.677.17.491-.085.744-.576.744z" />
-    </svg>
-  )
-}
-
-function isStihiVariant(value: string | null): value is StihiVariant {
-  return value !== null && STIHI_VARIANTS.includes(value as StihiVariant)
-}
-
-function OrderDialog({
-  open,
-  onOpenChange,
-}: {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-}) {
+export function StihiLanding({ variantKey }: { variantKey?: string }) {
   const { t } = useI18n()
-  const dialog = t.stihiLanding.orderDialog
-  const [emailCopied, setEmailCopied] = useState(false)
-
-  const telegramHref = `${TELEGRAM_URL}?text=${encodeURIComponent(dialog.prefillMessage)}`
-
-  const handleCopyEmail = async () => {
-    try {
-      await navigator.clipboard.writeText(EMAIL)
-      toast.success(dialog.emailCopied)
-      setEmailCopied(true)
-      window.setTimeout(() => setEmailCopied(false), 2000)
-    } catch {
-      toast.error(dialog.emailCopyError)
-    }
+  const [orderOpen, setOrderOpen] = useState(false)
+  const order = t.stihiLanding.orderDialog
+  const openOrder = (event: MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault()
+    setOrderOpen(true)
   }
 
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{dialog.title}</DialogTitle>
-          <DialogDescription>{dialog.description}</DialogDescription>
-        </DialogHeader>
-        <div className="flex flex-col gap-3 pt-2">
-          <Button asChild size="lg" className="w-full justify-start gap-3 h-auto py-4">
-            <a href={telegramHref} target="_blank" rel="noopener noreferrer">
-              <TelegramIcon size={22} />
-              {dialog.telegram}
-            </a>
-          </Button>
-          <Button asChild variant="outline" size="lg" className="w-full justify-start gap-3 h-auto py-4">
-            <a href={VK_URL} target="_blank" rel="noopener noreferrer">
-              <VkIcon size={22} />
-              {dialog.vk}
-            </a>
-          </Button>
-          <div className="rounded-lg border border-border bg-card/60 p-4 flex flex-col sm:flex-row sm:items-center gap-3">
-            <div className="flex items-center gap-3 min-w-0 flex-1">
-              <Mail className="size-5 shrink-0 text-primary" aria-hidden />
-              <a
-                href={`mailto:${EMAIL}`}
-                className="text-sm font-medium break-all hover:text-primary transition-colors"
-              >
-                {EMAIL}
-              </a>
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="shrink-0 gap-2"
-              onClick={() => void handleCopyEmail()}
-            >
-              {emailCopied ? (
-                <Check className="size-4" aria-hidden />
-              ) : (
-                <Copy className="size-4" aria-hidden />
-              )}
-              {emailCopied ? dialog.emailCopied : dialog.copyEmail}
-            </Button>
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-function StihiLandingContent() {
-  const { t } = useI18n()
-  const searchParams = useSearchParams()
-  const [orderOpen, setOrderOpen] = useState(false)
-
-  const variantKey = searchParams.get("v")
-  const defaultVariant = t.stihiLanding.defaultVariant as StihiVariant
-  const activeVariant: StihiVariant = isStihiVariant(variantKey) ? variantKey : defaultVariant
-
+  const activeVariant = STIHI_VARIANTS.find((key) => key === variantKey) ?? (t.stihiLanding.defaultVariant as StihiVariant)
   const hero = t.stihiLanding.variants[activeVariant]
 
   const steps = t.stihiLanding.steps.items as Array<{
@@ -175,10 +57,6 @@ function StihiLandingContent() {
     [t]
   )
 
-  const scrollToPricing = () => {
-    document.getElementById("stihi-pricing")?.scrollIntoView({ behavior: "smooth", block: "start" })
-  }
-
   return (
     <>
       <section id="about-stihi" className="relative min-h-screen flex items-center justify-center overflow-hidden">
@@ -194,17 +72,17 @@ function StihiLandingContent() {
               <Button
                 size="lg"
                 className="uppercase tracking-wider bg-primary text-primary-foreground hover:bg-primary/90 px-8"
-                onClick={() => setOrderOpen(true)}
+                asChild
               >
-                {t.stihiLanding.hero.cta}
+                <a href={"mailto:" + PARALLAX_EMAIL} onClick={openOrder}>{t.stihiLanding.hero.cta}</a>
               </Button>
               <Button
                 size="lg"
                 variant="outline"
                 className="uppercase tracking-wider px-8"
-                onClick={scrollToPricing}
+                asChild
               >
-                {t.stihiLanding.hero.ctaPricing}
+                <a href="#stihi-pricing">{t.stihiLanding.hero.ctaPricing}</a>
               </Button>
             </div>
           </div>
@@ -329,9 +207,9 @@ function StihiLandingContent() {
               <Button
                 size="lg"
                 className="uppercase tracking-wider w-full"
-                onClick={() => setOrderOpen(true)}
+                asChild
               >
-                {t.stihiLanding.pricing.cta}
+                <a href={"mailto:" + PARALLAX_EMAIL} onClick={openOrder}>{t.stihiLanding.pricing.cta}</a>
               </Button>
             </Card>
 
@@ -359,9 +237,9 @@ function StihiLandingContent() {
               <Button
                 size="lg"
                 className="uppercase tracking-wider w-full"
-                onClick={() => setOrderOpen(true)}
+                asChild
               >
-                {t.stihiLanding.pricing.cta}
+                <a href={"mailto:" + PARALLAX_EMAIL} onClick={openOrder}>{t.stihiLanding.pricing.cta}</a>
               </Button>
             </Card>
           </div>
@@ -407,33 +285,21 @@ function StihiLandingContent() {
             <Button
               size="lg"
               className="uppercase tracking-wider bg-primary text-primary-foreground hover:bg-primary/90 px-12"
-              onClick={() => setOrderOpen(true)}
+              asChild
             >
-              {t.stihiLanding.finalCta.cta}
+              <a href={"mailto:" + PARALLAX_EMAIL} onClick={openOrder}>{t.stihiLanding.finalCta.cta}</a>
             </Button>
           </div>
         </div>
       </section>
 
-      <OrderDialog open={orderOpen} onOpenChange={setOrderOpen} />
+      <PromotionOrderDialog
+        open={orderOpen}
+        onOpenChange={setOrderOpen}
+        prefillMessage={order.prefillMessage}
+        title={order.title}
+        description={order.description}
+      />
     </>
-  )
-}
-
-function StihiLandingFallback() {
-  return (
-    <section className="relative min-h-screen flex items-center justify-center bg-background">
-      <div className="container mx-auto px-4 text-center">
-        <div className="h-12 w-64 mx-auto bg-muted/30 rounded animate-pulse" />
-      </div>
-    </section>
-  )
-}
-
-export function StihiLanding() {
-  return (
-    <Suspense fallback={<StihiLandingFallback />}>
-      <StihiLandingContent />
-    </Suspense>
   )
 }

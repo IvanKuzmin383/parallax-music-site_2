@@ -374,7 +374,7 @@ export const LyricsSyncDemo = forwardRef<LyricsSyncDemoHandle, LyricsSyncDemoPro
                   step={0.05}
                   value={Math.min(currentTime, duration || DEMO_DURATION_FALLBACK_SEC)}
                   onChange={onSliderChange}
-                  className="h-1.5 w-full cursor-pointer accent-[#F21D43]"
+                  className="block h-7 w-full cursor-pointer accent-[#F21D43]"
                 />
                 <div className="flex justify-center pt-0.5">
                   <button

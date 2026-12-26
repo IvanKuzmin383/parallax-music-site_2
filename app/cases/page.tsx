@@ -79,13 +79,16 @@ export default function CasesPage() {
               <section>
                 <h2 className="mb-6 text-2xl font-semibold">Примеры релизов на площадках</h2>
                 <div className="grid gap-6 md:grid-cols-3">
-                  {proofExamples.map(({ title, detail, image, href }) => (
-                    <article key={title}>
-                      <a href={image} target="_blank" rel="noopener noreferrer" className="group relative block aspect-video overflow-hidden rounded-2xl bg-black/30">
+                  {proofExamples.map(({ title, detail, image, href, evidence, action }) => (
+                    <article key={title} className="flex flex-col">
+                      <a href={image} target="_blank" rel="noopener noreferrer" className="group relative block aspect-square overflow-hidden rounded-2xl bg-black/30">
                         <Image unoptimized src={image} alt={title + " - " + detail} fill className="object-contain motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-105" />
                       </a>
                       <h3 className="mt-4 text-xl font-bold">{title}</h3>
-                      <Link href={href} className="mt-2 block text-muted-foreground hover:underline">{detail}</Link>
+                      <p className="mb-4 mt-2 leading-relaxed text-muted-foreground">{evidence}</p>
+                      <Link href={href} className="mt-auto inline-flex items-center gap-2 font-semibold hover:underline">
+                        {action} <ArrowRight aria-hidden className="size-4" />
+                      </Link>
                     </article>
                   ))}
                 </div>

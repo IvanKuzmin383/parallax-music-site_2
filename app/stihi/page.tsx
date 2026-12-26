@@ -1,3 +1,4 @@
+import { HERO_BACKGROUND } from "@/lib/hero-background"
 import { ServiceGuide } from "@/components/marketing/service-guide"
 import type { Metadata } from "next"
 import { ErrorBoundary } from "@/components/error-boundary"
@@ -23,6 +24,7 @@ export const metadata: Metadata = {
     canonical: "/stihi",
   },
   openGraph: {
+    images: [HERO_BACKGROUND.jpg],
     type: "website",
     url: `${siteUrl}/stihi`,
     title: "AI-песня из стихотворения - заказать песню на ваш текст | Parallax Music",
@@ -31,11 +33,17 @@ export const metadata: Metadata = {
   },
 }
 
-export default function StihiPage() {
+export default async function StihiPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ v?: string | string[] }>
+}) {
+  const { v } = await searchParams
+
   return (
     <ErrorBoundary>
       <main id="main-content" className="min-h-screen bg-background">
-        <StihiLanding />
+        <StihiLanding variantKey={Array.isArray(v) ? v[0] : v} />
         <ServiceGuide slug="stihi" />
       </main>
     </ErrorBoundary>

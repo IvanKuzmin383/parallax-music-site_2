@@ -1299,6 +1299,8 @@ function YandexVideoshotLandingInner() {
 }
 
 export default function YandexVideoshotLanding() {
+  if (useIsPublicLanding()) return <YandexVideoshotLandingInner />
+
   return (
     <Suspense fallback={<div className="min-h-[50vh] bg-muted p-4" />}>
       <YandexVideoshotLandingInner />
