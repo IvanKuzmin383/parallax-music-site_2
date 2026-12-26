@@ -13,7 +13,16 @@ from openpyxl.utils import get_column_letter
 
 ROOT = Path(__file__).resolve().parents[1]
 
+PAGE_SECTIONS = {
+    "YAM": "/blog/kak-vylozhit-pesnyu-v-yandeks-muzyku",
+    "REQ": "/distribution#requirements",
+    "PLAN": "/promotion#calendar",
+    "ABOUT": "/#about",
+    **{key: "/distribution#platforms" for key in ("PLAT", "VKM", "APPLE", "YTM")},
+}
+
 URLS = {
+    **PAGE_SECTIONS,
     "VIDEO": "/features/music-video", "BLOGGERS": "/promotion/tiktok-shorts",
     "BIZ": "/features/business-music", "MASTER": "/features/online-mastering",
     "FX": "/tools/slowed-reverb", "SMART": "/prllx", "SNIP": "/features/snippets",
@@ -162,6 +171,8 @@ def main():
     for p in pages:
         key = p["page_id"]
         decision = "Оптимизировать действующий вход" if key in QUICK else "Уточнить содержание существующего входа" if key in EXISTING else "Проверить как гипотезу"
+        if key in PAGE_SECTIONS:
+            decision = "Инструкция в блоге" if key == "YAM" else "Раздел существующей страницы"
         if key == "DEPOSIT":
             decision = "Отложено: подтверждена форма интереса, проверить выдачу документа"
         google_note = GOOGLE_MAP_NOTES.get(key, "") if google_serp else ""
