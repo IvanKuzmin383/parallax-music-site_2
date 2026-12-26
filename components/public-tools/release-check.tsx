@@ -6,7 +6,6 @@ import { format } from "date-fns"
 import { ImagePlus, Music2 } from "lucide-react"
 import { clearArtistName, readArtistName } from "@/lib/public-tools/artist-handoff"
 import { CopyButton } from "./controls"
-import { receiveMaster } from "@/lib/public-tools/stem-transfer"
 import { TrackAiLabelingFields } from "@/components/cabinet/upload/track-ai-labeling-fields"
 import { TrackMetadataFields, type TrackDraftPatch } from "@/components/cabinet/upload/track-metadata-fields"
 import { COVER_AI_LEVEL_LABELS, COVER_AI_LEVELS, type CoverAiLevel } from "@/lib/cover-ai-level"
@@ -168,8 +167,6 @@ function downloadMetadata(value: ReleaseHandoff) {
 
 export default function ReleaseCheck() {
   const audio = useMediaCheck(inspectReleaseAudio)
-  const [mix, setMix] = useState<File | null>()
-  useEffect(() => receiveMaster(setMix), [])
   const cover = useMediaCheck(inspectReleaseCover)
   const [bits, setBits] = useState<16 | 24>(16)
   const [duplicate, setDuplicate] = useState(false)
@@ -256,17 +253,8 @@ export default function ReleaseCheck() {
     <div className="pm-grid">
       <section id="wav" className="pm-stack pm-box scroll-mt-24">
         <h2>Проверить трек</h2>
-        {mix && !audio.input && !audio.busy && <div className="pm-actions">
-          <button type="button" className="pm-btn pm-primary" onClick={() => {
-            setMix(undefined)
-            void audio.pick(mix)
-          }}>Проверить микс из редактора</button>
-          <button type="button" className="pm-btn" onClick={() => setMix(undefined)}>Пропустить</button>
-        </div>}
-        {mix === null && <p className="pm-note">Связь с микшером прервалась. Мастер можно выбрать с устройства.</p>}
         <p className="pm-note">Для выпуска нужен WAV PCM, 44 100 Гц, 16 или 24 бита, от двух каналов, до 80 МиБ.</p>
         <Picker audio busy={audio.busy} value={audio.input?.file} onPick={(file) => {
-          setMix(undefined)
           setDuplicate(false)
           void audio.pick(file)
         }} />

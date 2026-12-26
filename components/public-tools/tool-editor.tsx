@@ -13,7 +13,6 @@ const editors = {
   bpm: dynamic(() => import("./bpm")),
   "delay-reverb": dynamic(() => import("./delay-reverb")),
   "suno-prompts": dynamic(() => import("./suno-prompts")),
-  "stem-mixer": dynamic(() => import("./stem-mixer")),
   "ai-music-video": dynamic(() => import("./ai-music-video")),
   royalties: dynamic(() => import("./royalties")),
 }

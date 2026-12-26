@@ -6,7 +6,6 @@ export const freeTools = [
   { slug: "bpm", icon: "mastering", label: "Темп трека", description: "Определение BPM по файлу и по ударам" },
   { slug: "delay-reverb", icon: "radio-promotion", label: "Дилей и реверб", description: "Интервалы, частота LFO и длина хвоста по BPM" },
   { slug: "suno-prompts", icon: "music-generation", label: "Промпты для Suno", description: "Звучание, план песни и отдельные поля Style, Lyrics и Exclude" },
-  { slug: "stem-mixer", icon: "mastering", label: "Сведение стемов", description: "Микшер дорожек, эффекты и экспорт микса или мультитрека" },
   { slug: "ai-music-video", icon: "music-videos", label: "Клип по песне", description: "Абстрактный видеоряд с нейросетевым монтажом" },
   { slug: "royalties", icon: "analytics-royalties", label: "Калькулятор роялти", description: "Начисления, комиссия и распределение по долям" },
 ] as const
