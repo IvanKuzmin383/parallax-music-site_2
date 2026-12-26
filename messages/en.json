@@ -997,12 +997,12 @@
       "emailCopyError": "Failed to copy email"
     },
     "hub": {
-      "title": "Promotion for",
-      "titleHighlight": "your releases",
-      "subtitle": "Even if the release was not issued through our service",
-      "tagline": "Wide reach • New audience • Real growth",
+      "title": "Music promotion for",
+      "titleHighlight": "your release",
+      "subtitle": "Choose how to introduce your track to listeners, even if you released it through another distributor",
+      "tagline": "Advertising • Playlists • Radio • Creator videos",
       "servicesTitle": "Promotion methods",
-      "servicesDescription": "We pick the right tool for your goal: quick start, reach, ads or viral content",
+      "servicesDescription": "Compare channels, what to prepare and how to measure results",
       "serviceCardLink": "Learn more",
       "finalCta": {
         "title": "Ready to promote your release?",
@@ -1041,20 +1041,20 @@
       "first-listeners": {
         "title": "Track released,",
         "titleHighlight": "but no listeners?",
-        "subtitle": "We promote your track in playlists and attract real listeners",
-        "ctaCaption": "We bring real streams and grow your audience",
+        "subtitle": "Reach the first listeners for your new track through playlists or ads",
+        "ctaCaption": "Send your track link and budget",
         "mockupType": "streams",
-        "badge": "Quick start",
+        "badge": "Discuss a release",
         "orderPrefill": "Hello! My track is out - I need promotion and first listeners.\nPage: parallaxmusic.ru/promotion/first-listeners",
         "features": [
-          { "id": "fast", "icon": "zap", "title": "Quick start", "description": "We launch promotion right after placement" },
-          { "id": "playlists", "icon": "play", "title": "Playlists with traffic", "description": "We place tracks in our and partner playlists" },
-          { "id": "growth", "icon": "chart", "title": "More listeners", "description": "We attract a new audience and increase activity" },
-          { "id": "forever", "icon": "infinity", "title": "Permanent placement", "description": "The track is not removed from playlists" }
+          { "id": "fast", "icon": "zap", "title": "Song excerpt", "description": "Pick a moment that makes listeners want to hear more" },
+          { "id": "playlists", "icon": "play", "title": "Playlists", "description": "Match the mood and genre of your track to the playlist" },
+          { "id": "growth", "icon": "chart", "title": "Release link", "description": "Check the link on your phone before sharing" },
+          { "id": "forever", "icon": "infinity", "title": "Baseline", "description": "Record streams and saves before the campaign" }
         ],
         "steps": {
           "title": "How it works",
-          "description": "A simple path from request to stream growth",
+          "description": "From the first message to reviewing results",
           "items": [
             { "id": "contact", "title": "Request", "description": "Message us on Telegram, VK or email - send a link to your track" },
             { "id": "plan", "title": "Plan", "description": "We choose a promotion method for your release and budget" },
@@ -1067,9 +1067,9 @@
           "description": "Common questions about release promotion",
           "items": [
             { "id": "not-our-release", "question": "Can you promote a track not released via Parallax Music?", "answer": "Yes. We promote releases regardless of distribution service" },
-            { "id": "how-fast", "question": "How fast does promotion start?", "answer": "Playlist placement can start quickly after approval. Ad campaigns are set up individually" },
-            { "id": "real-listeners", "question": "Are these real streams?", "answer": "Yes - playlists with traffic, targeted ads and organic reach" },
-            { "id": "how-to-order", "question": "How to order?", "answer": "Click the CTA and message us with a link to your track" }
+            { "id": "how-fast", "question": "How fast does promotion start?", "answer": "Confirm the start date and placement period when choosing playlists. For ads, allow time to select the audience and prepare creatives." },
+            { "id": "real-listeners", "question": "How many streams will I get?", "answer": "There is no fixed number. Compare streams and saves week over week. For a new track, compare the first two full weeks." },
+            { "id": "how-to-order", "question": "How to order?", "answer": "Choose Discuss a release and send your track link, release date and budget via Telegram, VK or email." }
           ]
         },
         "finalCta": { "title": "Time to find your first listeners", "description": "Submit a request - we'll pick the right promotion method", "cta": "Order promotion" }
