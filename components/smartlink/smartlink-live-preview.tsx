@@ -131,7 +131,7 @@ export function SmartlinkLivePreview({
       )}
     >
       {!isCompact ? (
-        <div className="absolute -inset-4 rounded-[2rem] bg-gradient-to-b from-white/10 to-transparent opacity-60 blur-xl" />
+        <div aria-hidden="true" className="pointer-events-none absolute -inset-4 rounded-[2rem] bg-gradient-to-b from-white/10 to-transparent opacity-60 blur-xl" />
       ) : null}
       <div
         className={cn(
@@ -178,7 +178,7 @@ export function SmartlinkLivePreview({
         </div>
       </div>
       {showPresets ? (
-        <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+        <div className="relative mt-4 flex flex-wrap items-center justify-center gap-2">
           {SMARTLINK_LIVE_PRESETS.map((p) => (
             <button
               key={p}
@@ -186,7 +186,7 @@ export function SmartlinkLivePreview({
               onClick={() => pickPreset(p)}
               aria-pressed={preset === p}
               className={cn(
-                "rounded-full px-3 py-1 text-[11px] font-medium transition",
+                "min-h-9 rounded-full px-3 py-1 text-xs font-medium transition",
                 preset === p
                   ? "bg-[#bd4021] text-white"
                   : "bg-white/8 text-white/65 hover:bg-white/14 hover:text-white",
