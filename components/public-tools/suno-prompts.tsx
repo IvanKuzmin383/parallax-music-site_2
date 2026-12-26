@@ -2,25 +2,24 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { ArrowDown, Download, RotateCcw, Save } from "lucide-react"
+import { ArrowDown, ArrowUp, Download, Redo2, RotateCcw, Save, Undo2 } from "lucide-react"
 import { cabinetAuthHref } from "@/components/cabinet/shared/service-landing-mode"
 import { AI_TRACKS_LIMITS } from "@/lib/ai-tracks-config"
 import { savePrompt } from "@/lib/public-tools/prompt"
 import { promptGuide } from "@/lib/public-tools/prompt-guide"
 import {
-  checks, examples, finalText, makeSong, outputNames, readDraft, renderPrompt, schedule, storageKey, textFile,
+  checks, compilePrompt, examples, finalText, makeSong, outputNames, readDraft, storageKey, textFile,
   type Draft, type OutputKey, type Song,
 } from "@/lib/public-tools/prompt-arrangement"
 import { parseTempo } from "@/lib/public-tools/tempo"
 import { CopyButton } from "./controls"
-import { clockTime, Sequence } from "./suno-sections"
+import { SectionEditor, Sequence } from "./suno-sections"
 import { Setup, Voices, Band, Exclusions } from "./suno-sound"
 import styles from "./suno-prompts.module.css"
 
-const panels = ["Основа", "Голос", "Группа", "Части", "Исключить"] as const
+const panels = ["Секция", "Основа", "Вокал", "Инструменты", "Исключить"] as const
+type Snapshot = { draft: Draft; selected: number }
 const limits = { style: AI_TRACKS_LIMITS.styleMax, lyrics: AI_TRACKS_LIMITS.lyricsMax, idea: AI_TRACKS_LIMITS.ideaMax }
-const targets: OutputKey[] = ["style", "style", "style", "lyrics", "exclude"]
-const outputKeys = Object.keys(outputNames) as OutputKey[]
 
 function download(text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }))
@@ -34,25 +33,42 @@ function download(text: string) {
 export default function SunoPrompts() {
   const router = useRouter()
   const [draft, setDraft] = useState<Draft>(() => ({ song: makeSong(), edits: {} }))
-  const [selected, select] = useState(1)
+  const [selected, select] = useState(() => draft.song.sections.find(s => s.kind === "Куплет")?.id ?? 1)
+  const [past, setPast] = useState<Snapshot[]>([])
+  const [future, setFuture] = useState<Snapshot[]>([])
   const [panel, setPanel] = useState(0)
-  const [tab, setTab] = useState<OutputKey>("style")
   const [notice, setNotice] = useState("")
   const [error, setError] = useState("")
   const [dirty, setDirty] = useState(false)
   const { song, edits } = draft
-  const generated = renderPrompt(song)
+  const { output: generated, untranslated, tags } = compilePrompt(song)
   const output = finalText(generated, edits)
-  const manual = edits[tab]
   const issues = checks(song, output)
   const guide = promptGuide(song, output)
-  const timing = schedule(song)
+  const active = song.sections.findIndex(s => s.id === selected)
+  const chooseSection = (id: number) => { select(id); setPanel(0) }
+  const editor = { song, update, selected, select: chooseSection }
   const invalid = !!song.bpm && !parseTempo(song.bpm)
   const instrumental = song.voice === "Без вокала"
   const canSend = output.idea.trim() && output.idea.length <= limits.idea && (!invalid || edits.idea)
 
   function change(next: Draft) {
+    setPast([...past.slice(-39), { draft, selected }])
+    setFuture([])
     setDraft(next)
+    setNotice("")
+    setError("")
+    setDirty(true)
+  }
+  function travel(forward: boolean) {
+    const stack = forward ? future : past
+    const next = stack.at(-1)
+    if (!next) return
+    const here = { draft, selected }
+    setPast(forward ? [...past, here] : past.slice(0, -1))
+    setFuture(forward ? future.slice(0, -1) : [...future, here])
+    setDraft(next.draft)
+    chooseSection(next.selected)
     setNotice("")
     setError("")
     setDirty(true)
@@ -63,12 +79,11 @@ export default function SunoPrompts() {
   function replace(next: Draft) {
     if (dirty && !window.confirm("Заменить текущие настройки, текст частей и ручные правки?")) return
     change(next)
-    select(1)
-    setPanel(0)
-    setTab("style")
+    chooseSection(next.song.sections.find(s => s.kind === "Куплет")?.id ?? next.song.sections[0].id)
     setDirty(false)
   }
-  function edit(text: string) {
+  function edit(tab: OutputKey, text: string) {
+    const manual = edits[tab]
     const override = text === generated[tab] ? undefined : { text, instrumental: manual?.instrumental ?? instrumental }
     change({ song, edits: { ...edits, [tab]: override } })
   }
@@ -97,60 +112,94 @@ export default function SunoPrompts() {
     router.push(cabinetAuthHref("/cabinet/ai/tracks"))
   }
 
-  return <div className="pm-stack">
-    <div className={styles.barTitle}>
-      <h2>Начните с примера</h2>
-      <span className="pm-note">Частей {song.sections.length} · Тактов {timing.bars}{timing.seconds !== null && " · ≈ " + clockTime(timing.seconds)}</span>
+  function field(key: OutputKey, rows: number) {
+    const manual = edits[key]
+    const extra = untranslated.filter(item => item.field === key)
+    const value = output[key]
+    const title = outputNames[key]
+    return <div className={styles.output}>
+      <div className={styles.barTitle}>
+        <div className={styles.chips}>
+          <h3 lang="en">{title}</h3>
+          <span className="pm-note">{key === "exclude" ? value.split(",").filter(s => s.trim()).length : value.length + " / " + limits[key]}</span>
+        </div>
+        <CopyButton className={styles.chip} value={value}>Копировать {title}</CopyButton>
+      </div>
+      <textarea value={value} maxLength={200000} aria-label={"Текст " + title} rows={rows}
+        translate="no" lang={key === "lyrics" ? undefined : "en"} spellCheck={false} onChange={e => edit(key, e.target.value)}
+        placeholder={key === "exclude" ? "Выберите исключения или добавьте их на английском" : "Введите свой текст"} />
+      {manual ? <div className={styles.manual}>
+        Ручная версия {title}. Изменения настроек в неё не попадут.{" "}
+        <button type="button" className={styles.link} onClick={() => edit(key, generated[key])}>Вернуть автосборку</button>
+        <details className={styles.details}>
+          <summary>Посмотреть автоматическую версию</summary>
+          <p className={styles.preview} translate="no">{generated[key] || "Поле будет пустым"}</p>
+        </details>
+      </div> : extra.length > 0 && <div role="status" className={styles.manual}>
+        Эти фразы остались в настройках и не вошли в {title}. Введите их на английском.
+        <ul>{extra.map(({label, text}, i) => <li key={i}>{label} · «{text}»</li>)}</ul>
+      </div>}
+      {manual && /\p{Script=Cyrillic}/u.test(key === "lyrics" ? value.match(/\[[^\]\n]+\]/g)?.join("") ?? "" : value) &&
+        <p className={styles.manual}>В ручных инструкциях есть кириллица. При копировании ваш вариант сохранится без изменений.</p>}
     </div>
-    <div className={styles.chips}>
-      {examples.map((example, i) => <button key={example.genre} className={styles.chip} type="button"
-        aria-pressed={song.genre === example.genre} onClick={() => replace({ song: makeSong(i), edits: {} })}>{example.genre}</button>)}
-      <a className={styles.jump} href="#suno-result">К результату <ArrowDown size={16} aria-hidden /></a>
-    </div>
+  }
+
+  return <div className="pm-stack" id="suno-composer">
+    <Sequence {...editor}>
+      <div className={styles.history}>
+        <button type="button" className="pm-btn pm-icon" title="Отменить правку" aria-label="Отменить правку" disabled={!past.length} onClick={() => travel(false)}><Undo2 /></button>
+        <button type="button" className="pm-btn pm-icon" title="Вернуть правку" aria-label="Вернуть правку" disabled={!future.length} onClick={() => travel(true)}><Redo2 /></button>
+      </div>
+      <a className={styles.jump} href="#suno-result">Промпт <ArrowDown size={15} aria-hidden /></a>
+    </Sequence>
     <div className={styles.layout}>
       <section className="pm-box pm-stack" aria-label="Настройки песни">
         <div className={styles.tabs}>
           {panels.map((label, i) => <button key={label} type="button" aria-pressed={panel === i}
-            onClick={() => { setPanel(i); setTab(targets[i]) }}>{label}</button>)}
+            onClick={() => setPanel(i)}>{label}</button>)}
         </div>
-        {panel === 0 && <Setup song={song} update={update} />}
-        {panel === 1 && <Voices song={song} update={update} />}
-        {panel === 2 && <Band song={song} update={update} />}
-        {panel === 3 && <Sequence song={song} update={update} selected={selected} select={select} />}
+        {panel === 0 && <>
+          <div className={styles.tag} translate="no" lang="en">{tags[active < 0 ? 0 : active]}</div>
+          {edits.lyrics && <p className={styles.manual}>В Lyrics действует ручная версия.{" "}
+            <button type="button" className={styles.link} onClick={() => edit("lyrics", generated.lyrics)}>Собрать Lyrics из секций</button>
+          </p>}
+          <SectionEditor {...editor} />
+        </>}
+        {panel === 1 && <>
+          <div className={styles.presets}>
+            <strong>Примеры</strong>
+            {examples.map((example, i) => <button key={example.genre} className={styles.chip} type="button"
+              aria-pressed={song.genre === example.genre} onClick={() => replace({ song: makeSong(i), edits: {} })}>{example.genre}</button>)}
+          </div>
+          <Setup song={song} update={update} />
+        </>}
+        {panel === 2 && <Voices song={song} update={update} />}
+        {panel === 3 && <Band song={song} update={update} />}
         {panel === 4 && <Exclusions song={song} update={update} />}
         <div className={styles.chips}>
           <button type="button" className={styles.chip} onClick={() => store("save")}><Save size={16} aria-hidden />Сохранить</button>
           <button type="button" className={styles.chip} onClick={() => store("load")}>Восстановить</button>
           <button type="button" className={styles.chip} onClick={() => replace({ song: makeSong(), edits: {} })}><RotateCcw size={15} aria-hidden />Сброс</button>
         </div>
-        <p className="pm-note">В браузере хранится только последний сохранённый черновик. <button className={styles.link} type="button" onClick={() => store("delete")}>Удалить копию</button></p>
+        <p className="pm-note">В браузере хранится последний сохранённый черновик. <button className={styles.link} type="button" onClick={() => store("delete")}>Удалить копию</button></p>
         {notice && <p className="pm-note" role="status">{notice}</p>}
       </section>
       <section className={"pm-box pm-stack " + styles.result} id="suno-result" aria-label="Готовые поля">
         <div className={styles.barTitle}>
-          <h2>Ваш промпт</h2>
-          <span className="pm-note">{tab === "exclude" ? "Исключений " + output.exclude.split(",").filter(s => s.trim()).length :
-            output[tab].length + " / " + limits[tab]}</span>
+          <h2>Промпт для Suno</h2>
+          <span className={styles.english}>Инструкции · EN</span>
+          <a className={styles.jump} href="#suno-composer">К секциям <ArrowUp size={15} aria-hidden /></a>
         </div>
-        <div className={styles.tabs}>
-          {outputKeys.map(id => <button type="button" aria-pressed={tab === id} key={id} onClick={() => setTab(id)}>
-            {outputNames[id]}{edits[id] && <span aria-label="Изменено вручную"> *</span>}
-          </button>)}
-        </div>
-        <textarea value={output[tab]} maxLength={200000} aria-label={"Текст " + outputNames[tab]} rows={tab === "lyrics" ? 8 : 4}
-          onChange={e => edit(e.target.value)} placeholder={tab === "exclude" ? "Выберите исключения или введите их здесь" : "Введите свой текст"} />
-        {manual && <div className={styles.editPart}>
-          <p className="pm-note">Это поле изменено вручную и больше не обновляется автоматически.</p>
-          <details className={styles.details}>
-            <summary>Показать вариант по настройкам</summary>
-            <p className={styles.preview}>{generated[tab] || "Поле будет пустым"}</p>
-            <button type="button" className="pm-btn" onClick={() => edit(generated[tab])}>Вернуть автоматический текст</button>
-          </details>
-        </div>}
+        {field("style", 4)}
+        {field("lyrics", 9)}
+        <label className={styles.switch}>
+          <input type="checkbox" checked={song.printBars !== false} onChange={e => update({printBars: e.target.checked})} />
+          Добавлять число тактов в теги Lyrics
+        </label>
+        {field("exclude", 2)}
         {invalid && <p className="pm-error">Исправьте темп во вкладке «Основа». Сейчас BPM пропущен.</p>}
         <div className="pm-actions">
-          <CopyButton className="pm-btn pm-primary" value={output[tab]}>Копировать {tab === "idea" ? "идею" : outputNames[tab]}</CopyButton>
-          <CopyButton value={textFile(output)}>Всё</CopyButton>
+          <CopyButton className="pm-btn pm-primary" value={textFile(output)}>Копировать всё для Suno</CopyButton>
           <button className="pm-btn" type="button" onClick={() => download(textFile(output))}><Download size={16} aria-hidden /> TXT</button>
         </div>
         {issues.length > 0 && <ul className={styles.issues}>
@@ -173,14 +222,17 @@ export default function SunoPrompts() {
           </div>
         </details>
         <p className="pm-note">В Suno вставьте Style, Lyrics и Exclude в соответствующие поля. Темп, длительность и манера исполнения служат ориентирами.</p>
-        <div className={styles.studio}>
-          <h3>Продолжить в Parallax</h3>
-          <p className="pm-note">В кабинет передаётся только поле «Идея». После входа его можно добавить в черновик в течение 30 минут. Создание музыки оплачивается отдельно.</p>
-          {edits.idea && <p className="pm-note">Будет передана идея с ручными правками{edits.idea.instrumental ? " без вокала" : " с вокалом"}.</p>}
-          {output.idea.length > limits.idea && <p className="pm-error">Сократите идею до {limits.idea} символов.</p>}
-          <button type="button" className="pm-btn" disabled={!canSend} onClick={studio}>Открыть в студии Parallax</button>
-          {error && <p role="alert" className="pm-error">{error}</p>}
-        </div>
+        <details className={styles.studio}>
+          <summary>Отдельная идея для студии Parallax</summary>
+          <div>
+            {field("idea", 6)}
+            <p className="pm-note">В кабинет передаётся только поле «Идея». После входа его можно добавить в черновик в течение 30 минут. Создание музыки оплачивается отдельно.</p>
+            {edits.idea && <p className="pm-note">Будет передана идея с ручными правками{edits.idea.instrumental ? " без вокала" : " с вокалом"}.</p>}
+            {output.idea.length > limits.idea && <p className="pm-error">Сократите идею до {limits.idea} символов.</p>}
+            <button type="button" className="pm-btn" disabled={!canSend} onClick={studio}>Открыть в студии Parallax</button>
+            {error && <p role="alert" className="pm-error">{error}</p>}
+          </div>
+        </details>
       </section>
     </div>
   </div>

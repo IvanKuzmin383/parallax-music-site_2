@@ -1,0 +1,52 @@
+.composer { display: grid; gap: .625rem; grid-template-columns: minmax(0, 1fr); }
+.composer select.scheme { width: 7rem; font-size: var(--pm-text); }
+.composer :is(button, select):focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.ruler { display: flex; gap: 2px; height: .5rem; border-radius: 1rem; overflow: hidden; }
+.ruler button { opacity: .63; cursor: pointer; min-width: 1px; }
+.ruler button[aria-pressed=true], .ruler button:hover { opacity: 1; }
+.lane { display: flex; flex-wrap: wrap; gap: .375rem; }
+.block {
+  position: relative; display: flex; border-radius: var(--pm-radius);
+  flex-basis: 5.85rem; border: 1px solid color-mix(in srgb, var(--tint) 35%, transparent);
+  background: linear-gradient(145deg, color-mix(in srgb, var(--tint) 17%, transparent), #090a127d);
+  color: var(--tint);
+}
+.block[data-selected=true] {
+  border-color: var(--tint);
+  background: linear-gradient(140deg, color-mix(in srgb, var(--tint) 33%, transparent), #090a1240);
+  box-shadow: inset 0 0 0 1px var(--tint);
+}
+.block[data-over=true] { outline: 2px dashed white; outline-offset: 1px; }
+.card, .handle { touch-action: none; user-select: none; -webkit-user-select: none; }
+.card {
+  display: grid; gap: .125rem; padding: .5rem .875rem .5rem .5rem; width: 100%; text-align: left;
+  cursor: grab; line-height: 1.4; font-size: var(--pm-caption); border-radius: inherit;
+}
+.card:active { cursor: grabbing; }
+.card strong { font-size: var(--pm-label); font-weight: 600; overflow-wrap: anywhere; }
+.timing { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .125rem; color: var(--home-ink); }
+.caption { color: #e0d9e0; overflow-wrap: anywhere; }
+.handle { position: absolute; inset: 0 0 0 auto; display: grid; place-items: center; cursor: ew-resize; width: .875rem; opacity: .78; }
+.handle:hover { color: white; opacity: 1; }
+.lane:where(:has(.block:nth-child(10))) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(7rem, 100%), 1fr)); }
+@media (max-width: 71rem) {
+  .lane { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(7rem, 100%), 1fr)); }
+}
+@media (max-width: 48rem) {
+  .lane { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(6.125rem, 100%), 1fr)); }
+  .card { padding-block: .375rem; }
+  .composer select.scheme { width: 6.5rem; font-size: var(--pm-field-text); }
+}
+@media (max-width: 25rem) {
+  .lane { grid-template-columns: repeat(3, minmax(0,1fr)); gap: .25rem; }
+  .card { padding-inline: .3125rem .75rem; }
+  .card strong { font-size: var(--pm-caption); }
+  .card strong, .caption { letter-spacing: -.025em; }
+}
+@media (max-width: 22rem) {
+  .lane { grid-template-columns: repeat(2, minmax(0,1fr)); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .block { transition: border-color .16s, box-shadow .16s; }
+  .block:hover { border-color: var(--tint); }
+}

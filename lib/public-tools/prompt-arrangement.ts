@@ -1,13 +1,14 @@
 import { z } from "zod"
 import { AI_TRACKS_LIMITS } from "@/lib/ai-tracks-config"
-import { buildPrompt, promptExamples } from "./prompt"
+import { promptExamples } from "./prompt"
+import { englishCue } from "./prompt-english"
 import { parseTempo } from "./tempo"
 import {
-  deliveries, dynamics, events, excludes, instrumentNames, languages, moods, parts,
-  phrase, phrasing, production, roles, singers, styles, timbres,
+  arrangementTags, backing, deliveries, dynamics, endings, events, excludes, instrumentNames, languages, moods, parts,
+  phrasing, production, roles, singers, styles, timbres, type Palette,
 } from "./prompt-palette"
 
-export const outputNames = { style: "Style", lyrics: "Lyrics", exclude: "Exclude", idea: "Идея" }
+export const outputNames = { style: "Style", lyrics: "Lyrics", exclude: "Exclude", idea: "Idea" }
 export type OutputKey = keyof typeof outputNames
 export type Outputs = Record<OutputKey, string>
 export const maxSections = 32
@@ -15,12 +16,14 @@ export const maxInstruments = 16
 export const storageKey = "parallax.tools.suno.arrangement.v1"
 const field = z.string().max(120)
 const sectionSchema = z.object({
+  solo: field.optional(), ending: field.optional(),
+  arrangementTags: z.array(field).max(32).optional(), backing: field.optional(),
   id: z.number().int().positive().max(1_000_000_000),
   kind: field, bars: z.number().int().min(1).max(64), energy: field,
   singer: field, delivery: field, arrangement: z.string().max(240), event: field, words: z.string().max(5000),
 })
 const songSchema = z.object({
-  genre: field, blend: field, mood: field, bpm: field, printTempo: z.boolean(),
+  genre: field, blend: field, mood: field, bpm: field, printTempo: z.boolean(), printBars: z.boolean().optional(),
   key: field, beats: z.union([z.literal(3), z.literal(4)]),
   voice: field, language: field, timbre: field, delivery: field, phrasing: field, vocalNotes: z.string().max(240),
   theme: z.string().max(480), notes: z.string().max(360),
@@ -44,7 +47,12 @@ export function readDraft(raw: string | null): Draft | null {
   if (!raw || raw.length > 1_500_000) return null
   try {
     const result = draftSchema.safeParse(JSON.parse(raw))
-    return result.success ? result.data : null
+    if (!result.success) return null
+    for (const section of result.data.song.sections) {
+      if (section.kind === "Подводка") section.kind = "Предприпев"
+      if (section.kind === "После припева") section.kind = "Постприпев"
+    }
+    return result.data
   } catch { return null }
 }
 
@@ -55,7 +63,7 @@ export function newSection(id: number, kind: string, bars = 8): Section {
 type Pattern = [kind: string, bars: number, energy?: string][]
 const patterns: Record<string, Pattern> = {
   "Песня": [
-    ["Вступление", 4], ["Куплет", 12, "Спокойно"], ["Подводка", 4, "С нарастанием"], ["Припев", 8, "Плотно"],
+    ["Вступление", 4], ["Куплет", 12, "Спокойно"], ["Предприпев", 4, "С нарастанием"], ["Припев", 8, "Плотно"],
     ["Куплет", 12], ["Припев", 8], ["Бридж", 8, "На спад"], ["Финал", 8, "На пике"], ["Кода", 4],
   ],
   "Танцевальный трек": [
@@ -65,6 +73,21 @@ const patterns: Record<string, Pattern> = {
   "Баллада": [["Куплет", 16], ["Припев", 8], ["Куплет", 16], ["Соло", 8], ["Финал", 16], ["Затухание", 4]],
   "Короткий ролик": [["Хук", 4], ["Разгон", 2], ["Дроп", 8], ["Кода", 2, "С остановкой"]],
   "Кинематографично": [["Вступление", 8, "Едва слышно"], ["Проигрыш", 16, "С нарастанием"], ["Соло", 16], ["Кода", 8, "На спад"]],
+  "Поп с постприпевом": [
+    ["Вступление", 4], ["Куплет", 8], ["Предприпев", 4, "С нарастанием"], ["Припев", 8], ["Постприпев", 4],
+    ["Куплет", 8], ["Предприпев", 4], ["Припев", 8], ["Бридж", 8], ["Финал", 8, "На пике"], ["Кода", 4],
+  ],
+  "Рок с соло": [
+    ["Инструментальное вступление", 8], ["Куплет", 16], ["Припев", 8], ["Куплет", 16],
+    ["Припев", 8], ["Соло", 8], ["Финал", 16], ["Финальный аккорд", 1],
+  ],
+  "Клубная версия": [
+    ["Инструментальное вступление", 16], ["Разгон", 8], ["Дроп", 16], ["Брейкдаун", 8],
+    ["Разгон", 8], ["Дроп", 32], ["Инструментальный финал", 16],
+  ],
+  "Рэп со сменой бита": [
+    ["Речитатив", 16], ["Хук", 8], ["Бит", 4], ["Речитатив", 16], ["Хук", 8], ["Кода", 4],
+  ],
   "Одна часть": [["Куплет", 8]],
 }
 export const templates = Object.keys(patterns)
@@ -78,15 +101,20 @@ export const examples = [
   { genre: "Инди-рок", mood: "Дерзкое", bpm: "146", instruments: "Электрогитара, Бас-гитара, Живые барабаны", voice: "Мужской", language: "Русский", theme: "Решение больше не откладывать жизнь" },
   { genre: "Неоклассика", mood: "Камерное", bpm: "78", instruments: "Пианино с фетром, Виолончель, Скрипка", voice: "Без вокала", language: "Русский", theme: "Старые семейные фотографии" },
 ]
+const exampleRoles = [
+  ["Аккорды", "Опора", "Пульс"], ["Мелодия", "Опора", "Пульс"], ["Аккорды", "Опора", "Пульс"],
+  ["Мелодия", "Опора", "Пульс", "Ответы"], ["Рифф", "Опора", "Пульс"], ["Аккорды", "Ответы", "Мелодия"],
+]
+
 export function makeSong(index = 0): Song {
   const { genre, mood, bpm, instruments, voice, language, theme } = examples[index]
   return {
-    genre, mood, bpm, voice, language, theme, blend: "", key: "", beats: 4, printTempo: true,
+    genre, mood, bpm, voice, language, theme, blend: "", key: "", beats: 4, printTempo: true, printBars: false,
     timbre: "", delivery: "", phrasing: "", vocalNotes: "", notes: "", extraExclusions: "", structure: "",
     production: [], exclusions: [],
-    band: instruments.split(", ").map(name => ({
+    band: instruments.split(", ").map((name, position) => ({
       name: Object.keys(instrumentNames).find(key => key.toLowerCase() === name.toLowerCase()) ?? name,
-      role: "",
+      role: exampleRoles[index]?.[position] ?? "",
     })),
     sections: applyPattern(templates[[0, 1, 2, 1, 0, 5][index]]),
   }
@@ -114,9 +142,10 @@ export function duetParts(sections: Section[]) {
   let index = 0
   return sections.map(s => {
     if (s.singer === "Без вокала" || ["Проигрыш", "Соло", "Пауза", "Дроп"].includes(s.kind)) return s
-    if (["Припев", "Хук", "Финал"].includes(s.kind)) return { ...s, singer: "Дуэт" }
-    if (["Куплет", "Речитатив", "Бридж", "Подводка"].includes(s.kind)) {
-      return { ...s, singer: index++ % 2 === 0 ? "Женский" : "Мужской" }
+    if (["Припев", "Постприпев", "Хук", "Финал"].includes(s.kind)) return { ...s, singer: "Дуэт" }
+    if (["Куплет", "Речитатив", "Бридж", "Предприпев"].includes(s.kind)) {
+      if (s.kind !== "Предприпев" || index === 0) index++
+      return { ...s, singer: index % 2 === 1 ? "Женский" : "Мужской" }
     }
     return s
   })
@@ -131,49 +160,84 @@ function list(items: string[]) {
   return [...unique.values()].join(", ")
 }
 
-export function renderPrompt(song: Song): Outputs {
+export type UntranslatedCue = { field: OutputKey; label: string; text: string }
+
+export function compilePrompt(song: Song) {
+  const unknown: UntranslatedCue[] = []
+  function cue(field: OutputKey, label: string, value: string, palette?: Palette) {
+    return list(value.split(/[,\n;]+/).map(piece => {
+      const result = englishCue(piece, palette)
+      if (result !== null) return result
+      unknown.push({ field, label, text: piece.trim() })
+      return ""
+    }))
+  }
+  const styleCue = (label: string, value: string, palette?: Palette) => cue("style", label, value, palette)
   const instrumental = song.voice === "Без вокала"
   const bpm = song.printTempo && parseTempo(song.bpm)
+  const blend = styleCue("Второй жанр", song.blend, styles)
+  const language = instrumental ? "" : styleCue("Язык", song.language, languages)
   const style = list([
-    phrase(styles, song.genre), song.blend.trim() && "influenced by " + phrase(styles, song.blend),
-    ...song.mood.split(",").map(token => phrase(moods, token.trim())),
-    bpm ? bpm + " BPM" : "", song.key, song.beats === 3 ? "3/4 time" : "",
-    phrase(singers, song.voice),
+    styleCue("Основной жанр", song.genre, styles), blend && "influenced by " + blend,
+    ...song.mood.split(",").map(token => styleCue("Настроение", token, moods)),
+    bpm ? bpm + " BPM" : "", styleCue("Тональность", song.key), song.beats === 3 ? "3/4 time" : "",
+    styleCue("Вокал", song.voice, singers),
     ...instrumental ? [] : [
-      phrase(languages, song.language), phrase(timbres, song.timbre), phrase(deliveries, song.delivery),
-      phrase(phrasing, song.phrasing), song.vocalNotes,
+      language && "lyrics in " + language, styleCue("Тембр", song.timbre, timbres),
+      styleCue("Манера", song.delivery, deliveries), styleCue("Фразировка", song.phrasing, phrasing),
+      styleCue("Пожелания к исполнению", song.vocalNotes),
     ],
-    ...song.band.map(({ name, role }) => phrase(instrumentNames, name) + (role ? " " + phrase(roles, role) : "")),
-    ...song.production.map(term => phrase(production, term)), song.notes,
+    ...song.band.map(({ name, role }) => {
+      const instrument = styleCue("Инструмент", name, instrumentNames)
+      return instrument && [instrument, styleCue("Роль инструмента", role, roles)].filter(Boolean).join(" ")
+    }),
+    ...song.production.map(term => styleCue("Звучание", term, production)), styleCue("Дополнения к Style", song.notes),
   ])
   const occurrence = new Map<string, number>()
-  const lyrics = song.sections.map(section => {
+  const sequence: string[] = []
+  const tags: string[] = []
+  const lyrics = song.sections.map((section, index) => {
     const { kind, singer } = section
     const silent = instrumental || singer === "Без вокала"
     const nth = (occurrence.get(kind) ?? 0) + 1
     occurrence.set(kind, nth)
     const number = song.sections.filter(s => s.kind === kind).length > 1 ? " " + nth : ""
+    const sectionCue = (raw: string, palette?: Palette) => cue("lyrics", "Секция " + (index + 1), raw, palette)
+    const solo = kind === "Соло" ? sectionCue(section.solo ?? "", instrumentNames) : ""
     const direction = list([
-      phrase(dynamics, section.energy), phrase(events, section.event),
-      instrumental ? "" : phrase(singers, singer), silent ? "" : phrase(deliveries, section.delivery),
-      section.arrangement,
+      solo && solo + " solo", ["Финал", "Кода", "Финальный аккорд", "Инструментальный финал", "Затухание"].includes(kind)
+        ? sectionCue(section.ending ?? "", endings) : "",
+      sectionCue(section.energy, dynamics), sectionCue(section.event, events),
+      instrumental ? "" : sectionCue(singer, singers), silent ? "" : sectionCue(section.delivery, deliveries),
+      silent ? "" : sectionCue(section.backing ?? "", backing),
+      ...(section.arrangementTags ?? []).map(tag => sectionCue(tag, arrangementTags)), sectionCue(section.arrangement),
     ])
-    const tag = [phrase(parts, kind) + number, section.bars + (section.bars === 1 ? " bar" : " bars"), direction]
-      .filter(Boolean).join(" | ").replace(/[[\]]/g, "")
-    return "[" + tag + "]" + (!silent && section.words.trim() ? "\n" + section.words.trim() : "")
+    const title = (sectionCue(kind, parts) || "Section") + number
+    const bars = song.printBars === false ? "" : section.bars + (section.bars === 1 ? " bar" : " bars")
+    sequence.push(title + (bars ? " (" + bars + ")" : ""))
+    const tag = [title, bars, direction].filter(Boolean).join(" | ").replace(/[[\]]/g, "")
+    const header = "[" + tag + "]"
+    tags.push(header)
+    return header + (!silent && section.words.trim() ? "\n" + section.words : "")
   }).join("\n\n")
   const exclude = list([
-    instrumental ? "vocals" : "", ...song.exclusions.map(term => phrase(excludes, term)), ...song.extraExclusions.split(/[,\n]/),
+    instrumental ? "vocals" : "", ...song.exclusions.map(term => cue("exclude", "Исключения", term, excludes)),
+    ...song.extraExclusions.split(/[,\n;]/).map(term => cue("exclude", "Свои исключения", term, excludes)),
   ])
-  const idea = buildPrompt({
-    genre: list([song.genre, song.blend]), mood: list([song.mood, song.key]), voice: song.voice, language: song.language,
-    instruments: list([...song.band.map(s => [s.name, s.role].filter(Boolean).join(" - ")), ...song.production, song.notes]),
-    structure: [song.sections.map(s => s.kind + " (" + s.bars + ")").join(", "), song.structure].filter(Boolean).join(". "),
-    theme: [song.theme, instrumental ? "" : list([song.timbre, song.delivery, song.phrasing, song.vocalNotes]),
-      exclude && "Исключить " + exclude].filter(Boolean).join(". "),
-    bpm: bpm ? String(bpm) : "",
-  })
-  return { style, lyrics, exclude, idea }
+  const theme = cue("idea", "Тема", song.theme)
+  const idea = [
+    style, theme && "Theme: " + theme, "Form: " + sequence.join(" / "),
+    cue("idea", "Структура", song.structure), exclude && "Avoid: " + exclude,
+  ].filter(Boolean).map(text => /[.!?]$/.test(text) ? text : text + ".").join(" ")
+  return { output: { style, lyrics, exclude, idea }, untranslated: unknown, tags }
+}
+
+export function renderPrompt(song: Song): Outputs {
+  return compilePrompt(song).output
+}
+
+export function untranslated(song: Song) {
+  return compilePrompt(song).untranslated
 }
 
 export function finalText(generated: Outputs, edits: Draft["edits"]): Outputs {
@@ -184,7 +248,7 @@ export function finalText(generated: Outputs, edits: Draft["edits"]): Outputs {
 }
 
 export function textFile(output: Outputs) {
-  return (Object.keys(outputNames) as OutputKey[]).map(key => outputNames[key] + "\n" + output[key]).join("\n\n")
+  return (["style", "lyrics", "exclude"] as const).map(key => outputNames[key] + "\n" + output[key]).join("\n\n")
 }
 
 export function checks(song: Song, output: Outputs) {

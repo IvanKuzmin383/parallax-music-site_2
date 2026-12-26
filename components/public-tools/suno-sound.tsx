@@ -4,6 +4,7 @@ import { useState } from "react"
 import { Plus, X } from "lucide-react"
 import { maxInstruments, type Song } from "@/lib/public-tools/prompt-arrangement"
 import { recommendations } from "@/lib/public-tools/prompt-guide"
+import { suggestSound } from "@/lib/public-tools/suno-suggestions"
 import {
   deliveries, excludes, instruments, languages, moods, phrasing, production, roles, singers, styles as genres, timbres,
 } from "@/lib/public-tools/prompt-palette"
@@ -47,20 +48,44 @@ function Chips({ options, values, onToggle, full }: {
 
 const keys = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"].flatMap(note => [note + " minor", note + " major"])
 const genresList = Object.keys(genres)
+function SoundSuggestion({ song, update }: SongEditor) {
+  const suggestion = suggestSound(song)
+  if (!suggestion) return null
+  const { genres, patch } = suggestion
+  const applied = song.bpm === patch.bpm &&
+    (!patch.timbre || (song.timbre === patch.timbre && song.delivery === patch.delivery)) &&
+    patch.band.length === song.band.length && patch.band.every((part, i) => part.name === song.band[i].name)
+  return <details className={styles.details}>
+    <summary>Подобрать звучание · {patch.bpm} BPM</summary>
+    <div className="pm-stack">
+      <p>Вариант для «{genres}» · {patch.bpm} BPM</p>
+      <p>{patch.band.map(part => part.name).join(", ")}</p>
+      {patch.timbre && <p>Тембр «{patch.timbre}», манера «{patch.delivery}»</p>}
+      <p className="pm-note">{patch.timbre
+        ? "Заменит темп, состав инструментов, тембр и манеру вокала."
+        : "Заменит темп и состав инструментов. Вокал останется выключенным."} Структура и слова сохранятся.</p>
+      <button type="button" className="pm-btn" disabled={applied} onClick={() => update(patch)}>
+        {applied ? "Звучание применено" : "Применить звучание"}
+      </button>
+    </div>
+  </details>
+}
+
 export function Setup({ song, update }: SongEditor) {
   const moodsList = song.mood.split(",").map(s => s.trim()).filter(Boolean)
   const bpm = parseTempo(song.bpm)
   return <div className="pm-stack">
     <div className={styles.pair}>
-      <Suggest label="Основной жанр" options={genresList} id="suno-main" value={song.genre} set={genre => update({ genre })} placeholder="Выберите или впишите" />
-      <Suggest label="Второй жанр" options={genresList.filter(g => g !== song.genre)} id="suno-alt" value={song.blend} set={blend => update({ blend })} placeholder="По желанию" />
+      <Suggest label="Основной жанр" options={genresList} id="suno-main" value={song.genre} set={genre => update({ genre })} placeholder="Например, indie pop" />
+      <Suggest label="Второй жанр" options={genresList.filter(g => g !== song.genre)} id="suno-alt" value={song.blend} set={blend => update({ blend })} placeholder="Например, synthwave" />
     </div>
     <details className={styles.details}>
       <summary>Все жанры · {genresList.length}</summary>
       <Chips options={genresList} values={[song.genre]} onToggle={genre => update({ genre })} />
     </details>
+    <SoundSuggestion song={song} update={update} />
     <label className="pm-field">Настроение
-      <input maxLength={120} value={song.mood} onChange={e => update({ mood: e.target.value })} placeholder="Через запятую" />
+      <input maxLength={120} value={song.mood} onChange={e => update({ mood: e.target.value })} placeholder="Например, intimate, dreamy" />
     </label>
     <Chips options={Object.keys(moods)} values={moodsList} onToggle={item => update({ mood: toggle(moodsList, item).join(", ") })}
       full={song.mood.length + 20 > 120} />
@@ -84,9 +109,9 @@ export function Setup({ song, update }: SongEditor) {
       </label>
     </div>
     <label className="pm-field">Тема и детали для студии Parallax
-      <textarea rows={2} maxLength={480} value={song.theme} onChange={e => update({ theme: e.target.value })} />
+      <textarea rows={2} maxLength={480} value={song.theme} onChange={e => update({ theme: e.target.value })} placeholder="Например, a train ride home at sunrise" />
     </label>
-    <p className="pm-note">Для готовых настроек формируем английские подсказки. Свои формулировки и строки песни можно вводить на любом языке.</p>
+    <p className="pm-note">Тема попадёт только в идею для студии Parallax. Для Suno выберите параметры из списка или введите свои на английском. Знакомые музыкальные фразы переведём, остальные отметим для уточнения. Слова песни останутся на вашем языке.</p>
   </div>
 }
 
@@ -96,7 +121,7 @@ export function Voices({ song, update }: SongEditor) {
     <Chips options={Object.keys(singers)} values={[song.voice]} onToggle={voice => update({ voice })} />
     {song.voice === "Без вокала" ? <p className="pm-note">Промпт будет инструментальным. Строки песни останутся в конструкторе на случай, если вы вернёте вокал.</p> : <>
       <div className={styles.pair}>
-        <Suggest label="Язык" id="suno-language" options={Object.keys(languages)} value={song.language} set={language => update({ language })} />
+        <Suggest label="Язык песни" id="suno-language" options={Object.keys(languages)} value={song.language} set={language => update({ language })} placeholder="Например, Russian" />
         <Choice label="Тембр" options={Object.keys(timbres)} value={song.timbre} set={timbre => update({ timbre })} empty="Не задавать" />
       </div>
       <Choice label="Манера" options={Object.keys(deliveries)} value={song.delivery} set={delivery => update({ delivery })} empty="Не задавать" />
@@ -104,7 +129,7 @@ export function Voices({ song, update }: SongEditor) {
       <label className="pm-field">Пожелания к исполнению
         <textarea value={song.vocalNotes} maxLength={240} rows={2} onChange={e => update({ vocalNotes: e.target.value })} placeholder="Например, sing in unison on the final line" />
       </label>
-      <p className="pm-note">Для разных голосов и манеры исполнения откройте «Части» и настройте каждую партию отдельно. {song.voice === "Дуэт" && "В дуэте там же можно распределить партии автоматически."}</p>
+      <p className="pm-note">Выберите куплет или припев на шкале песни, чтобы настроить голос и подачу этой партии. {song.voice === "Дуэт" && "В дуэте можно распределить партии автоматически."}</p>
       <button type="button" className="pm-btn" onClick={() => update({
         exclusions: [...new Set([...song.exclusions, "Импровизации", "Гул голосом", "Бэк-вокал"])],
       })}>Добавить в Exclude лишние голоса, гул и импровизации</button>
@@ -150,14 +175,14 @@ export function Band({ song, update }: SongEditor) {
       if (canAdd) { choose(custom.trim()); setCustom("") }
     }}>
       <label className="pm-field">Свой инструмент
-        <input maxLength={120} value={custom} onChange={e => setCustom(e.target.value)} placeholder="Название или описание" />
+        <input maxLength={120} value={custom} onChange={e => setCustom(e.target.value)} placeholder="Например, muted trumpet" />
       </label>
       <button disabled={!canAdd} type="submit" className="pm-btn"><Plus size={16} aria-hidden /> Добавить</button>
     </form>
     <h3>Ритм, пространство и фактура</h3>
     <Chips options={Object.keys(production)} values={song.production} onToggle={item => update({ production: toggle(song.production, item) })} />
     <label className="pm-field">Дополнения к Style
-      <textarea rows={2} maxLength={360} value={song.notes} onChange={e => update({ notes: e.target.value })} />
+      <textarea rows={2} maxLength={360} value={song.notes} onChange={e => update({ notes: e.target.value })} placeholder="Например, dry drums, warm tape saturation" />
     </label>
   </div>
 }
@@ -167,7 +192,7 @@ export function Exclusions({ song, update }: SongEditor) {
     <h3>Что убрать из звучания</h3>
     <Chips options={Object.keys(excludes)} values={song.exclusions} onToggle={item => update({ exclusions: toggle(song.exclusions, item) })} />
     <label className="pm-field">Свои исключения
-      <textarea rows={3} maxLength={480} value={song.extraExclusions} placeholder="Перечислите через запятую" onChange={e => update({ extraExclusions: e.target.value })} />
+      <textarea rows={3} maxLength={480} value={song.extraExclusions} placeholder="Например, crowd noise, vocal ad-libs" onChange={e => update({ extraExclusions: e.target.value })} />
     </label>
     <p className="pm-note">Эти подсказки попадут в Exclude. Проверьте, чтобы один и тот же инструмент не был одновременно в составе и в исключениях.</p>
     <button className="pm-btn" type="button" disabled={!song.exclusions.length && !song.extraExclusions}

@@ -1,4 +1,4 @@
-// Labels belong to the editor. Free-form terms pass through unchanged.
+// Editor labels are independent of the English musical directions.
 export type Palette = Record<string, string>
 export function phrase(palette: Palette, key: string) {
   return Object.hasOwn(palette, key) ? palette[key] : key.trim()
@@ -105,17 +105,40 @@ export const excludes: Palette = {
   "Длинное вступление": "long intro", "Резкий обрыв": "abrupt ending", "Смена темпа": "tempo changes",
 }
 export const parts: Palette = {
-  "Вступление": "Intro", "Куплет": "Verse", "Подводка": "Pre-Chorus", "Припев": "Chorus",
-  "После припева": "Post-Chorus", "Хук": "Hook", "Бридж": "Bridge", "Соло": "Solo", "Пауза": "Break",
+  "Вступление": "Intro", "Куплет": "Verse", "Предприпев": "Pre-Chorus", "Припев": "Chorus",
+  "Постприпев": "Post-Chorus", "Хук": "Hook", "Бридж": "Bridge", "Соло": "Solo", "Пауза": "Break",
   "Интерлюдия": "Interlude", "Разгон": "Build", "Дроп": "Drop", "Кода": "Outro", "Финал": "Final Chorus",
+  "Брейкдаун": "Breakdown", "Бит": "Beat Switch", "Финальный аккорд": "End",
+  "Инструментальное вступление": "Instrumental Intro", "Инструментальный финал": "Instrumental Outro",
   "Речитатив": "Rap Verse", "Проигрыш": "Instrumental", "Затухание": "Fade Out",
 }
 export const dynamics: Palette = {
   "Едва слышно": "hushed", "Спокойно": "restrained", "С нарастанием": "crescendo", "Плотно": "full arrangement",
   "На пике": "peak intensity", "На спад": "decrescendo", "С остановкой": "hard stop",
 }
+export const endings: Palette = {
+  "Последний аккорд": "sustain the last chord", "Стоп всей группы": "full band stop",
+  "Хвост реверберации": "let the reverb tail decay",
+  "Постепенное затухание": "slow fade to silence", "Повтор мотива": "reprise the opening motif",
+}
 export const events: Palette = {
   "Шум города": "street ambience", "Пластинка": "vinyl crackle", "Волны": "ocean waves",
   "Дождь": "rainfall", "Гром": "thunder", "Шаги": "footsteps", "Аплодисменты": "applause",
   "Обратная тарелка": "reverse cymbal", "Телефон": "phone ringing", "Пульс": "heartbeat", "Тишина": "silence",
+}
+export const arrangementTags: Palette = {
+  "Без барабанов": "drums drop out", "Только бас": "bass alone", "Бас": "bass enters",
+  "Барабаны": "drums enter", "Бочка в четверть": "four-on-the-floor kick", "Сбивка": "drum fill",
+  "Рифф": "guitar riff", "Соло": "instrumental solo", "Струнные": "strings swell",
+  "Пианино": "piano chords", "Арпеджио": "rolling arpeggio", "Приглушённая гитара": "palm-muted guitar",
+  "Синтезатор": "synth lead", "Нарастание": "gradual build", "Без баса": "bass drops out",
+  "Половинный темп": "half-time feel", "Смена ритма": "beat switch", "Пауза перед входом": "brief rest before the downbeat",
+  "Резкий переход": "hard cut", "Плавный переход": "seamless transition", "Фильтр открывается": "opening low-pass filter",
+  "Полный состав": "full band", "Разреженно": "sparse arrangement", "Затухание": "fade out",
+}
+export const backing: Palette = {
+  "Без бэков": "no backing vocals", "Даблы": "double-tracked lead", "Гармонии": "layered vocal harmonies",
+  "Ответ хора": "choir answers the lead", "В унисон": "unison vocals", "Октава выше": "upper octave double",
+  "Октава ниже": "lower octave double", "Эхо последних слов": "backing voices echo the last words",
+  "Вопрос и ответ": "call and response vocals", "Подпевки": "soft backing vocals", "Импровизации": "vocal ad-libs",
 }

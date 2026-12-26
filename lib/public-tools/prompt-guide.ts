@@ -63,7 +63,7 @@ export function promptGuide(song: Song, output: Outputs) {
     if (terms.some(term => term.includes("whisper") || term.includes("breathy"))) tips.push("Для тихой подачи сократите фразы. Оставьте паузы между строками и уберите скопления согласных.")
     if (terms.some(term => term.includes("legato") || term.includes("sustain"))) tips.push("Проверьте окончания длинных нот. Гласную на ударном слоге легче тянуть, чем цепочку согласных.")
     if (!tips.length) tips.push("Запишите по одной фразе на строку. Проговорите куплеты вслух и сопоставьте число ударений в одинаковых местах.")
-    if (!lines.length) tips.push("Во вкладке «Части» введите свои слова для каждого куплета. Дублируйте припев вместе с текстом.")
+    if (!lines.length) tips.push("Выберите куплет в структуре песни и введите свои слова. Дублируйте припев вместе с текстом.")
   }
   return { core, wishes, tips }
 }
