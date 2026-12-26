@@ -177,7 +177,11 @@ def main():
             decision = "Отложено: подтверждена форма интереса, проверить выдачу документа"
         google_note = GOOGLE_MAP_NOTES.get(key, "") if google_serp else ""
         yandex_note = YANDEX_MAP_NOTES.get(key, "") if yandex_serp else ""
-        map_rows.append([key, url(key), p["proposed_path"], p["intent"], decision, p["primary_keyword"], p["evidence_urls"], "Архивный URL — исходная гипотеза", google_note, yandex_note])
+        note = (
+            "Личный плейлист и публичный выпуск, карточка артиста, исправление ошибок. Ссылка из FAQ /distribution"
+            if key == "YAM" else "Архивный URL — исходная гипотеза"
+        )
+        map_rows.append([key, url(key), p["proposed_path"], p["intent"], decision, p["primary_keyword"], p["evidence_urls"], note, google_note, yandex_note])
         coverage = [(engine, len(terms.intersection(cluster_terms[key]))) for engine, terms in (("Google", google_terms), ("Яндекс", yandex_terms))]
         serp_status = ", ".join(f"{engine} — {count}" for engine, count in coverage if count) or "Ожидает контролируемой проверки"
         cluster_rows.append([key, url(key), p["intent"], len(cluster_terms[key]), decision, serp_status])
