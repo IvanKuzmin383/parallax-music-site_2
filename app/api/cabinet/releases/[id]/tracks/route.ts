@@ -11,8 +11,7 @@ import { validateWavFormatFromFilePath } from "@/lib/node-wav-validation"
 import { createTrack, getAudioDir, getTracksByReleaseId } from "@/lib/tracks"
 import { GENRES } from "@/lib/track-constants"
 import { getReleaseById, isReleaseEditableStatus } from "@/lib/releases"
-
-const MAX_AUDIO_SIZE = 80 * 1024 * 1024
+import { MAX_RELEASE_WAV_MIB, RELEASE_WAV_LIMIT_BYTES } from "@/lib/cabinet-wav-upload-limits"
 
 export async function POST(
   request: NextRequest,
@@ -41,7 +40,7 @@ export async function POST(
     const multipart = await parseMultipartRequestStream(request, {
       maxFiles: 1,
       maxFields: 5,
-      maxFileSizeBytes: MAX_AUDIO_SIZE,
+      maxFileSizeBytes: RELEASE_WAV_LIMIT_BYTES,
       maxFieldSizeBytes: 16 * 1024,
     })
 
@@ -50,8 +49,8 @@ export async function POST(
       if (!audio || audio.size === 0) {
         return NextResponse.json({ error: "Аудиофайл обязателен" }, { status: 400 })
       }
-      if (audio.size > MAX_AUDIO_SIZE) {
-        return NextResponse.json({ error: "Размер аудиофайла не должен превышать 80 MB" }, { status: 400 })
+      if (audio.size >= RELEASE_WAV_LIMIT_BYTES) {
+        return NextResponse.json({ error: `Размер файла должен быть меньше ${MAX_RELEASE_WAV_MIB} МиБ` }, { status: 400 })
       }
 
       const wavError = await validateWavFormatFromFilePath(audio.tempFilePath)

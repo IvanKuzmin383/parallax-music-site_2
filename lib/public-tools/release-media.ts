@@ -5,15 +5,13 @@ import {
   isLikelyWavFile,
   validateCoverFileClient,
 } from "@/lib/cabinet-upload-client"
-import { MAX_CABINET_WAV_BYTES } from "@/lib/cabinet-wav-upload-limits"
+import { MAX_CABINET_WAV_BYTES, MAX_CABINET_WAV_MB, MAX_RELEASE_WAV_MIB, RELEASE_WAV_LIMIT_BYTES } from "@/lib/cabinet-wav-upload-limits"
 import { encodeWav } from "@/lib/tools-slowed-reverb-dsp"
 import { parseWavFmtChunk } from "@/lib/wav-parse-stereo"
 import { validateWavFormat } from "@/lib/wav-validation"
 import { checkDuration } from "./audio-editor-duration"
 
 const rate = 44100
-// Прямое ограничение в ReleaseUploadWizard, до загрузки частями.
-const uploadLimit = 80 * 1024 * 1024
 
 function baseName(file: File) {
   return file.name.replace(/\.[^.]+$/, "") || "release"
@@ -23,7 +21,7 @@ function checkWav(file: File, bytes: Uint8Array) {
   const formatError = validateWavFormat(bytes)
   if (formatError) return formatError
   if (!isLikelyWavFile(file)) return "У WAV неверное расширение. Сохраните копию с расширением .wav."
-  if (file.size > uploadLimit) return "Файл больше 80 МиБ. Попробуйте 16 бит или сократите запись."
+  if (file.size >= RELEASE_WAV_LIMIT_BYTES) return `Для выпуска нужен файл меньше ${MAX_RELEASE_WAV_MIB} МиБ. Попробуйте 16 бит или сократите запись.`
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length)
   const end = view.getUint32(4, true) + 8
   if (end > file.size) return "WAV обрывается до конца записи. Проверьте исходный файл."
@@ -84,7 +82,7 @@ export function measureReleaseAudio(buffer: AudioBuffer) {
 }
 
 export async function inspectReleaseAudio(file: File) {
-  if (!file.size || file.size > MAX_CABINET_WAV_BYTES) throw new Error("Выберите непустой аудиофайл до 120 МиБ.")
+  if (!file.size || file.size > MAX_CABINET_WAV_BYTES) throw new Error(`Выберите непустой аудиофайл до ${MAX_CABINET_WAV_MB} МиБ.`)
   if (!isLikelyWavFile(file)) await checkDuration(file, 12)
   const data = await file.arrayBuffer()
   const bytes = new Uint8Array(data)
@@ -105,8 +103,8 @@ export type CheckedAudio = Awaited<ReturnType<typeof inspectReleaseAudio>>
 
 export async function exportReleaseWav(input: CheckedAudio, bits: 16 | 24) {
   let { buffer } = input
-  if (44 + buffer.length * 2 * bits / 8 > uploadLimit) {
-    throw new Error(bits === 24 ? "Результат больше 80 МиБ. Попробуйте 16 бит." : "Результат больше 80 МиБ. Сократите запись.")
+  if (44 + buffer.length * 2 * bits / 8 >= RELEASE_WAV_LIMIT_BYTES) {
+    throw new Error(`Для выпуска нужен файл меньше ${MAX_RELEASE_WAV_MIB} МиБ. ${bits === 24 ? "Попробуйте 16 бит." : "Сократите запись."}`)
   }
   if (buffer.numberOfChannels !== 2) {
     const context = new OfflineAudioContext(2, buffer.length, rate)

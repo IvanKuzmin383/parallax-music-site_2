@@ -1,5 +1,5 @@
 import { HERO_BACKGROUND } from "@/lib/hero-background"
-import { MAX_CABINET_WAV_MB } from "@/lib/cabinet-wav-upload-limits"
+import { MAX_RELEASE_WAV_MIB } from "@/lib/cabinet-wav-upload-limits"
 import type { Metadata } from "next"
 import Image from "next/image"
 import Link from "next/link"
@@ -202,7 +202,7 @@ export default function DistributionPage() {
           <h2 className={headingClass}>Как выпустить первый трек на стриминговых площадках</h2>
           <ol id="requirements" className="my-8 scroll-mt-24 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {[
-              { title: "Подготовьте файлы", description: `Стерео WAV PCM, 44,1 кГц, 16 или 24 бита, до ${MAX_CABINET_WAV_MB} МБ на трек. Обложка JPEG или PNG, ровно 3000 × 3000 пикселей, до 20 МБ.` },
+              { title: "Подготовьте файлы", description: `Стерео WAV PCM, 44,1 кГц, 16 или 24 бита, меньше ${MAX_RELEASE_WAV_MIB} МиБ на трек. Обложка JPEG или PNG, ровно 3000 × 3000 пикселей, до 20 МиБ.` },
               { title: "Выберите тариф", description: "Создайте кабинет и подтвердите профиль. Оплатите нужное количество треков по Fix или оформите подписку." },
               { title: "Заполните заявку", description: "Загрузите треки и обложку. Укажите исполнителей, авторов и дату выхода. Отправьте релиз на модерацию." },
               { title: "Проверьте статус", description: "Откройте релиз в разделе «Дистрибуция». Если нужны правки, прочитайте комментарий модератора, откройте релиз, исправьте данные и отправьте заявку повторно." },

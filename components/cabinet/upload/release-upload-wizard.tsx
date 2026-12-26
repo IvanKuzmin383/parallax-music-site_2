@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
+import { MAX_RELEASE_WAV_MIB, RELEASE_WAV_LIMIT_BYTES } from "@/lib/cabinet-wav-upload-limits"
 import Link from "next/link"
 import Image from "next/image"
 import { format, startOfMonth } from "date-fns"
@@ -817,8 +818,8 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
     }
 
     for (const file of wavFiles) {
-      if (file.size > 80 * 1024 * 1024) {
-        toast.error(`"${file.name}": размер не должен превышать 80 MB`)
+      if (file.size >= RELEASE_WAV_LIMIT_BYTES) {
+        toast.error(`"${file.name}": размер файла должен быть меньше ${MAX_RELEASE_WAV_MIB} МиБ`)
         return
       }
     }
@@ -2195,7 +2196,7 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
       {step === 2 ? (
         <div className="space-y-4" data-wizard-field={wizardFieldId("release-tracks")}>
           <p className="text-sm text-muted-foreground">
-            Формат файла: *.wav · Частота дискретизации: 44 100 Гц · Стерео · до 80 MB
+            Формат файла: *.wav · Частота дискретизации: 44 100 Гц · Стерео · меньше {MAX_RELEASE_WAV_MIB} МиБ
             {kind === "album" ? " · можно выбрать или перетащить несколько файлов" : ""}
           </p>
           <div

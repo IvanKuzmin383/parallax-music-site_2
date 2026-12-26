@@ -5,6 +5,7 @@ import { useEffect, useState } from "react"
 import { format } from "date-fns"
 import { ImagePlus, Music2 } from "lucide-react"
 import { clearArtistName, readArtistName } from "@/lib/public-tools/artist-handoff"
+import { MAX_CABINET_WAV_MB, MAX_RELEASE_WAV_MIB } from "@/lib/cabinet-wav-upload-limits"
 import { CopyButton } from "./controls"
 import { TrackAiLabelingFields } from "@/components/cabinet/upload/track-ai-labeling-fields"
 import { TrackMetadataFields, type TrackDraftPatch } from "@/components/cabinet/upload/track-metadata-fields"
@@ -93,7 +94,7 @@ function Picker({ audio, busy, value, onPick }: {
       <Icon aria-hidden="true" size={26} />
       <strong>{value ? "Заменить " : "Выбрать "}{name}</strong>
       <span className="pm-note break-all">{value ? value.name + " · " + size(value) :
-        audio ? "До 120 МиБ. WAV или MP3, M4A, FLAC до 12 минут" : "JPEG, PNG или WebP до 40 МиБ"}</span>
+        audio ? `Для обработки - до ${MAX_CABINET_WAV_MB} МиБ. Для MP3, M4A и FLAC есть ограничение по длительности - 12 минут` : "JPEG, PNG или WebP до 40 МиБ"}</span>
       <input type="file" className="sr-only" aria-label={"Выбрать " + name}
         accept={audio ? ".wav,.mp3,.m4a,.flac,audio/*" : ".jpg,.jpeg,.png,.webp"} disabled={busy}
         onChange={(e) => {
@@ -253,7 +254,7 @@ export default function ReleaseCheck() {
     <div className="pm-grid">
       <section id="wav" className="pm-stack pm-box scroll-mt-24">
         <h2>Проверить трек</h2>
-        <p className="pm-note">Для выпуска нужен WAV PCM, 44 100 Гц, 16 или 24 бита, от двух каналов, до 80 МиБ.</p>
+        <p className="pm-note">Для выпуска нужен WAV PCM, 44 100 Гц, 16 или 24 бита, от двух каналов. Размер трека должен быть меньше {MAX_RELEASE_WAV_MIB} МиБ.</p>
         <Picker audio busy={audio.busy} value={audio.input?.file} onPick={(file) => {
           setDuplicate(false)
           void audio.pick(file)
