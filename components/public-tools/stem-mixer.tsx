@@ -197,7 +197,7 @@ export default function StemMixer() {
               {player.playing ? <Pause size={18} aria-hidden /> : <Play size={18} aria-hidden />}
               {player.playing ? "Пауза" : "Слушать"}
             </button>
-            <button type="button" className="pm-btn" aria-label="В начало" title="В начало" onClick={() => player.seek(0)}>
+            <button type="button" className="pm-btn pm-icon" aria-label="В начало" title="В начало" onClick={() => player.seek(0)}>
               <SkipBack size={16} aria-hidden />
             </button>
             <span className={css.time}>{timecode(player.position)} / {timecode(player.duration)}</span>
@@ -246,9 +246,9 @@ export default function StemMixer() {
         <div className={css.head}>
           <p className="pm-note">Нажмите на имя для настройки. M выключает звук, S оставляет соло.</p>
           <div className="pm-actions">
-            <button type="button" className="pm-btn" disabled={!history.undo.length} aria-label="Отменить правку" title="Отменить правку"
+            <button type="button" className="pm-btn pm-icon" disabled={!history.undo.length} aria-label="Отменить правку" title="Отменить правку"
               onClick={() => { setDownload(undefined); dispatch({ type: "undo" }) }}><Undo2 size={17} aria-hidden /></button>
-            <button type="button" className="pm-btn" disabled={!history.redo.length} aria-label="Вернуть правку" title="Вернуть правку"
+            <button type="button" className="pm-btn pm-icon" disabled={!history.redo.length} aria-label="Вернуть правку" title="Вернуть правку"
               onClick={() => { setDownload(undefined); dispatch({ type: "redo" }) }}><Redo2 size={17} aria-hidden /></button>
             <button type="button" className="pm-btn" onClick={() => { change(autoBalance(tracks)); player.setProcessed(true) }}>
               <WandSparkles size={16} aria-hidden />Автобаланс

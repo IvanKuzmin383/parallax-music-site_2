@@ -137,7 +137,7 @@ export default function SunoPrompts() {
             {outputNames[id]}{edits[id] && <span aria-label="Изменено вручную"> *</span>}
           </button>)}
         </div>
-        <textarea value={output[tab]} maxLength={200000} aria-label={"Текст " + outputNames[tab]} rows={tab === "lyrics" ? 11 : 6}
+        <textarea value={output[tab]} maxLength={200000} aria-label={"Текст " + outputNames[tab]} rows={tab === "lyrics" ? 8 : 4}
           onChange={e => edit(e.target.value)} placeholder={tab === "exclude" ? "Выберите исключения или введите их здесь" : "Введите свой текст"} />
         {manual && <div className={styles.editPart}>
           <p className="pm-note">Это поле изменено вручную и больше не обновляется автоматически.</p>

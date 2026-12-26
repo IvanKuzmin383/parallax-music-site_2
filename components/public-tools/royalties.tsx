@@ -63,7 +63,7 @@ export default function Royalties() {
         <label className="pm-field" style={{ width: "5.5rem" }}>Доля, %
           <input inputMode="decimal" value={member.share} onChange={(e) => updateMember(i, { share: e.target.value })} />
         </label>
-        {members.length > 1 && <button className="pm-btn" type="button" aria-label={"Удалить участника " + (i + 1)}
+        {members.length > 1 && <button className="pm-btn pm-icon" type="button" aria-label={"Удалить участника " + (i + 1)}
           onClick={() => setMembers(members.filter((_, n) => n !== i))}>×</button>}
       </div>)}
       <button type="button" className="pm-btn" disabled={members.length >= 20} onClick={() => setMembers([...members, { name: "", share: "" }])}>Добавить участника</button>

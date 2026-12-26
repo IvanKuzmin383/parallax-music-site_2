@@ -82,7 +82,7 @@ function PitchEditor({ audio, url, file }: AudioSource) {
     <div className="pm-stack">
       <div className="pm-box pm-stack">
         <label className="pm-field">
-          <span>Сдвиг в полутонах <strong className="text-xl tabular-nums">{label}</strong></span>
+          <span>Сдвиг в полутонах <strong className="text-base tabular-nums">{label}</strong></span>
           <input type="range" min="-12" max="12" step="1" value={steps} disabled={busy}
             onChange={(e) => adjust(e.target.valueAsNumber)} />
         </label>

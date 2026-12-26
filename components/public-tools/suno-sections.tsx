@@ -122,10 +122,10 @@ export function Sequence({ song, update, selected, select }: SequenceProps) {
     </div>
     <p className="pm-note">Перетащите часть или выберите её и используйте стрелки. Вверх и вниз меняют порядок, влево и вправо меняют длину. Время рассчитано по темпу и размеру.</p>
     <div className="pm-actions">
-      <button className="pm-btn" type="button" aria-label="Сдвинуть вверх" onClick={() => move(index, index - 1)} disabled={!index}><ArrowUp size={17} /></button>
-      <button className="pm-btn" type="button" aria-label="Сдвинуть вниз" onClick={() => move(index, index + 1)} disabled={index === sections.length - 1}><ArrowDown size={17} /></button>
+      <button className="pm-btn pm-icon" type="button" aria-label="Сдвинуть вверх" onClick={() => move(index, index - 1)} disabled={!index}><ArrowUp size={17} /></button>
+      <button className="pm-btn pm-icon" type="button" aria-label="Сдвинуть вниз" onClick={() => move(index, index + 1)} disabled={index === sections.length - 1}><ArrowDown size={17} /></button>
       <button className="pm-btn" type="button" onClick={() => add(true)} disabled={full}><CopyPlus aria-hidden size={16} /> Дублировать</button>
-      <button className="pm-btn" type="button" aria-label="Удалить часть" onClick={remove} disabled={sections.length === 1}><Trash2 size={17} /></button>
+      <button className="pm-btn pm-icon" type="button" aria-label="Удалить часть" onClick={remove} disabled={sections.length === 1}><Trash2 size={17} /></button>
     </div>
     <div className={styles.editPart}>
       <h3>{index + 1}. {active.kind}</h3>
@@ -136,9 +136,9 @@ export function Sequence({ song, update, selected, select }: SequenceProps) {
       <div>
         <label className="pm-field" htmlFor="suno-bars">Длина в тактах · {active.bars}</label>
         <div className={styles.duration}>
-          <button type="button" className="pm-btn" disabled={active.bars === 1} aria-label="Убрать такт" onClick={() => length(active, -1)}><Minus size={16} /></button>
+          <button type="button" className="pm-btn pm-icon" disabled={active.bars === 1} aria-label="Убрать такт" onClick={() => length(active, -1)}><Minus size={16} /></button>
           <input id="suno-bars" type="range" min={1} max={64} value={active.bars} onChange={e => change({ bars: Number(e.target.value) })} />
-          <button type="button" className="pm-btn" disabled={active.bars === 64} aria-label="Добавить такт" onClick={() => length(active, 1)}><Plus size={16} /></button>
+          <button type="button" className="pm-btn pm-icon" disabled={active.bars === 64} aria-label="Добавить такт" onClick={() => length(active, 1)}><Plus size={16} /></button>
         </div>
       </div>
       {hasVoice && <div className={styles.pair}>

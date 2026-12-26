@@ -189,14 +189,14 @@ export default function AiMusicVideo() {
         <input className="w-full" type="range" min={0} max={length} step="0.01" value={cursor} disabled={busy}
           aria-label="Позиция в клипе" onChange={e => setCursor(Number(e.target.value))} />
         <div className="flex items-center gap-2">
-          <button type="button" className="pm-btn" aria-label="Предыдущая сцена" disabled={busy || current <= 0}
+          <button type="button" className="pm-btn pm-icon" aria-label="Предыдущая сцена" disabled={busy || current <= 0}
             onClick={() => setCursor(scenes[current - 1].start + 0.3)}>‹</button>
           <select className="min-w-0 flex-1" aria-label="Заменить текущую сцену" value={edits[current] ?? -1}
             disabled={busy} onChange={e => setEdits({ ...edits, [current]: Number(e.target.value) })}>
             <option value="-1">ИИ • {worlds[automatic[current].visual]}</option>
             {worlds.map((world, i) => <option key={i} value={i}>{world}</option>)}
           </select>
-          <button type="button" className="pm-btn" aria-label="Следующая сцена" disabled={busy || current + 1 === scenes.length}
+          <button type="button" className="pm-btn pm-icon" aria-label="Следующая сцена" disabled={busy || current + 1 === scenes.length}
             onClick={() => setCursor(scenes[current + 1].start + 0.3)}>›</button>
         </div>
         {Object.values(edits).some(edit => edit >= 0) && <p className="pm-note">Если поменять фрагмент или темп смены сцен, нейросеть соберёт монтаж заново.</p>}

@@ -42,7 +42,7 @@ export function Console({ track, master, player, update, adjust, remove, resetMa
     <section className="pm-box pm-stack" aria-label="Обработка дорожки">
       <div className={css.head}>
         <div className={css.truncate}><small>Дорожка</small><h2 title={track.name}>{track.name}</h2></div>
-        <button className="pm-btn" type="button" aria-label="Удалить дорожку" title="Удалить дорожку" onClick={remove}>
+        <button className="pm-btn pm-icon" type="button" aria-label="Удалить дорожку" title="Удалить дорожку" onClick={remove}>
           <Trash2 size={17} aria-hidden />
         </button>
       </div>

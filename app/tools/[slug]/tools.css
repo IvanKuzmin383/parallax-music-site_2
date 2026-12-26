@@ -1,7 +1,17 @@
 .pm-tools-page {
-  width: min(89%, 76rem);
+  /* Site UI scale: Button default/sm, Input, SelectTrigger and text-sm. */
+  --pm-control: calc(var(--spacing, .25rem) * 9);
+  --pm-small-control: calc(var(--spacing, .25rem) * 8);
+  --pm-text: var(--text-sm, .875rem);
+  --pm-field-text: var(--pm-text);
+  --pm-caption: var(--text-xs, .75rem);
+  --pm-label: .8125rem;
+  --pm-gap: .75rem;
+  --pm-inset: clamp(.875rem, 1.25vw, 1rem);
+  --pm-radius: var(--radius-md, calc(var(--radius) - 2px));
+  width: min(89%, 72rem);
   margin-inline: auto;
-  padding: clamp(6rem, 9vw, 8rem) 0 6rem;
+  padding: clamp(5rem, 7vw, 6rem) 0 4rem;
   color: var(--home-ink, white);
 }
 
@@ -12,33 +22,33 @@
   flex-wrap: wrap;
   gap: 0 .75rem;
 }
-.pm-tool-nav span { font-size: .85rem; font-weight: 600; color: #ff8296; }
+.pm-tool-nav span { font-size: var(--pm-label); font-weight: 600; color: #ff8296; }
 .pm-back, .pm-more a {
   display: inline-flex;
   align-items: center;
   gap: .55rem;
-  min-height: 2.75rem;
-  font-size: .94rem;
-  font-weight: 550;
+  min-height: var(--pm-control);
+  font-size: var(--pm-text);
+  font-weight: 500;
 }
 
 .pm-back, .pm-tools-page header p, .pm-more p, .pm-workbench .pm-note {
   color: var(--home-muted, #c3bfcb);
-  line-height: 1.6;
+  line-height: 1.5;
 }
 
-.pm-tools-page header { margin: 1.2rem 0 2.1rem; }
+.pm-tools-page header { margin: .75rem 0 1.5rem; }
 .pm-tools-page h1 {
-  font-size: clamp(2.1rem, 4vw, 3.65rem);
-  line-height: 1.07;
+  font-size: clamp(2rem, 3.5vw, 2.75rem);
+  line-height: 1.1;
   font-weight: 700;
-  letter-spacing: -.04em;
+  letter-spacing: -.025em;
   text-wrap: balance;
 }
 
-.pm-tools-page header p { margin-top: 1rem; max-width: 46rem; font-size: clamp(1rem, 1.2vw, 1.16rem); }
-.pm-more { display: grid; grid-template-columns: 2fr 1fr; gap: 2rem; margin-top: clamp(2.4rem, 5vw, 4rem); }
-.pm-more h2 { font-size: clamp(1.3rem, 2.6vw, 2rem); letter-spacing: -.025em; font-weight: 650; line-height: 1.16; margin-bottom: .85rem; }
+.pm-tools-page header p { margin-top: .75rem; max-width: 46rem; font-size: 1rem; }
+.pm-more { display: grid; grid-template-columns: 2fr 1fr; gap: 2rem; margin-top: 2rem; font-size: var(--pm-text); }
+.pm-more h2 { margin-bottom: var(--pm-gap); }
 .pm-more nav { display: flex; flex-direction: column; }
 .pm-more a { justify-content: space-between; border-bottom: 1px solid var(--home-line); }
 .pm-more svg { color: var(--home-accent); }
@@ -48,73 +58,81 @@
   color-scheme: dark;
   background: linear-gradient(115deg, #261b26e8, #15141cf5 45%, #16151efa);
   border: 1px solid var(--home-line);
-  border-radius: calc(var(--home-radius) + .4rem);
+  border-radius: var(--home-radius);
   box-shadow: 0 1.75rem 5rem #0003;
-  padding: clamp(.85rem, 2.4vw, 2rem);
+  padding: clamp(.875rem, 1.67vw, 1.5rem);
+  font-size: var(--pm-text);
+  line-height: 1.5;
   font-variant-numeric: tabular-nums;
 }
 
 .pm-workbench :where(div, section, label, button, input, select, textarea, fieldset, audio, video, canvas) { min-width: 0; max-width: 100%; }
 .pm-workbench :where(audio) { width: 100%; }
-.pm-workbench :where(h2, h3) { font-weight: 650; line-height: 1.24; letter-spacing: -.02em; }
-.pm-workbench :where(h2) { font-size: clamp(1.2rem, 2vw, 1.5rem); }
-.pm-workbench :where(h3) { font-size: 1.05rem; }
-.pm-workbench .pm-number { color: #ff637e; font-size: clamp(1.6rem, 4vw, 3.2rem); line-height: 1.1; font-weight: 700; letter-spacing: -.035em; }
-.pm-workbench .pm-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: start; }
-.pm-workbench .pm-stack, .pm-workbench .pm-field { display: flex; flex-direction: column; gap: 1rem; }
-.pm-workbench .pm-field { gap: .45rem; line-height: 1.4; font-size: .92rem; font-weight: 500; }
+.pm-tools-page :where(h2, h3) { font-weight: 600; line-height: 1.4; letter-spacing: -.015em; }
+.pm-tools-page :where(h2) { font-size: var(--text-lg, 1.125rem); }
+.pm-tools-page :where(h3) { font-size: 1rem; }
+.pm-workbench .pm-number { color: #ff637e; font-size: clamp(1.5rem, 2.5vw, 2rem); line-height: 1.15; font-weight: 700; letter-spacing: -.025em; }
+.pm-workbench .pm-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--pm-gap); align-items: start; }
+.pm-workbench .pm-stack, .pm-workbench .pm-field { display: flex; flex-direction: column; gap: var(--pm-gap); }
+.pm-workbench .pm-field { gap: .375rem; }
+.pm-workbench .pm-field, .pm-workbench [data-slot="label"] { line-height: 1.4; font-size: var(--pm-label); font-weight: 500; }
+.pm-workbench [data-slot="label"]:first-child { margin-bottom: .375rem; }
 .pm-workbench .pm-box {
   background: #08081157;
-  padding: clamp(.9rem, 1.8vw, 1.5rem);
-  border-radius: var(--home-radius);
+  padding: var(--pm-inset);
+  border-radius: var(--radius);
   border: 1px solid var(--home-line);
 }
-.pm-workbench .pm-note, .pm-workbench .pm-error, .pm-workbench .pm-ok { font-size: .9rem; }
+.pm-workbench .pm-note, .pm-workbench .pm-error, .pm-workbench .pm-ok { font-size: var(--pm-label); }
 .pm-workbench .pm-error { color: #ff93a5; }
 .pm-workbench .pm-ok { color: #74e6bd; }
 .pm-workbench .pm-actions, .pm-workbench .pm-row {
   display: flex;
   align-items: center;
-  gap: .6rem;
+  gap: .5rem;
   flex-wrap: wrap;
 }
-.pm-workbench .pm-row { justify-content: space-between; padding-block: .7rem; border-bottom: 1px solid var(--home-line); }
-.pm-workbench :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]), select, textarea) {
-  display: block;
+.pm-workbench .pm-row { justify-content: space-between; padding-block: .5rem; border-bottom: 1px solid var(--home-line); }
+.pm-workbench :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"], [type="color"]), select, textarea, [data-slot="select-trigger"]) {
   background: #0c0b12;
   border: 1px solid #ffffff36;
-  border-radius: .75rem;
-  padding: .62rem .8rem;
-  min-height: 2.85rem;
+  border-radius: var(--pm-radius);
+  padding: .375rem .75rem;
+  height: var(--pm-control);
   width: 100%;
-  color: white;
-  font-size: 1rem;
+  color: var(--home-ink);
+  font-size: var(--pm-field-text);
   font-weight: 400;
-  line-height: 1.45;
+  line-height: 1.25rem;
 }
-.pm-workbench :where(textarea) { resize: vertical; }
+.pm-workbench :where(textarea) { display: block; height: auto; min-height: 4rem; resize: vertical; }
+.pm-workbench textarea[data-slot="textarea"] { height: 8rem; max-height: none; }
 .pm-workbench :where(input, textarea, select) { accent-color: var(--home-accent); }
-.pm-workbench :where(input[type="range"]) { width: 100%; cursor: pointer; min-height: 2rem; }
-.pm-workbench :where(input[type="checkbox"],input[type="radio"]) { width: 1.1rem; height: 1.1rem; flex-shrink: 0; }
+.pm-workbench :where(input[type="range"]) { width: 100%; cursor: pointer; min-height: var(--pm-small-control); }
+.pm-workbench :where(input[type="checkbox"],input[type="radio"]) { width: 1rem; height: 1rem; flex-shrink: 0; }
 .pm-workbench .pm-drop:focus-within { outline: 2px solid #ff627c; outline-offset: 3px; }
-.pm-workbench :is(input, select, textarea):focus-visible { outline: 2px solid #ff627c; outline-offset: 3px; }
+.pm-workbench :is(input, select, textarea, .pm-btn):focus-visible { outline: 2px solid #ff627c; outline-offset: 3px; }
 .pm-workbench .pm-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: .45rem;
-  min-height: 2.85rem;
-  padding: .62rem 1rem;
-  border-radius: .85rem;
-  font-size: .93rem;
+  gap: .5rem;
+  min-height: var(--pm-control);
+  padding: .375rem 1rem;
+  border-radius: 9999px;
+  font-size: var(--pm-text);
   font-weight: 600;
-  line-height: 1.35;
+  letter-spacing: .025em;
+  line-height: 1.25rem;
   text-align: center;
   background: #ffffff0c;
   border: 1px solid #ffffff30;
   color: white;
   cursor: pointer;
 }
+.pm-workbench .pm-stack > .pm-btn { align-self: flex-start; }
+.pm-workbench .pm-btn > svg { width: 1rem; height: 1rem; flex-shrink: 0; }
+.pm-workbench .pm-btn.pm-icon { width: var(--pm-control); flex-shrink: 0; padding: 0; }
 .pm-workbench .pm-btn[aria-pressed="true"] { border-color: #ff627c; background: #ff315524; }
 .pm-workbench .pm-drop {
   position: relative;
@@ -122,11 +140,11 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: .65rem;
-  padding: clamp(1rem, 2.3vw, 2rem);
+  gap: .5rem;
+  padding: clamp(1rem, 1.67vw, 1.5rem);
   text-align: center;
   border: 1px dashed #ff83998c;
-  border-radius: .95rem;
+  border-radius: var(--radius);
   background: #ff315508;
   cursor: pointer;
 }
@@ -135,12 +153,12 @@
 .pm-workbench .pm-btn.pm-primary:hover:not(:disabled) { background: #ee103b; }
 .pm-workbench :disabled { opacity: .53; cursor: not-allowed; }
 .pm-workbench .pm-effects { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
-.pm-table { font-size: .9rem; table-layout: fixed; width: 100%; }
+.pm-table { font-size: var(--pm-text); table-layout: fixed; width: 100%; }
 .pm-table th:first-child { width: 13%; }
 .pm-table th { text-align: center; padding-bottom: .4rem; }
 .pm-table td { text-align: center; padding: .25rem .14rem; }
 .pm-table small { display: block; color: var(--home-muted); padding-top: .13rem; }
-.pm-workbench .pm-time { width: 100%; padding: .3rem .12rem; }
+.pm-workbench .pm-time { width: 100%; padding: .25rem .125rem; letter-spacing: 0; overflow-wrap: anywhere; }
 .pm-workbench dd .pm-time { min-width: 6rem; }
 @media (prefers-reduced-motion: no-preference) {
   .pm-tools-page :is(.pm-btn,.pm-back,.pm-drop,.pm-more a) { transition: background .2s, color .2s, border-color .2s, transform .2s; }
@@ -149,11 +167,15 @@
 @media (max-width: 62rem) {
   .pm-workbench .pm-grid, .pm-more { grid-template-columns: minmax(0, 1fr); }
 }
+@media (max-width: 47.99rem) {
+  /* Match the site's mobile Input and prevent automatic zoom on focus. */
+  .pm-tools-page { --pm-field-text: 1rem; --pm-small-control: var(--pm-control); }
+  .pm-tools-page header p { font-size: .9375rem; }
+}
 @media (max-width: 40rem) {
   .pm-tools-page { width: calc(100% - 2rem); }
-  .pm-tools-page h1 { font-size: clamp(1.75rem, 8.6vw, 2.15rem); }
-  .pm-workbench .pm-grid .pm-grid { gap: .85rem; }
-  .pm-workbench .pm-box { padding: .8rem; }
+  .pm-tools-page h1 { font-size: clamp(1.75rem, 8vw, 2rem); }
+  .pm-more { gap: 1.5rem; }
   .pm-table, .pm-workbench .pm-table .pm-btn { font-size: clamp(.68rem, 3.2vw, .87rem); }
   .pm-table th:first-child { width: 11%; }
   .pm-table td { padding-inline: .08rem; }
