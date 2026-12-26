@@ -12,10 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { useI18n } from "@/lib/i18n-context"
-
-const TELEGRAM_URL = "https://t.me/parallaxmusic_rt"
-const VK_URL = "https://vk.com/parallaxmusic_releaseteam"
-const EMAIL = "parallaxmusiclabel@gmail.com"
+import { PARALLAX_EMAIL, PARALLAX_VK_URL, parallaxTelegramConsultHref } from "@/lib/parallax-contacts"
 
 function TelegramIcon({ size = 20 }: { size?: number }) {
   return (
@@ -63,11 +60,11 @@ export function PromotionOrderDialog({
   const dialog = t.promotionLanding.orderDialog
   const [emailCopied, setEmailCopied] = useState(false)
 
-  const telegramHref = `${TELEGRAM_URL}?text=${encodeURIComponent(prefillMessage)}`
+  const copyLabel = emailCopied ? dialog.emailCopied : dialog.copyEmail
 
   const handleCopyEmail = async () => {
     try {
-      await navigator.clipboard.writeText(EMAIL)
+      await navigator.clipboard.writeText(PARALLAX_EMAIL)
       toast.success(dialog.emailCopied)
       setEmailCopied(true)
       window.setTimeout(() => setEmailCopied(false), 2000)
@@ -78,47 +75,45 @@ export function PromotionOrderDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{title ?? dialog.title}</DialogTitle>
+      <DialogContent className="w-[calc(100%-2rem)] max-w-sm p-4 sm:max-w-sm sm:p-5">
+        <DialogHeader className="text-left">
+          <DialogTitle className="pr-6 leading-snug">{title ?? dialog.title}</DialogTitle>
           <DialogDescription>{description ?? dialog.description}</DialogDescription>
         </DialogHeader>
-        <div className="flex flex-col gap-3 pt-2">
-          <Button asChild size="lg" className="w-full justify-start gap-3 h-auto py-4">
-            <a href={telegramHref} target="_blank" rel="noopener noreferrer">
-              <TelegramIcon size={22} />
-              {dialog.telegram}
+        <div className="grid grid-cols-2 gap-2">
+          <Button asChild className="tracking-normal shadow-none hover:shadow-none has-[>svg]:px-2">
+            <a href={parallaxTelegramConsultHref(prefillMessage)} target="_blank" rel="noopener noreferrer" aria-label={dialog.telegram}>
+              <TelegramIcon size={16} />
+              {t.hero.consultTelegram}
             </a>
           </Button>
-          <Button asChild variant="outline" size="lg" className="w-full justify-start gap-3 h-auto py-4">
-            <a href={VK_URL} target="_blank" rel="noopener noreferrer">
-              <VkIcon size={22} />
-              {dialog.vk}
+          <Button asChild variant="outline" className="tracking-normal has-[>svg]:px-2">
+            <a href={PARALLAX_VK_URL} target="_blank" rel="noopener noreferrer" aria-label={dialog.vk}>
+              <VkIcon size={16} />
+              {t.hero.consultVk}
             </a>
           </Button>
-          <div className="rounded-lg border border-border bg-card/60 p-4 flex flex-col sm:flex-row sm:items-center gap-3">
-            <div className="flex items-center gap-3 min-w-0 flex-1">
-              <Mail className="size-5 shrink-0 text-primary" aria-hidden />
-              <a
-                href={`mailto:${EMAIL}`}
-                className="text-sm font-medium break-all hover:text-primary transition-colors"
-              >
-                {EMAIL}
-              </a>
-            </div>
+          <div className="col-span-2 flex items-center justify-between gap-1 rounded-lg bg-muted/50 py-1 pl-2 pr-1 sm:pl-3">
+            <a
+              href={`mailto:${PARALLAX_EMAIL}`}
+              className="flex items-center gap-2 whitespace-nowrap text-xs font-medium transition-colors hover:text-primary min-[360px]:text-sm"
+            >
+              <Mail className="hidden size-4 shrink-0 text-muted-foreground min-[375px]:block" aria-hidden />
+              {PARALLAX_EMAIL}
+            </a>
             <Button
               type="button"
-              variant="outline"
-              size="sm"
-              className="shrink-0 gap-2"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={copyLabel}
+              title={copyLabel}
               onClick={() => void handleCopyEmail()}
             >
               {emailCopied ? (
-                <Check className="size-4" aria-hidden />
+                <Check className="size-4 text-emerald-500" aria-hidden />
               ) : (
                 <Copy className="size-4" aria-hidden />
               )}
-              {emailCopied ? dialog.emailCopied : dialog.copyEmail}
             </Button>
           </div>
         </div>
