@@ -48,10 +48,12 @@ export function buildWaveformPeaks(buffer: AudioBuffer, bars = 128): number[] {
   return peaks.map((p) => p / max)
 }
 
-function encodeWav(buffer: AudioBuffer): Blob {
+function encodeWav(
+  buffer: Pick<AudioBuffer, "sampleRate" | "numberOfChannels" | "length" | "getChannelData">,
+  bitsPerSample: 16 | 24 = 16,
+): Blob {
   const numChannels = buffer.numberOfChannels
   const sampleRate = buffer.sampleRate
-  const bitsPerSample = 16
   const blockAlign = (numChannels * bitsPerSample) / 8
   const byteRate = sampleRate * blockAlign
   const dataSize = buffer.length * blockAlign
@@ -84,8 +86,15 @@ function encodeWav(buffer: AudioBuffer): Blob {
     for (let c = 0; c < numChannels; c++) {
       let sample = channels[c][i]
       sample = Math.max(-1, Math.min(1, sample))
-      view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true)
-      offset += 2
+      if (bitsPerSample === 24) {
+        const pcm = Math.round(sample < 0 ? sample * 0x800000 : sample * 0x7fffff)
+        view.setUint8(offset++, pcm)
+        view.setUint8(offset++, pcm >> 8)
+        view.setUint8(offset++, pcm >> 16)
+      } else {
+        view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true)
+        offset += 2
+      }
     }
   }
 

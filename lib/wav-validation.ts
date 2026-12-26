@@ -11,7 +11,7 @@ export function describeSampleRateHz(hz: number): string {
   return `${hz} Hz`
 }
 
-export function validateWavFormat(audioBuffer: Buffer): string | null {
+export function validateWavFormat(audioBuffer: Uint8Array): string | null {
   if (audioBuffer.length < 44) {
     return "Некорректный WAV-файл: слишком маленький размер."
   }

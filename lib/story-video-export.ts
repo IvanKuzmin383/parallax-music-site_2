@@ -17,7 +17,7 @@ export type StoryVideoExportProgress = {
   message: string
 }
 
-function pickRecorderMime(): { mimeType: string; ext: string } {
+export function pickRecorderMime(): { mimeType: string; ext: string } {
   const candidates: Array<{ mimeType: string; ext: string }> = [
     { mimeType: "video/mp4;codecs=avc1.42E01E,mp4a.40.2", ext: "mp4" },
     { mimeType: "video/mp4", ext: "mp4" },

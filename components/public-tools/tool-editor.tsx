@@ -1,0 +1,25 @@
+"use client"
+
+import dynamic from "next/dynamic"
+import type { FreeToolSlug } from "@/lib/marketing/public-tools"
+import type { Catalog } from "@/lib/public-tools/artist-names"
+
+const ArtistNameCheck = dynamic(() => import("./artist-name-check"))
+
+const editors = {
+  "release-check": dynamic(() => import("./release-check")),
+  "trim-audio": dynamic(() => import("./trim-audio")),
+  "change-key": dynamic(() => import("./change-key")),
+  bpm: dynamic(() => import("./bpm")),
+  "delay-reverb": dynamic(() => import("./delay-reverb")),
+  "suno-prompts": dynamic(() => import("./suno-prompts")),
+  "stem-mixer": dynamic(() => import("./stem-mixer")),
+  "ai-music-video": dynamic(() => import("./ai-music-video")),
+  royalties: dynamic(() => import("./royalties")),
+}
+
+export function ToolEditor({ slug, automatic }: { slug: FreeToolSlug; automatic?: Catalog[] }) {
+  if (slug === "artist-name-check") return <ArtistNameCheck automatic={automatic ?? []} />
+  const Editor = editors[slug]
+  return <Editor />
+}

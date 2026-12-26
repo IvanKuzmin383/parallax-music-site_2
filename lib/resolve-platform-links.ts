@@ -257,7 +257,7 @@ async function searchYandexAlbum(
   }
 }
 
-async function getSpotifyAccessToken(): Promise<string | null> {
+export async function getSpotifyAccessToken(): Promise<string | null> {
   const clientId = process.env.SPOTIFY_CLIENT_ID?.trim()
   const clientSecret = process.env.SPOTIFY_CLIENT_SECRET?.trim()
   if (!clientId || !clientSecret) return null

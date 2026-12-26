@@ -56,6 +56,7 @@ import {
   getReleaseDateTierPriceRub,
   isReleaseDateSelectable,
   isShortReleaseDate,
+  parseReleaseDateInput,
   RELEASE_DATE_TIER_LABEL,
   RELEASE_DATE_TIER_PRICE_RUB,
 } from "@/lib/release-date-tiers"
@@ -115,6 +116,12 @@ import {
 } from "@/lib/track-ai-labeling"
 import { CabinetUploadProfileGateBanner } from "@/components/cabinet-upload-profile-gate-banner"
 import { uploadReleaseTrackAudio } from "@/lib/cabinet-release-audio-upload"
+import {
+  clearReleaseHandoff,
+  readReleaseHandoff,
+  saveReleaseHandoff,
+  type ReleaseHandoff,
+} from "@/lib/public-tools/release-handoff"
 import { useCabinetReleases } from "@/lib/cabinet/hooks/use-cabinet-releases"
 import { useCabinetSubscription } from "@/components/cabinet/subscription/cabinet-subscription-provider"
 import {
@@ -266,6 +273,54 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
 
   const isUploadingAudio = uploadQueue.some((item) => item.status === "pending" || item.status === "uploading")
   const formDisabled = saving || submitting || isUploadingAudio || profileCompleteForUpload === false
+
+  const [handoff, setHandoff] = useState<ReleaseHandoff | null>(null)
+  const [useCheckedFiles, setUseCheckedFiles] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    void readReleaseHandoff().then((pending) => {
+      if (active && pending && pending.releaseId === initialReleaseId) setHandoff(pending)
+    }).catch(() => {
+      if (active) toast.error("Не удалось открыть локальную копию. Выберите скачанные файлы вручную.")
+    })
+    return () => { active = false }
+  }, [initialReleaseId])
+
+  function applyCheckedRelease() {
+    if (!handoff || releaseId) return
+    if (!title && !artistName && !releaseDate && !requestAiCover && handoff.kind) setKind(handoff.kind)
+    if (!title && handoff.title) setTitle(handoff.title)
+    if (!artistName && handoff.artistName) setArtistName(handoff.artistName)
+    if (!coverCreatedWithAi && handoff.coverCreatedWithAi) setCoverCreatedWithAi(handoff.coverCreatedWithAi)
+    const date = parseReleaseDateInput(handoff.releaseDate ?? "")
+    if (!releaseDate && date && isReleaseDateSelectable(date)) {
+      setReleaseDate(date)
+      setCalendarMonth(date)
+    }
+    setUseCheckedFiles(true)
+    if (!handoff.audio && !handoff.cover && !handoff.track) void dismissHandoff()
+  }
+
+  async function dismissHandoff() {
+    setHandoff(null)
+    await clearReleaseHandoff().catch(() => toast.error("Не удалось удалить локальную копию"))
+  }
+
+  // После перехода с /upload на /upload/[id] мастер монтируется заново.
+  // Остаток переноса доступен только в созданном здесь черновике.
+  async function bindCheckedAudio(id: string) {
+    if (!handoff) return
+    if (!useCheckedFiles || (!handoff.audio && !handoff.track)) return dismissHandoff()
+    const pending = { audio: handoff.audio, track: handoff.track, releaseId: id }
+    try {
+      await saveReleaseHandoff(pending)
+      setHandoff(pending)
+    } catch {
+      await dismissHandoff()
+      toast.error("Не удалось перенести трек. Выберите скачанный WAV на следующем шаге.")
+    }
+  }
 
   const trackIdsKey = tracks.map((t) => t.id).join(",")
 
@@ -653,6 +708,7 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
         return
       }
       if (!releaseId) {
+        await bindCheckedAudio(data.release.id)
         setReleaseId(data.release.id)
         router.replace(`/cabinet/upload/${data.release.id}?step=${step}`)
       }
@@ -721,6 +777,7 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
       toast.error(data.error ?? "Не удалось создать черновик")
       return null
     }
+    await bindCheckedAudio(data.release.id)
     setReleaseId(data.release.id)
     setRelease(data.release)
     setRequestAiCover(true)
@@ -728,7 +785,7 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
     return data.release.id
   }
 
-  const handleAudioFiles = async (fileList: FileList | File[]) => {
+  const handleAudioFiles = async (fileList: FileList | File[], fromCheck = false) => {
     if (!releaseId) {
       toast.error(
         requestAiCover
@@ -827,8 +884,20 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
 
     const uploadedCount = successCount
     if (uploadedCount > 0) {
+      if (handoff?.releaseId === releaseId && tracks.length === 0) {
+        if (fromCheck && handoff.track && latestTracks.length === 1) {
+          const added = latestTracks[0]
+          // Не импортируем id, пути, привязку к релизу и служебные поля.
+          const metadata = buildTrackMetadataPatch({ ...added, ...handoff.track })
+          tracksRef.current = [{ ...added, ...metadata }]
+          setTracks(tracksRef.current)
+        }
+        void dismissHandoff()
+      }
       toast.success(uploadedCount === 1 ? "Аудио загружено" : `Загружено файлов: ${uploadedCount}`)
-      void flushTrackMetadataSaves()
+      void flushTrackMetadataSaves().then((ok) => {
+        if (!ok) toast.error("Проверьте данные трека и сохраните черновик ещё раз")
+      }).catch(() => toast.error("Не удалось сохранить данные трека"))
     }
   }
 
@@ -1734,6 +1803,50 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
       </div>
 
       {profileCompleteForUpload === false ? <CabinetUploadProfileGateBanner /> : null}
+
+      {handoff && !tracks.length && ((!releaseId && step === 1) || (releaseId && handoff.releaseId === releaseId && step === 2)) ? (
+        <div className="space-y-3 rounded-xl border border-primary/30 bg-primary/5 p-4 text-sm">
+          <p className="font-medium">Из проверки релиза</p>
+          <p className="break-all text-muted-foreground">
+            {[handoff.title, handoff.cover?.name, handoff.audio?.name, handoff.track?.trackName].filter(Boolean).join(" · ")}
+          </p>
+          {step === 1 && useCheckedFiles && (
+            <p>Проверьте данные. После создания черновика добавьте трек на следующем шаге.</p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            {step === 1 && !useCheckedFiles && (
+              <Button type="button" disabled={formDisabled} onClick={applyCheckedRelease}>
+                {handoff.title || handoff.artistName || handoff.releaseDate || handoff.coverCreatedWithAi
+                  ? "Подставить в пустые поля"
+                  : "Использовать в новом релизе"}
+              </Button>
+            )}
+            {step === 1 && useCheckedFiles && handoff.cover && !coverPreview && !requestAiCover && (
+              <Button type="button" disabled={formDisabled} onClick={() => void handleCoverFile(handoff.cover!)}>
+                Загрузить обложку в новый черновик
+              </Button>
+            )}
+            {step === 2 && handoff.audio && (
+              <Button type="button" disabled={formDisabled} onClick={() => void handleAudioFiles([handoff.audio!], true)}>
+                {handoff.track ? "Загрузить WAV и данные трека" : "Загрузить проверенный WAV"}
+              </Button>
+            )}
+            {step === 2 && !handoff.audio && handoff.track && (
+              <label className="flex flex-col gap-1">
+                Загрузить WAV с проверенными данными трека
+                <Input type="file" accept=".wav,audio/wav" disabled={formDisabled} onChange={(e) => {
+                  const file = e.target.files?.[0]
+                  if (file) void handleAudioFiles([file], true)
+                  e.target.value = ""
+                }} />
+              </label>
+            )}
+            <Button type="button" disabled={saving || isUploadingAudio} variant="outline" onClick={() => void dismissHandoff()}>
+              Удалить локальную копию
+            </Button>
+          </div>
+        </div>
+      ) : null}
 
       <ReleaseUploadStepper
         currentStep={step}

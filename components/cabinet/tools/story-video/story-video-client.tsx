@@ -24,6 +24,8 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 import { trackGoal } from "@/lib/analytics"
+import { clearSnippetHandoff, readSnippetHandoff } from "@/lib/public-tools/release-handoff"
+import { audioDuration as inspectDuration } from "@/lib/public-tools/audio-editor-duration"
 import { StoryVideoPreview } from "@/components/cabinet/tools/story-video/story-video-preview"
 import { PageHeader } from "@/components/cabinet/shared/page-header"
 import {
@@ -611,10 +613,16 @@ export function StoryVideoClient({ draftId }: { draftId: string }) {
     })()
   }
 
-  const onLocalAudio = (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    e.target.value = ""
-    if (!file) return
+  const [cutFile, setCutFile] = useState<File | null>(null)
+  useEffect(() => {
+    let active = true
+    void readSnippetHandoff().then((file) => {
+      if (active) setCutFile(file)
+    }).catch(() => undefined)
+    return () => { active = false }
+  }, [])
+
+  const applyLocalAudio = (file: File, durationSec: number = STORY_VIDEO_DURATION_SEC) => {
     if (!file.type.startsWith("audio/") && !file.name.toLowerCase().endsWith(".wav")) {
       toast.error("Нужен аудиофайл (WAV / MP3)")
       return
@@ -626,7 +634,38 @@ export function StoryVideoClient({ draftId }: { draftId: string }) {
     localAudioObjectUrl.current = url
     setAudioUrl(url)
     setSelectedTrackId("")
-    patch({ startSec: 0, durationSec: STORY_VIDEO_DURATION_SEC })
+    patch({ startSec: 0, durationSec })
+  }
+
+  const onLocalAudio = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ""
+    if (file) applyLocalAudio(file)
+  }
+
+  const importCut = async () => {
+    try {
+      const file = await readSnippetHandoff()
+      if (!file) {
+        setCutFile(null)
+        toast.error("Срок переноса истёк. Выберите WAV вручную.")
+        return
+      }
+      const url = URL.createObjectURL(file)
+      try {
+        const duration = Math.round(await inspectDuration(url))
+        if (!(duration >= STORY_VIDEO_DURATION_MIN_SEC && duration <= STORY_VIDEO_DURATION_MAX_SEC)) {
+          throw new Error("Недопустимая длина отрывка")
+        }
+        applyLocalAudio(file, duration)
+      } finally {
+        URL.revokeObjectURL(url)
+      }
+      setCutFile(null)
+      void clearSnippetHandoff().catch(() => undefined)
+    } catch {
+      toast.error("Не удалось перенести отрывок. Выберите WAV вручную.")
+    }
   }
 
   const onTemplate = (template: StoryVideoTemplate) => {
@@ -1073,6 +1112,11 @@ export function StoryVideoClient({ draftId }: { draftId: string }) {
                     onChange={onLocalAudio}
                   />
                 </label>
+                {cutFile && (
+                  <Button type="button" disabled={draftLoading || draftBusy} onClick={importCut} title={cutFile.name}>
+                    Взять отрывок
+                  </Button>
+                )}
               </div>
               {(coverUrl || audioUrl) && (
                 <p className="text-xs text-muted-foreground">

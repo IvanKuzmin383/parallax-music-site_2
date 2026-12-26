@@ -1,4 +1,7 @@
+import { freeTools } from "./public-tools"
+
 export const serviceIcons: Partial<Record<string, string>> = {
+  ...Object.fromEntries(freeTools.map(({ slug, icon }) => ["/tools/" + slug, icon])),
   "/features/online-mastering": "mastering",
   "/features/ai-mastering": "mastering",
   "/features/snippets": "snippet",

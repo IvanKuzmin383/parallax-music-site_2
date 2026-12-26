@@ -73,6 +73,7 @@ import {
   type AiTracksSettingsSnapshot,
 } from "@/lib/ai-tracks-types"
 import { getReleaseUploadStartBlockReason } from "@/lib/cabinet-upload-start-guard"
+import { forgetPrompt, pendingPrompt, type PromptTransfer } from "@/lib/public-tools/prompt"
 import {
   isUploadSubscriptionPaywallReason,
   UPLOAD_ACTIVE_SUBSCRIPTION_REQUIRED,
@@ -501,6 +502,18 @@ export function AiTracksStudioClient() {
 
   const [draft, setDraft] = useState<AiTracksDraft>(DEFAULT_AI_TRACKS_DRAFT)
   const [draftReady, setDraftReady] = useState(false)
+  const [incoming, setIncoming] = useState<PromptTransfer | null>(null)
+
+  useEffect(() => {
+    const queued = pendingPrompt()
+    if (!queued) return
+    setIncoming(queued)
+    const timer = window.setTimeout(() => {
+      forgetPrompt()
+      setIncoming(null)
+    }, queued.expires - Date.now())
+    return () => window.clearTimeout(timer)
+  }, [])
   const [status, setStatus] = useState<StudioStatus | null>(null)
   const [jobs, setJobs] = useState<AiTracksJobDto[]>([])
   const [filter, setFilter] = useState<HistoryFilter>("all")
@@ -869,6 +882,27 @@ export function AiTracksStudioClient() {
         </Button>
       </div>
 
+      {incoming && draftReady && (
+        <section className="ym-hide-content space-y-3 rounded-2xl border border-primary/40 bg-card p-5">
+          <h2 className="font-semibold">Идея из конструктора промптов</h2>
+          <p className="whitespace-pre-wrap break-words text-sm">{incoming.idea}</p>
+          <p className="text-sm text-muted-foreground">
+            Вставка заменит идею и включит простой режим {incoming.instrumental ? "без вокала" : "с вокалом"}.
+            Генерация запускается отдельно и стоит {status?.priceRub ?? AI_TRACKS_PRICE_RUB} ₽.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" disabled={incoming.idea.length > ideaMax || submitting} onClick={() => {
+              if (incoming.expires > Date.now()) patchDraft({
+                mode: "simple", idea: incoming.idea, instrumental: incoming.instrumental,
+                vocal: "auto", mood: null, direction: null,
+              })
+              forgetPrompt()
+              setIncoming(null)
+            }}>Вставить в черновик</Button>
+            <Button type="button" variant="outline" onClick={() => { forgetPrompt(); setIncoming(null) }}>Оставить текущий</Button>
+          </div>
+        </section>
+      )}
       <div className="grid gap-5 lg:grid-cols-[minmax(0,55%)_minmax(0,45%)] lg:gap-6">
         <section
           ref={formRef}

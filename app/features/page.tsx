@@ -8,7 +8,7 @@ const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://parallaxmusic.ru"
 
 const title = "Инструменты для музыкантов онлайн - мастеринг, обложки и видео | Parallax Music"
 const description =
-  "Всё для релиза в одном кабинете: AI-обложки, мастеринг, slowed / reverb, сниппеты, видеошоты, смартлинки, синхронизация текста (VK и Apple Music) и продвижение."
+  "Бесплатная проверка релиза, обрезка музыки, смена тональности, BPM, расчёт дилея и роялти. Мастеринг, AI-обложки, сниппеты и продвижение в Parallax Music."
 
 export const metadata: Metadata = {
   title: { absolute: title },
@@ -27,11 +27,11 @@ export default function FeaturesPage() {
               Возможности
             </p>
             <h1 className="text-[2.15rem] font-bold leading-[1.1] tracking-tight sm:text-[2.75rem] md:text-[3.25rem]">
-              Всё для релиза - <span className="text-primary">в одном кабинете</span>
+              Инструменты <span className="text-primary">для музыкантов</span>
             </h1>
             <p className="text-[15px] leading-relaxed text-muted-foreground md:text-base">
-              Сделайте обложку, подготовьте мастер или соберите ролик для премьеры.
-              <Link className="ml-1 underline underline-offset-4" href="/tools/slowed-reverb">Изменить скорость и добавить реверберацию</Link> можно без регистрации.
+              Соберите промпт для Suno, сведите стемы, проверьте имя артиста и подготовьте релиз без регистрации.
+              Можно также <Link className="underline underline-offset-4" href="/tools/slowed-reverb">изменить скорость и добавить реверберацию</Link>.
               Для сохранения заказов и работы с релизами войдите в кабинет.
               {" "}Если у вас пока только текст, можно <Link href="/stihi" className="underline underline-offset-4">заказать песню на свои стихи</Link>.
             </p>

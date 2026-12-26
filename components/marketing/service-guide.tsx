@@ -120,8 +120,18 @@ const guides: Record<string, Guide> = {
   ],
 }
 
+const relatedTool: Partial<Record<string, [string, string]>> = {
+  "online-mastering": ["/tools/release-check#wav", "Проверить мастер перед релизом"],
+  "ai-covers": ["/tools/release-check#cover", "Проверить размер обложки"],
+  "music-generation": ["/tools/suno-prompts", "Собрать промпт бесплатно"],
+  "music-video": ["/tools/ai-music-video", "Создать абстрактный клип"],
+  snippets: ["/tools/trim-audio", "Вырезать отрывок из песни"],
+  "slowed-reverb": ["/tools/change-key", "Сменить тональность без изменения темпа"],
+}
+
 export function ServiceGuide({ slug }: { slug: string }) {
   const guide = guides[slug]
+  const tool = relatedTool[slug]
   if (!guide) return null
   const [heading, preparation, check, href, action] = guide
   return (
@@ -135,6 +145,13 @@ export function ServiceGuide({ slug }: { slug: string }) {
         <Link href={href} className="mt-6 inline-flex items-center gap-2 font-semibold hover:underline">
           {action} <ArrowUpRight aria-hidden className="size-4 shrink-0 text-primary" />
         </Link>
+        {tool && (
+          <div className="mt-4">
+            <Link href={tool[0]} className="inline-flex items-center gap-2 font-semibold hover:underline">
+              {tool[1]} <ArrowUpRight aria-hidden className="size-4 shrink-0 text-primary" />
+            </Link>
+          </div>
+        )}
       </div>
     </section>
   )

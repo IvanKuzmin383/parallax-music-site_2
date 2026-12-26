@@ -83,6 +83,8 @@ export default function DistributionPage() {
             </div>
             <p className="text-sm text-muted-foreground">
               Перед загрузкой нужно заполнить профиль и выбрать тариф.
+              {" "}<Link href="/tools/release-check" className={linkClass}>Проверить трек и обложку бесплатно</Link>
+              {" · "}<Link href="/tools/artist-name-check" className={linkClass}>Проверить имя артиста</Link>
             </p>
           </div>
           <ReleaseCost />
@@ -226,7 +228,10 @@ export default function DistributionPage() {
               отчёта. Если он заканчивается раньше премьеры, релиз в него не входит. Если нужный период уже
               учтён, сверьте площадку и ISRC записи. Для проверки отправьте эти данные в поддержку вместе с датами.
             </p>
-            <Link href="/offer" className={linkClass}>Оферта и условия лицензии</Link>
+            <div className="flex flex-wrap gap-4">
+              <Link href="/tools/royalties" className={linkClass}>Рассчитать роялти по отчёту</Link>
+              <Link href="/offer" className={linkClass}>Оферта и условия лицензии</Link>
+            </div>
             <figure className="max-w-sm pt-3">
               <a href="/proofs/aduardo-bandlink.png" target="_blank" rel="noopener noreferrer" className="block">
                 <Image src="/proofs/aduardo-bandlink.png" alt="Активность релиза Aduardo в BandLink" width={1024} height={1024}

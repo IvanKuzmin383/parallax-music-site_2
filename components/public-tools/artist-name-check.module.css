@@ -1,0 +1,64 @@
+.fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 1rem;
+}
+.catalogs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: .85rem;
+}
+.brand, .summary, .release { display: flex; align-items: center; gap: .8rem; }
+.brand { margin-bottom: .85rem; }
+.brand img, .catalogs svg { flex: none; }
+.brand h2 { font-size: 1.12rem; }
+.summary {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  background: linear-gradient(110deg, #83173145, #4a193021);
+  border-inline-start: 3px solid var(--home-accent);
+  padding: 1rem 1.2rem;
+  border-radius: .25rem .95rem .95rem .25rem;
+}
+.summary p { margin-top: .35rem; font-size: .96rem; }
+.profiles, .profiles li, .term { border-top: 1px solid var(--home-line); }
+.profiles summary { padding: .75rem 0; cursor: pointer; color: #ff8296; }
+.profiles summary:focus-visible { outline: 2px solid #ff627c; outline-offset: 3px; }
+.profiles ul { max-height: 18rem; overflow-y: auto; }
+.profiles a { padding: .55rem .25rem; }
+.profiles small { display: block; color: var(--home-muted); font-size: .84rem; }
+.catalogs a {
+  display: flex;
+  gap: .5rem;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 550;
+  min-height: 2.85rem;
+}
+.catalogs a:hover, .catalogs svg { color: #ff8296; }
+.term { font-size: .95rem; }
+.catalogs a span, .release h2 { overflow-wrap: anywhere; }
+.release {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 1.1rem;
+  border-top: 1px solid var(--home-line);
+  padding: 1.4rem 0 .4rem;
+}
+.release > div:first-child { flex: 1 1 20rem; }
+.release p { margin-top: .5rem; }
+@media (max-width: 62rem) {
+  .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fields > button { grid-column: 1 / -1; }
+  .catalogs { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 38rem) {
+  .fields { grid-template-columns: minmax(0, 1fr); }
+  .release button { width: 100%; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .brand img { transition: transform 230ms ease; }
+  .catalogs section:is(:hover, :focus-within) img { transform: translateY(-2px) rotate(-4deg); }
+}
