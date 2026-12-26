@@ -474,8 +474,8 @@
     ]
   },
   "pricing": {
-    "title": "Our",
-    "titleHighlight": "Pricing",
+    "title": "Music distribution",
+    "titleHighlight": "pricing",
     "description": "Compare a subscription with a one-time release",
     "modeOnetime": "One-time payment",
     "modeSubscription": "Subscription",

@@ -113,7 +113,7 @@ function PayFixPageContent() {
         <div className="max-w-xl mx-auto space-y-4">
           <Link
             href="/pricing?billing=onetime#pricing"
-            className="inline-flex items-center gap-2 text-sm text-foreground hover:underline"
+            className="inline-flex min-h-8 scroll-mt-24 items-center gap-2 text-sm text-foreground hover:underline"
           >
             <ChevronLeft className="h-4 w-4" />
             {fix.backToPricing}
@@ -140,7 +140,7 @@ function PayFixPageContent() {
             </CardContent>
           </Card>
 
-          <form onSubmit={handleSubmit} className="space-y-4 [&_:is(input,button,select)]:scroll-mb-48">
+          <form onSubmit={handleSubmit} className="space-y-4 [&_:is(input,button,select)]:scroll-mt-24 [&_:is(input,button,select)]:scroll-mb-48">
             <Card className="gap-3 py-4">
               <CardHeader>
                 <CardTitle><label htmlFor="fix-tracks">{fix.tracksCountLabel}</label></CardTitle>
@@ -304,7 +304,13 @@ export default function PayFixPage() {
     <Suspense
       fallback={
         <main className="min-h-screen bg-background pt-20 flex items-center justify-center">
-          <p className="text-muted-foreground">Загрузка...</p>
+          <div className="space-y-3 px-5 text-center">
+            <p className="text-muted-foreground">Загрузка формы оплаты</p>
+            <noscript>
+              <p>Для оформления заказа включите JavaScript в браузере.</p>
+              <a className="underline" href="/pricing">К тарифам</a>
+            </noscript>
+          </div>
         </main>
       }
     >

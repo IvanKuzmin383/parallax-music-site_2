@@ -1,3 +1,4 @@
+import { HERO_BACKGROUND } from "@/lib/hero-background"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
@@ -101,7 +102,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: { absolute: title },
     description: page.description,
     alternates: { canonical: page.url },
-    openGraph: { type: "website", title, url: page.url, description: page.description },
+    openGraph: { images: [HERO_BACKGROUND.jpg], type: "website", title, url: page.url, description: page.description },
   }
 }
 

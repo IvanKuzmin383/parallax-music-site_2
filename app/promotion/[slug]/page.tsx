@@ -1,3 +1,4 @@
+import { HERO_BACKGROUND } from "@/lib/hero-background"
 import { ServiceGuide } from "@/components/marketing/service-guide"
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
@@ -33,6 +34,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     description: seo.description,
     alternates: { canonical: `/promotion/${slug}` },
     openGraph: {
+      images: [HERO_BACKGROUND.jpg],
       type: "website",
       url: `${siteUrl}/promotion/${slug}`,
       title: seo.title,

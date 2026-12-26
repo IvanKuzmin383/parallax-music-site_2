@@ -51,6 +51,15 @@ function PricingContent({ asPageHeader }: { asPageHeader: boolean }) {
           <p className="text-sm md:text-base text-muted-foreground text-pretty">{t.pricing.description}</p>
         </div>
 
+        {asPageHeader && (
+          <noscript>
+            <nav aria-label="Тарифы без JavaScript" className="mb-5 flex flex-wrap justify-center gap-4 text-sm underline">
+              <a href="/pricing?billing=onetime#pricing">Разовый выпуск</a>
+              <a href="/pricing?billing=subscription&period=month#pricing">Подписка на месяц</a>
+              <a href="/pricing?billing=subscription&period=year#pricing">Подписка на год</a>
+            </nav>
+          </noscript>
+        )}
         <div className="mx-auto mb-3 max-w-md">
           <PriceChoice
             legend={t.pricing.billingLabel}
@@ -265,6 +274,8 @@ function PricingContent({ asPageHeader }: { asPageHeader: boolean }) {
 }
 
 export function Pricing({ asPageHeader = false }: { asPageHeader?: boolean }) {
+  // На отдельной странице отдаём тарифы в первом HTML, не в скрытом сегменте Suspense.
+  if (asPageHeader) return <PricingContent asPageHeader />
   return (
     <Suspense fallback={<section id="pricing" className="py-20" aria-hidden />}>
       <PricingContent asPageHeader={asPageHeader} />

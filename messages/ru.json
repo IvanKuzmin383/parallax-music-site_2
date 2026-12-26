@@ -474,8 +474,8 @@
     ]
   },
   "pricing": {
-    "title": "Наши",
-    "titleHighlight": "Тарифы",
+    "title": "Тарифы",
+    "titleHighlight": "дистрибуции музыки",
     "description": "Сравните подписку и разовый выпуск без продления",
     "modeOnetime": "Разовая оплата",
     "modeSubscription": "По подписке",

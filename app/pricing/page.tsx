@@ -9,6 +9,8 @@ import { calculateFixPackTotalRub } from "@/lib/fix-pack-pricing"
 import { PLAN_PRICES } from "@/lib/plan-pricing"
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://parallaxmusic.ru"
 
+export const dynamic = "force-dynamic"
+
 export const metadata: Metadata = {
   title: "Тарифы дистрибуции музыки",
   description:
