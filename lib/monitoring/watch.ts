@@ -18,10 +18,11 @@ const labels = {
   disk: "Свободное место и inode",
   cronRead: "Получение данных о запусках задач",
   notifications: "Задача доставки уведомлений",
-  "ai-mastering-cleanup": "Очистка AI-мастеринга",
+  "ai-mastering-cleanup": "Очистка AI-мастеринга и онлайн-мастеринга",
   "upload-drafts-cleanup": "Очистка временных загрузок",
   "kyc-cleanup": "Очистка KYC",
   "subscription-billing": "Планировщик подписок",
+  autopayCalendar: "Календарь автоплатежей",
   queueRead: "Доступ к очереди уведомлений",
   failed: "Окончательные отказы доставки за 15 мин",
   delayed: "Задания с задержкой более 5 мин",
@@ -90,6 +91,10 @@ export function observe(state: WatchState, sample: Observation, now: number,
   // При полной недоступности сайта достаточно одной тревоги.
   if (available || data) check("probe", !data, "", 2)
   if (!data) return
+  if (data.missingAutopayCalendarYear !== undefined) {
+    const year = data.missingAutopayCalendarYear
+    check("autopayCalendar", year !== null, year ? `уточните переносы выходных на ${year} год` : "")
+  }
   check("database", !data.database, "", 2)
   const unreadable = !data.disks || data.disks.some(d => d.freePercent === null || d.freeBytes === null)
   check("diskRead", unreadable, "", 2)

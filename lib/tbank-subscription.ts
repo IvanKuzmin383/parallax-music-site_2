@@ -127,6 +127,7 @@ export async function createTbankSubscriptionPayment(
 
 export async function createTbankSubscriptionRenewal(params: {
   orderId: string
+  dueAt: string
   totalAmount: string
   description: string
   customerEmail: string
@@ -188,20 +189,8 @@ export async function createTbankSubscriptionRenewal(params: {
     }
   }
 
-  // Сохранить PaymentId до Charge. Любой повтор, отключение автоплатежа
-  // либо смена привязки между резервом и Init останавливают списание.
-  const claimed = await execute(
-    `UPDATE orders o SET payment_id = ?
-     FROM cabinet_users u
-     WHERE o.id = ? AND o.status = 'pending' AND o.payment_id IS NULL
-       AND o.order_type = 'subscription' AND o.is_recurring_renewal
-       AND o.subscription_fulfillment_started_at IS NULL
-       AND o.total_amount = ? AND o.user_id = u.id AND u.autopay_enabled AND NOT u.is_disabled
-       AND u.tbank_rebill_id = ? AND TRIM(u.tbank_rebill_id) <> ''
-       AND u.autopay_plan_id = o.plan_id AND u.autopay_period = o.period
-       AND u.autopay_periods_count = o.periods_count
-       AND (u.autopay_next_charge_at AT TIME ZONE 'Europe/Moscow')::date = o.renewal_due_day`,
-    [childInit.paymentId, params.orderId, params.totalAmount, params.rebillId]
+  const claimed = await claimRenewalCharge(
+    params.orderId, childInit.paymentId, params.totalAmount, params.rebillId, params.dueAt
   )
   if (!claimed) return { ok: false, error: "Заказ изменился или уже обрабатывается" }
 
@@ -220,4 +209,30 @@ export async function createTbankSubscriptionRenewal(params: {
   }
 
   return { ok: true, paymentId: childInit.paymentId }
+}
+
+// После Init повторно проверяем график, включая перенос времени внутри одного дня.
+export async function claimRenewalCharge(
+  orderId: string, paymentId: string, totalAmount: string, rebillId: string, dueAt: string
+): Promise<boolean> {
+  const claimed = await execute(
+    `WITH active AS (
+       SELECT * FROM cabinet_users WHERE id = (SELECT user_id FROM orders WHERE id = ?) FOR UPDATE
+     )
+     UPDATE orders o SET payment_id = ?
+     FROM active u
+     WHERE o.id = ? AND o.status = 'pending' AND o.payment_id IS NULL
+       AND o.order_type = 'subscription' AND o.is_recurring_renewal
+       AND o.subscription_fulfillment_started_at IS NULL
+       AND o.total_amount = ? AND o.user_id = u.id AND u.autopay_enabled AND NOT u.is_disabled
+       AND u.tbank_rebill_id = ? AND TRIM(u.tbank_rebill_id) <> ''
+       AND LOWER(u.subscription_name) = o.plan_id
+       AND u.autopay_plan_id = o.plan_id AND u.autopay_period = o.period
+       AND u.autopay_periods_count = o.periods_count
+       AND date_trunc('milliseconds', u.autopay_next_charge_at) = ?::timestamptz
+       AND u.autopay_next_charge_at <= NOW()
+       AND (u.autopay_next_charge_at AT TIME ZONE 'Europe/Moscow')::date = o.renewal_due_day`,
+    [orderId, paymentId, orderId, totalAmount, rebillId, dueAt]
+  )
+  return claimed === 1
 }

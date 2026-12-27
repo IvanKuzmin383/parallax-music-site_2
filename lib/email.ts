@@ -1,5 +1,7 @@
 import { Resend } from "resend"
 import { queueEmail } from "./notification-outbox"
+import { formatAutopayChargeTime } from "./moscow-time"
+import { autopayReminderWindow } from "./subscription-notification-config"
 
 // RESEND_API_KEY - ключ из Resend Dashboard. RESEND_FROM_EMAIL - отправитель (например "Parallax Music <noreply@ваш-домен.ru>").
 const resendApiKey = process.env.RESEND_API_KEY
@@ -90,10 +92,9 @@ export async function sendAutopayReminderEmail(params: {
   due: string
   to: string
   amountRub: string
-  chargeDateLabel: string
   planName: string
   profileUrl: string
-}): Promise<{ ok: boolean; queued?: boolean; duplicate?: boolean; error?: string }> {
+}): Promise<{ ok: boolean; queued?: boolean; duplicate?: boolean; skipped?: boolean; error?: string }> {
   if (!resendApiKey) {
     console.error("[email] RESEND_API_KEY is not set")
     return { ok: false, error: "Email not configured" }
@@ -101,7 +102,11 @@ export async function sendAutopayReminderEmail(params: {
 
   const safePlan = escapeHtmlText(params.planName)
   const safeAmount = escapeHtmlText(params.amountRub)
-  const safeWhen = escapeHtmlText(params.chargeDateLabel)
+  const due = new Date(params.due)
+  const window = autopayReminderWindow(due)
+  if (!window) return { ok: true, skipped: true }
+  const safeWhen = escapeHtmlText(formatAutopayChargeTime(due))
+  const deadline = window.disableDeadlineYmd.split("-").reverse().join(".")
   const hrefAttr = params.profileUrl.replace(/"/g, "&quot;")
   const linkText = escapeHtmlText(params.profileUrl)
 
@@ -114,8 +119,10 @@ export async function sendAutopayReminderEmail(params: {
       <p>Напоминаем о предстоящем автоматическом списании по подписке.</p>
       <p><b>Тариф:</b> ${safePlan}</p>
       <p><b>Сумма:</b> ${safeAmount} ₽</p>
-      <p><b>Плановое списание:</b> ${safeWhen} (время по Москве, если применимо)</p>
-      <p>Отключить автопродление можно в личном кабинете:<br/>
+      <p>Плановое списание состоится <b>не раньше ${safeWhen}</b>.</p>
+      <p>Если хотите отключить автопродление, рекомендуем сделать это не позднее <b>${deadline}</b> по московскому времени.</p>
+      ${window.provisional ? "<p>Дата отключения предварительная и может измениться после уточнения переносов выходных.</p>" : ""}
+      <p>Управление подпиской в личном кабинете<br/>
       <a href="${hrefAttr}">${linkText}</a></p>
       <p>- Parallax Music</p>
     `,

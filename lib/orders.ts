@@ -1,14 +1,7 @@
 import crypto from "crypto"
+import type { PoolClient } from "pg"
 import { query, queryOne, execute, normalizePgTimestamptz, clientQuery, withTransaction } from "./database"
 import { formatMoscowDateString } from "./moscow-time"
-import { TRACK_COVER_PRICE_RUB } from "./track-cover-pricing"
-import { getVerticalVideoUnitPrice } from "./vertical-video-pricing"
-import { AI_MASTERING_PRICE_RUB, MAX_AI_MASTERING_TRACKS } from "./ai-mastering-pricing"
-import { YANDEX_VIDEOSHOT_PRICE_RUB } from "./yandex-videoshot-pricing"
-import { YANDEX_VIDEOSHOT_CREATION_PRICE_RUB } from "./yandex-videoshot-creation-pricing"
-import { YANDEX_VIDEOAVATAR_PRICE_RUB } from "./yandex-videoavatar-pricing"
-import { SPOTIFY_VIDEOSHOT_PRICE_RUB } from "./spotify-videoshot-pricing"
-import { LYRICS_SYNC_PRICE_RUB } from "./lyrics-sync-pricing"
 import {
   parseServiceDetails,
   stringifyServiceDetails,
@@ -16,6 +9,7 @@ import {
 } from "./order-service-details"
 
 export type { OrderServiceDetails } from "./order-service-details"
+export { calculateUploadAddonBundleAmount, type UploadAddonBundleItem } from "./upload-addon-pricing"
 
 export type OrderType =
   | "subscription"
@@ -174,19 +168,6 @@ export interface OrderPromotionService extends OrderBase {
   contactEmail?: string
   contactTelegram?: string
   serviceDetails?: OrderServiceDetails
-}
-
-export interface UploadAddonBundleItem {
-  type:
-    | "track_cover"
-    | "vertical_video"
-    | "ai_mastering"
-    | "yandex_videoshot"
-    | "yandex_videoshot_creation"
-    | "yandex_videoavatar"
-    | "spotify_videoshot"
-    | "lyrics_sync"
-  quantity: number
 }
 
 export interface OrderUploadAddonBundle extends OrderBase {
@@ -413,6 +394,19 @@ function rowToOrder(row: OrderRow): Order {
   }
 }
 
+export async function createUploadAddonOrder(
+  order: Omit<OrderUploadAddonBundle, "id" | "status" | "createdAt">, client?: PoolClient
+): Promise<Order> {
+  const row = await queryOne<OrderRow>(
+    `INSERT INTO orders (id, order_type, status, created_at, total_amount, user_id, tracks_count,
+      draft_id, release_id, upload_addon_bundle_payload_json)
+     VALUES (?, 'upload_addon_bundle', 'pending', ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
+    [crypto.randomUUID(), new Date().toISOString(), order.totalAmount, order.userId, order.tracksCount,
+      order.draftId ?? null, order.releaseId ?? null, order.uploadAddonBundlePayloadJson ?? null], client)
+  if (!row) throw new Error("Не удалось создать заказ услуг релиза")
+  return rowToOrder(row)
+}
+
 export async function createOrder(order: CreateOrderInput): Promise<Order> {
   const id = crypto.randomUUID()
   const createdAt = new Date().toISOString()
@@ -420,32 +414,7 @@ export async function createOrder(order: CreateOrderInput): Promise<Order> {
   const totalAmount = order.totalAmount
 
   if (orderType === "upload_addon_bundle") {
-    const o = order as Omit<OrderUploadAddonBundle, "id" | "status" | "createdAt">
-    await execute(
-      `
-      INSERT INTO orders (id, order_type, status, payment_id, created_at, paid_at, user_email, telegram, plan_id, period, periods_count, total_amount, user_id, tracks_count, draft_id, release_id, upload_addon_bundle_payload_json)
-      VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `,
-      [
-        id,
-        "upload_addon_bundle",
-        null,
-        createdAt,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        totalAmount,
-        o.userId,
-        o.tracksCount,
-        o.draftId ?? null,
-        o.releaseId ?? null,
-        o.uploadAddonBundlePayloadJson ?? null,
-      ]
-    )
-    return rowToOrder((await queryOne<OrderRow>("SELECT * FROM orders WHERE id = ?", [id])) as OrderRow)
+    return createUploadAddonOrder(order as Omit<OrderUploadAddonBundle, "id" | "status" | "createdAt">)
   }
   if (orderType === "subscription") {
     const o = order as Omit<OrderSubscription, "id" | "status" | "createdAt">
@@ -848,20 +817,24 @@ export async function claimRecurringSubscriptionOrder(params: {
   dueAt: string
   rebillId: string
 }): Promise<string | null> {
-  const day = formatMoscowDateString(new Date(params.dueAt))
+  const dueAt = new Date(params.dueAt)
+  if (!Number.isFinite(dueAt.getTime())) return null
+  // Московская дата нужна для защиты от дублей. Разрешение на списание даёт точное время БД.
+  const day = formatMoscowDateString(dueAt)
   return withTransaction(async (client) => {
     const [active] = await clientQuery<{ telegram: string | null }>(
       client,
       `SELECT telegram FROM cabinet_users
        WHERE id = ? AND LOWER(email) = LOWER(?) AND autopay_enabled AND NOT is_disabled
          AND tbank_rebill_id = ? AND TRIM(tbank_rebill_id) <> ''
+         AND LOWER(subscription_name) = autopay_plan_id
          AND autopay_plan_id = ? AND autopay_period = ? AND autopay_periods_count = ?
-         AND (autopay_next_charge_at AT TIME ZONE 'Europe/Moscow')::date = ?::date
-         AND ?::date <= (NOW() AT TIME ZONE 'Europe/Moscow')::date
+         AND date_trunc('milliseconds', autopay_next_charge_at) = ?::timestamptz
+         AND autopay_next_charge_at <= NOW()
        FOR UPDATE`,
       [
         params.userId, params.userEmail, params.rebillId, params.planId, params.period,
-        params.periodsCount, day, day,
+        params.periodsCount, dueAt.toISOString(),
       ]
     )
     if (!active) return null
@@ -893,70 +866,4 @@ export async function claimRecurringSubscriptionOrder(params: {
     )
     return row?.id ?? null
   })
-}
-
-/** `prices` - актуальные цены из админки; без них - дефолты из кода. */
-export function calculateUploadAddonBundleAmount(
-  items: UploadAddonBundleItem[],
-  prices?: Partial<
-    Record<
-      | "track_cover"
-      | "ai_mastering"
-      | "yandex_videoshot"
-      | "yandex_videoshot_creation"
-      | "yandex_videoavatar"
-      | "spotify_videoshot"
-      | "lyrics_sync",
-      number
-    >
-  >
-): { totalRub: number; aiMasteringTracksCount: number } {
-  const trackCover = prices?.track_cover ?? TRACK_COVER_PRICE_RUB
-  const aiMastering = prices?.ai_mastering ?? AI_MASTERING_PRICE_RUB
-  const yandexVideoshot = prices?.yandex_videoshot ?? YANDEX_VIDEOSHOT_PRICE_RUB
-  const yandexVideoshotCreation =
-    prices?.yandex_videoshot_creation ?? YANDEX_VIDEOSHOT_CREATION_PRICE_RUB
-  const yandexVideoavatar = prices?.yandex_videoavatar ?? YANDEX_VIDEOAVATAR_PRICE_RUB
-  const spotifyVideoshot = prices?.spotify_videoshot ?? SPOTIFY_VIDEOSHOT_PRICE_RUB
-  const lyricsSync = prices?.lyrics_sync ?? LYRICS_SYNC_PRICE_RUB
-
-  let totalRub = 0
-  let aiMasteringTracksCount = 0
-  for (const item of items) {
-    if (!item || item.quantity <= 0) continue
-    if (item.type === "track_cover") {
-      totalRub += trackCover
-      continue
-    }
-    if (item.type === "vertical_video") {
-      totalRub += getVerticalVideoUnitPrice(item.quantity) * item.quantity
-      continue
-    }
-    if (item.type === "ai_mastering") {
-      const bounded = Math.min(item.quantity, MAX_AI_MASTERING_TRACKS)
-      aiMasteringTracksCount += bounded
-      totalRub += aiMastering * bounded
-      continue
-    }
-    if (item.type === "yandex_videoshot") {
-      totalRub += yandexVideoshot * item.quantity
-      continue
-    }
-    if (item.type === "yandex_videoshot_creation") {
-      totalRub += yandexVideoshotCreation * item.quantity
-      continue
-    }
-    if (item.type === "yandex_videoavatar") {
-      totalRub += yandexVideoavatar * item.quantity
-      continue
-    }
-    if (item.type === "spotify_videoshot") {
-      totalRub += spotifyVideoshot * item.quantity
-      continue
-    }
-    if (item.type === "lyrics_sync") {
-      totalRub += lyricsSync * item.quantity
-    }
-  }
-  return { totalRub, aiMasteringTracksCount }
 }

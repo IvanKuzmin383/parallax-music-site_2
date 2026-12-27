@@ -21,6 +21,21 @@ const normal = (changes: Partial<Snapshot> = {}): Observation => ({
   },
 })
 
+test("предупреждаем об отсутствии переносов один раз и подтверждаем обновление календаря", () => {
+  const state = create()
+  const missing = normal({ missingAutopayCalendarYear: 2028 })
+  observe(state, missing, now)
+  assert.match(pendingMessage(state, now)!, /Календарь автоплатежей.*2028/)
+  acknowledge(state)
+  observe(state, missing, now)
+  observe(state, normal(), now)
+  assert.equal(pendingMessage(state, now), null)
+  observe(state, normal({ missingAutopayCalendarYear: null }), now)
+  assert.match(pendingMessage(state, now)!, /В норме.*Календарь автоплатежей/)
+  acknowledge(state)
+  assert.deepEqual(state.issues, {})
+})
+
 test("полное отключение сервера, одиночный сбой и штатные техработы", () => {
   const state = create()
   const down = { ...normal(), status: 0, snapshot: null }

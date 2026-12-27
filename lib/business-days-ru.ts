@@ -1,27 +1,15 @@
-import { addDays } from "date-fns"
 import { formatMoscowDateString, moscowCalendarDayStart } from "./moscow-time"
-import { isRussianNonWorkingHoliday } from "./russian-holidays"
-
-function ymdFromDate(d: Date): string {
-  return formatMoscowDateString(d)
-}
-
-/** День недели для календарной даты Y-M-D (как в Москве): 0 = вс … 6 = сб */
-function weekdayUtcForYmd(ymd: string): number {
-  const [y, m, day] = ymd.split("-").map(Number)
-  return new Date(Date.UTC(y, m - 1, day)).getUTCDay()
-}
-
-function isWeekendYmd(ymd: string): boolean {
-  const w = weekdayUtcForYmd(ymd)
-  return w === 0 || w === 6
-}
+import { hasRussianCalendarTransfers, isRussianBusinessDayYmd } from "./russian-holidays"
 
 export function isRussianBusinessDayMoscow(d: Date): boolean {
-  const ymd = ymdFromDate(d)
-  if (isRussianNonWorkingHoliday(ymd)) return false
-  if (isWeekendYmd(ymd)) return false
-  return true
+  return isRussianBusinessDayYmd(formatMoscowDateString(d))
+}
+
+/** С ноября заранее проверяем год, на который придутся январские списания. */
+export function missingAutopayCalendarYear(now: Date): number | null {
+  const [year, month] = formatMoscowDateString(now).split("-").map(Number)
+  if (!hasRussianCalendarTransfers(year)) return year
+  return month >= 11 && !hasRussianCalendarTransfers(year + 1) ? year + 1 : null
 }
 
 /**
@@ -29,17 +17,18 @@ export function isRussianBusinessDayMoscow(d: Date): boolean {
  * чтобы соблюсти "не позднее чем за 3 рабочих дня" до даты планового списания (оферта 5.5).
  */
 export function getLatestMoscowDisableDateYmdBeforeCharge(chargeAt: Date): string | null {
-  const chargeDay = moscowCalendarDayStart(chargeAt)
-  let d = addDays(chargeDay, -1)
+  if (!Number.isFinite(chargeAt.getTime())) return null
+  // Перебираем московские даты независимо от перевода часов в часовом поясе сервера.
+  const d = moscowCalendarDayStart(chargeAt)
   let businessCounted = 0
   for (let i = 0; i < 400 && businessCounted < 3; i++) {
+    d.setUTCDate(d.getUTCDate() - 1)
     if (isRussianBusinessDayMoscow(d)) {
       businessCounted += 1
       if (businessCounted === 3) {
-        return ymdFromDate(d)
+        return formatMoscowDateString(d)
       }
     }
-    d = addDays(d, -1)
   }
   return null
 }

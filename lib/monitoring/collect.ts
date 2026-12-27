@@ -1,4 +1,5 @@
 import { getPool, queryOne } from "../database"
+import { missingAutopayCalendarYear } from "../business-days-ru"
 import { countUndeliveredForms } from "../notification-outbox"
 import { isMaintenanceModeEnabled } from "../maintenance"
 import { readCronHealth } from "./cron"
@@ -65,8 +66,10 @@ export async function collectHealth(deep: boolean): Promise<Snapshot> {
     connected && deep ? payments() : null,
     connected && deep ? cleanup() : null,
   ])
+  const now = new Date()
   return snapshotSchema.parse({
-    version: 1, at: Date.now(), database: Boolean(connected),
+    version: 1, at: now.getTime(), database: Boolean(connected),
+    missingAutopayCalendarYear: missingAutopayCalendarYear(now),
     maintenance: isMaintenanceModeEnabled(),
     disks: diskStats, crons: cronStats, notifications: notificationStats,
     ...(deep ? { payments: paymentStats, cleanupReview: cleanupStats } : {}),

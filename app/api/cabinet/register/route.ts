@@ -4,7 +4,6 @@ import { addMonths } from "date-fns"
 import {
   createCabinetUser,
   getCabinetUserByEmail,
-  setCabinetUserAutopay,
   updateCabinetUserSubscription,
 } from "@/lib/cabinet-users"
 import { escapeHtml } from "@/lib/telegram"
@@ -16,10 +15,7 @@ import {
 } from "@/lib/cabinet-register-eligibility"
 import { createCabinetSession, CABINET_SESSION_COOKIE } from "@/lib/cabinet-auth"
 import { verifyTurnstileToken } from "@/lib/turnstile"
-import {
-  deletePendingSubscriptionAutopay,
-  getPendingSubscriptionAutopay,
-} from "@/lib/pending-subscription-autopay"
+import { applyPendingSubscriptionAutopayOnRegister } from "@/lib/fulfill-subscription-order"
 import { createCabinetArtistSubscriptionSlot } from "@/lib/cabinet-artist-subscriptions"
 import { planIdToSubscriptionName } from "@/lib/plan-pricing"
 import { consumeEmailVerificationCode } from "@/lib/email-verification"
@@ -187,23 +183,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const merged = await getCabinetUserByEmail(email, { includeDisabled: true })
-    if (merged?.subscriptionExpiresAt) {
-      const pend = await getPendingSubscriptionAutopay(email)
-      if (pend) {
-        await setCabinetUserAutopay(merged.id, {
-          tbankRebillId: pend.tbankRebillId,
-          yookassaPaymentMethodId: null,
-          autopayEnabled: true,
-          autopayPlanId: pend.planId,
-          autopayPeriod: pend.period,
-          autopayPeriodsCount: pend.periodsCount,
-          autopayNextChargeAt: merged.subscriptionExpiresAt,
-          autopayLastReminderSentAt: null,
-        })
-        await deletePendingSubscriptionAutopay(email)
-      }
-    }
+    await applyPendingSubscriptionAutopayOnRegister(user.id, email)
 
     const token = createCabinetSession(user.email, {
       userAgent: request.headers.get("user-agent"),

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { execute, query, queryOne } from "./database"
+import { autopayReminderWindow, subscriptionBillingAction } from "./subscription-notification-config"
 
 export type OutgoingNotification =
   | { channel: "staff_telegram"; message: string }
@@ -60,17 +61,22 @@ async function deliver(job: DeliveryJob): Promise<Result> {
     const { sendTelegramMessage } = await import("./telegram")
     return telegramResult(await sendTelegramMessage(data.message))
   }
+  const { sendStaffNotificationEmail } = await import("./email")
   if (data.reminder) {
+    // Учитываем и старые задания. При повторе исходное письмо уже может опоздать.
+    const window = autopayReminderWindow(new Date(data.reminder.due))
+    if (!window) return { status: "skipped" }
     const active = await queryOne(
       `SELECT 1 FROM cabinet_users WHERE id = ? AND LOWER(email) = LOWER(?)
        AND autopay_enabled AND NOT COALESCE(is_disabled, FALSE)
+       AND LOWER(subscription_name) = autopay_plan_id
        AND date_trunc('milliseconds', autopay_next_charge_at) = ?
-       AND autopay_next_charge_at > NOW()`,
-      [data.reminder.userId, data.to[0], data.reminder.due]
+       AND NOW() >= ?::timestamptz AND NOW() < ?::timestamptz`,
+      [data.reminder.userId, data.to[0], data.reminder.due,
+        new Date(window.opensAt).toISOString(), new Date(window.closesAt).toISOString()]
     )
-    if (!active) return { status: "skipped" }
+    if (!active || Date.now() >= window.closesAt) return { status: "skipped" }
   }
-  const { sendStaffNotificationEmail } = await import("./email")
   const mail = await sendStaffNotificationEmail({ ...data, idempotencyKey: job.id })
   return mail.ok ? { status: "sent" } : { status: "pending", reason: "email_failed" }
 }
@@ -175,13 +181,17 @@ export async function queueEmail(message: Omit<Extract<OutgoingNotification, {ch
     if (message.reminder) {
       // Два одновременных запуска биллинга не должны отправить два письма за один срок.
       const { userId, due } = message.reminder
+      if (subscriptionBillingAction(new Date(due), null, new Date()) !== "remind") {
+        return { ok: true, skipped: true }
+      }
       const id = "autopay:" + userId + ":" + due
       const created = await execute(
         `INSERT INTO notification_outbox (id,channel,user_id,payload) VALUES (?, 'email', ?, ?::jsonb)
          ON CONFLICT (id) DO NOTHING`, [id, userId, JSON.stringify(data)]
       )
       if (!created) return { ok: true, duplicate: true }
-      const { completed } = await drainNotifications({ ids: [id] })
+      const { completed, counts } = await drainNotifications({ ids: [id] })
+      if (counts.skipped) return { ok: true, skipped: true }
       return { ok: true, queued: !completed.has(id) }
     }
     wakeNotifications(await enqueueNotifications([data]))

@@ -605,7 +605,7 @@
     "total": "Total amount",
     "enableAutopay": "Enable auto-renewal",
     "enableAutopayHintOn": "Your subscription will renew automatically: once per selected period (month or year) the plan price is charged to your card. You can turn this off in the cabinet (Subscription) at any time, no later than 3 business days before the charge. If the subscription is not renewed, released tracks stay in distribution under the offer (clauses 4.13 and 11.3). Auto-renewal terms are in section 5 of the offer. SberPay and other wallets may be unavailable on the payment form. Payments are processed by T-Bank.",
-    "enableAutopayHintOff": "You pay only for the selected period. Existing auto-renewal settings will stay in effect.",
+    "enableAutopayHintOff": "Changing plans turns off the previous auto-renewal. If you extend the same plan, any existing automatic payment moves to the end of the paid term.",
     "agreeOffer": "I agree with the",
     "offerLink": "public offer and license terms",
     "agreeTerms": "I agree with the",

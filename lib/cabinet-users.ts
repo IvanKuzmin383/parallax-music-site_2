@@ -1,4 +1,5 @@
 import crypto from "crypto"
+import type { PoolClient } from "pg"
 import bcrypt from "bcryptjs"
 import type { CounterpartyType, ProfilePatchInput } from "@/lib/cabinet-counterparty"
 import { query, queryOne, execute, withTransaction, clientExecute } from "./database"
@@ -139,26 +140,11 @@ interface CabinetUserRow {
   kyc_verified_at?: string | null
   kyc_rejected_at?: string | null
   kyc_rejection_reason?: string | null
-  kyc_birth_date?: string | Date | null
+  kyc_birth_date_iso: string | null
 }
 
-function pgDateOnly(value: string | Date | null | undefined): string | null {
-  if (!value) return null
-  if (value instanceof Date) {
-    const y = value.getUTCFullYear()
-    const m = String(value.getUTCMonth() + 1).padStart(2, "0")
-    const d = String(value.getUTCDate()).padStart(2, "0")
-    return `${y}-${m}-${d}`
-  }
-  const s = String(value).trim()
-  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10)
-  const parsed = new Date(s)
-  if (Number.isNaN(parsed.getTime())) return null
-  const y = parsed.getUTCFullYear()
-  const m = String(parsed.getUTCMonth() + 1).padStart(2, "0")
-  const d = String(parsed.getUTCDate()).padStart(2, "0")
-  return `${y}-${m}-${d}`
-}
+// DATE является календарным днём. Не переводим локальную полночь драйвера в UTC.
+const USER_COLUMNS = "*, to_char(kyc_birth_date, 'YYYY-MM-DD') AS kyc_birth_date_iso"
 
 interface CabinetUserDeletionRow {
   deleted_at: string
@@ -240,7 +226,7 @@ function rowToUser(row: CabinetUserRow): CabinetUser {
     kycVerifiedAt: row.kyc_verified_at ?? null,
     kycRejectedAt: row.kyc_rejected_at ?? null,
     kycRejectionReason: row.kyc_rejection_reason ?? null,
-    kycBirthDate: pgDateOnly(row.kyc_birth_date),
+    kycBirthDate: row.kyc_birth_date_iso ?? null,
   }
 }
 
@@ -277,20 +263,20 @@ export async function disableCabinetUserTotp(userId: string): Promise<void> {
 }
 
 export async function getAllCabinetUsers(): Promise<CabinetUser[]> {
-  const rows = await query<CabinetUserRow>("SELECT * FROM cabinet_users")
+  const rows = await query<CabinetUserRow>(`SELECT ${USER_COLUMNS} FROM cabinet_users`)
   return rows.map(rowToUser)
 }
 
 /** Пользователи с включённым автопродлением и привязкой T-Bank RebillId */
 export async function listCabinetUsersWithActiveAutopay(): Promise<CabinetUser[]> {
   const rows = await query<CabinetUserRow>(
-    `SELECT * FROM cabinet_users
+    `SELECT ${USER_COLUMNS} FROM cabinet_users
      WHERE autopay_enabled = true
        AND is_disabled = false
        AND tbank_rebill_id IS NOT NULL
        AND TRIM(tbank_rebill_id) <> ''
        AND autopay_next_charge_at IS NOT NULL
-       AND autopay_plan_id IS NOT NULL
+       AND LOWER(subscription_name) = autopay_plan_id
        AND autopay_period IS NOT NULL
        AND autopay_periods_count IS NOT NULL`
   )
@@ -299,9 +285,12 @@ export async function listCabinetUsersWithActiveAutopay(): Promise<CabinetUser[]
 
 export async function getCabinetUserByEmail(
   email: string,
-  options?: { includeDisabled?: boolean }
+  options?: { includeDisabled?: boolean; lockIn?: PoolClient }
 ): Promise<CabinetUser | null> {
-  const row = await queryOne<CabinetUserRow>("SELECT * FROM cabinet_users WHERE LOWER(email) = LOWER(?)", [email])
+  const row = await queryOne<CabinetUserRow>(
+    `SELECT ${USER_COLUMNS} FROM cabinet_users WHERE LOWER(email) = LOWER(?)` + (options?.lockIn ? " FOR UPDATE" : ""),
+    [email], options?.lockIn
+  )
   if (!options?.includeDisabled && cabinetUserRowIsDisabled(row)) {
     return null
   }
@@ -309,7 +298,7 @@ export async function getCabinetUserByEmail(
 }
 
 export async function getCabinetUserById(id: string): Promise<CabinetUser | null> {
-  const row = await queryOne<CabinetUserRow>("SELECT * FROM cabinet_users WHERE id = ?", [id])
+  const row = await queryOne<CabinetUserRow>(`SELECT ${USER_COLUMNS} FROM cabinet_users WHERE id = ?`, [id])
   return row ? rowToUser(row) : null
 }
 
@@ -402,8 +391,14 @@ export async function updateCabinetUserPassword(id: string, newPassword: string)
   return getCabinetUserById(id)
 }
 
-export async function touchAutopayReminderSent(userId: string, sentAtIso: string): Promise<void> {
-  await execute(`UPDATE cabinet_users SET autopay_last_reminder_sent_at = ? WHERE id = ?`, [sentAtIso, userId])
+export async function touchAutopayReminderSent(userId: string, dueAt: string): Promise<void> {
+  // Пока ставили письмо в очередь, пользователь мог перенести или отключить продление.
+  await execute(
+    `UPDATE cabinet_users SET autopay_last_reminder_sent_at = NOW()
+     WHERE id = ? AND autopay_enabled
+       AND date_trunc('milliseconds', autopay_next_charge_at) = ?::timestamptz`,
+    [userId, dueAt]
+  )
 }
 
 export async function setCabinetUserAutopay(
@@ -417,34 +412,25 @@ export async function setCabinetUserAutopay(
     autopayPeriodsCount: number | null
     autopayNextChargeAt: string | null
     autopayLastReminderSentAt: string | null
-  }
+  },
+  client?: PoolClient
 ): Promise<CabinetUser | null> {
-  const user = await getCabinetUserById(id)
-  if (!user) return null
-
-  const tbankRebillId =
-    params.tbankRebillId !== undefined ? params.tbankRebillId : user.tbankRebillId ?? null
-  const yookassaPaymentMethodId =
-    params.yookassaPaymentMethodId !== undefined
-      ? params.yookassaPaymentMethodId
-      : user.yookassaPaymentMethodId ?? null
-
-  await execute(
+  const row = await queryOne<CabinetUserRow>(
     `
     UPDATE cabinet_users SET
-      tbank_rebill_id = ?,
-      yookassa_payment_method_id = ?,
+      tbank_rebill_id = CASE WHEN ? THEN ? ELSE tbank_rebill_id END,
+      yookassa_payment_method_id = CASE WHEN ? THEN ? ELSE yookassa_payment_method_id END,
       autopay_enabled = ?,
       autopay_plan_id = ?,
       autopay_period = ?,
       autopay_periods_count = ?,
       autopay_next_charge_at = ?,
       autopay_last_reminder_sent_at = ?
-    WHERE id = ?
+    WHERE id = ? RETURNING ${USER_COLUMNS}
   `,
     [
-      tbankRebillId,
-      yookassaPaymentMethodId,
+      params.tbankRebillId !== undefined, params.tbankRebillId ?? null,
+      params.yookassaPaymentMethodId !== undefined, params.yookassaPaymentMethodId ?? null,
       params.autopayEnabled,
       params.autopayPlanId,
       params.autopayPeriod,
@@ -452,10 +438,11 @@ export async function setCabinetUserAutopay(
       params.autopayNextChargeAt,
       params.autopayLastReminderSentAt,
       id,
-    ]
+    ],
+    client
   )
 
-  return getCabinetUserById(id)
+  return row ? rowToUser(row) : null
 }
 
 export function cabinetUserHasAutopayBinding(user: Pick<CabinetUser, "tbankRebillId">): boolean {
@@ -466,24 +453,30 @@ export async function updateCabinetUserSubscription(
   id: string,
   subscriptionName: string | null,
   subscriptionExpiresAt: string | null,
-  subscriptionTrackLimit?: number | null
+  subscriptionTrackLimit?: number | null,
+  client?: PoolClient
 ): Promise<CabinetUser | null> {
-  const user = await getCabinetUserById(id)
-  if (!user) return null
-
-  await execute(
-    `
-    UPDATE cabinet_users SET subscription_name = ?, subscription_expires_at = ?, subscription_track_limit = ?
-    WHERE id = ?
-  `,
-    [subscriptionName ?? null, subscriptionExpiresAt ?? null, subscriptionTrackLimit ?? null, id]
-  )
-
-  if (process.env.NODE_ENV === "development") {
-    console.log("[cabinet-users] Updated subscription for user", { id, email: user.email, subscriptionName, subscriptionExpiresAt, subscriptionTrackLimit })
+  if (!client) {
+    return withTransaction(async (tx) => {
+      await queryOne("SELECT id FROM cabinet_users WHERE id = ? FOR UPDATE", [id], tx)
+      return updateCabinetUserSubscription(id, subscriptionName, subscriptionExpiresAt, subscriptionTrackLimit, tx)
+    })
   }
-
-  return getCabinetUserById(id)
+  // Согласие на списание относится к выбранному тарифу, включая смену через админку.
+  await clientExecute(client,
+    `UPDATE cabinet_users SET autopay_enabled = FALSE, autopay_plan_id = NULL,
+       autopay_period = NULL, autopay_periods_count = NULL, autopay_next_charge_at = NULL,
+       autopay_last_reminder_sent_at = NULL, tbank_rebill_id = NULL, yookassa_payment_method_id = NULL
+     WHERE id = ? AND autopay_enabled AND
+       (subscription_name IS DISTINCT FROM ? OR autopay_plan_id IS DISTINCT FROM LOWER(?::text))`,
+    [id, subscriptionName, subscriptionName]
+  )
+  const row = await queryOne<CabinetUserRow>(
+    `UPDATE cabinet_users SET subscription_name = ?, subscription_expires_at = ?, subscription_track_limit = ?
+     WHERE id = ? RETURNING ${USER_COLUMNS}`,
+    [subscriptionName, subscriptionExpiresAt, subscriptionTrackLimit ?? null, id], client
+  )
+  return row ? rowToUser(row) : null
 }
 
 export async function updateCabinetUserPurchasedTracks(userId: string, addTracks: number): Promise<CabinetUser | null> {

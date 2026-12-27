@@ -64,9 +64,10 @@ export async function query<T extends QueryResultRow = QueryResultRow>(
 
 export async function queryOne<T extends QueryResultRow = QueryResultRow>(
   sql: string,
-  params: unknown[] = []
+  params: unknown[] = [],
+  client?: PoolClient
 ): Promise<T | undefined> {
-  const rows = await query<T>(sql, params)
+  const rows = client ? await clientQuery<T>(client, sql, params) : await query<T>(sql, params)
   return rows[0]
 }
 

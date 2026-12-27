@@ -31,9 +31,11 @@ test("колокольчик, настройки канала и повторн�
   t.mock.method(pool, "connect", async () => ({ query: run, release() {} }))
   let attempts = 0
   const mailKeys: (string | null)[] = []
+  let mailUnavailable = false
   t.mock.method(globalThis, "fetch", async (input: unknown, init?: RequestInit) => {
     if (String(input).includes("api.resend.com")) {
       mailKeys.push(new Headers(init?.headers).get("idempotency-key"))
+      if (mailUnavailable) return Response.json({ message: "test" }, { status: 503 })
       return Response.json({ id: "stub" })
     }
     attempts++
@@ -116,14 +118,31 @@ test("колокольчик, настройки канала и повторн�
   assert.equal((await accepted()).status, 200)
   assert.equal((await query("SELECT id FROM notification_outbox WHERE payload IS NOT NULL")).length, 0)
 
-  const due = new Date(Date.now() + 86400000).toISOString()
-  await execute("UPDATE cabinet_users SET autopay_enabled=TRUE, autopay_next_charge_at=? WHERE id='a'", [due])
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-22T23:58:00+03:00") })
+  const due = "2026-12-28T17:00:00.000Z"
+  await execute("UPDATE cabinet_users SET subscription_name='Start', autopay_plan_id='start', autopay_enabled=TRUE, autopay_next_charge_at=? WHERE id='a'", [due])
   const reminder = {
     reminder: { userId: "a", due }, to: ["a@example.invalid"], subject: "test", html: "test",
   }
   assert.deepEqual(await queueEmail(reminder), { ok: true, queued: false })
   assert.deepEqual(await queueEmail(reminder), { ok: true, duplicate: true })
   assert.deepEqual(mailKeys, ["autopay:a:" + due])
+
+  // Повтор после сбоя почты попал на начало дня отключения. Срок вычисляем из due и для старых заданий.
+  await execute("UPDATE cabinet_users SET subscription_name='Start', autopay_plan_id='start', autopay_enabled=TRUE, autopay_next_charge_at=? WHERE id='b'", [due])
+  const retryReminder = { ...reminder, reminder: { userId: "b", due }, to: ["b@example.invalid"] }
+  const id = "autopay:b:" + due
+  mailUnavailable = true
+  assert.deepEqual(await queueEmail(retryReminder), { ok: true, queued: true })
+  mailUnavailable = false
+  t.mock.timers.setTime(Date.parse("2026-12-23T00:00:00+03:00"))
+  const drained = await drainNotifications({ ids: [id] })
+  assert.deepEqual(drained.counts, { skipped: 1, sent: 0, pending: 0, failed: 0 })
+  assert.deepEqual(await queryOne("SELECT status, payload FROM notification_outbox WHERE id=?", [id]),
+    { status: "skipped", payload: null })
+  assert.deepEqual(await queueEmail(retryReminder), { ok: true, skipped: true })
+  assert.deepEqual(mailKeys, ["autopay:a:" + due, id])
+  t.mock.timers.reset()
 
   // Последняя копия демо остаётся доступной для разбора. Любой подтверждённый канал снимает сигнал.
   const form = await enqueueNotifications([

@@ -7,7 +7,7 @@ import {
   setCabinetUserAutopay,
 } from "@/lib/cabinet-users"
 import { calculateTotalAmount, isPlanId, planIdToSubscriptionName } from "@/lib/plan-pricing"
-import { getLatestMoscowDisableDateYmdBeforeCharge } from "@/lib/business-days-ru"
+import { autopayReminderWindow } from "@/lib/subscription-notification-config"
 import { createAutopayDisableToken, consumeAutopayDisableToken } from "@/lib/autopay-disable-tokens"
 import { isEmailConfigured, sendAutopayDisableConfirmEmail } from "@/lib/email"
 
@@ -28,8 +28,12 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Пользователь не найден" }, { status: 404 })
   }
 
+  const active = Boolean(user.autopayEnabled && cabinetUserHasAutopayBinding(user) &&
+    user.autopayPlanId && isPlanId(user.autopayPlanId) &&
+    user.subscriptionName === planIdToSubscriptionName(user.autopayPlanId))
   let nextAmountRub: string | null = null
   if (
+    active &&
     user.autopayPlanId &&
     isPlanId(user.autopayPlanId) &&
     user.autopayPeriod &&
@@ -42,19 +46,19 @@ export async function GET(request: NextRequest) {
     ).toFixed(2)
   }
 
-  let disableDeadlineYmd: string | null = null
-  if (user.autopayNextChargeAt) {
-    disableDeadlineYmd = getLatestMoscowDisableDateYmdBeforeCharge(new Date(user.autopayNextChargeAt))
-  }
+  const reminder = active && user.autopayNextChargeAt
+    ? autopayReminderWindow(new Date(user.autopayNextChargeAt))
+    : null
 
   return NextResponse.json({
-    autopayEnabled: Boolean(user.autopayEnabled && cabinetUserHasAutopayBinding(user)),
-    autopayPlanId: user.autopayPlanId ?? null,
+    autopayEnabled: active,
+    autopayPlanId: active ? user.autopayPlanId : null,
     autopayPlanName:
-      user.autopayPlanId && isPlanId(user.autopayPlanId) ? planIdToSubscriptionName(user.autopayPlanId) : null,
-    autopayNextChargeAt: user.autopayNextChargeAt ?? null,
+      active && user.autopayPlanId && isPlanId(user.autopayPlanId) ? planIdToSubscriptionName(user.autopayPlanId) : null,
+    autopayNextChargeAt: active ? user.autopayNextChargeAt ?? null : null,
     nextAmountRub,
-    disableDeadlineYmd,
+    disableDeadlineYmd: reminder?.disableDeadlineYmd ?? null,
+    disableDeadlineProvisional: reminder?.provisional ?? false,
     manualDisableEmail: "parallaxmusiclabel@gmail.com",
   })
 }

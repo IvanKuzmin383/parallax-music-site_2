@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dialog"
 import { useCabinetSubscription } from "@/components/cabinet/subscription/cabinet-subscription-provider"
 import { subscriptionNameToPlanId } from "@/lib/plan-pricing"
+import { formatAutopayChargeTime } from "@/lib/moscow-time"
 import { cn } from "@/lib/utils"
 
 type AutopayInfo = {
@@ -20,6 +21,7 @@ type AutopayInfo = {
   autopayNextChargeAt: string | null
   nextAmountRub: string | null
   disableDeadlineYmd: string | null
+  disableDeadlineProvisional?: boolean
   manualDisableEmail: string
 }
 
@@ -142,11 +144,8 @@ export function CabinetSubscriptionAutopayPanel({
               <>
                 {info.autopayNextChargeAt ? (
                   <p>
-                    <span className="text-muted-foreground">Плановое списание: </span>
-                    {new Date(info.autopayNextChargeAt).toLocaleDateString("ru-RU", {
-                      timeZone: "Europe/Moscow", day: "numeric", month: "long", year: "numeric",
-                    })}{" "}
-                    (московское время)
+                    <span className="text-muted-foreground">Плановое списание не раньше </span>
+                    {formatAutopayChargeTime(new Date(info.autopayNextChargeAt))}
                   </p>
                 ) : null}
                 {info.nextAmountRub ? (
@@ -157,8 +156,8 @@ export function CabinetSubscriptionAutopayPanel({
                 ) : null}
                 {info.disableDeadlineYmd ? (
                   <p className="text-muted-foreground">
-                    Чтобы отключить до очередного списания (рабочие дни РФ), лучше сделать это не
-                    позднее {info.disableDeadlineYmd.split("-").reverse().join(".")}.
+                    Чтобы избежать очередного списания, рекомендуем отключить автопродление не позднее {info.disableDeadlineYmd.split("-").reverse().join(".")} по Москве.
+                    {info.disableDeadlineProvisional && " Дата предварительная и может измениться после уточнения переносов выходных."}
                   </p>
                 ) : null}
                 <Button

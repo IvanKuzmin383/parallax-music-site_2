@@ -87,12 +87,55 @@ test("сигналы тестового вебхука Т-Банка отдел�
     declined,
     { order_id: "interrupted", failed: false, confirmed: true },
   ])
-  const unchanged = await db.query(`
-    SELECT COUNT(*)::int AS pending FROM orders
-    WHERE status='pending' AND paid_at IS NULL AND payment_id IS NULL
+  const unpaid = await db.query(`
+    SELECT id, status FROM orders WHERE paid_at IS NULL AND payment_id IS NULL ORDER BY id
   `)
-  assert.deepEqual(unchanged.rows, [{ pending: 4 }])
+  assert.deepEqual(unpaid.rows, [
+    { id: "declined", status: "failed" },
+    { id: "interrupted", status: "pending" },
+    { id: "returned", status: "pending" },
+    { id: "unsigned", status: "pending" },
+  ])
   assert.deepEqual((await db.query("SELECT id FROM cabinet_balance_transactions")).rows, [])
+
+  await t.test("кабинет видит отказ в пополнении, позднее подтверждение зачисляет деньги один раз", async () => {
+    const { createOrder } = await import("../orders")
+    const { CABINET_SESSION_COOKIE, createCabinetSession, destroyCabinetSession } = await import("../cabinet-auth")
+    const { GET } = await import("../../app/api/cabinet/payments/order-status/route")
+    const { pollPaymentReturn } = await import("../payment-return")
+    const email = "wallet@example.invalid"
+    await db.query("INSERT INTO cabinet_users(id, email, password_hash, created_at) VALUES ('wallet', $1, '-', NOW())", [email])
+    const token = createCabinetSession(email)
+    t.after(() => destroyCabinetSession(token))
+    const check = (id: string) => pollPaymentReturn(id, true, new AbortController().signal, {
+      attempts: 1,
+      request: async (url) => GET(new NextRequest(new URL(String(url), "https://example.invalid"), {
+        headers: { cookie: CABINET_SESSION_COOKIE + "=" + token },
+      })),
+    })
+    const wallet = async () => (await db.query(`
+      SELECT wallet_balance::int AS balance,
+        (SELECT COUNT(*)::int FROM cabinet_balance_transactions WHERE user_id = 'wallet' AND type = 'topup') AS topups
+      FROM cabinet_users WHERE id = 'wallet'
+    `)).rows
+
+    const decline = async (status: string) => {
+      const { id } = await createOrder({ orderType: "wallet_topup", userId: "wallet", totalAmount: "100.00" })
+      assert.equal((await event(id, "AUTHORIZED")).status, 200)
+      assert.equal((await check(id)).status, "waiting")
+      assert.equal((await event(id, status)).status, 200)
+      assert.equal((await check(id)).status, "failed", status)
+      assert.deepEqual(await wallet(), [{ balance: 0, topups: 0 }])
+      return id
+    }
+    for (const status of ["CANCELED", "REVERSED", "DEADLINE_EXPIRED"]) await decline(status)
+    const id = await decline("REJECTED")
+    for (const next of ["CONFIRMED", "CONFIRMED", "REJECTED"]) {
+      assert.equal((await event(id, next)).status, 200)
+      assert.equal((await check(id)).status, "paid")
+      assert.deepEqual(await wallet(), [{ balance: 100, topups: 1 }])
+    }
+  })
   assert.equal(fetchCalls.mock.callCount(), 0)
   assert.equal(httpsCalls.mock.callCount(), 0)
 })

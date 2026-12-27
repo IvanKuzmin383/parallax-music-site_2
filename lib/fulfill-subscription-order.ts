@@ -1,5 +1,6 @@
 import { addMonths, format } from "date-fns"
 import { ru } from "date-fns/locale"
+import type { PoolClient } from "pg"
 import {
   getCabinetUserByEmail,
   setCabinetUserAutopay,
@@ -9,16 +10,16 @@ import { applyPaidSubscriptionToArtistSlots } from "@/lib/cabinet-artist-subscri
 import { isEmailConfigured, sendSubscriptionRegistrationEmail } from "@/lib/email"
 import { isStaffNotificationConfigured, notifyStaffInBackground } from "@/lib/form-notifications"
 import type { OrderSubscription } from "@/lib/orders"
-import { updateOrderStatus } from "@/lib/orders"
-import { isPlanId, planIdToSubscriptionName, type PlanId } from "@/lib/plan-pricing"
+import { parseServiceDetails } from "@/lib/order-service-details"
+import { isPlanId, planIdToSubscriptionName } from "@/lib/plan-pricing"
 import {
   deletePendingSubscriptionAutopay,
   getPendingSubscriptionAutopay,
   upsertPendingSubscriptionAutopay,
 } from "@/lib/pending-subscription-autopay"
 import { escapeHtml } from "@/lib/telegram"
-import { compareTimestampsDesc, execute, queryOne } from "@/lib/database"
-import { getTracksByUserId } from "@/lib/tracks"
+import { clientExecute, clientQuery, queryOne, withTransaction } from "@/lib/database"
+import { formatMoscowDateString } from "@/lib/moscow-time"
 
 export type FulfillSubscriptionOrderParams = {
   order: OrderSubscription
@@ -32,6 +33,11 @@ export type FulfillSubscriptionOrderParams = {
   yookassaPaymentMethodId?: string | null
 }
 
+// До регистрации у одного email ещё нет строки кабинета для FOR UPDATE.
+async function lockGuestSubscription(client: PoolClient, email: string) {
+  await clientQuery(client, "SELECT pg_advisory_xact_lock(706155, hashtext(?))", [email.trim().toLowerCase()])
+}
+
 export async function fulfillSubscriptionOrder(params: FulfillSubscriptionOrderParams): Promise<void> {
   const { order, paymentId, paidAt } = params
   const orderId = order.id
@@ -43,124 +49,102 @@ export async function fulfillSubscriptionOrder(params: FulfillSubscriptionOrderP
   const periodMeta = order.period as "month" | "year"
   const periodsCountMeta = order.periodsCount ?? 1
 
-  // Одно уведомление получает право выдачи. Если процесс остановится,
-  // начатое исполнение без paid нужно сверить вручную до повтора.
-  const claim = await queryOne<{ autopay_requested: boolean }>(
-    `UPDATE orders SET subscription_fulfillment_started_at = NOW()
-     WHERE id = ? AND order_type = 'subscription' AND status <> 'paid'
-       AND subscription_fulfillment_started_at IS NULL
-     RETURNING autopay_requested`,
-    [orderId]
-  )
-  if (!claim) return
-
-  if (!email || !planIdMeta || !isPlanId(planIdMeta) || !periodMeta || periodsCountMeta < 1) {
-    console.error("[fulfill-subscription-order] Invalid order subscription fields", {
-      orderId,
-      email,
-      planIdMeta,
-      periodMeta,
-      periodsCountMeta,
-    })
-    await updateOrderStatus(orderId, "paid", { paidAt, paymentId })
-    return
+  if (!email || !isPlanId(planIdMeta) || !["month", "year"].includes(periodMeta) || periodsCountMeta < 1) {
+    throw new Error(`Уточните реквизиты заказа подписки ${orderId}`)
   }
 
-  const planId: PlanId = planIdMeta
+  const planId = planIdMeta
   const subscriptionName = planIdToSubscriptionName(planId)
   const periodsCount = periodsCountMeta
   const monthsToAdd = periodMeta === "year" ? 12 * periodsCount : periodsCount
   const isRenewal = Boolean(order.isRecurringRenewal)
   const forceNewSlot = order.serviceDetails?.subscriptionPurchaseIntent === "extra_slot"
-
   const savedRebillId = params.tbankRebillId?.trim() || null
-  const hasAutopayBinding = Boolean(savedRebillId) && claim.autopay_requested && !isRenewal && !forceNewSlot
-
-  const user = await getCabinetUserByEmail(email)
-  if (isRenewal && (!user || (order.userId && order.userId !== user.id))) {
-    throw new Error(`Уточните владельца заказа автопродления ${orderId}`)
-  }
-  let newExpiresAt: string | null = null
-  let currentExpires: Date | null = null
   const now = new Date()
 
-  if (user) {
-    currentExpires =
-      user.subscriptionName === subscriptionName && user.subscriptionExpiresAt
-        ? new Date(user.subscriptionExpiresAt)
-        : null
+  const result = await withTransaction(async (client) => {
+    // Все выдачи одного кабинета сериализуются до расчёта срока и выбора слота.
+    if (!order.userId) await lockGuestSubscription(client, email)
+    const user = await getCabinetUserByEmail(email, { lockIn: client })
+    const claim = await queryOne<{ autopay_requested: boolean; due: string | null }>(
+      `UPDATE orders SET subscription_fulfillment_started_at = NOW()
+       WHERE id = ? AND order_type = 'subscription' AND status <> 'paid'
+         AND subscription_fulfillment_started_at IS NULL
+       RETURNING autopay_requested, to_char(renewal_due_day, 'YYYY-MM-DD') AS due`,
+      [orderId], client
+    )
+    if (!claim) return null
 
-    let slotExpiresAt: string
-    if (forceNewSlot) {
-      // Доп. слот: срок от "сейчас", не наслаивать месяцы на конец основной подписки
-      slotExpiresAt = addMonths(now, monthsToAdd).toISOString()
-      const existingUserEnd = user.subscriptionExpiresAt
-        ? new Date(user.subscriptionExpiresAt)
-        : null
-      const userEnd =
-        existingUserEnd && !Number.isNaN(existingUserEnd.getTime()) && existingUserEnd > now
-          ? existingUserEnd
-          : now
-      const slotEnd = new Date(slotExpiresAt)
-      newExpiresAt = (userEnd > slotEnd ? userEnd : slotEnd).toISOString()
-      // Не понижаем тариф юзера; Label / пустой / Fix - берём оплаченный
-      const nextName =
-        subscriptionName === "Label" || !user.subscriptionName || user.subscriptionName === "Fix"
-          ? subscriptionName
-          : user.subscriptionName
-      await updateCabinetUserSubscription(
-        user.id,
-        nextName,
-        newExpiresAt,
-        user.subscriptionTrackLimit ?? null
-      )
-      await applyPaidSubscriptionToArtistSlots({
-        userId: user.id,
-        subscriptionName,
-        subscriptionExpiresAt: slotExpiresAt,
-        subscriptionTrackLimit: user.subscriptionTrackLimit ?? null,
-        forceNewSlot: true,
-      })
-    } else {
-      const baseDate = currentExpires && currentExpires > now ? currentExpires : now
-      newExpiresAt = addMonths(baseDate, monthsToAdd).toISOString()
-      slotExpiresAt = newExpiresAt
-
-      await updateCabinetUserSubscription(
-        user.id,
-        subscriptionName,
-        newExpiresAt,
-        user.subscriptionTrackLimit ?? null
-      )
-      const tracks = await getTracksByUserId(user.email)
-      const latestTrackArtist = [...tracks]
-        .sort((a, b) => compareTimestampsDesc(a.createdAt, b.createdAt))
-        .find((t) => t.artistName?.trim())?.artistName
-      await applyPaidSubscriptionToArtistSlots({
-        userId: user.id,
-        subscriptionName,
-        subscriptionExpiresAt: slotExpiresAt,
-        subscriptionTrackLimit: user.subscriptionTrackLimit ?? null,
-        preferredArtistNames: [user.artistName, latestTrackArtist],
-      })
+    const hasAutopayBinding = Boolean(savedRebillId) && claim.autopay_requested && !isRenewal && !forceNewSlot
+    // У старых рекуррентных заказов без расчётного дня нельзя доказать
+    // принадлежность платежа действующему графику.
+    const staleRenewal = isRenewal && (
+      !user || (order.userId && order.userId !== user.id) || forceNewSlot || !claim.due ||
+      user.subscriptionName !== subscriptionName || !user.autopayEnabled || user.autopayPlanId !== planId ||
+      user.autopayPeriod !== periodMeta || user.autopayPeriodsCount !== periodsCount ||
+      !user.autopayNextChargeAt || formatMoscowDateString(new Date(user.autopayNextChargeAt)) !== claim.due
+    )
+    // Поздняя разовая оплата другого тарифа тоже может сбросить новую привязку.
+    const newerPayments = !isRenewal && !forceNewSlot
+      ? await clientQuery<{ plan_id: string; service_details_json: string | null }>(client,
+          `SELECT plan_id, service_details_json FROM orders
+           WHERE order_type = 'subscription' AND status = 'paid' AND NOT is_recurring_renewal
+             AND created_at > (SELECT created_at FROM orders WHERE id = ?)
+             AND (user_id = ? OR (user_id IS NULL AND LOWER(user_email) = LOWER(?)))
+           ORDER BY created_at DESC`,
+          [orderId, user?.id ?? null, email])
+      : []
+    const latestMain = newerPayments.find(row =>
+      parseServiceDetails(row.service_details_json)?.subscriptionPurchaseIntent !== "extra_slot")
+    // Разовый платёж за тот же тариф продлевает срок без смены карты.
+    const stalePurchase = latestMain && (claim.autopay_requested || latestMain.plan_id !== planId)
+    if (staleRenewal || stalePurchase) {
+      // Платёж подтверждён, но график уже изменился. Мониторинг видит начатую
+      // выдачу без paid. Повторный webhook не должен применить её после смены тарифа.
+      await clientExecute(client,
+        "UPDATE orders SET payment_id = ?, status = 'pending' WHERE id = ?", [paymentId, orderId])
+      return { review: true } as const
     }
-    if (isRenewal) {
-      // Не заменять карту и не включать отключённое продление по позднему webhook.
-      // Продвинуть только график, которому принадлежит оплаченный период.
-      await execute(
-        `UPDATE cabinet_users u
-         SET autopay_next_charge_at = ?, autopay_last_reminder_sent_at = NULL
-         FROM orders o
-         WHERE o.id = ? AND u.id = ? AND u.autopay_enabled AND NOT u.is_disabled
-           AND u.autopay_plan_id = o.plan_id AND u.autopay_period = o.period
-           AND u.autopay_periods_count = o.periods_count
-           AND ((u.autopay_next_charge_at AT TIME ZONE 'Europe/Moscow')::date = o.renewal_due_day OR
-             (o.renewal_due_day IS NULL AND
-              (u.autopay_next_charge_at AT TIME ZONE 'Europe/Moscow')::date <=
-              (o.created_at AT TIME ZONE 'Europe/Moscow')::date))`,
-        [newExpiresAt, orderId, user.id]
-      )
-    } else if (hasAutopayBinding) {
+    if (!user) {
+      if (hasAutopayBinding) {
+        await upsertPendingSubscriptionAutopay({
+          email, tbankRebillId: savedRebillId, planId, period: periodMeta, periodsCount,
+        }, client)
+      } else if (!forceNewSlot) {
+        // Возврат на прежний тариф до регистрации не восстанавливает старую карту.
+        const pending = await getPendingSubscriptionAutopay(email, client)
+        if (pending && pending.planId !== planId) await deletePendingSubscriptionAutopay(email, client)
+      }
+      await clientExecute(client,
+        "UPDATE orders SET status = 'paid', paid_at = ?, payment_id = ? WHERE id = ?",
+        [paidAt, paymentId, orderId])
+      return { review: false, user: null, hasAutopayBinding, currentExpires: null, newExpiresAt: null } as const
+    }
+
+    const existingEnd = user.subscriptionExpiresAt ? new Date(user.subscriptionExpiresAt) : null
+    const currentExpires = user.subscriptionName === subscriptionName ? existingEnd : null
+    const base = !forceNewSlot && currentExpires && currentExpires > now ? currentExpires : now
+    const slotEnd = addMonths(base, monthsToAdd)
+    const newExpiresAt = (forceNewSlot && existingEnd && existingEnd > slotEnd ? existingEnd : slotEnd).toISOString()
+    const nextName = forceNewSlot && subscriptionName !== "Label" && user.subscriptionName && user.subscriptionName !== "Fix"
+      ? user.subscriptionName : subscriptionName
+    await updateCabinetUserSubscription(user.id, nextName, newExpiresAt, user.subscriptionTrackLimit, client)
+
+    const latest = forceNewSlot ? null : await queryOne<{ artist_name: string }>(
+      `SELECT artist_name FROM tracks WHERE LOWER(user_id) = LOWER(?) AND TRIM(artist_name) <> ''
+       ORDER BY created_at DESC LIMIT 1`,
+      [user.email], client
+    )
+    await applyPaidSubscriptionToArtistSlots({
+      userId: user.id,
+      subscriptionName,
+      subscriptionExpiresAt: slotEnd.toISOString(),
+      subscriptionTrackLimit: user.subscriptionTrackLimit ?? null,
+      preferredArtistNames: [user.artistName, latest?.artist_name],
+      forceNewSlot,
+    }, client)
+
+    if (hasAutopayBinding) {
       await setCabinetUserAutopay(user.id, {
         tbankRebillId: savedRebillId,
         yookassaPaymentMethodId: null,
@@ -170,9 +154,33 @@ export async function fulfillSubscriptionOrder(params: FulfillSubscriptionOrderP
         autopayPeriodsCount: periodsCount,
         autopayNextChargeAt: newExpiresAt,
         autopayLastReminderSentAt: null,
+      }, client)
+    } else if (!forceNewSlot && user.autopayEnabled && user.autopayPlanId === planId) {
+      // Продление того же тарифа вручную сдвигает дату без смены карты и периодичности.
+      await clientExecute(client,
+        `UPDATE cabinet_users SET autopay_next_charge_at = ?, autopay_last_reminder_sent_at = NULL
+         WHERE id = ? AND autopay_enabled AND autopay_plan_id = ?`,
+        [newExpiresAt, user.id, planId])
+    }
+    await clientExecute(client,
+      "UPDATE orders SET status = 'paid', paid_at = ?, payment_id = ?, user_id = ? WHERE id = ?",
+      [paidAt, paymentId, user.id, orderId])
+    return { review: false, user, hasAutopayBinding, currentExpires, newExpiresAt } as const
+  })
+  if (!result) return
+  if (result.review) {
+    console.warn("[fulfill-subscription-order] Подтверждение старого заказа требует сверки", { orderId })
+    if (isStaffNotificationConfigured()) {
+      await notifyStaffInBackground({
+        telegramMessage: `Банк подтвердил оплату прежнего заказа подписки. Срок и тариф сохранены. Сверьте заказ ${escapeHtml(orderId)} с банком.`,
+        emailSubject: "[Parallax] Требуется сверка оплаты подписки",
+        logContext: "payments/renewal-review",
       })
     }
-    await updateOrderStatus(orderId, "paid", { paidAt, paymentId, userId: user.id })
+    return
+  }
+  const { user, hasAutopayBinding, currentExpires, newExpiresAt } = result
+  if (user) {
     const { tryNotifyPaymentSuccess } = await import("@/lib/cabinet-notifications")
     await tryNotifyPaymentSuccess({
       userKey: user.id,
@@ -196,17 +204,6 @@ export async function fulfillSubscriptionOrder(params: FulfillSubscriptionOrderP
       })
     }
   } else {
-    if (hasAutopayBinding) {
-      await upsertPendingSubscriptionAutopay({
-        email,
-        tbankRebillId: savedRebillId,
-        planId,
-        period: periodMeta,
-        periodsCount,
-      })
-    }
-    await updateOrderStatus(orderId, "paid", { paidAt, paymentId })
-
     if (!isRenewal && isEmailConfigured()) {
       try {
         const baseUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://parallaxmusic.ru").replace(/\/$/, "")
@@ -273,21 +270,24 @@ export async function fulfillSubscriptionOrder(params: FulfillSubscriptionOrderP
 
 /** При регистрации: применить отложенную привязку RebillId. */
 export async function applyPendingSubscriptionAutopayOnRegister(userId: string, email: string): Promise<void> {
-  const pend = await getPendingSubscriptionAutopay(email)
-  if (!pend?.tbankRebillId) return
-
-  const user = await getCabinetUserByEmail(email, { includeDisabled: true })
-  if (!user?.subscriptionExpiresAt) return
-
-  await setCabinetUserAutopay(userId, {
-    tbankRebillId: pend.tbankRebillId,
-    yookassaPaymentMethodId: null,
-    autopayEnabled: true,
-    autopayPlanId: pend.planId,
-    autopayPeriod: pend.period,
-    autopayPeriodsCount: pend.periodsCount,
-    autopayNextChargeAt: user.subscriptionExpiresAt,
-    autopayLastReminderSentAt: null,
+  await withTransaction(async (client) => {
+    await lockGuestSubscription(client, email)
+    const user = await getCabinetUserByEmail(email, { lockIn: client })
+    if (!user?.subscriptionExpiresAt || user.id !== userId) return
+    const pend = await getPendingSubscriptionAutopay(email, client)
+    if (!pend?.tbankRebillId) return
+    if (!user.autopayEnabled && isPlanId(pend.planId) && user.subscriptionName === planIdToSubscriptionName(pend.planId)) {
+      await setCabinetUserAutopay(userId, {
+        tbankRebillId: pend.tbankRebillId,
+        yookassaPaymentMethodId: null,
+        autopayEnabled: true,
+        autopayPlanId: pend.planId,
+        autopayPeriod: pend.period,
+        autopayPeriodsCount: pend.periodsCount,
+        autopayNextChargeAt: user.subscriptionExpiresAt,
+        autopayLastReminderSentAt: null,
+      }, client)
+    }
+    await deletePendingSubscriptionAutopay(email, client)
   })
-  await deletePendingSubscriptionAutopay(email)
 }

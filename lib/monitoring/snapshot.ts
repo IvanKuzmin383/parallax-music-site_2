@@ -14,6 +14,7 @@ export const snapshotSchema = z.object({
   version: z.literal(1),
   at: count,
   maintenance: z.boolean(),
+  missingAutopayCalendarYear: z.number().int().min(1000).max(9999).nullable().optional(),
   database: z.boolean(),
   disks: z.array(z.object({
     kind: z.enum(["app", "uploads", "kyc", "database"]),

@@ -8,6 +8,7 @@ import { GET } from "../../app/api/monitoring/health/route"
 import { closePool, getPool } from "../database"
 import { applyMigrations } from "../db"
 import { snapshotSchema } from "./snapshot"
+import { missingAutopayCalendarYear } from "../business-days-ru"
 
 test("доступ и показатели мониторинга на изолированной БД", async (t) => {
   const db = await PGlite.create({ extensions: { citext } })
@@ -95,6 +96,7 @@ test("доступ и показатели мониторинга на изол�
   assert.equal(statements.length, 0)
 
   const fast = await read()
+  assert.equal(fast.missingAutopayCalendarYear, missingAutopayCalendarYear(new Date(fast.at)))
   assert.equal(fast.database, true)
   assert.equal(fast.maintenance, false)
   assert.deepEqual(fast.disks, [{ kind: "app", freePercent: 25, freeBytes: 102400, inodesPercent: 80 }])
