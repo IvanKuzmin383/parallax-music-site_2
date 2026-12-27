@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto"
 import { copyFile, mkdir, readFile, unlink, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "path"
+import type { ReportMatchStatus } from "./streaming-report-status"
 
 export type StreamingReportPreviewMeta = {
   tempFileId: string
@@ -13,9 +14,8 @@ export type StreamingReportPreviewMeta = {
   amountEur: number | null
   rowCount: number
   artistFromFile: string
-  requiresManual: boolean
+  matchStatus: ReportMatchStatus
   suggestedUserId: string | null
-  matchConfidence: "exact" | "none" | "manual"
   candidateUserIds: string[]
   warnings: string[]
 }

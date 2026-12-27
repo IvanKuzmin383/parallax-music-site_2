@@ -36,6 +36,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { AdminReportsBulkUpload } from "@/components/admin-reports-bulk-upload"
+import { parseReportAmount } from "@/lib/streaming-report-amount"
 
 interface StreamingReport {
   id: string
@@ -139,9 +140,9 @@ export default function AdminReportsPage() {
       return
     }
 
-    const amountNum = parseFloat(amount)
-    if (isNaN(amountNum) || amountNum < 0) {
-      toast.error("Сумма должна быть положительным числом")
+    const amountNum = parseReportAmount(amount)
+    if (amountNum === null) {
+      toast.error("Проверьте сумму в рублях, например 1 234,56")
       return
     }
 
@@ -149,7 +150,7 @@ export default function AdminReportsPage() {
     try {
       const formData = new FormData()
       formData.append("userId", selectedUserId)
-      formData.append("amount", amountNum.toString())
+      formData.append("amount", amount)
       formData.append("file", file)
 
       const response = await fetch("/api/admin/reports", {
@@ -388,9 +389,8 @@ export default function AdminReportsPage() {
             <div>
               <label className="text-sm font-medium mb-2 block">Сумма (RUB)</label>
               <Input
-                type="number"
-                step="0.01"
-                min="0"
+                type="text"
+                inputMode="decimal"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
                 placeholder="0.00"

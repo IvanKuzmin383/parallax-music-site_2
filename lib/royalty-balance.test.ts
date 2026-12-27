@@ -100,7 +100,7 @@ test("роялти, заявки и статусы заказов на изол�
   assert.equal((await updateOrderStatus("a", "failed"))?.status, "paid")
 
   const dueAt = new Date(Date.now() - 3 * 86400000).toISOString()
-  await db.query(`UPDATE cabinet_users SET autopay_enabled = TRUE, autopay_plan_id = 'start',
+  await db.query(`UPDATE cabinet_users SET subscription_name = 'Start', autopay_enabled = TRUE, autopay_plan_id = 'start',
     autopay_period = 'month', autopay_periods_count = 1, autopay_next_charge_at = $1,
     tbank_rebill_id = 'test' WHERE id = 'artist'`, [dueAt])
   const period = {

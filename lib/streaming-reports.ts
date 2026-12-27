@@ -78,14 +78,16 @@ async function insertReportAndCreditBalance(
   now: string
 ): Promise<void> {
   await withTransaction(async (client) => {
-    await clientExecute(
+    const inserted = await clientExecute(
       client,
       `
       INSERT INTO streaming_reports (id, user_id, amount, file_path, file_name, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (id) DO NOTHING
     `,
       [reportId, userId, amount, reportFilePath, fileName, now, now]
     )
+    if (!inserted) throw new RoyaltyConflict("Этот отчёт уже загружен")
     await postRoyaltyChange(client, userId, 0, amount, "royalty_credit", `report:${reportId}`, "Начисление по отчёту")
   })
 }
@@ -94,18 +96,25 @@ export async function createReport(
   userId: string,
   amount: number,
   fileBuffer: Buffer,
-  fileName: string
+  fileName: string,
+  reportId: string = crypto.randomUUID()
 ): Promise<StreamingReport> {
   const reportsDir = await getReportsDir()
-  const reportId = crypto.randomUUID()
   const fileExt = path.extname(fileName)
-  const reportFileName = `${reportId}${fileExt}`
+  // Конкурирующие запросы одного превью не должны перезаписать файл победителя.
+  const reportFileName = `${crypto.randomUUID()}${fileExt}`
   const reportFilePath = path.join(reportsDir, reportFileName)
 
-  await fs.writeFile(reportFilePath, fileBuffer)
+  await fs.writeFile(reportFilePath, fileBuffer, { flag: "wx" })
 
   const now = new Date().toISOString()
-  await insertReportAndCreditBalance(reportId, userId, amount, reportFilePath, fileName, now)
+  try {
+    await insertReportAndCreditBalance(reportId, userId, amount, reportFilePath, fileName, now)
+  } catch (error) {
+    // Удаляем только свою копию при известном откате, сохраняя файл при неясном результате COMMIT.
+    if (error instanceof RoyaltyConflict) await fs.unlink(reportFilePath)
+    throw error
+  }
 
   const report: StreamingReport = {
     id: reportId,

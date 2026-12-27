@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { getAdminToken, verifySession } from "@/lib/auth"
 import { getAllCabinetUsers } from "@/lib/cabinet-users"
 import { getAllReports, createReportFromTempFile } from "@/lib/streaming-reports"
+import { parseReportAmount } from "@/lib/streaming-report-amount"
 import {
   MultipartRequestError,
   parseMultipartRequestStream,
@@ -62,10 +63,10 @@ export async function POST(request: NextRequest) {
         )
       }
 
-      const amount = Number(amountStr)
-      if (!amountStr.trim() || !Number.isFinite(amount) || amount < 0) {
+      const amount = parseReportAmount(amountStr)
+      if (amount === null) {
         return NextResponse.json(
-          { error: "Сумма должна быть положительным числом" },
+          { error: "Проверьте сумму в рублях, например 1 234,56" },
           { status: 400 }
         )
       }
