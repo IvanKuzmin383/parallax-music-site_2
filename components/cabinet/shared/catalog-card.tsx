@@ -12,6 +12,7 @@ export function CabinetCatalogCard({
   title,
   description,
   icon: Icon,
+  artworkPlacement = "background",
   price,
   soon,
 }: {
@@ -19,9 +20,12 @@ export function CabinetCatalogCard({
   title: string
   description: string
   icon: LucideIcon | string
+  artworkPlacement?: "background" | "corner"
   price?: ReactNode
   soon?: boolean
 }) {
+  const corner = typeof Icon === "string" && artworkPlacement === "corner"
+
   return (
     <Link
       href={href}
@@ -32,11 +36,11 @@ export function CabinetCatalogCard({
       )}
     >
       {typeof Icon === "string" && (
-        <span className={styles.artwork} aria-hidden="true">
+        <span className={cn(styles.artwork, corner && styles.corner)} aria-hidden="true">
           <Image src={Icon} alt="" width={512} height={512} unoptimized className={styles.image} />
         </span>
       )}
-      <div className="flex min-h-10 items-start justify-between gap-3">
+      <div className={cn("flex items-start justify-between gap-3", corner ? "min-h-4" : "min-h-10")}>
         {typeof Icon !== "string" && (
           <span className={cn(
             "grid size-10 shrink-0 place-items-center rounded-lg",
@@ -58,7 +62,9 @@ export function CabinetCatalogCard({
         </div>
         <p className="text-sm text-muted-foreground">{description}</p>
       </div>
-      {price != null && <p className="mt-3 text-sm font-medium">{price}</p>}
+      {price != null && (
+        <p className={cn("text-sm font-medium", corner ? "mt-9 pe-16" : "mt-3")}>{price}</p>
+      )}
     </Link>
   )
 }

@@ -43,6 +43,7 @@ export default function PromotionPage() {
             title={service.title}
             description={service.shortDescription}
             icon={PROMOTION_ICONS[service.slug] ?? Megaphone}
+            artworkPlacement="corner"
             price={service.priceLabel}
             soon={service.comingSoon}
           />
