@@ -13,7 +13,11 @@ export function fileBase(file: File) {
 
 const maxMinutes = 10
 
-export function AudioEditor({ children, example }: { example: ReactNode; children: (source: AudioSource) => ReactNode }) {
+export function AudioEditor({ children, example, decodeRate }: {
+  example: ReactNode
+  children: (source: AudioSource) => ReactNode
+  decodeRate?: (data: Uint8Array) => number
+}) {
   const [source, setSource] = useState<AudioSource>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
@@ -41,8 +45,9 @@ export function AudioEditor({ children, example }: { example: ReactNode; childre
         return
       }
       if (version.current !== token) return
-      const context = new OfflineAudioContext(2, 1, 44100)
-      const audio = await context.decodeAudioData(await file.arrayBuffer())
+      const data = await file.arrayBuffer()
+      const context = new OfflineAudioContext(2, 1, decodeRate?.(new Uint8Array(data)) ?? 44100)
+      const audio = await context.decodeAudioData(data)
       if (version.current !== token) return
       if (audio.duration > maxMinutes * 60 || audio.duration < 0.1) {
         setError("Выберите запись от 0,1 секунды до " + maxMinutes + " минут.")

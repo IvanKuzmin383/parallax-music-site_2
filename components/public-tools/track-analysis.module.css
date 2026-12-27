@@ -1,0 +1,90 @@
+.red, .list span, .parts span { color: #ff8296 }
+.legend, .summary small, .parts small, .list small, .measures th {
+  font-size: var(--pm-label);
+  font-weight: 400;
+  color: var(--home-muted);
+}
+
+.summary, .parts {
+  display: grid;
+  gap: var(--pm-gap);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.summary > div { display: grid; gap: .15rem }
+.summary strong { font-size: 1.125rem; font-weight: 600; letter-spacing: -.015em }
+.wave {
+  position: relative;
+  height: clamp(6.5rem, 11vw, 9.5rem);
+  border-radius: var(--pm-radius);
+  background: #07070d94;
+  color: #ff637e;
+  overflow: hidden;
+  isolation: isolate;
+}
+.wave svg { position: absolute; top: 8%; width: 100%; height: 84% }
+.wave :is(i,b,em,span) { position: absolute; top: 0; height: 100%; min-width: 2px }
+.wave i { background: #ff829630; border-inline: 1px solid #ff8296 }
+.wave b { border-left: 1px dashed #ffffff60 }
+.wave em { height: 4px; background: #ff3155 }
+.wave span { background: white; box-shadow: 0 0 .45rem #000; transform: translateX(-1px) }
+.wave input[type=range] { position: absolute; margin: 0; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: ew-resize }
+.wave:focus-within { outline: 2px solid #ff8296 }
+.mode { display: flex; align-items: center; gap: .6rem; white-space: nowrap; font-size: var(--pm-label) }
+.mode select { flex: 0 1 11rem; max-width: 11rem }
+.mode input { flex: 0 1 6rem; max-width: 6rem }
+.scope { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap }
+.scope canvas { width: 9rem; height: 9rem; background: #07070d94; border-radius: var(--pm-radius) }
+.scope > div { flex: 1 1 13rem }
+.tabs { display: grid; grid-template-columns: repeat(4, max-content); gap: .5rem }
+
+.spectrum, .list { display: grid; gap: .3rem }
+.spectrum button {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 4.5rem 1fr auto;
+  gap: .5rem;
+  font-size: var(--pm-label);
+  text-align: left;
+  min-height: var(--pm-small-control);
+  padding: .3rem;
+}
+.spectrum span:nth-child(2) { display: grid; gap: .15rem; background: #ffffff09; border-radius: .2rem }
+.spectrum i { background: #ff627c; height: .4rem; border-radius: .2rem }
+.spectrum i + i { background: #c3bfcb }
+.spectrum span:last-child { min-width: 3.25rem; text-align: right }
+.parts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)) }
+.list:empty { display: none }
+.list { max-height: 23rem; overflow: auto; gap: .5rem }
+.list button, .parts button {
+  display: grid;
+  align-content: start;
+  gap: .25rem;
+  text-align: left;
+  border: 1px solid var(--home-line);
+  padding: .75rem;
+}
+.list strong, .parts strong { font-weight: 600 }
+.list span, .parts span { display: flex; align-items: center; gap: .4rem; font-size: var(--pm-label) }
+:is(.spectrum,.list,.parts) button {
+  border-radius: var(--pm-radius);
+  cursor: pointer;
+}
+:is(.spectrum,.list,.parts) button:is(:hover,:focus-visible,[aria-pressed=true]) {
+  background: #ff315514;
+  border-color: #ff627c99;
+}
+.measures { width: 100%; font-size: var(--pm-text); text-align: right; overflow-wrap: anywhere }
+.measures :is(td,th) { padding: .5rem .25rem; border-bottom: 1px solid var(--home-line) }
+.measures :is(td,th):first-child { text-align: left }
+@media (max-width: 44rem) {
+  .tabs { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .tabs button { padding-inline: .25rem }
+  .summary { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .summary strong { font-size: 1rem }
+  .spectrum button, .measures, .measures th { font-size: var(--pm-caption) }
+  .spectrum button { gap: .25rem; grid-template-columns: 3.5rem 1fr auto }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(.spectrum,.list,.parts) button { transition: background .2s, border-color .2s }
+  .spectrum i { transition: width .25s }
+}

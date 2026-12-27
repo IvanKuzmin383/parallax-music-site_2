@@ -10,6 +10,7 @@ import { encodeWav } from "@/lib/tools-slowed-reverb-dsp"
 import { parseWavFmtChunk } from "@/lib/wav-parse-stereo"
 import { validateWavFormat } from "@/lib/wav-validation"
 import { checkDuration } from "./audio-editor-duration"
+import { measureLoudness } from "./loudness"
 
 const rate = 44100
 
@@ -22,63 +23,11 @@ function checkWav(file: File, bytes: Uint8Array) {
   if (formatError) return formatError
   if (!isLikelyWavFile(file)) return "У WAV неверное расширение. Сохраните копию с расширением .wav."
   if (file.size >= RELEASE_WAV_LIMIT_BYTES) return `Для выпуска нужен файл меньше ${MAX_RELEASE_WAV_MIB} МиБ. Попробуйте 16 бит или сократите запись.`
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length)
-  const end = view.getUint32(4, true) + 8
-  if (end > file.size) return "WAV обрывается до конца записи. Проверьте исходный файл."
-  for (let i = 12; i + 8 <= end; ) {
-    const size = view.getUint32(i + 4, true)
-    if (i + 8 + size > end) break
-    if (view.getUint32(i) === 0x64617461 && size > 0) return null // data
-    i += 8 + size + (size & 1)
-  }
-  return "В WAV нет целого блока данных. Проверьте исходный файл."
+  return null
 }
 
-// Приблизительная интегральная громкость для моно/стерео, K-взвешивание при 44,1 кГц.
-// Окна 400 мс с шагом 100 мс, абсолютный и относительный пороги.
 export function measureReleaseAudio(buffer: AudioBuffer) {
-  const step = rate / 10
-  const powers = new Float64Array(Math.ceil(buffer.length / step))
-  let peak = 0
-  let first = buffer.length
-  let last = -1
-  for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
-    const samples = buffer.getChannelData(channel)
-    let x1 = 0, x2 = 0, y1 = 0, y2 = 0, z1 = 0, z2 = 0
-    for (let i = 0; i < samples.length; i++) {
-      const x = samples[i]
-      const amplitude = Math.abs(x)
-      peak = Math.max(peak, amplitude)
-      if (amplitude > 0.001) {
-        first = Math.min(first, i)
-        last = Math.max(last, i)
-      }
-      const y = 1.53084123 * x - 2.65097999 * x1 + 1.16907908 * x2 + 1.66365511 * y1 - 0.71259543 * y2
-      const z = y - 2 * y1 + y2 + 1.98916967 * z1 - 0.98919904 * z2
-      powers[Math.floor(i / step)] += z * z
-      x2 = x1
-      x1 = x
-      y2 = y1
-      y1 = y
-      z2 = z1
-      z1 = z
-    }
-  }
-  const blocks: number[] = []
-  for (let i = 0; (i + 4) * step <= buffer.length; i++) {
-    const power = (powers[i] + powers[i + 1] + powers[i + 2] + powers[i + 3]) / (4 * step)
-    if (-0.691 + 10 * Math.log10(power) > -70) blocks.push(power)
-  }
-  const mean = (a: number[]) => a.reduce((sum, p) => sum + p, 0) / a.length
-  const gate = mean(blocks) / 10
-  const lufs = -0.691 + 10 * Math.log10(mean(blocks.filter((p) => p > gate)))
-  return {
-    peakDb: peak > 0 ? 20 * Math.log10(peak) : null,
-    lufs: buffer.numberOfChannels <= 2 && Number.isFinite(lufs) ? lufs : null,
-    intro: first / rate,
-    outro: (buffer.length - last - 1) / rate,
-    silent: last < 0,
-  }
+  return measureLoudness(buffer, rate).levels
 }
 
 export async function inspectReleaseAudio(file: File) {
