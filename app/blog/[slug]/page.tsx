@@ -9,6 +9,8 @@ import type { Article } from "@/lib/articles"
 import Link from "next/link"
 import { getHeroBackgroundOgUrl } from "@/lib/hero-background"
 import { PARALLAX_MARK_SRC } from "@/lib/parallax-brand"
+import { ToolEditor } from "@/components/public-tools/tool-editor"
+import "../../tools/[slug]/tools.css"
 
 // Отключаем статическую генерацию, чтобы новые статьи обрабатывались динамически
 export const dynamic = 'force-dynamic'
@@ -108,6 +110,13 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
   const ogImage = resolveOgImageUrl(cover, siteUrl, defaultOg)
 
   const tool = articleTools[slug]
+  const calculator = slug === "skolko-platit-yandeks-muzyka-za-proslushivanie" || slug === "royalti-v-muzyke-kak-razdelit"
+  const breadcrumb = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [["Главная", siteUrl], ["Блог", siteUrl + "/blog"], [article.title, siteUrl + "/blog/" + slug]]
+      .map(([name, item], index) => ({ "@type": "ListItem", position: index + 1, name, item })),
+  }
   const showAdviceFirst = slug === "kak-vypustit-ai-muzyku-na-ploschadki-i-mozhno-li-eyo-monetizirovat"
   const jsonLd = {
     "@context": "https://schema.org",
@@ -186,6 +195,12 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
           <ArticleContent content={article.content} />
         </div>
 
+        {calculator && (
+          <section aria-label="Калькулятор роялти" className="pm-tools-page" style={{ width: "100%", padding: "1.5rem 0" }}>
+            <h2 className="mb-3">Рассчитайте свои роялти</h2>
+            <div className="pm-workbench ym-hide-content"><ToolEditor slug="royalties" /></div>
+          </section>
+        )}
         {!showAdviceFirst && <ArticleNextStep slug={slug} />}
         {article.tags.length > 0 ? (
           <div className="mt-8 flex flex-wrap gap-2">
@@ -203,6 +218,10 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
         />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumb).replace(/</g, "\\u003c") }}
+        />
       </article>
     </main>
   )
@@ -211,6 +230,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
 const checkAudio = { href: "/tools/release-check", label: "Проверить трек и обложку бесплатно" }
 const checkName = { href: "/tools/artist-name-check", label: "Проверить имя артиста на площадках" }
 const articleTools: Record<string, { href: string; label: string }> = {
+  "foto-artista-dlya-ploshchadok": { href: "/tools/artist-photo", label: "Подготовить фото для всех площадок" },
   "kak-vypustit-pervyy-trek-na-muzykalnyh-ploschadkah": checkAudio,
   "kak-vypustit-ai-muzyku-na-ploschadki-i-mozhno-li-eyo-monetizirovat": checkAudio,
   "kak-vylozhit-pesnyu-v-yandeks-muzyku": checkName,

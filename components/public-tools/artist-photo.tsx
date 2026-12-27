@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type PointerEvent } from "react"
 import { Aperture, ArrowDownToLine, Check, FileArchive, ImagePlus, RotateCcw, Upload } from "lucide-react"
 import { clamp, encodePhoto, formats, frame, initialCrop, paint, type Crop, type PhotoFormat, type Point, type Promo } from "@/lib/public-tools/artist-photo"
 import { photoZip } from "@/lib/public-tools/photo-zip"
+import { trackGoal } from "@/lib/analytics"
 import s from "./artist-photo.module.css"
 
 const demo = "/pop-artist-performing-colorful-stage-lights.jpg"
@@ -127,6 +128,7 @@ export default function ArtistPhoto() {
       link.href = URL.createObjectURL(zip ? await photoZip(files) : files[0].blob)
       link.download = zip ? "Parallax-artist.zip" : files[0].name
       link.click()
+      if (img.src.startsWith("blob:")) trackGoal("tool_free_used", { tool: "artist-photo", variant: zip ? "zip" : current.id })
       setTimeout(() => URL.revokeObjectURL(link.href), 60000)
     } catch (e) { setError((e as Error).message) } finally { setBusy("") }
   }
@@ -235,7 +237,7 @@ export default function ArtistPhoto() {
           return <div key={f.id} className={s.tile} data-active={current === f}>
             <button aria-pressed={current === f} onClick={() => {
               select(f)
-              if (window.innerWidth < 900) document.querySelector("." + s.drag)?.scrollIntoView({ block: "center" })
+              if (window.matchMedia("(max-width: 62rem)").matches) document.querySelector("." + s.drag)?.scrollIntoView({ block: "center" })
             }}>
               <span className={s.thumb}><Canvas img={img} f={f} crop={cropFor(f)} promo={promo} /></span>
               <strong>{f.site}</strong>{f.label}<small>{r.width} × {r.height}</small>
