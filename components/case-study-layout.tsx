@@ -20,35 +20,31 @@ export function CaseStudyLayout({ meta, metrics, children, wide }: CaseStudyLayo
   return (
     <main id="main-content" data-page-width data-page-start="nav" className="min-h-screen">
       <article className="pb-16">
-        <div className={cn("mx-auto", wide ? "max-w-6xl" : "max-w-4xl")}>
-          <div className="mb-6 space-y-2">
+        <div className={wide ? "max-w-6xl" : "max-w-[860px]"}>
+          <div className="mb-(--page-nav-gap) flex min-h-(--page-nav-height) items-center">
             <Link
               href="/cases"
-              className="inline-flex items-center gap-2 text-sm text-primary hover:text-primary/80 transition-colors"
+              className="inline-flex min-h-(--page-nav-height) items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-primary"
             >
               <span aria-hidden="true">←</span>
               <span>Назад к кейсам</span>
             </Link>
           </div>
 
-          <header className="mb-10">
-            <div className="flex flex-wrap items-center gap-3 mb-4">
-              <span className="text-sm text-primary uppercase tracking-wider font-medium">
-                {meta.artistName}
-              </span>
-              {meta.genre && (
-                <span className="text-sm text-muted-foreground bg-muted px-3 py-1 rounded">
-                  {meta.genre}
-                </span>
-              )}
-            </div>
-            <h1 className="mb-4">{meta.title}</h1>
-            {meta.excerpt && (
-              <p className="max-w-3xl leading-relaxed text-muted-foreground mb-6">{meta.excerpt}</p>
+          <header className="mb-10 space-y-4">
+            <h1 className="text-balance">{meta.title}</h1>
+            {!meta.title.includes(meta.artistName) && (
+              <p className="text-sm font-medium">{meta.artistName}</p>
             )}
-            {meta.services && meta.services.length > 0 && (
+            {meta.excerpt && (
+              <p className="max-w-3xl leading-relaxed text-muted-foreground">{meta.excerpt}</p>
+            )}
+            {(meta.genre || (meta.services?.length ?? 0) > 0) && (
               <div className="flex flex-wrap gap-2">
-                {meta.services.map((service) => (
+                {meta.genre && (
+                  <span className="rounded bg-muted/50 px-3 py-1 text-sm text-muted-foreground">{meta.genre}</span>
+                )}
+                {meta.services?.map((service) => (
                   <span
                     key={service}
                     className="text-sm text-muted-foreground bg-muted/50 px-3 py-1 rounded"
