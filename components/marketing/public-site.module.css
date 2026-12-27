@@ -66,6 +66,33 @@
 }
 .site main :global(.text-center) h1::before,
 .site main h1:global(.text-center)::before { margin-inline: auto; }
+
+/* Align the artwork with the first line and keep wrapped lines under the title. */
+.site[data-illustrated]:is([data-section="promotion"], [data-service="business-music"]) main h1 {
+  position: relative;
+  padding-inline-start: 1.35em;
+  text-wrap: balance;
+}
+.site[data-illustrated]:is([data-section="promotion"], [data-service="business-music"]) main h1::before {
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-start: calc((1lh - 1.15em) / 2);
+  width: 1.15em;
+  margin: 0;
+}
+.site[data-section="promotion"][data-service="vk-ads"] main h1 br { display: none; }
+.site[data-section="promotion"]:is([data-service="yandex-direct"], [data-service="radio"], [data-service="tiktok-shorts"]) main h1 > span:last-child {
+  display: block;
+}
+@media (min-width: 64rem) {
+  .site[data-section="promotion"][data-illustrated] main h1 { font-size: min(4vw, 3.25rem); }
+}
+@media (max-width: 23.5rem) {
+  .site[data-illustrated]:is([data-section="promotion"], [data-service="business-music"]) main h1 {
+    font-size: clamp(1.625rem, 8.5vw, 2rem);
+  }
+}
+
 .site main :is(a, button, summary):focus-visible {
   outline: 2px solid var(--home-accent);
   outline-offset: 4px;
