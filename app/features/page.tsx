@@ -24,9 +24,6 @@ export default function FeaturesPage() {
       <main id="main-content" className="min-h-screen">
         <div className="mx-auto w-full max-w-[1296px] space-y-10 px-4 pb-20 pt-24 sm:px-6">
           <header className="max-w-3xl space-y-4">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-              Возможности
-            </p>
             <h1 className="text-[2.15rem] font-bold leading-[1.1] tracking-tight sm:text-[2.75rem] md:text-[3.25rem]">
               Инструменты <span className="text-primary">для музыкантов</span>
             </h1>

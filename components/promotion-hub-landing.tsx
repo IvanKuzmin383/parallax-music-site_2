@@ -58,9 +58,6 @@ export function PromotionHubLanding() {
       <section className="relative overflow-hidden pt-28 pb-14 md:pt-32 md:pb-16">
         <div className="mx-auto w-full max-w-[1180px] px-4 sm:px-6 lg:px-8">
           <div className="max-w-3xl space-y-5">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-              Продвижение
-            </p>
             <h1 className="text-[2.15rem] font-bold leading-[1.1] tracking-tight sm:text-[2.75rem] md:text-[3.25rem]">
               <span className="text-foreground">{hub.title}</span>{" "}
               <span className="text-primary">{hub.titleHighlight}</span>
