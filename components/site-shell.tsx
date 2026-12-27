@@ -30,7 +30,8 @@ export function SiteShell({ children, bareShell = false }: SiteShellProps) {
     pathname?.startsWith("/admin/")
 
   const section = pathname?.split("/")[1] ?? ""
-  const marketing = ["distribution", "pricing", "features", "promotion", "cases", "blog", "tools", "stihi"].includes(section)
+  const legal = ["terms", "offer", "privacy", "personal-data-consent", "cookies"].includes(section)
+  const marketing = legal || ["distribution", "pricing", "features", "promotion", "cases", "blog", "tools", "stihi"].includes(section)
   const icon = serviceIcons[pathname ?? ""]
 
   const referral = (
@@ -65,6 +66,7 @@ export function SiteShell({ children, bareShell = false }: SiteShellProps) {
       <div
         className={marketing ? "relative z-10 " + home.page + " " + styles.site : "relative z-10"}
         data-section={section}
+        data-legal={legal ? "" : undefined}
         data-service={marketing ? pathname?.split("/")[2] : undefined}
         style={icon ? { "--service-icon": "url(/marketing/home-icons/" + icon + ".webp)" } as React.CSSProperties : undefined}
         data-illustrated={icon ? "" : undefined}

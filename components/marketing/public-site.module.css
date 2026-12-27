@@ -36,7 +36,7 @@
 }
 .site[data-section="tools"]::before { opacity: .78; }
 
-.site::before {
+.site:not([data-legal])::before {
   content: "";
   position: absolute;
   inset: 0 0 auto;
@@ -112,14 +112,13 @@
 .legalDocument {
   overflow-wrap: anywhere;
 }
-.legalDocument :is(h1, h2, h3, h4, h5, h6) {
+.legalDocument :is(h2, h3, h4, h5, h6) {
   hyphens: auto;
   text-wrap: balance;
 }
 @media (max-width: 28rem) {
   .legalDocument :global(.prose) h1 {
-    font-size: clamp(1.625rem, 8vw, 2.25rem);
-    line-height: 1.15;
+    font-size: clamp(1.625rem, 8vw, 2rem);
   }
   .legalDocument :global(.prose) h2 {
     font-size: clamp(1.5rem, 7.5vw, 1.875rem);
