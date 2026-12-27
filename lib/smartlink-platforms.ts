@@ -71,6 +71,28 @@ export function platformLabel(key: PlatformLinkKey, otherLabel?: string | null):
   return SMARTLINK_PLATFORMS.find((p) => p.key === key)?.label ?? key
 }
 
+/** Общее значение для формы альбома. Нет ключа - значения различаются, "" - у всех пусто. */
+export function sharedAlbumPlatformLinks(tracks: readonly { platformLinks?: PlatformLinks }[]): PlatformLinks {
+  const shared: PlatformLinks = {}
+  for (const key of PLATFORM_LINK_KEYS) {
+    const first = tracks[0]?.platformLinks?.[key]?.trim() ?? ""
+    if (tracks.every((track) => (track.platformLinks?.[key]?.trim() ?? "") === first)) {
+      shared[key] = first
+    }
+  }
+  return shared
+}
+
+/** Передаём только изменённые значения, включая явную очистку последней ссылки. */
+export function changedAlbumPlatformLinks(shared: PlatformLinks, draft: PlatformLinks): PlatformLinks {
+  const patch: PlatformLinks = {}
+  for (const key of PLATFORM_LINK_KEYS) {
+    const value = draft[key]?.trim()
+    if (value !== undefined && value !== shared[key]) patch[key] = value
+  }
+  return patch
+}
+
 /** PATCH merge: обновляет только ключи из incoming; пустое значение - удалить ключ. */
 export function mergePartialPlatformLinks(
   existing: PlatformLinks | undefined,

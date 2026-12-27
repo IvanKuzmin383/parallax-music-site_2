@@ -62,8 +62,8 @@ export async function POST(request: NextRequest) {
         )
       }
 
-      const amount = parseFloat(amountStr)
-      if (isNaN(amount) || amount < 0) {
+      const amount = Number(amountStr)
+      if (!amountStr.trim() || !Number.isFinite(amount) || amount < 0) {
         return NextResponse.json(
           { error: "Сумма должна быть положительным числом" },
           { status: 400 }

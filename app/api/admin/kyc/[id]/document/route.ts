@@ -21,8 +21,8 @@ export async function GET(
   if (!app) {
     return NextResponse.json({ error: "Заявка не найдена" }, { status: 404 })
   }
-  if (!app.documentStorageKey || app.documentDeletedAt) {
-    return NextResponse.json({ error: "Документ уже удалён" }, { status: 404 })
+  if (app.status !== "pending" || !app.documentStorageKey || app.documentDeletedAt) {
+    return NextResponse.json({ error: "Документ недоступен" }, { status: 404 })
   }
 
   try {
@@ -43,8 +43,8 @@ export async function GET(
         "X-Content-Type-Options": "nosniff",
       },
     })
-  } catch (error) {
-    console.error("[admin/kyc/document] error", error)
+  } catch {
+    console.error("[admin/kyc/document] read failed")
     return NextResponse.json({ error: "Не удалось открыть документ" }, { status: 500 })
   }
 }

@@ -37,6 +37,7 @@ type KycApp = {
   reviewedAt: string | null
   rejectionReason: string | null
   hasDocument: boolean
+  documentCleanupPending: boolean
   userEmail: string | null
   userArtistName: string | null
 }
@@ -317,7 +318,7 @@ export default function AdminKycPage() {
                         </Button>
                       ) : (
                         <span className="inline-flex items-center rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
-                          Скан уже удалён
+                          {app.documentCleanupPending ? "Скан ожидает удаления" : "Скан уже удалён"}
                         </span>
                       )}
                     </div>

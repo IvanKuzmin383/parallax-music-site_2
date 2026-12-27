@@ -2,7 +2,8 @@ import { promises as fs } from "fs"
 import path from "path"
 import crypto from "crypto"
 import { getCoversDir } from "./tracks"
-import { query, queryOne, execute } from "./database"
+import type { PoolClient } from "pg"
+import { query, queryOne, execute, clientExecute } from "./database"
 
 export interface Album {
   id: string
@@ -58,7 +59,8 @@ export async function getAlbumsByUserId(userId: string): Promise<Album[]> {
 }
 
 export async function createAlbum(
-  data: Omit<Album, "id" | "createdAt" | "updatedAt">
+  data: Omit<Album, "id" | "createdAt" | "updatedAt">,
+  client?: PoolClient
 ): Promise<Album> {
   const now = new Date().toISOString()
   const album: Album = {
@@ -68,7 +70,8 @@ export async function createAlbum(
     updatedAt: now,
   }
 
-  await execute(
+  const insert = client ? clientExecute.bind(null, client) : execute
+  await insert(
     `
     INSERT INTO albums (id, user_id, title, artist_name, label_name, cover_path, release_date, created_at, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)

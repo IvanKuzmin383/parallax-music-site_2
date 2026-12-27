@@ -1,4 +1,5 @@
 "use client"
+
 import { useState, useEffect, useMemo, useCallback } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
@@ -25,7 +26,6 @@ import {
   Image as ImageIcon,
   Trash2,
   Link2,
-  Copy,
   Save,
   FileCheck,
   CalendarIcon,
@@ -51,12 +51,16 @@ import { resolveTrackDisplayName } from "@/lib/track-display-name"
 import type { UploadAddonBundleItem } from "@/lib/orders"
 import { formatUploadAddonBundleLine } from "@/lib/upload-addon-bundle-display"
 import ruMessages from "@/messages/ru.json"
-import type { UploadDraft, UploadDraftPayload, UploadDraftStatus } from "@/lib/upload-drafts"
-import type { PlatformLinks } from "@/lib/smartlink-platforms"
-import { SMARTLINK_PLATFORMS } from "@/lib/smartlink-platforms"
+import type { UploadDraft, UploadDraftStatus } from "@/lib/upload-drafts"
+import {
+  changedAlbumPlatformLinks,
+  normalizePlatformLinks,
+  sharedAlbumPlatformLinks,
+  SMARTLINK_PLATFORMS,
+  type PlatformLinks,
+} from "@/lib/smartlink-platforms"
 import { smartlinkPublicUrl } from "@/lib/smartlink-public-origin"
 import { Input } from "@/components/ui/input"
-import { Checkbox } from "@/components/ui/checkbox"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -88,24 +92,30 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import { Calendar } from "@/components/ui/calendar"
-import {
-  AI_COVER_REQUEST_PRICE_RUB,
-  GENRES,
-  TRACK_MOODS,
-  normalizeStreamingScope,
-  musicRightsRequiresAiService,
-  type TrackStreamingScope,
-} from "@/lib/track-constants"
-import { StreamingServicesField } from "@/components/streaming-services-field"
+import { AI_COVER_REQUEST_PRICE_RUB } from "@/lib/track-constants"
 import { cn } from "@/lib/utils"
 import { DEFAULT_RELEASE_LABEL_NAME } from "@/lib/release-label"
 import { fetchAdminArtistsIndex, fetchAdminTracksAllMatching, fetchAdminTracksForArtist } from "@/lib/admin-tracks-fetch"
-import { MAX_CABINET_WAV_BYTES, cabinetWavMaxSizeError } from "@/lib/cabinet-wav-upload-limits"
 import {
   type AdminArtistIndexItem,
   type AdminTracksListQuery,
   type AdminTracksStats,
 } from "@/lib/admin-tracks-query-shared"
+import {
+  type AdminAlbum,
+  type TrackDraft,
+  buildUploadDraftPayloadFromEditor,
+  getReleaseLabelName,
+  trackToDraft,
+  transferDistributorValidationError,
+  uploadDraftToTrackDraft,
+} from "./track-editor-model"
+import { useTrackMediaUploads } from "./use-track-media-uploads"
+import { TrackAudioPlayer } from "./track-audio-player"
+import { TrackContentTab } from "./track-content-tab"
+import { TrackDistributionTab } from "./track-distribution-tab"
+import { TrackReleaseTab } from "./track-release-tab"
+
 const STATUS_OPTIONS: { value: TrackStatus; label: string }[] = [
   { value: "upload_pending", label: "Требуется доработка" },
   { value: "on_moderation", label: "На модерации" },
@@ -135,11 +145,6 @@ function adminStatusHeaderTone(status: string): string {
   }
 }
 type TrackListSortField = "releaseDate" | "createdAt"
-type AdminAlbum = {
-  id: string
-  title: string
-  artistName: string
-}
 const EMPTY_TRACKS_STATS: AdminTracksStats = {
   total: 0,
   byStatus: {
@@ -156,28 +161,6 @@ const EMPTY_TRACKS_STATS: AdminTracksStats = {
     releasesTodayCount: 0,
     uploadDraftsCount: 0,
 }
-const MUSIC_RIGHTS_OPTIONS = [
-  "Музыка написана мной. Есть проект",
-  "Сгенерирована в ИИ (платно)",
-  "Сгенерирована в ИИ (бесплатно)",
-  "Купил музыку. Есть договор/чек",
-  "Скачал в интернете бесплатно",
-] as const
-const LYRICS_RIGHTS_OPTIONS = [
-  "Являюсь автором текста",
-  "Является общественным достоянием",
-  "Текст сгенерирован ИИ",
-  "Купил текст. Есть договор/чек",
-  "Скачал в интернете бесплатно",
-] as const
-const PERFORMANCE_RIGHTS_OPTIONS = [
-  "Являюсь исполнителем песни",
-  "Исполнитель ИИ",
-  "Исполнитель другой человек. Являюсь правообладалетелем",
-] as const
-const genreKeys = [...GENRES]
-const moodKeys = [...TRACK_MOODS]
-const RIGHTS_EMPTY = "__rights_empty__"
 const UPLOAD_DRAFT_STATUS_OPTIONS: { value: UploadDraftStatus; label: string }[] = [
   { value: "collecting", label: "Сбор данных" },
   { value: "awaiting_payment", label: "Ожидает оплаты" },
@@ -188,109 +171,6 @@ const UPLOAD_DRAFT_STATUS_OPTIONS: { value: UploadDraftStatus; label: string }[]
 ]
 /** Сколько строк показывать в "Простом списке" до нажатия "Еще". */
 const SIMPLE_LIST_PAGE_SIZE = 15
-function uploadDraftMediaEditable(d: UploadDraft): boolean {
-  return d.status === "collecting" || d.status === "awaiting_payment" || d.status === "paid"
-}
-function transferDistributorValidationError(d: TrackDraft): string | null {
-  if (!d.transferFromOtherDistributor) return null
-  if (!d.previousDistributor.trim() || d.previousDistributor.trim().length < 2) {
-    return "При переносе с другого дистрибьютора укажите предыдущего дистрибьютора"
-  }
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(d.originalReleaseDate.trim())) {
-    return "При переносе с другого дистрибьютора укажите оригинальную дату релиза"
-  }
-  return null
-}
-function uploadDraftToTrackDraft(d: UploadDraft): TrackDraft {
-  const p = d.payload
-  const genreRaw = `${p.genre ?? ""}`.trim()
-  const genre =
-    genreRaw && GENRES.includes(genreRaw as (typeof GENRES)[number])
-      ? genreRaw
-      : genreRaw || "Other"
-  let releaseDateStr = ""
-  const rd = p.releaseDate
-  if (typeof rd === "string" && /^\d{4}-\d{2}-\d{2}/.test(rd)) {
-    releaseDateStr = rd.slice(0, 10)
-  }
-  return {
-    trackName: `${p.trackName ?? ""}`.trim(),
-    artistName: `${p.artistName ?? ""}`.trim(),
-    labelName: getReleaseLabelName(p.labelName),
-    userId: d.userId,
-    genre,
-    mood: `${p.mood ?? ""}`.trim(),
-    shortDescription: `${p.shortDescription ?? ""}`,
-    lyricsText: `${p.lyricsText ?? ""}`,
-    musicAuthor: `${p.musicAuthor ?? ""}`,
-    lyricsAuthor: `${p.lyricsAuthor ?? ""}`,
-    backingAuthor: `${p.backingAuthor ?? ""}`,
-    tiktokSoundStartSec:
-      typeof p.tiktokSoundStartSec === "number" && Number.isFinite(p.tiktokSoundStartSec)
-        ? Math.trunc(p.tiktokSoundStartSec)
-        : typeof p.tiktokSoundStartSec === "string" && `${p.tiktokSoundStartSec}`.trim() !== ""
-          ? Math.trunc(Number(p.tiktokSoundStartSec))
-          : null,
-    musicRights: `${p.musicRights ?? ""}`,
-    musicAiService: `${p.musicAiService ?? ""}`,
-    lyricsRights: `${p.lyricsRights ?? ""}`,
-    performanceRights: `${p.performanceRights ?? ""}`,
-    isInstrumental: Boolean(p.isInstrumental),
-    status: "on_moderation",
-    releaseDate: releaseDateStr,
-    streamingScope: normalizeStreamingScope(p.streamingScope),
-    transferFromOtherDistributor: Boolean(p.transferFromOtherDistributor),
-    catalogNumber: "",
-    upc: `${p.transferUpc ?? ""}`,
-    isrc: `${p.transferIsrc ?? ""}`,
-    previousDistributor: `${p.previousDistributor ?? ""}`,
-    originalReleaseDate:
-      typeof p.originalReleaseDate === "string" && /^\d{4}-\d{2}-\d{2}/.test(p.originalReleaseDate)
-        ? p.originalReleaseDate.slice(0, 10)
-        : "",
-    moderationNote: "",
-    aiAnalysisText: "",
-    albumId: d.albumId ?? "__none__",
-    platformLinks: {},
-    smartlinkSlug: "",
-  }
-}
-function buildUploadDraftPayloadFromEditor(draft: UploadDraft, d: TrackDraft): UploadDraftPayload {
-  const prev = draft.payload
-  const genreTrim = d.genre.trim()
-  return {
-    ...prev,
-    trackName: d.trackName.trim(),
-    artistName: d.artistName.trim(),
-    labelName: d.labelName.trim() || undefined,
-    genre: genreTrim || prev.genre || "Other",
-    mood: d.mood.trim() || prev.mood,
-    shortDescription: d.shortDescription,
-    lyricsText: d.lyricsText,
-    lyricsAuthor: d.lyricsAuthor,
-    musicAuthor: d.musicAuthor,
-    backingAuthor: d.backingAuthor,
-    tiktokSoundStartSec: d.tiktokSoundStartSec,
-    musicRights: d.musicRights,
-    musicAiService: d.musicAiService,
-    lyricsRights: d.lyricsRights,
-    performanceRights: d.performanceRights,
-    isInstrumental: d.isInstrumental,
-    releaseDate: d.releaseDate.trim() === "" ? undefined : d.releaseDate.trim(),
-    streamingScope: normalizeStreamingScope(d.streamingScope),
-    requestAiCover: prev.requestAiCover,
-    transferFromOtherDistributor: d.transferFromOtherDistributor,
-    transferUpc: d.upc.trim(),
-    transferIsrc: d.isrc.trim(),
-    previousDistributor: d.transferFromOtherDistributor
-      ? d.previousDistributor.trim()
-      : "",
-    originalReleaseDate: d.transferFromOtherDistributor
-      ? d.originalReleaseDate.trim()
-      : "",
-    addons: prev.addons ?? {},
-  }
-}
 /** Порядок загрузки: раньше создан - выше в списке. */
 function sortTracksByUploadOrder(tracks: Track[]): Track[] {
   return [...tracks].sort(
@@ -326,97 +206,6 @@ function compareArtistIndexLetters(a: string, b: string): number {
   const rb = rank(b)
   if (ra !== rb) return ra - rb
   return a.localeCompare(b, "ru")
-}
-function getReleaseLabelName(labelName?: string | null): string {
-  const trimmed = typeof labelName === "string" ? labelName.trim() : ""
-  return trimmed || DEFAULT_RELEASE_LABEL_NAME
-}
-type TrackDraft = {
-  trackName: string
-  artistName: string
-  labelName: string
-  /** Email владельца (как в cabinet_users / user_id трека) */
-  userId: string
-  genre: string
-  mood: string
-  shortDescription: string
-  lyricsText: string
-  musicAuthor: string
-  lyricsAuthor: string
-  backingAuthor: string
-  tiktokSoundStartSec: number | null
-  musicRights: string
-  musicAiService: string
-  lyricsRights: string
-  performanceRights: string
-  isInstrumental: boolean
-  status: TrackStatus
-  releaseDate: string
-  streamingScope: TrackStreamingScope
-  transferFromOtherDistributor: boolean
-  catalogNumber: string
-  upc: string
-  isrc: string
-  previousDistributor: string
-  originalReleaseDate: string
-  moderationNote: string
-  aiAnalysisText: string
-  albumId: string
-  platformLinks: PlatformLinks
-  smartlinkSlug: string
-}
-function trackToDraft(t: Track): TrackDraft {
-  let releaseDateStr = ""
-  if (t.releaseDate) {
-    const d = new Date(t.releaseDate)
-    if (!Number.isNaN(d.getTime())) {
-      releaseDateStr = format(d, "yyyy-MM-dd")
-    } else if (/^\d{4}-\d{2}-\d{2}/.test(t.releaseDate)) {
-      releaseDateStr = t.releaseDate.slice(0, 10)
-    }
-  }
-  return {
-    trackName: t.trackName,
-    artistName: t.artistName,
-    labelName: getReleaseLabelName(t.labelName),
-    userId: t.userId,
-    genre: t.genre,
-    mood: t.mood || "",
-    shortDescription: t.shortDescription ?? "",
-    lyricsText: t.lyricsText ?? "",
-    musicAuthor: t.musicAuthor ?? "",
-    lyricsAuthor: t.lyricsAuthor ?? "",
-    backingAuthor: t.backingAuthor ?? "",
-    tiktokSoundStartSec:
-      t.tiktokSoundStartSec == null || !Number.isFinite(Number(t.tiktokSoundStartSec))
-        ? null
-        : Math.trunc(Number(t.tiktokSoundStartSec)),
-    musicRights: t.musicRights ?? "",
-    musicAiService: t.musicAiService ?? "",
-    lyricsRights: t.lyricsRights ?? "",
-    performanceRights: t.performanceRights ?? "",
-    isInstrumental: t.isInstrumental,
-    status: t.status,
-    releaseDate: releaseDateStr,
-    streamingScope: t.streamingScope,
-    transferFromOtherDistributor: Boolean(t.transferFromOtherDistributor),
-    catalogNumber: t.catalogNumber ?? "",
-    upc: t.upc ?? "",
-    isrc: t.isrc ?? "",
-    previousDistributor: t.previousDistributor ?? "",
-    originalReleaseDate: (() => {
-      const raw = t.originalReleaseDate
-      if (!raw) return ""
-      if (/^\d{4}-\d{2}-\d{2}/.test(raw)) return raw.slice(0, 10)
-      const d = new Date(raw)
-      return Number.isNaN(d.getTime()) ? "" : format(d, "yyyy-MM-dd")
-    })(),
-    moderationNote: t.moderationNote ?? "",
-    aiAnalysisText: t.aiAnalysisText ?? "",
-    albumId: t.albumId ?? "__none__",
-    platformLinks: { ...(t.platformLinks ?? {}) },
-    smartlinkSlug: t.smartlinkSlug ?? "",
-  }
 }
 export default function TracksPageClient() {
   const [tracks, setTracks] = useState<Track[]>([])
@@ -471,19 +260,17 @@ export default function TracksPageClient() {
   /** Позиции оплаченного пакета допов с загрузки (для баннера в карточке трека). */
   const [trackEditBundleAddons, setTrackEditBundleAddons] = useState<UploadAddonBundleItem[]>([])
   const [trackEditBundleAddonsFetched, setTrackEditBundleAddonsFetched] = useState(false)
-  const [uploadingCoverId, setUploadingCoverId] = useState<string | null>(null)
-  const [uploadingDraftCoverId, setUploadingDraftCoverId] = useState<string | null>(null)
-  const [uploadingDraftAudioId, setUploadingDraftAudioId] = useState<string | null>(null)
-  const [coverFileInputKey, setCoverFileInputKey] = useState(0)
-  const [draftCoverFileInputKey, setDraftCoverFileInputKey] = useState(0)
-  const [draftAudioFileInputKey, setDraftAudioFileInputKey] = useState(0)
-  const [coverRefreshKey, setCoverRefreshKey] = useState<Record<string, number>>({})
   const [albumBulkOpen, setAlbumBulkOpen] = useState(false)
   const [albumBulkAlbumId, setAlbumBulkAlbumId] = useState<string | null>(null)
   const [albumBulkTrackCount, setAlbumBulkTrackCount] = useState(0)
   const [albumBulkUpc, setAlbumBulkUpc] = useState("")
   const [albumBulkCatalogNumber, setAlbumBulkCatalogNumber] = useState("")
   const [albumBulkPlatformLinks, setAlbumBulkPlatformLinks] = useState<PlatformLinks>({})
+  const [albumBulkInitial, setAlbumBulkInitial] = useState<{
+    upc?: string
+    catalogNumber?: string
+    links: PlatformLinks
+  }>({ links: {} })
   const [albumBulkSaving, setAlbumBulkSaving] = useState(false)
   const [resolvingTrackLinks, setResolvingTrackLinks] = useState(false)
   const [resolvingAlbumLinks, setResolvingAlbumLinks] = useState(false)
@@ -1270,7 +1057,10 @@ export default function TracksPageClient() {
     try {
       const links = await resolveLinksByUpc(albumBulkUpc)
       if (!links) return
-      setAlbumBulkPlatformLinks((prev) => ({ ...prev, ...links }))
+      // Пока шёл поиск, могли открыть другой альбом или вручную отредактировать ссылки.
+      setAlbumBulkPlatformLinks((prev) =>
+        prev === albumBulkPlatformLinks ? { ...prev, ...normalizePlatformLinks(links) } : prev
+      )
     } catch {
       toast.error("Ошибка при поиске ссылок")
     } finally {
@@ -1278,13 +1068,21 @@ export default function TracksPageClient() {
     }
   }
   const openAlbumBulkDialog = (albumId: string, albumTracks: Track[]) => {
-    const ordered = sortTracksByUploadOrder(albumTracks)
+    const shared = (key: "upc" | "catalogNumber") => {
+      const first = albumTracks[0]?.[key]?.trim() ?? ""
+      return albumTracks.every((track) => (track[key]?.trim() ?? "") === first) ? first : undefined
+    }
+    const initial = {
+      upc: shared("upc"),
+      catalogNumber: shared("catalogNumber"),
+      links: sharedAlbumPlatformLinks(albumTracks),
+    }
     setAlbumBulkAlbumId(albumId)
-    setAlbumBulkTrackCount(ordered.length)
-    const first = ordered[0]
-    setAlbumBulkUpc(first?.upc ?? "")
-    setAlbumBulkCatalogNumber(first?.catalogNumber ?? "")
-    setAlbumBulkPlatformLinks(first?.platformLinks ?? {})
+    setAlbumBulkTrackCount(albumTracks.length)
+    setAlbumBulkInitial(initial)
+    setAlbumBulkUpc(initial.upc ?? "")
+    setAlbumBulkCatalogNumber(initial.catalogNumber ?? "")
+    setAlbumBulkPlatformLinks(initial.links)
     setAlbumBulkOpen(true)
   }
   const openAlbumModDialog = (albumId: string, albumTracks: Track[]) => {
@@ -1356,19 +1154,19 @@ export default function TracksPageClient() {
   }
   const handleAlbumBulkSave = async () => {
     if (!albumBulkAlbumId) return
-    const hasAnyLink = Object.values(albumBulkPlatformLinks).some((v) => typeof v === "string" && v.trim().length > 0)
-    if (!albumBulkCatalogNumber.trim() && !albumBulkUpc.trim() && !hasAnyLink) {
-      toast.error("Укажите артикул, UPC и/или ссылки на платформы")
+    const body: { catalogNumber?: string | null; upc?: string | null; platformLinks?: PlatformLinks } = {}
+    const links = changedAlbumPlatformLinks(albumBulkInitial.links, albumBulkPlatformLinks)
+    if (Object.keys(links).length) body.platformLinks = links
+    const catalogNumber = albumBulkCatalogNumber.trim()
+    const upc = albumBulkUpc.trim()
+    if (catalogNumber !== (albumBulkInitial.catalogNumber ?? "")) body.catalogNumber = catalogNumber || null
+    if (upc !== (albumBulkInitial.upc ?? "")) body.upc = upc || null
+    if (!Object.keys(body).length) {
+      toast.error("Измените артикул, UPC или ссылки на платформы")
       return
     }
     setAlbumBulkSaving(true)
     try {
-      const body: { catalogNumber?: string | null; upc?: string | null; platformLinks?: PlatformLinks } = {}
-      if (albumBulkCatalogNumber.trim()) body.catalogNumber = albumBulkCatalogNumber.trim()
-      else body.catalogNumber = null
-      if (albumBulkUpc.trim()) body.upc = albumBulkUpc.trim()
-      else body.upc = null
-      if (hasAnyLink) body.platformLinks = albumBulkPlatformLinks
       const response = await fetch(`/api/admin/albums/${albumBulkAlbumId}/tracks-bulk`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -1527,148 +1325,16 @@ export default function TracksPageClient() {
       toast.error("Не удалось скопировать текст")
     }
   }
-  const handleCoverUpload = async (trackId: string, file: File) => {
-    setUploadingCoverId(trackId)
-    try {
-      const formData = new FormData()
-      formData.append("cover", file)
-      const response = await fetch(`/api/admin/uploads/cover/${trackId}`, {
-        method: "POST",
-        body: formData,
-        credentials: "include",
-      })
-      if (!response.ok) {
-        const error = await response.json()
-        toast.error(error.error || "Не удалось загрузить обложку")
-        return
-      }
-      const data = await response.json()
-      toast.success("Обложка успешно заменена")
-      
-      if (data.track && selectedTrack?.id === trackId) {
-        setSelectedTrack(data.track)
-        setTrackDraft(trackToDraft(data.track))
-      }
-      
-      // Обновляем список треков
-      loadTracks()
-      
-      // Обновляем ключ для принудительного обновления изображения
-      setCoverRefreshKey((prev) => ({ ...prev, [trackId]: Date.now() }))
-      
-      // Сбрасываем input для возможности повторной загрузки того же файла
-      setCoverFileInputKey((prev) => prev + 1)
-    } catch (error) {
-      toast.error("Ошибка при загрузке обложки")
-    } finally {
-      setUploadingCoverId(null)
-    }
-  }
-  const handleCoverFileChange = (event: React.ChangeEvent<HTMLInputElement>, trackId: string) => {
-    const file = event.target.files?.[0]
-    if (!file) return
-    // Проверка формата
-    const ext = file.name.toLowerCase().split(".").pop()
-    if (!["jpg", "jpeg", "png"].includes(ext ?? "")) {
-      toast.error("Обложка должна быть в формате JPEG или PNG")
-      return
-    }
-    // Проверка размера (20 MB)
-    if (file.size > 20 * 1024 * 1024) {
-      toast.error("Размер обложки не должен превышать 20 MB")
-      return
-    }
-    handleCoverUpload(trackId, file)
-  }
-  const handleUploadDraftCoverUpload = async (draftId: string, file: File) => {
-    setUploadingDraftCoverId(draftId)
-    try {
-      const formData = new FormData()
-      formData.append("cover", file)
-      const response = await fetch(
-        `/api/admin/upload-drafts/${encodeURIComponent(draftId)}/cover`,
-        { method: "POST", body: formData, credentials: "include" }
-      )
-      if (!response.ok) {
-        const error = await response.json().catch(() => ({}))
-        toast.error((error as { error?: string }).error || "Не удалось загрузить обложку")
-        return
-      }
-      const data = (await response.json()) as { draft?: UploadDraft }
-      toast.success("Обложка черновика сохранена")
-      if (data.draft && selectedUploadDraft?.id === draftId) {
-        setSelectedUploadDraft(data.draft)
-      }
-      loadTracks()
-      setCoverRefreshKey((prev) => ({ ...prev, [draftId]: Date.now() }))
-      setDraftCoverFileInputKey((prev) => prev + 1)
-    } catch {
-      toast.error("Ошибка при загрузке обложки")
-    } finally {
-      setUploadingDraftCoverId(null)
-    }
-  }
-  const handleUploadDraftCoverFileChange = (
-    event: React.ChangeEvent<HTMLInputElement>,
-    draftId: string
-  ) => {
-    const file = event.target.files?.[0]
-    if (!file) return
-    const ext = file.name.toLowerCase().split(".").pop()
-    if (!["jpg", "jpeg", "png"].includes(ext ?? "")) {
-      toast.error("Обложка должна быть в формате JPEG или PNG")
-      return
-    }
-    if (file.size > 20 * 1024 * 1024) {
-      toast.error("Размер обложки не должен превышать 20 MB")
-      return
-    }
-    void handleUploadDraftCoverUpload(draftId, file)
-  }
-  const handleUploadDraftAudioUpload = async (draftId: string, file: File) => {
-    setUploadingDraftAudioId(draftId)
-    try {
-      const formData = new FormData()
-      formData.append("audio", file)
-      const response = await fetch(
-        `/api/admin/upload-drafts/${encodeURIComponent(draftId)}/audio`,
-        { method: "POST", body: formData, credentials: "include" }
-      )
-      if (!response.ok) {
-        const error = await response.json().catch(() => ({}))
-        toast.error((error as { error?: string }).error || "Не удалось загрузить WAV")
-        return
-      }
-      const data = (await response.json()) as { draft?: UploadDraft }
-      toast.success("WAV сохранён в черновик")
-      if (data.draft && selectedUploadDraft?.id === draftId) {
-        setSelectedUploadDraft(data.draft)
-      }
-      loadTracks()
-      setDraftAudioFileInputKey((prev) => prev + 1)
-    } catch {
-      toast.error("Ошибка при загрузке WAV")
-    } finally {
-      setUploadingDraftAudioId(null)
-    }
-  }
-  const handleUploadDraftAudioFileChange = (
-    event: React.ChangeEvent<HTMLInputElement>,
-    draftId: string
-  ) => {
-    const file = event.target.files?.[0]
-    if (!file) return
-    const ext = file.name.toLowerCase().split(".").pop()
-    if (ext !== "wav") {
-      toast.error("Аудио должно быть в формате WAV")
-      return
-    }
-    if (file.size > MAX_CABINET_WAV_BYTES) {
-      toast.error(cabinetWavMaxSizeError())
-      return
-    }
-    void handleUploadDraftAudioUpload(draftId, file)
-  }
+  const media = useTrackMediaUploads({
+    selectedTrack,
+    setSelectedTrack,
+    selectedUploadDraft,
+    setSelectedUploadDraft,
+    setTrackDraft,
+    loadTracks,
+  })
+  const { coverRefreshKey, uploadingDraftCoverId, uploadingDraftAudioId } = media
+
   const handleDeleteClick = (track: Track) => {
     setTrackToDelete(track)
     setDeleteDialogOpen(true)
@@ -1940,19 +1606,7 @@ export default function TracksPageClient() {
                                     </Select>
                                   </div>
                                 </div>
-                                <audio
-                                  controls
-                                  preload="none"
-                                  className="admin-audio-compact"
-                                  src={`/api/admin/uploads/audio/${track.id}`}
-                                  onClick={(e) => e.stopPropagation()}
-                                  onPlay={(e) => {
-                                    const current = e.currentTarget
-                                    document.querySelectorAll("audio").forEach((el) => {
-                                      if (el !== current) el.pause()
-                                    })
-                                  }}
-                                />
+                                <TrackAudioPlayer inList src={`/api/admin/uploads/audio/${track.id}`} />
                                 <div
                                   className="flex gap-2 flex-wrap"
                                   onClick={(e) => e.stopPropagation()}
@@ -2061,11 +1715,6 @@ export default function TracksPageClient() {
       </div>
     )
   }
-  const sortedAlbums = [...albums].sort((a, b) => {
-    const byArtist = a.artistName.localeCompare(b.artistName)
-    if (byArtist !== 0) return byArtist
-    return a.title.localeCompare(b.title)
-  })
   if (loading) {
     return (
       <div className="min-h-screen pt-4 flex items-center justify-center">
@@ -2875,32 +2524,14 @@ export default function TracksPageClient() {
                         </span>
                       ) : null}
                       {selectedTrack ? (
-                        <audio
+                        <TrackAudioPlayer
                           key={selectedTrack.id}
-                          controls
-                          preload="metadata"
-                          className="admin-audio-compact min-w-0 flex-1"
                           src={`/api/admin/uploads/audio/${selectedTrack.id}`}
-                          onPlay={(e) => {
-                            const current = e.currentTarget
-                            document.querySelectorAll("audio").forEach((el) => {
-                              if (el !== current) el.pause()
-                            })
-                          }}
                         />
                       ) : selectedUploadDraft?.audioRelPath ? (
-                        <audio
-                          key={selectedUploadDraft.id}
-                          controls
-                          preload="metadata"
-                          className="admin-audio-compact min-w-0 flex-1"
+                        <TrackAudioPlayer
+                          key={`${selectedUploadDraft.id}-${media.draftAudioFileInputKey}`}
                           src={`/api/admin/upload-drafts/${encodeURIComponent(selectedUploadDraft.id)}/audio`}
-                          onPlay={(e) => {
-                            const current = e.currentTarget
-                            document.querySelectorAll("audio").forEach((el) => {
-                              if (el !== current) el.pause()
-                            })
-                          }}
                         />
                       ) : null}
                     </div>
@@ -3260,805 +2891,33 @@ export default function TracksPageClient() {
                     </div>
                   </TabsContent>
 
-                  <TabsContent value="release" className="mt-0 space-y-4">
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-<div className="space-y-2">
-                      <Label htmlFor="admin-track-name">Название трека</Label>
-                      <Input
-                        id="admin-track-name"
-                        value={trackDraft.trackName}
-                        onChange={(e) =>
-                          setTrackDraft((d) => d && { ...d, trackName: e.target.value })
-                        }
-                        placeholder="Название трека"
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="admin-artist">Исполнитель</Label>
-                      <Input
-                        id="admin-artist"
-                        value={trackDraft.artistName}
-                        onChange={(e) =>
-                          setTrackDraft((d) => d && { ...d, artistName: e.target.value })
-                        }
-                        placeholder="Исполнитель"
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="admin-label-name">Лейбл</Label>
-                      <Input
-                        id="admin-label-name"
-                        value={trackDraft.labelName}
-                        onChange={(e) =>
-                          setTrackDraft((d) => d && { ...d, labelName: e.target.value })
-                        }
-                        placeholder={DEFAULT_RELEASE_LABEL_NAME}
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label>Жанр</Label>
-                      <Select
-                        value={
-                          GENRES.includes(trackDraft.genre as (typeof GENRES)[number])
-                            ? trackDraft.genre
-                            : trackDraft.genre || "Other"
-                        }
-                        onValueChange={(v) =>
-                          setTrackDraft((d) => d && { ...d, genre: v })
-                        }
-                      >
-                        <SelectTrigger className="w-full">
-                          <SelectValue placeholder="Выберите жанр" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {genreKeys.map((g) => (
-                            <SelectItem key={g} value={g}>
-                              {g}
-                            </SelectItem>
-                          ))}
-                          {trackDraft.genre &&
-                            !GENRES.includes(trackDraft.genre as (typeof GENRES)[number]) && (
-                              <SelectItem value={trackDraft.genre}>
-                                {trackDraft.genre}
-                              </SelectItem>
-                            )}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-2">
-                      <Label>Настроение трека</Label>
-                      <Select
-                        value={trackDraft.mood || "__none__"}
-                        onValueChange={(v) =>
-                          setTrackDraft((d) =>
-                            d ? { ...d, mood: v === "__none__" ? "" : v } : d
-                          )
-                        }
-                      >
-                        <SelectTrigger className="w-full">
-                          <SelectValue placeholder="Выберите настроение" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="__none__">Не указано</SelectItem>
-                          {moodKeys.map((m) => (
-                            <SelectItem key={m} value={m}>
-                              {m}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="sm:col-span-2">
-                      <StreamingServicesField
-                        value={trackDraft.streamingScope}
-                        onChange={(value) =>
-                          setTrackDraft((d) => d && { ...d, streamingScope: value })
-                        }
-                        idPrefix="admin-track-streaming"
-                      />
-                    </div>
-                    {selectedTrack ? (
-                      <div className="space-y-2 sm:col-span-2">
-                        <Label>Альбом</Label>
-                        <Select
-                          value={trackDraft.albumId}
-                          onValueChange={(v) =>
-                            setTrackDraft((d) => (d ? { ...d, albumId: v } : d))
-                          }
-                        >
-                          <SelectTrigger className="w-full">
-                            <SelectValue placeholder="Выберите альбом" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="__none__">Без альбома</SelectItem>
-                            {sortedAlbums.map((album) => (
-                              <SelectItem key={album.id} value={album.id}>
-                                {album.artistName} - {album.title}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    ) : selectedUploadDraft?.albumId ? (
-                      <p className="text-xs text-muted-foreground sm:col-span-2">
-                        Привязка к альбому (id):{" "}
-                        <span className="font-mono">{selectedUploadDraft.albumId}</span>
-                      </p>
-                    ) : null}
-                    <div className="flex flex-wrap items-start gap-3 rounded-md border border-border p-3 sm:col-span-2">
-                      <Checkbox
-                        id="admin-transfer-distributor"
-                        checked={trackDraft.transferFromOtherDistributor}
-                        onCheckedChange={(c) => {
-                          const on = c === true
-                          setTrackDraft((d) =>
-                            d
-                              ? {
-                                  ...d,
-                                  transferFromOtherDistributor: on,
-                                  ...(!on
-                                    ? { previousDistributor: "", originalReleaseDate: "" }
-                                    : {}),
-                                }
-                              : d
-                          )
-                        }}
-                      />
-                      <label
-                        htmlFor="admin-transfer-distributor"
-                        className="cursor-pointer text-sm leading-snug"
-                      >
-                        Перенос от другого дистрибьютора
-                      </label>
-                    </div>
-                    {trackDraft.transferFromOtherDistributor ? (
-                      <>
-                        <div className="space-y-2 sm:col-span-2">
-                          <Label htmlFor="admin-previous-distributor">
-                            Предыдущий дистрибьютор
-                          </Label>
-                          <Input
-                            id="admin-previous-distributor"
-                            placeholder="Название дистрибьютора"
-                            value={trackDraft.previousDistributor}
-                            onChange={(e) =>
-                              setTrackDraft((d) =>
-                                d ? { ...d, previousDistributor: e.target.value } : d
-                              )
-                            }
-                          />
-                        </div>
-                        <div className="space-y-2 sm:col-span-2">
-                          <Label htmlFor="admin-original-release-date">
-                            Оригинальная дата релиза
-                          </Label>
-                          <Input
-                            id="admin-original-release-date"
-                            type="date"
-                            value={trackDraft.originalReleaseDate}
-                            onChange={(e) =>
-                              setTrackDraft((d) =>
-                                d ? { ...d, originalReleaseDate: e.target.value } : d
-                              )
-                            }
-                          />
-                        </div>
-                      </>
-                    ) : null}
-                    <div className="space-y-2">
-                      <Label htmlFor="admin-catalog-number">Артикул</Label>
-                      <Input
-                        id="admin-catalog-number"
-                        className="font-mono"
-                        placeholder="PRLXM000025"
-                        value={trackDraft.catalogNumber}
-                        onChange={(e) =>
-                          setTrackDraft((d) => (d ? { ...d, catalogNumber: e.target.value } : d))
-                        }
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="admin-upc">UPC</Label>
-                      <Input
-                        id="admin-upc"
-                        className="font-mono"
-                        placeholder="UPC"
-                        value={trackDraft.upc}
-                        onChange={(e) =>
-                          setTrackDraft((d) => (d ? { ...d, upc: e.target.value } : d))
-                        }
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="admin-isrc">ISRC</Label>
-                      <Input
-                        id="admin-isrc"
-                        className="font-mono"
-                        placeholder="ISRC"
-                        value={trackDraft.isrc}
-                        onChange={(e) =>
-                          setTrackDraft((d) => (d ? { ...d, isrc: e.target.value } : d))
-                        }
-                      />
-                    </div>
-                    </div>
-                  </TabsContent>
+                  <TrackReleaseTab
+                    trackDraft={trackDraft}
+                    setTrackDraft={setTrackDraft}
+                    selectedTrack={selectedTrack}
+                    selectedUploadDraft={selectedUploadDraft}
+                    albums={albums}
+                  />
 
-                  <TabsContent value="content" className="mt-0 space-y-4">
-                    <div className="grid grid-cols-1 gap-4">
-<div className="md:col-span-2 space-y-2">
-                      <Label htmlFor="admin-short-desc">Краткое описание трека</Label>
-                      <Input
-                        id="admin-short-desc"
-                        placeholder="Кратко опишите трек (до 500 символов)"
-                        value={trackDraft.shortDescription}
-                        onChange={(e) =>
-                          setTrackDraft((d) =>
-                            d ? { ...d, shortDescription: e.target.value } : d
-                          )
-                        }
-                      />
-                    </div>
+                  <TrackContentTab
+                    trackDraft={trackDraft}
+                    setTrackDraft={setTrackDraft}
+                    lyricsExpanded={lyricsExpanded}
+                    setLyricsExpanded={setLyricsExpanded}
+                  />
 
-                    <div className="md:col-span-2 space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <Label htmlFor="admin-lyrics">Текст песни</Label>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="h-8 shrink-0 text-muted-foreground"
-                          onClick={() => setLyricsExpanded((v) => !v)}
-                        >
-                          {lyricsExpanded ? (
-                            <>
-                              <ChevronUp className="h-4 w-4 mr-1" />
-                              Свернуть
-                            </>
-                          ) : (
-                            <>
-                              <ChevronDown className="h-4 w-4 mr-1" />
-                              Развернуть
-                            </>
-                          )}
-                        </Button>
-                      </div>
-                      <Textarea
-                        id="admin-lyrics"
-                        placeholder="Вставьте полный текст песни (до 5000 символов)"
-                        rows={lyricsExpanded ? 16 : 3}
-                        value={trackDraft.lyricsText}
-                        onChange={(e) =>
-                          setTrackDraft((d) =>
-                            d ? { ...d, lyricsText: e.target.value } : d
-                          )
-                        }
-                        className={cn(
-                          "field-sizing-fixed resize-y",
-                          lyricsExpanded
-                            ? "min-h-64 max-h-[50vh]"
-                            : "min-h-[4.5rem] max-h-[4.5rem] overflow-y-auto"
-                        )}
-                      />
-                    </div>
-
-                    <div className="md:col-span-2 grid grid-cols-1 gap-4">
-                      <div className="space-y-2">
-                        <Label htmlFor="admin-lyrics-author">Автор слов</Label>
-                        <Input
-                          id="admin-lyrics-author"
-                          placeholder="Полное ФИО (без сокращений)"
-                          value={trackDraft.lyricsAuthor}
-                          onChange={(e) =>
-                            setTrackDraft((d) =>
-                              d ? { ...d, lyricsAuthor: e.target.value } : d
-                            )
-                          }
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <Label htmlFor="admin-music-author">Автор музыки</Label>
-                        <Input
-                          id="admin-music-author"
-                          placeholder="Полное ФИО (без сокращений)"
-                          value={trackDraft.musicAuthor}
-                          onChange={(e) =>
-                            setTrackDraft((d) =>
-                              d ? { ...d, musicAuthor: e.target.value } : d
-                            )
-                          }
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <Label htmlFor="admin-backing">Автор фонограммы</Label>
-                        <Input
-                          id="admin-backing"
-                          value={trackDraft.backingAuthor}
-                          onChange={(e) =>
-                            setTrackDraft((d) =>
-                              d ? { ...d, backingAuthor: e.target.value } : d
-                            )
-                          }
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <Label htmlFor="admin-tiktok-start">Начало звука в ТикТок (сек)</Label>
-                        <Input
-                          id="admin-tiktok-start"
-                          type="number"
-                          min={0}
-                          max={600}
-                          step={1}
-                          value={trackDraft.tiktokSoundStartSec ?? ""}
-                          onChange={(e) =>
-                            setTrackDraft((d) =>
-                              d
-                                ? {
-                                    ...d,
-                                    tiktokSoundStartSec:
-                                      e.target.value === ""
-                                        ? null
-                                        : Math.max(0, Math.trunc(Number(e.target.value)) || 0),
-                                  }
-                                : d
-                            )
-                          }
-                        />
-                        <p className="text-xs text-muted-foreground">
-                          Укажите с какой секунды должен начинаться звук в ТикТок
-                        </p>
-                      </div>
-                      <div className="space-y-2">
-                        <Label>Это инструментал</Label>
-                        <Select
-                          value={trackDraft.isInstrumental ? "yes" : "no"}
-                          onValueChange={(value) => {
-                            const isInstrumental = value === "yes"
-                            setTrackDraft((d) =>
-                              d
-                                ? {
-                                    ...d,
-                                    isInstrumental,
-                                    lyricsRights: isInstrumental ? "" : d.lyricsRights,
-                                    performanceRights: isInstrumental
-                                      ? ""
-                                      : d.performanceRights,
-                                  }
-                                : d
-                            )
-                          }}
-                        >
-                          <SelectTrigger className="w-full">
-                            <SelectValue placeholder="Выберите вариант" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="no">Нет</SelectItem>
-                            <SelectItem value="yes">Да</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      <div className="space-y-2">
-                        <Label>Права на музыку</Label>
-                        <Select
-                          value={
-                            !trackDraft.musicRights
-                              ? RIGHTS_EMPTY
-                              : MUSIC_RIGHTS_OPTIONS.includes(
-                                    trackDraft.musicRights as (typeof MUSIC_RIGHTS_OPTIONS)[number]
-                                  )
-                                ? trackDraft.musicRights
-                                : trackDraft.musicRights
-                          }
-                          onValueChange={(v) => {
-                            const rights = v === RIGHTS_EMPTY ? "" : v
-                            setTrackDraft((d) => {
-                              if (!d) return d
-                              const next = { ...d, musicRights: rights }
-                              if (!musicRightsRequiresAiService(rights)) {
-                                next.musicAiService = ""
-                              }
-                              return next
-                            })
-                          }}
-                        >
-                          <SelectTrigger className="w-full">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value={RIGHTS_EMPTY}>-</SelectItem>
-                            {MUSIC_RIGHTS_OPTIONS.map((opt) => (
-                              <SelectItem key={opt} value={opt}>
-                                {opt}
-                              </SelectItem>
-                            ))}
-                            {trackDraft.musicRights &&
-                              !MUSIC_RIGHTS_OPTIONS.includes(
-                                trackDraft.musicRights as (typeof MUSIC_RIGHTS_OPTIONS)[number]
-                              ) && (
-                                <SelectItem value={trackDraft.musicRights}>
-                                  {trackDraft.musicRights}
-                                </SelectItem>
-                              )}
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      {musicRightsRequiresAiService(trackDraft.musicRights) && (
-                        <div className="space-y-2">
-                          <Label htmlFor="admin-ai-svc">Название/ссылка на ИИ сервис</Label>
-                          <Input
-                            id="admin-ai-svc"
-                            placeholder="Например: Suno, Udio, ссылка на сервис"
-                            value={trackDraft.musicAiService}
-                            onChange={(e) =>
-                              setTrackDraft((d) =>
-                                d ? { ...d, musicAiService: e.target.value } : d
-                              )
-                            }
-                          />
-                        </div>
-                      )}
-                      {!trackDraft.isInstrumental && (
-                        <>
-                          <div className="space-y-2">
-                            <Label>Права на текст</Label>
-                            <Select
-                              value={
-                                !trackDraft.lyricsRights
-                                  ? RIGHTS_EMPTY
-                                  : LYRICS_RIGHTS_OPTIONS.includes(
-                                        trackDraft.lyricsRights as (typeof LYRICS_RIGHTS_OPTIONS)[number]
-                                      )
-                                    ? trackDraft.lyricsRights
-                                    : trackDraft.lyricsRights
-                              }
-                              onValueChange={(v) =>
-                                setTrackDraft((d) =>
-                                  d
-                                    ? {
-                                        ...d,
-                                        lyricsRights: v === RIGHTS_EMPTY ? "" : v,
-                                      }
-                                    : d
-                                )
-                              }
-                            >
-                              <SelectTrigger className="w-full">
-                                <SelectValue placeholder="Выберите вариант" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value={RIGHTS_EMPTY}>-</SelectItem>
-                                {LYRICS_RIGHTS_OPTIONS.map((opt) => (
-                                  <SelectItem key={opt} value={opt}>
-                                    {opt}
-                                  </SelectItem>
-                                ))}
-                                {trackDraft.lyricsRights &&
-                                  !LYRICS_RIGHTS_OPTIONS.includes(
-                                    trackDraft.lyricsRights as (typeof LYRICS_RIGHTS_OPTIONS)[number]
-                                  ) && (
-                                    <SelectItem value={trackDraft.lyricsRights}>
-                                      {trackDraft.lyricsRights}
-                                    </SelectItem>
-                                  )}
-                              </SelectContent>
-                            </Select>
-                          </div>
-                          <div className="space-y-2">
-                            <Label>Права на исполнение</Label>
-                            <Select
-                              value={
-                                !trackDraft.performanceRights
-                                  ? RIGHTS_EMPTY
-                                  : PERFORMANCE_RIGHTS_OPTIONS.includes(
-                                        trackDraft.performanceRights as (typeof PERFORMANCE_RIGHTS_OPTIONS)[number]
-                                      )
-                                    ? trackDraft.performanceRights
-                                    : trackDraft.performanceRights
-                              }
-                              onValueChange={(v) =>
-                                setTrackDraft((d) =>
-                                  d
-                                    ? {
-                                        ...d,
-                                        performanceRights:
-                                          v === RIGHTS_EMPTY ? "" : v,
-                                      }
-                                    : d
-                                )
-                              }
-                            >
-                              <SelectTrigger className="w-full">
-                                <SelectValue placeholder="Выберите вариант" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value={RIGHTS_EMPTY}>-</SelectItem>
-                                {PERFORMANCE_RIGHTS_OPTIONS.map((opt) => (
-                                  <SelectItem key={opt} value={opt}>
-                                    {opt}
-                                  </SelectItem>
-                                ))}
-                                {trackDraft.performanceRights &&
-                                  !PERFORMANCE_RIGHTS_OPTIONS.includes(
-                                    trackDraft.performanceRights as (typeof PERFORMANCE_RIGHTS_OPTIONS)[number]
-                                  ) && (
-                                    <SelectItem value={trackDraft.performanceRights}>
-                                      {trackDraft.performanceRights}
-                                    </SelectItem>
-                                  )}
-                              </SelectContent>
-                            </Select>
-                          </div>
-                        </>
-                      )}
-                    </div>
-
-                    
-                    </div>
-                  </TabsContent>
-
-                  <TabsContent value="distribution" className="mt-0 space-y-4">
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-<div className="md:col-span-2 space-y-2">
-                      <Label>
-                        Обложка
-                        {selectedTrack || selectedUploadDraft ? " (заменить файл)" : ""}
-                      </Label>
-                      {selectedTrack ? (
-                        selectedTrack.needsAiCover && !selectedTrack.coverPath?.trim() ? (
-                          <p className="text-sm text-amber-700 dark:text-amber-300">
-                            Пользователь заказал ИИ-обложку ({AI_COVER_REQUEST_PRICE_RUB} руб.) - файла ещё нет.
-                          </p>
-                        ) : null
-                      ) : selectedUploadDraft?.payload.requestAiCover && !selectedUploadDraft.coverRelPath ? (
-                        <p className="text-sm text-amber-700 dark:text-amber-300">
-                          Заказ ИИ-обложки ({AI_COVER_REQUEST_PRICE_RUB} руб.) - файла в черновике ещё нет.
-                        </p>
-                      ) : null}
-                      <div className="rounded-lg border overflow-hidden max-w-xs min-h-[120px] bg-muted">
-                        {selectedTrack ? (
-                          selectedTrack.coverPath?.trim() ? (
-                            <img
-                              src={`/api/admin/uploads/cover/${selectedTrack.id}?t=${coverRefreshKey[selectedTrack.id] || Date.now()}`}
-                              alt=""
-                              className="w-full h-auto"
-                              onError={(e) => {
-                                (e.target as HTMLImageElement).style.display = "none"
-                              }}
-                              key={`${selectedTrack.id}-${coverRefreshKey[selectedTrack.id] || selectedTrack.coverPath}`}
-                            />
-                          ) : (
-                            <div className="p-4 text-sm text-muted-foreground text-center">
-                              Превью недоступно до загрузки обложки.
-                            </div>
-                          )
-                        ) : selectedUploadDraft?.coverRelPath ? (
-                          <img
-                            src={`/api/admin/upload-drafts/${encodeURIComponent(selectedUploadDraft.id)}/cover?t=${coverRefreshKey[selectedUploadDraft.id] || 0}`}
-                            alt=""
-                            className="w-full h-auto"
-                            onError={(e) => {
-                              (e.target as HTMLImageElement).style.display = "none"
-                            }}
-                            key={`draft-${selectedUploadDraft.id}-${coverRefreshKey[selectedUploadDraft.id] || selectedUploadDraft.coverRelPath}`}
-                          />
-                        ) : (
-                          <div className="p-4 text-sm text-muted-foreground text-center">
-                            Файла обложки в черновике нет.
-                          </div>
-                        )}
-                      </div>
-                      {selectedTrack ? (
-                        <>
-                          <Input
-                            key={coverFileInputKey}
-                            type="file"
-                            accept="image/jpeg,image/jpg,image/png"
-                            onChange={(e) => handleCoverFileChange(e, selectedTrack.id)}
-                            disabled={uploadingCoverId === selectedTrack.id}
-                            className="cursor-pointer max-w-md"
-                          />
-                          {uploadingCoverId === selectedTrack.id && (
-                            <p className="text-xs text-muted-foreground">Загрузка...</p>
-                          )}
-                        </>
-                      ) : selectedUploadDraft ? (
-                        uploadDraftMediaEditable(selectedUploadDraft) ? (
-                          <>
-                            <Input
-                              key={draftCoverFileInputKey}
-                              type="file"
-                              accept="image/jpeg,image/jpg,image/png"
-                              onChange={(e) =>
-                                handleUploadDraftCoverFileChange(e, selectedUploadDraft.id)
-                              }
-                              disabled={uploadingDraftCoverId === selectedUploadDraft.id}
-                              className="cursor-pointer max-w-md"
-                            />
-                            {uploadingDraftCoverId === selectedUploadDraft.id && (
-                              <p className="text-xs text-muted-foreground">Загрузка...</p>
-                            )}
-                          </>
-                        ) : (
-                          <p className="text-xs text-muted-foreground">
-                            Файл обложки нельзя изменить: черновик финализирован, истёк или отменён.
-                          </p>
-                        )
-                      ) : null}
-                    </div>
-
-                    {selectedUploadDraft?.kind === "single" ? (
-                      <div className="md:col-span-2 space-y-2">
-                        <Label>WAV (загрузить или заменить)</Label>
-                        {selectedUploadDraft.audioRelPath ? (
-                          <p className="text-xs text-muted-foreground">WAV уже есть в черновике</p>
-                        ) : (
-                          <p className="text-xs text-amber-700 dark:text-amber-300">WAV в черновике не загружен</p>
-                        )}
-                        {uploadDraftMediaEditable(selectedUploadDraft) ? (
-                          <>
-                            <Input
-                              key={draftAudioFileInputKey}
-                              type="file"
-                              accept=".wav,audio/wav,audio/x-wav"
-                              onChange={(e) =>
-                                handleUploadDraftAudioFileChange(e, selectedUploadDraft.id)
-                              }
-                              disabled={uploadingDraftAudioId === selectedUploadDraft.id}
-                              className="cursor-pointer max-w-md"
-                            />
-                            {uploadingDraftAudioId === selectedUploadDraft.id && (
-                              <p className="text-xs text-muted-foreground">Загрузка...</p>
-                            )}
-                          </>
-                        ) : (
-                          <p className="text-xs text-muted-foreground">
-                            WAV нельзя изменить: черновик финализирован, истёк или отменён.
-                          </p>
-                        )}
-                      </div>
-                    ) : selectedUploadDraft?.kind === "album" ? (
-                      <p className="md:col-span-2 text-xs text-muted-foreground">
-                        Для черновика альбома WAV загружается отдельно по каждому треку в кабинете пользователя.
-                      </p>
-                    ) : null}
-
-                <div className="md:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4 border-t pt-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="admin-track-owner-email">Пользователь (email)</Label>
-                    <div className="flex flex-col sm:flex-row gap-2">
-                      <Input
-                        id="admin-track-owner-email"
-                        type="email"
-                        autoComplete="off"
-                        className="font-mono text-sm"
-                        value={trackDraft.userId}
-                        onChange={(e) =>
-                          setTrackDraft((d) => (d ? { ...d, userId: e.target.value } : d))
-                        }
-                        placeholder="email из личного кабинета"
-                        disabled={Boolean(selectedUploadDraft)}
-                      />
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="shrink-0"
-                        disabled={!trackDraft.userId.trim()}
-                        onClick={() => void handleOpenCabinetUser(trackDraft.userId)}
-                      >
-                        <Users className="h-4 w-4 mr-1" />
-                        Карточка пользователя
-                      </Button>
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      {selectedUploadDraft
-                        ? "Владелец черновика задаётся при создании заявки; смена email здесь недоступна."
-                        : "Должен совпадать с аккаунтом в кабинете. Если у трека есть альбом, он должен принадлежать этому же пользователю."}
-                    </p>
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Дата создания</Label>
-                    <p className="text-sm text-muted-foreground">
-                      {format(
-                        new Date(
-                          selectedTrack ? selectedTrack.createdAt : selectedUploadDraft!.createdAt
-                        ),
-                        "d MMM yyyy, HH:mm",
-                        {
-                          locale: ru,
-                        }
-                      )}
-                    </p>
-                  </div>
-                </div>
-
-                {selectedTrack ? (
-                <div className="md:col-span-2 pt-4 border-t space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <Label>Ссылки на стриминговые платформы</Label>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={resolvingTrackLinks || !trackDraft.upc.trim()}
-                      onClick={() => void handleResolveTrackPlatformLinks()}
-                    >
-                      {resolvingTrackLinks ? (
-                        <Loader2 className="h-4 w-4 mr-1 animate-spin" />
-                      ) : (
-                        <Wand2 className="h-4 w-4 mr-1" />
-                      )}
-                      {resolvingTrackLinks ? "Ищем…" : "Подтянуть по UPC"}
-                    </Button>
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    Apple / Deezer / Яндекс / МТС - без ключей. Spotify - нужен SPOTIFY_CLIENT_ID/SECRET в
-                    .env. YouTube Music - опционально YOUTUBE_API_KEY. VK и Звук - вручную. Не
-                    забудьте сохранить трек.
-                  </p>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    {SMARTLINK_PLATFORMS.map(({ key, label }) => (
-                      <div key={key} className="flex flex-col gap-1">
-                        <span className="text-xs text-muted-foreground">{label}</span>
-                        <Input
-                          type="url"
-                          placeholder={`URL для ${label}`}
-                          value={trackDraft.platformLinks[key as keyof PlatformLinks] ?? ""}
-                          onChange={(e) =>
-                            setTrackDraft((d) =>
-                              d
-                                ? {
-                                    ...d,
-                                    platformLinks: {
-                                      ...d.platformLinks,
-                                      [key]: e.target.value.trim() || undefined,
-                                    },
-                                  }
-                                : d
-                            )
-                          }
-                          className="font-mono text-sm"
-                        />
-                      </div>
-                    ))}
-                  </div>
-                  <div className="space-y-2 sm:col-span-2">
-                    <Label htmlFor="admin-smart-slug">Слаг смартлинка</Label>
-                    <Input
-                      id="admin-smart-slug"
-                      className="font-mono max-w-md"
-                      value={trackDraft.smartlinkSlug}
-                      onChange={(e) =>
-                        setTrackDraft((d) =>
-                          d ? { ...d, smartlinkSlug: e.target.value } : d
-                        )
-                      }
-                      placeholder="например abc123xyz"
-                    />
-                    {trackDraft.smartlinkSlug.trim() && (
-                      <div className="flex items-center gap-2 mt-2">
-                        <Input
-                          readOnly
-                          value={getSmartlinkUrl(trackDraft.smartlinkSlug.trim())}
-                          className="font-mono text-sm flex-1"
-                        />
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="icon"
-                          onClick={() =>
-                            handleCopySmartlink(trackDraft.smartlinkSlug.trim())
-                          }
-                          title="Копировать ссылку"
-                        >
-                          <Copy className="h-4 w-4" />
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-                ) : null}
-                    </div>
-                  </TabsContent>
+                  <TrackDistributionTab
+                    trackDraft={trackDraft}
+                    setTrackDraft={setTrackDraft}
+                    selectedTrack={selectedTrack}
+                    selectedUploadDraft={selectedUploadDraft}
+                    media={media}
+                    resolvingTrackLinks={resolvingTrackLinks}
+                    handleResolveTrackPlatformLinks={handleResolveTrackPlatformLinks}
+                    handleOpenCabinetUser={handleOpenCabinetUser}
+                    handleCopySmartlink={handleCopySmartlink}
+                    getSmartlinkUrl={getSmartlinkUrl}
+                  />
 
                   <TabsContent value="history" className="mt-0 space-y-4">
                     {selectedTrack ? (
@@ -4184,7 +3043,8 @@ export default function TracksPageClient() {
             <DialogHeader>
               <DialogTitle>Артикул, UPC и ссылки для альбома</DialogTitle>
               <DialogDescription>
-                Значения будут применены ко всем {albumBulkTrackCount} трекам альбома
+                Только изменённые поля будут применены ко всем трекам альбома ({albumBulkTrackCount}).
+                Если значения различаются, оставьте поле пустым, чтобы сохранить их.
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4">
@@ -4192,7 +3052,7 @@ export default function TracksPageClient() {
                 <label className="text-sm font-medium text-muted-foreground">Артикул</label>
                 <Input
                   className="font-mono mt-1 max-w-xs"
-                  placeholder="PRLXM000025"
+                  placeholder={albumBulkInitial.catalogNumber === undefined ? "Разные артикулы" : "PRLXM000025"}
                   value={albumBulkCatalogNumber}
                   onChange={(e) => setAlbumBulkCatalogNumber(e.target.value)}
                 />
@@ -4201,8 +3061,9 @@ export default function TracksPageClient() {
                 <label className="text-sm font-medium text-muted-foreground">UPC</label>
                 <Input
                   className="font-mono mt-1 max-w-xs"
-                  placeholder="UPC"
+                  placeholder={albumBulkInitial.upc === undefined ? "Разные UPC" : "UPC"}
                   value={albumBulkUpc}
+                  disabled={albumBulkSaving || resolvingAlbumLinks}
                   onChange={(e) => setAlbumBulkUpc(e.target.value)}
                 />
               </div>
@@ -4215,7 +3076,7 @@ export default function TracksPageClient() {
                     type="button"
                     variant="outline"
                     size="sm"
-                    disabled={resolvingAlbumLinks || !albumBulkUpc.trim()}
+                    disabled={albumBulkSaving || resolvingAlbumLinks || !albumBulkUpc.trim()}
                     onClick={() => void handleResolveAlbumBulkPlatformLinks()}
                   >
                     {resolvingAlbumLinks ? (
@@ -4227,27 +3088,43 @@ export default function TracksPageClient() {
                   </Button>
                 </div>
                 <div className="grid gap-2">
-                  {SMARTLINK_PLATFORMS.map(({ key, label }) => (
-                    <div key={key} className="flex flex-col gap-1">
-                      <span className="text-xs text-muted-foreground">{label}</span>
-                      <Input
-                        type="url"
-                        placeholder={`URL для ${label}`}
-                        value={albumBulkPlatformLinks[key as keyof PlatformLinks] ?? ""}
-                        onChange={(e) =>
-                          setAlbumBulkPlatformLinks((prev) => ({
-                            ...prev,
-                            [key]: e.target.value.trim() || undefined,
-                          }))
-                        }
-                        className="font-mono text-sm"
-                      />
-                    </div>
-                  ))}
+                  {SMARTLINK_PLATFORMS.map(({ key, label }) => {
+                    const mixed = albumBulkInitial.links[key] === undefined
+                    const clearAll = mixed && albumBulkPlatformLinks[key] === ""
+                    const setLink = (value: string | undefined) =>
+                      setAlbumBulkPlatformLinks((prev) => ({ ...prev, [key]: value }))
+                    return (
+                      <div key={key} className="flex flex-col gap-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <label htmlFor={`bulk-${key}`} className="text-xs text-muted-foreground">{label}</label>
+                          {mixed && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              disabled={albumBulkSaving}
+                              onClick={() => setLink(clearAll ? undefined : "")}
+                            >
+                              {clearAll ? "Отменить очистку" : "Очистить у всех"}
+                            </Button>
+                          )}
+                        </div>
+                        <Input
+                          id={`bulk-${key}`}
+                          type="url"
+                          disabled={albumBulkSaving || clearAll}
+                          placeholder={clearAll ? "Ссылки будут удалены" : mixed ? "Разные ссылки" : `URL для ${label}`}
+                          value={albumBulkPlatformLinks[key] ?? ""}
+                          onChange={(e) => setLink(mixed && !e.target.value.trim() ? undefined : e.target.value)}
+                          className="font-mono text-sm"
+                        />
+                      </div>
+                    )
+                  })}
                 </div>
               </div>
               <div className="flex gap-2 pt-2">
-                <Button onClick={handleAlbumBulkSave} disabled={albumBulkSaving}>
+                <Button onClick={handleAlbumBulkSave} disabled={albumBulkSaving || resolvingAlbumLinks}>
                   {albumBulkSaving ? "Сохранение…" : "Применить ко всем трекам альбома"}
                 </Button>
                 <Button

@@ -4,7 +4,7 @@ import { getAdminToken, verifySession } from "@/lib/auth"
 import { getTracksByAlbumId, updateTrack, type TrackStatus } from "@/lib/tracks"
 import { getReleaseByAlbumId } from "@/lib/releases"
 import { applyReleaseModerationStatus } from "@/lib/admin-release-moderation"
-import { mergePartialPlatformLinks, type PlatformLinks } from "@/lib/smartlink-platforms"
+import { mergePartialPlatformLinks, PLATFORM_LINK_KEYS, type PlatformLinks } from "@/lib/smartlink-platforms"
 
 const optionalUrl = z.union([z.string().url(), z.literal("")]).optional()
 
@@ -21,24 +21,7 @@ const trackStatusValues = [
 const patchBodySchema = z.object({
   catalogNumber: z.string().max(32).optional().nullable(),
   upc: z.string().max(32).optional().nullable(),
-  platformLinks: z
-    .object({
-      spotify: optionalUrl,
-      appleMusic: optionalUrl,
-      deezer: optionalUrl,
-      yandex: optionalUrl,
-      youtubeMusic: optionalUrl,
-      vk: optionalUrl,
-      sberzvuk: optionalUrl,
-      kion: optionalUrl,
-      amazonMusic: optionalUrl,
-      odnoklassniki: optionalUrl,
-      tidal: optionalUrl,
-      soundcloud: optionalUrl,
-      wink: optionalUrl,
-      other: optionalUrl,
-    })
-    .optional(),
+  platformLinks: z.object(Object.fromEntries(PLATFORM_LINK_KEYS.map((key) => [key, optionalUrl]))).optional(),
   status: z.enum(trackStatusValues).optional(),
   moderationNote: z.string().max(1000).optional().nullable(),
 })
@@ -86,36 +69,7 @@ export async function PATCH(
   } = {}
   if (parsed.data.catalogNumber !== undefined) partial.catalogNumber = parsed.data.catalogNumber
   if (parsed.data.upc !== undefined) partial.upc = parsed.data.upc
-  let incomingPlatformLinks: Partial<PlatformLinks> | undefined
-  if (parsed.data.platformLinks !== undefined) {
-    const links = parsed.data.platformLinks
-    incomingPlatformLinks = {}
-    if (Object.prototype.hasOwnProperty.call(links, "spotify")) {
-      incomingPlatformLinks.spotify = links.spotify === "" ? undefined : links.spotify
-    }
-    if (Object.prototype.hasOwnProperty.call(links, "appleMusic")) {
-      incomingPlatformLinks.appleMusic = links.appleMusic === "" ? undefined : links.appleMusic
-    }
-    if (Object.prototype.hasOwnProperty.call(links, "deezer")) {
-      incomingPlatformLinks.deezer = links.deezer === "" ? undefined : links.deezer
-    }
-    if (Object.prototype.hasOwnProperty.call(links, "yandex")) {
-      incomingPlatformLinks.yandex = links.yandex === "" ? undefined : links.yandex
-    }
-    if (Object.prototype.hasOwnProperty.call(links, "youtubeMusic")) {
-      incomingPlatformLinks.youtubeMusic =
-        links.youtubeMusic === "" ? undefined : links.youtubeMusic
-    }
-    if (Object.prototype.hasOwnProperty.call(links, "vk")) {
-      incomingPlatformLinks.vk = links.vk === "" ? undefined : links.vk
-    }
-    if (Object.prototype.hasOwnProperty.call(links, "sberzvuk")) {
-      incomingPlatformLinks.sberzvuk = links.sberzvuk === "" ? undefined : links.sberzvuk
-    }
-    if (Object.prototype.hasOwnProperty.call(links, "kion")) {
-      incomingPlatformLinks.kion = links.kion === "" ? undefined : links.kion
-    }
-  }
+  const incomingPlatformLinks = parsed.data.platformLinks
 
   const releaseForAlbum = await getReleaseByAlbumId(albumId)
   const syncReleaseModeration =

@@ -1,8 +1,8 @@
 import { promises as fs } from "fs"
 import path from "path"
 import crypto from "crypto"
-import { execute, query, queryOne, withTransaction, clientExecute } from "./database"
-import { getCabinetUserById, updateCabinetUserBalance } from "./cabinet-users"
+import { clientQuery, normalizePgTimestamptz, query, queryOne, withTransaction, clientExecute } from "./database"
+import { postRoyaltyChange, RoyaltyConflict } from "./royalty-balance"
 import { copyFileToPathAtomic, writeMultipartFileToPathAtomic } from "./node-atomic-upload"
 import { getUploadsBasePath } from "./tracks"
 
@@ -33,8 +33,8 @@ function rowToReport(row: StreamingReportRow): StreamingReport {
     amount: row.amount,
     filePath: row.file_path,
     fileName: row.file_name,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
+    createdAt: normalizePgTimestamptz(row.created_at),
+    updatedAt: normalizePgTimestamptz(row.updated_at),
   }
 }
 
@@ -86,11 +86,7 @@ async function insertReportAndCreditBalance(
     `,
       [reportId, userId, amount, reportFilePath, fileName, now, now]
     )
-    await clientExecute(
-      client,
-      "UPDATE cabinet_users SET streaming_balance = COALESCE(streaming_balance, 0) + ? WHERE id = ?",
-      [amount, userId]
-    )
+    await postRoyaltyChange(client, userId, 0, amount, "royalty_credit", `report:${reportId}`, "Начисление по отчёту")
   })
 }
 
@@ -204,72 +200,69 @@ export async function createReportFromTempFile(
   }
 }
 
-export async function updateReport(
-  id: string,
-  partial: Partial<Pick<StreamingReport, "amount" | "fileName">>
-): Promise<StreamingReport | null> {
-  const oldReport = await getReportById(id)
-  if (!oldReport) return null
-
-  const now = new Date().toISOString()
-
-  if (partial.amount !== undefined && partial.amount !== oldReport.amount) {
-    const user = await getCabinetUserById(oldReport.userId)
-    if (user) {
-      const currentBalance = user.streamingBalance || 0
-      const balanceDiff = partial.amount - oldReport.amount
-      await updateCabinetUserBalance(oldReport.userId, currentBalance + balanceDiff)
-    }
+function checkReportVersion(report: StreamingReport, expected?: string) {
+  if (expected !== undefined && expected !== report.updatedAt) {
+    throw new RoyaltyConflict("Отчёт уже изменён. Обновите список и проверьте сумму")
   }
-
-  const updates: string[] = ["updated_at = ?"]
-  const params: (string | number)[] = [now]
-
-  if (partial.amount !== undefined) {
-    updates.push("amount = ?")
-    params.push(partial.amount)
-  }
-  if (partial.fileName !== undefined) {
-    updates.push("file_name = ?")
-    params.push(partial.fileName)
-  }
-
-  params.push(id)
-  await execute(`UPDATE streaming_reports SET ${updates.join(", ")} WHERE id = ?`, params)
-
-  if (process.env.NODE_ENV === "development") {
-    console.log("[streaming-reports] Updated report", { id, amount: partial.amount })
-  }
-
-  return getReportById(id)
 }
 
-export async function deleteReport(id: string): Promise<boolean> {
-  const report = await getReportById(id)
+export async function updateReport(
+  id: string,
+  partial: Partial<Pick<StreamingReport, "amount" | "fileName">>,
+  expectedUpdatedAt?: string
+): Promise<StreamingReport | null> {
+  return withTransaction(async (client) => {
+    const [row] = await clientQuery<StreamingReportRow>(
+      client, "SELECT * FROM streaming_reports WHERE id = ? FOR UPDATE", [id]
+    )
+    if (!row) return null
+    const report = rowToReport(row)
+    const amount = partial.amount ?? report.amount
+    const fileName = partial.fileName ?? report.fileName
+    if (report.amount === amount && report.fileName === fileName) return report
+    checkReportVersion(report, expectedUpdatedAt)
+
+    // Версия меняется и при нескольких правках за миллисекунду.
+    const now = new Date(Math.max(Date.now(), Date.parse(report.updatedAt) + 1)).toISOString()
+    await postRoyaltyChange(
+      client, report.userId, report.amount, amount, "admin_adjustment",
+      `report:${id}:${report.updatedAt}`, "Корректировка отчёта"
+    )
+    const [updated] = await clientQuery<StreamingReportRow>(
+      client,
+      "UPDATE streaming_reports SET amount = ?, file_name = ?, updated_at = ? WHERE id = ? RETURNING *",
+      [amount, fileName, now, id]
+    )
+    if (!updated) throw new RoyaltyConflict("Не удалось сохранить отчёт")
+    return rowToReport(updated)
+  })
+}
+
+export async function deleteReport(id: string, expectedUpdatedAt?: string): Promise<boolean> {
+  const report = await withTransaction(async (client) => {
+    const [row] = await clientQuery<StreamingReportRow>(
+      client, "SELECT * FROM streaming_reports WHERE id = ? FOR UPDATE", [id]
+    )
+    if (!row) return null
+    const current = rowToReport(row)
+    checkReportVersion(current, expectedUpdatedAt)
+    await postRoyaltyChange(
+      client, current.userId, current.amount, 0, "admin_adjustment", `report-delete:${id}`, "Сторно отчёта"
+    )
+    if (await clientExecute(client, "DELETE FROM streaming_reports WHERE id = ?", [id]) !== 1) {
+      throw new RoyaltyConflict("Не удалось удалить отчёт")
+    }
+    return current
+  })
   if (!report) return false
 
+  // Удаляем файл только после COMMIT. При ошибке очистки нельзя повторно списывать роялти.
   try {
-    await fs.unlink(report.filePath)
-    if (process.env.NODE_ENV === "development") {
-      console.log("[streaming-reports] Deleted report file:", report.filePath)
-    }
+    const shared = await queryOne("SELECT 1 FROM streaming_reports WHERE file_path = ? LIMIT 1", [report.filePath])
+    if (!shared) await fs.unlink(report.filePath)
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-      console.error("[streaming-reports] Error deleting report file:", error)
-    }
+    const code = (error as NodeJS.ErrnoException).code
+    if (code !== "ENOENT") console.error("[streaming-reports] report cleanup required", { id, code })
   }
-
-  const user = await getCabinetUserById(report.userId)
-  if (user) {
-    const currentBalance = user.streamingBalance || 0
-    await updateCabinetUserBalance(report.userId, currentBalance - report.amount)
-  }
-
-  const changes = await execute("DELETE FROM streaming_reports WHERE id = ?", [id])
-
-  if (process.env.NODE_ENV === "development" && changes > 0) {
-    console.log("[streaming-reports] Deleted report", { id: report.id, userId: report.userId })
-  }
-
-  return changes > 0
+  return true
 }

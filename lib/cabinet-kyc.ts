@@ -1,6 +1,7 @@
 import crypto from "crypto"
 import fs from "fs/promises"
 import path from "path"
+import { getKycBasePath } from "./kyc-storage"
 import { execute, query, queryOne, withTransaction, clientExecute } from "@/lib/database"
 import { getCabinetUserById, type CabinetUser } from "@/lib/cabinet-users"
 import { tryCreateCabinetNotification } from "@/lib/cabinet-notifications"
@@ -195,19 +196,11 @@ export function detectKycDocumentMime(buffer: Buffer): string | null {
   return null
 }
 
-async function getKycBasePath(): Promise<string> {
-  try {
-    await fs.access("/data")
-    return path.posix.join("/data", "kyc")
-  } catch {
-    return path.join(process.cwd(), "data", "kyc")
-  }
-}
-
 export async function resolveKycDocumentAbsolutePath(storageKey: string): Promise<string> {
   const base = await getKycBasePath()
-  const safeKey = storageKey.replace(/\\/g, "/").replace(/^\/+/, "")
-  if (safeKey.includes("..") || path.isAbsolute(safeKey)) {
+  const safeKey = storageKey.replace(/\\/g, "/")
+  if (!/^[^/]+\/[^/]+\/document\.bin$/.test(safeKey) || safeKey.split("/").includes(".") ||
+      safeKey.includes("..") || path.isAbsolute(safeKey)) {
     throw new Error("Invalid KYC storage key")
   }
   const absolute = path.join(base, ...safeKey.split("/"))
@@ -219,35 +212,30 @@ export async function resolveKycDocumentAbsolutePath(storageKey: string): Promis
   return normalizedAbs
 }
 
-async function writeKycDocumentFile(params: {
-  userId: string
-  applicationId: string
-  buffer: Buffer
-}): Promise<{ storageKey: string; sha256: string }> {
-  const base = await getKycBasePath()
-  const dir = path.join(base, params.userId, params.applicationId)
-  await fs.mkdir(dir, { recursive: true, mode: 0o700 })
-  const filePath = path.join(dir, "document.bin")
-  const sha256 = crypto.createHash("sha256").update(params.buffer).digest("hex")
-  await fs.writeFile(filePath, params.buffer, { mode: 0o600 })
-  const storageKey = path.posix.join(params.userId, params.applicationId, "document.bin")
-  return { storageKey, sha256 }
+async function writeKycDocumentFile(storageKey: string, buffer: Buffer): Promise<void> {
+  const filePath = await resolveKycDocumentAbsolutePath(storageKey)
+  await fs.mkdir(path.dirname(filePath), { recursive: true, mode: 0o700 })
+  await fs.writeFile(filePath, buffer, { mode: 0o600, flag: "wx" })
 }
 
-export async function deleteKycDocumentFile(storageKey: string | null | undefined): Promise<void> {
-  if (!storageKey) return
+export async function deleteKycDocumentFile(storageKey: string): Promise<boolean> {
   try {
     const absolute = await resolveKycDocumentAbsolutePath(storageKey)
-    await fs.unlink(absolute)
     const dir = path.dirname(absolute)
-    await fs.rmdir(dir).catch(() => undefined)
     const parent = path.dirname(dir)
-    await fs.rmdir(parent).catch(() => undefined)
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException)?.code
-    if (code !== "ENOENT") {
-      console.error("[cabinet-kyc] delete document failed", error)
+    try {
+      await fs.unlink(absolute)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error
+      // Не принимаем отвалившееся хранилище за уже удалённый файл.
+      if (!(await fs.stat(path.dirname(parent))).isDirectory()) throw new Error("KYC storage is unavailable")
     }
+    await fs.rmdir(dir).catch(() => undefined)
+    await fs.rmdir(parent).catch(() => undefined)
+    return true
+  } catch {
+    console.error("[cabinet-kyc] document cleanup deferred")
+    return false
   }
 }
 
@@ -330,15 +318,16 @@ export function toPublicKycApplication(app: CabinetKycApplication) {
     reviewedAt: app.reviewedAt,
     rejectionReason: app.rejectionReason,
     documentDeletedAt: app.documentDeletedAt,
-    hasDocument: Boolean(app.documentStorageKey && !app.documentDeletedAt),
+    hasDocument: app.status === "pending" && Boolean(app.documentStorageKey && !app.documentDeletedAt),
   }
 }
 
 export function toAdminKycApplication(app: CabinetKycApplication) {
   return {
     ...toPublicKycApplication(app),
-    passportSeries: app.passportSeries,
-    passportNumber: app.passportNumber,
+    documentCleanupPending: app.status !== "pending" && Boolean(app.documentStorageKey && !app.documentDeletedAt),
+    passportSeries: app.status === "pending" ? app.passportSeries : null,
+    passportNumber: app.status === "pending" ? app.passportNumber : null,
     documentMime: app.documentMime,
     documentSize: app.documentSize,
     reviewedByAdmin: app.reviewedByAdmin,
@@ -403,20 +392,18 @@ export async function submitKycApplication(params: {
   const now = new Date().toISOString()
   const masked = maskPassport(series, number)
 
-  let written: { storageKey: string; sha256: string }
+  const storageKey = path.posix.join(params.user.id, id, "document.bin")
+  const sha256 = crypto.createHash("sha256").update(params.documentBuffer).digest("hex")
   try {
-    written = await writeKycDocumentFile({
-      userId: params.user.id,
-      applicationId: id,
-      buffer: params.documentBuffer,
-    })
-  } catch (error) {
-    console.error("[cabinet-kyc] write document failed", error)
-    return { ok: false, status: 500, error: "Не удалось сохранить файл документа" }
-  }
-
-  try {
+    // При сбое записи или откате транзакции ключ останется у фоновой очистки.
+    await execute(
+      "INSERT INTO cabinet_kyc_document_cleanup (storage_key, retry_at) VALUES (?, NOW() + INTERVAL '1 hour')",
+      [storageKey]
+    )
     await withTransaction(async (client) => {
+      const reserved = await clientExecute(client, "DELETE FROM cabinet_kyc_document_cleanup WHERE storage_key = ?", [storageKey])
+      if (!reserved) throw new Error("KYC upload reservation missing")
+      await writeKycDocumentFile(storageKey, params.documentBuffer)
       await clientExecute(
         client,
         `
@@ -439,10 +426,10 @@ export async function submitKycApplication(params: {
           number,
           masked,
           params.birthDate,
-          written.storageKey,
+          storageKey,
           mime,
           params.documentBuffer.length,
-          written.sha256,
+          sha256,
           now,
           now,
           now,
@@ -465,9 +452,8 @@ export async function submitKycApplication(params: {
         [lastName, firstName, patronymic, phone, params.user.id]
       )
     })
-  } catch (error) {
-    await deleteKycDocumentFile(written.storageKey)
-    console.error("[cabinet-kyc] submit failed", error)
+  } catch {
+    console.error("[cabinet-kyc] submit failed")
     return { ok: false, status: 500, error: "Не удалось создать заявку" }
   }
 
@@ -476,7 +462,7 @@ export async function submitKycApplication(params: {
     return { ok: false, status: 500, error: "Не удалось создать заявку" }
   }
 
-  notifyStaffInBackground({
+  await notifyStaffInBackground({
     telegramMessage: [
       "<b>Новая заявка на верификацию (KYC)</b>",
       "",
@@ -518,20 +504,23 @@ export async function logKycDocumentView(params: {
   })
 }
 
-async function clearDocumentFieldsAndDelete(app: CabinetKycApplication): Promise<void> {
-  await deleteKycDocumentFile(app.documentStorageKey)
-  await execute(
+async function clearDocumentFieldsAndDelete(id: string, storageKey: string): Promise<"cleaned" | "failed" | "skipped"> {
+  const removed = await deleteKycDocumentFile(storageKey)
+  const changed = await execute(
     `
     UPDATE cabinet_kyc_applications
-    SET document_storage_key = NULL,
-        document_deleted_at = COALESCE(document_deleted_at, ?),
+    SET document_storage_key = CASE WHEN ? THEN NULL ELSE document_storage_key END,
+        document_deleted_at = CASE WHEN ? THEN NOW() ELSE NULL END,
         passport_series = NULL,
         passport_number = NULL,
-        updated_at = ?
-    WHERE id = ?
+        updated_at = NOW()
+    WHERE id = ? AND document_storage_key = ? AND document_deleted_at IS NULL
+      AND status IN ('approved', 'rejected', 'expired')
     `,
-    [new Date().toISOString(), new Date().toISOString(), app.id]
+    [removed, removed, id, storageKey]
   )
+  if (!changed) return "skipped"
+  return removed ? "cleaned" : "failed"
 }
 
 export async function approveKycApplication(params: {
@@ -551,6 +540,8 @@ export async function approveKycApplication(params: {
       `
       UPDATE cabinet_kyc_applications
       SET status = 'approved',
+          passport_series = NULL,
+          passport_number = NULL,
           reviewed_at = ?,
           reviewed_by_admin = ?,
           updated_at = ?
@@ -582,7 +573,7 @@ export async function approveKycApplication(params: {
     adminLabel: params.adminLabel,
     action: "approve",
   })
-  await clearDocumentFieldsAndDelete(app)
+  if (app.documentStorageKey) await clearDocumentFieldsAndDelete(app.id, app.documentStorageKey)
 
   await tryCreateCabinetNotification({
     userId: app.userId,
@@ -621,6 +612,8 @@ export async function rejectKycApplication(params: {
       `
       UPDATE cabinet_kyc_applications
       SET status = 'rejected',
+          passport_series = NULL,
+          passport_number = NULL,
           reviewed_at = ?,
           reviewed_by_admin = ?,
           rejection_reason = ?,
@@ -647,7 +640,7 @@ export async function rejectKycApplication(params: {
     adminLabel: params.adminLabel,
     action: "reject",
   })
-  await clearDocumentFieldsAndDelete(app)
+  if (app.documentStorageKey) await clearDocumentFieldsAndDelete(app.id, app.documentStorageKey)
 
   await tryCreateCabinetNotification({
     userId: app.userId,
@@ -663,32 +656,56 @@ export async function rejectKycApplication(params: {
   return { ok: true, application: updated! }
 }
 
-/** Удаляет сканы у уже решённых заявок (safety net) и очень старые pending-файлы не трогает без решения. */
+/** Удаляет сканы решённых заявок, удалённых кабинетов и незавершённых загрузок. */
 export async function cleanupSettledKycDocuments(options?: {
   olderThanHours?: number
-}): Promise<{ cleaned: number }> {
+}): Promise<{ cleaned: number; failed: number }> {
   const olderThanHours = Math.max(options?.olderThanHours ?? 1, 0)
   const cutoff = new Date(Date.now() - olderThanHours * 60 * 60 * 1000).toISOString()
-  const rows = await query<KycApplicationRow>(
+  const rows = await query<{ id: string; document_storage_key: string }>(
     `
-    SELECT * FROM cabinet_kyc_applications
+    SELECT id, document_storage_key FROM cabinet_kyc_applications
     WHERE document_storage_key IS NOT NULL
       AND document_deleted_at IS NULL
       AND status IN ('approved', 'rejected', 'expired')
       AND reviewed_at IS NOT NULL
       AND reviewed_at <= ?
+    ORDER BY updated_at, id
     LIMIT 200
     `,
     [cutoff]
   )
 
   let cleaned = 0
+  let failed = 0
   for (const row of rows) {
-    const app = rowToApplication(row)
-    await clearDocumentFieldsAndDelete(app)
-    cleaned += 1
+    const outcome = await clearDocumentFieldsAndDelete(row.id, row.document_storage_key)
+    if (outcome === "cleaned") cleaned++
+    if (outcome === "failed") failed++
   }
-  return { cleaned }
+
+  // Резервируем попытку на час. После прерывания процесса ключ снова доступен.
+  const jobs = await query<{ storage_key: string }>(`
+    UPDATE cabinet_kyc_document_cleanup SET retry_at = NOW() + INTERVAL '1 hour'
+    WHERE storage_key IN (
+      SELECT job.storage_key FROM cabinet_kyc_document_cleanup job
+      WHERE job.retry_at <= NOW()
+        AND NOT EXISTS (
+          SELECT 1 FROM cabinet_kyc_applications a WHERE a.document_storage_key = job.storage_key
+        )
+      ORDER BY job.retry_at, job.storage_key
+      LIMIT 200 FOR UPDATE SKIP LOCKED
+    )
+    RETURNING storage_key
+  `)
+  for (const { storage_key: key } of jobs) {
+    if (await deleteKycDocumentFile(key)) {
+      cleaned += await execute("DELETE FROM cabinet_kyc_document_cleanup WHERE storage_key = ?", [key])
+    } else {
+      failed++
+    }
+  }
+  return { cleaned, failed }
 }
 
 /** Если в профиле ещё нет ФИО/телефона - подтянуть из последней KYC-заявки. */

@@ -10,7 +10,8 @@ import {
   serializeSmartlinkTheme,
   type SmartlinkTheme,
 } from "./smartlink-theme"
-import { query, queryOne, execute, normalizePgTimestamptz } from "./database"
+import type { PoolClient } from "pg"
+import { clientQuery, query, queryOne, execute, normalizePgTimestamptz } from "./database"
 import {
   parseTrackAiLabeling,
   type TrackAiLabeling,
@@ -301,11 +302,11 @@ export async function getTracksByAlbumId(albumId: string): Promise<Track[]> {
   return rows.map(rowToTrack)
 }
 
-export async function getTracksByReleaseId(releaseId: string): Promise<Track[]> {
-  const rows = await query<TrackRow>(
-    "SELECT * FROM tracks WHERE release_id = ? ORDER BY track_order ASC, created_at ASC",
-    [releaseId]
-  )
+export async function getTracksByReleaseId(releaseId: string, lockIn?: PoolClient): Promise<Track[]> {
+  const sql = "SELECT * FROM tracks WHERE release_id = ? ORDER BY track_order ASC, created_at ASC, id ASC"
+  const rows = lockIn
+    ? await clientQuery<TrackRow>(lockIn, sql + " FOR UPDATE", [releaseId])
+    : await query<TrackRow>(sql, [releaseId])
   return rows.map(rowToTrack)
 }
 
@@ -494,7 +495,8 @@ export async function createTrack(data: CreateTrackInput): Promise<Track> {
 
 export async function updateTrack(
   id: string,
-  partial: Partial<Omit<Track, "id" | "createdAt">>
+  partial: Partial<Omit<Track, "id" | "createdAt">>,
+  expectedUpdatedAt?: string,
 ): Promise<Track | null> {
   const current = await getTrackById(id)
   if (!current) return null
@@ -549,10 +551,10 @@ export async function updateTrack(
     updatedAt: new Date().toISOString(),
   }
 
-  await execute(
+  const changed = await execute(
     `
     UPDATE tracks SET user_id = ?, album_id = ?, release_id = ?, track_order = ?, track_name = ?, track_version = ?, artist_name = ?, label_name = ?, genre = ?, mood = ?, short_description = ?, lyrics_text = ?, lyrics_language = ?, lyrics_match_confirmed = ?, music_author = ?, lyrics_author = ?, music_rights = ?, music_ai_service = ?, lyrics_rights = ?, performance_rights = ?, is_instrumental = ?, has_explicit_language = ?, backing_author = ?, tiktok_sound_start_sec = ?, cover_path = ?, audio_path = ?, status = ?, release_date = ?, moderation_note = ?, moderation_notes_json = ?, catalog_number = ?, upc = ?, isrc = ?, transfer_from_other_distributor = ?, previous_distributor = ?, original_release_date = ?, streaming_scope = ?, smartlink_slug = ?, platform_links = ?, smartlink_theme = ?, needs_ai_cover = ?, fix_pack_credits_charged = ?, ai_labeling_json = ?, ai_analysis_text = ?, updated_at = ?
-    WHERE id = ?
+    WHERE id = ?${expectedUpdatedAt ? " AND date_trunc('milliseconds', updated_at) = ?::timestamptz" : ""}
   `,
     [
       updated.userId,
@@ -601,8 +603,10 @@ export async function updateTrack(
       updated.aiAnalysisText?.trim() ? updated.aiAnalysisText.trim() : null,
       updated.updatedAt,
       id,
+      ...(expectedUpdatedAt ? [expectedUpdatedAt] : []),
     ]
   )
+  if (!changed) return null
 
   if (process.env.NODE_ENV === "development") {
     console.log("[tracks] Updated track", { id: updated.id, status: updated.status })
@@ -611,43 +615,42 @@ export async function updateTrack(
   return getTrackById(id)
 }
 
-export async function deleteTrack(id: string): Promise<boolean> {
-  const track = await getTrackById(id)
-  if (!track) return false
+type DeletedTrackFiles = Pick<TrackRow, "audio_path" | "cover_path" | "release_id" | "album_id">
 
+export function getUnownedTrackFileCandidates(deleted: DeletedTrackFiles): string[] {
+  const paths = [deleted.audio_path]
+  if (!deleted.release_id && !deleted.album_id && deleted.cover_path.trim()) paths.push(deleted.cover_path)
+  return paths.filter(Boolean)
+}
+
+export async function deleteTrack(id: string, editableReleaseId?: string): Promise<boolean> {
+  const guard = editableReleaseId
+    ? " AND release_id = ? AND status IN ('draft', 'upload_pending', 'rejected')"
+    : ""
+  const deleted = await queryOne<DeletedTrackFiles>(
+    `DELETE FROM tracks WHERE id = ?${guard} RETURNING audio_path, cover_path, release_id, album_id`,
+    editableReleaseId ? [id, editableReleaseId] : [id]
+  )
+  if (!deleted) return false
+
+  // Файлы чистим только после успешного DELETE. Обложкой релиза или альбома
+  // владеет родитель, в том числе до создания album_id в мастере.
+  for (const file of getUnownedTrackFileCandidates(deleted)) await removeUnreferencedMedia(file, id)
+  return true
+}
+
+export async function removeUnreferencedMedia(file: string, id: string): Promise<void> {
+  if (!file.trim()) return
   try {
-    try {
-      await fs.unlink(track.audioPath)
-      if (process.env.NODE_ENV === "development") {
-        console.log("[tracks] Deleted audio file:", track.audioPath)
-      }
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-        console.error("[tracks] Error deleting audio file:", error)
-      }
-    }
-
-    if (!track.albumId && track.coverPath.trim()) {
-      try {
-        await fs.unlink(track.coverPath)
-        if (process.env.NODE_ENV === "development") {
-          console.log("[tracks] Deleted cover file:", track.coverPath)
-        }
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-          console.error("[tracks] Error deleting cover file:", error)
-        }
-      }
-    }
+    const referenced = await queryOne(
+      `SELECT 1 FROM tracks WHERE audio_path = ? OR cover_path = ?
+       UNION ALL SELECT 1 FROM releases WHERE cover_path = ?
+       UNION ALL SELECT 1 FROM albums WHERE cover_path = ? LIMIT 1`,
+      [file, file, file, file]
+    )
+    if (!referenced) await fs.unlink(file)
   } catch (error) {
-    console.error("[tracks] Error deleting track files:", error)
+    const code = (error as NodeJS.ErrnoException).code
+    if (code !== "ENOENT") console.error("[tracks] File cleanup failed", { id, code })
   }
-
-  const changes = await execute("DELETE FROM tracks WHERE id = ?", [id])
-
-  if (process.env.NODE_ENV === "development" && changes > 0) {
-    console.log("[tracks] Deleted track", { id: track.id, trackName: track.trackName })
-  }
-
-  return changes > 0
 }

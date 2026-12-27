@@ -5,7 +5,7 @@ import {
   type MusicStatsResponse,
   type TopTrack,
 } from "@/lib/music-stats-shared"
-import { getCabinetMusicStatsTopTracks, getMusicStatsForCabinetUser } from "@/lib/music-stats"
+import { getCabinetMusicStatsSeries, getCabinetMusicStatsTopTracks } from "@/lib/music-stats"
 
 export { CABINET_MUSIC_STATS_COMPARE_MAX_TRACKS }
 
@@ -28,8 +28,7 @@ export type CabinetMusicStatsBatchResult = {
 }
 
 /**
- * Один вызов API вместо N×M HTTP-запросов с клиента.
- * Запросы к БД выполняются последовательно в одном воркере Node.
+ * Четыре общие выборки для всех графиков и одна для рейтинга за период.
  */
 export async function getMusicStatsBatchForCabinetUser(
   cabinetUserEmail: string,
@@ -49,12 +48,9 @@ export async function getMusicStatsBatchForCabinetUser(
     .filter(Boolean)
     .slice(0, CABINET_MUSIC_STATS_COMPARE_MAX_TRACKS)
 
-  const chart: MusicStatsResponse[] = []
-  for (const platformKey of platformKeys) {
-    chart.push(
-      await getMusicStatsForCabinetUser(platformKey, cabinetUserEmail, { trackIds: chartFilter })
-    )
-  }
+  const { chart, compare } = await getCabinetMusicStatsSeries(
+    cabinetUserEmail, platformKeys, { trackIds: chartFilter }, compareIds
+  )
 
   const topTracks = await getCabinetMusicStatsTopTracks({
     cabinetUserEmail,
@@ -63,17 +59,6 @@ export async function getMusicStatsBatchForCabinetUser(
     dateFrom: options.dateFrom,
     dateTo: options.dateTo,
   })
-
-  const compare: CabinetMusicStatsBatchResult["compare"] = []
-  for (const trackId of compareIds) {
-    const platforms: MusicStatsResponse[] = []
-    for (const platformKey of platformKeys) {
-      platforms.push(
-        await getMusicStatsForCabinetUser(platformKey, cabinetUserEmail, { trackIds: [trackId] })
-      )
-    }
-    compare.push({ trackId, platforms })
-  }
 
   return { chart, topTracks, compare }
 }

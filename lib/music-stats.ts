@@ -375,27 +375,22 @@ export async function rebuildCabinetMusicTrackMapForPlatform(
   rebuiltCabinetTrackMapPlatforms.add(platformKey)
 }
 
-async function ensureCabinetMusicTrackMapForPlatform(platformKey: MusicPlatformKey): Promise<void> {
-  if (rebuiltCabinetTrackMapPlatforms.has(platformKey)) return
-  const row = await queryOne<{ total?: string | number }>(
-    `
-        SELECT COUNT(*) AS total
-        FROM cabinet_music_track_map
-        WHERE platform_key = ?
-      `,
-    [platformKey]
-  )
+async function ensureCabinetMusicTrackMaps(platformKeys: MusicPlatformKey[]): Promise<void> {
+  const unchecked = platformKeys.filter((key) => !rebuiltCabinetTrackMapPlatforms.has(key))
+  if (!unchecked.length) return
 
-  if (Number(row?.total ?? 0) === 0) {
-    await withTransaction(async (client) => {
-      await rebuildCabinetMusicTrackMapForPlatformWithClient(
-        client,
-        platformKey,
-        new Date().toISOString()
-      )
-    })
+  // На холодном старте проверяем все площадки сразу. Пустая площадка
+  // получит соответствия при первом импорте, вместе с записью статистики.
+  const missing = await query<{ platform_key: MusicPlatformKey }>(
+    `SELECT p.platform_key FROM unnest(?::text[]) AS p(platform_key)
+     WHERE NOT EXISTS (SELECT 1 FROM cabinet_music_track_map m WHERE m.platform_key = p.platform_key)
+       AND EXISTS (SELECT 1 FROM music_platform_tracks t WHERE t.platform_key = p.platform_key)`,
+    [unchecked]
+  )
+  for (const { platform_key } of missing) {
+    await rebuildCabinetMusicTrackMapForPlatform(platform_key)
   }
-  rebuiltCabinetTrackMapPlatforms.add(platformKey)
+  for (const key of unchecked) rebuiltCabinetTrackMapPlatforms.add(key)
 }
 
 function isStatsDateYmd(value: string | null | undefined): value is string {
@@ -769,6 +764,7 @@ const CABINET_TRACK_JOIN = `
      AND m.track_key = d.track_key
     JOIN tracks c
       ON c.id = m.cabinet_track_id
+     AND LOWER(TRIM(c.user_id)) = m.user_id
   `
 
 /**
@@ -786,9 +782,7 @@ export async function getCabinetMusicStatsTopTracks(args: {
   const platformKeys = [...new Set(args.platformKeys)].filter((k) => k in MUSIC_PLATFORM_LABELS)
   if (!email || platformKeys.length === 0) return []
 
-  for (const platformKey of platformKeys) {
-    await ensureCabinetMusicTrackMapForPlatform(platformKey)
-  }
+  await ensureCabinetMusicTrackMaps(platformKeys)
 
   const albumId = args.filters?.albumId?.trim() ? args.filters.albumId.trim() : null
   const trackIds = (args.filters?.trackIds ?? []).map((id) => id.trim()).filter((id) => id.length > 0)
@@ -856,138 +850,177 @@ export async function getCabinetMusicStatsTopTracks(args: {
   }))
 }
 
+type CabinetStatsFilters = { albumId?: string | null; trackIds?: string[] | null }
+
+type CabinetSeriesRow = {
+  platform_key: MusicPlatformKey
+  comparison_id: string | null
+}
+
 /**
- * Статистика только по трекам кабинета.
- * Использует готовую таблицу соответствий `cabinet_music_track_map` (user+platform+track_key -> cabinet_track_id),
- * чтобы не делать дорогой матчинг по строкам author/title в каждом запросе.
+ * Общий график и сравнения за весь доступный период. Каждая строка попадает
+ * в график по его фильтру и независимо в сравнение по ID трека.
+ * Период дат применяется отдельно, только к сводному рейтингу.
  */
-export async function getMusicStatsForCabinetUser(
-  platformKey: MusicPlatformKey,
+export async function getCabinetMusicStatsSeries(
   cabinetUserEmail: string,
-  filters?: { albumId?: string | null; trackIds?: string[] | null }
-): Promise<MusicStatsResponse> {
-  const importMeta = await getLatestMusicImportMeta(platformKey)
-  const email = cabinetUserEmail.trim()
-  if (!email) {
-    return {
-      source: importMeta?.source ?? null,
-      platformKey,
-      platformLabel: MUSIC_PLATFORM_LABELS[platformKey],
-      exportedAt: importMeta?.exportedAt ?? null,
-      totalRows: importMeta?.totalRows ?? 0,
-      totalTracksInFile: 0,
-      totalPlays: 0,
-      daysCount: 0,
-      dailyStats: [],
-      topTracks: [],
-      countryStatsByDate: [],
+  platformKeys: MusicPlatformKey[],
+  filters?: CabinetStatsFilters,
+  compareIds: string[] = []
+) {
+  const keys = [...new Set(platformKeys)]
+  const userId = cabinetUserEmail.trim().toLowerCase()
+  const trackIds = (filters?.trackIds ?? []).map((id) => id.trim()).filter(Boolean)
+  const albumId = filters?.albumId?.trim()
+  const comparisons = [...new Set(compareIds)]
+  const series = new Map<string | null, Map<MusicPlatformKey, MusicStatsResponse>>()
+
+  if (userId) await ensureCabinetMusicTrackMaps(keys)
+  const imports = keys.length ? await query<{
+    platform_key: MusicPlatformKey
+    source: string | null
+    exported_at: string | null
+    total_rows: number
+  }>(
+    `SELECT k.platform_key, latest.source, latest.exported_at, latest.total_rows
+     FROM unnest(?::text[]) AS k(platform_key)
+     CROSS JOIN LATERAL (
+       SELECT source, exported_at, total_rows
+       FROM music_stat_imports WHERE platform_key = k.platform_key
+       ORDER BY created_at DESC LIMIT 1
+     ) latest`,
+    [keys]
+  ) : []
+  const metaByKey = new Map(imports.map((row) => [row.platform_key, row]))
+  for (const id of [null, ...comparisons]) {
+    const byKey = new Map<MusicPlatformKey, MusicStatsResponse>()
+    series.set(id, byKey)
+    const filtered = id !== null || trackIds.length > 0 || !!albumId
+    const suffix = filtered ? " • мои релизы (фильтр)" : " • мои релизы"
+    for (const key of keys) {
+      const meta = metaByKey.get(key)
+      byKey.set(key, {
+        source: meta?.source ?? null,
+        platformKey: key,
+        platformLabel: MUSIC_PLATFORM_LABELS[key] + (userId ? suffix : ""),
+        exportedAt: meta?.exported_at ?? null,
+        totalRows: meta?.total_rows ?? 0,
+        totalTracksInFile: 0,
+        totalPlays: 0,
+        daysCount: 0,
+        dailyStats: [],
+        topTracks: [],
+        countryStatsByDate: [],
+      })
     }
   }
 
-  await ensureCabinetMusicTrackMapForPlatform(platformKey)
+  function result() {
+    const platforms = (id: string | null) => platformKeys.map((key) => series.get(id)!.get(key)!)
+    return {
+      chart: platforms(null),
+      compare: compareIds.map((trackId) => ({ trackId, platforms: platforms(trackId) })),
+    }
+  }
+  if (!userId || !keys.length) return result()
 
-  const albumId = filters?.albumId?.trim() ? filters.albumId.trim() : null
-  const trackIds = (filters?.trackIds ?? []).map((id) => id.trim()).filter((id) => id.length > 0)
-  const userId = email.toLowerCase()
-  const cabinetTrackJoin = CABINET_TRACK_JOIN
-
-  const whereParts: string[] = ["d.platform_key = ?", "m.user_id = ?"]
-  const params: string[] = [platformKey, userId]
-
-  if (trackIds.length > 0) {
-    whereParts.push(`c.id IN (${trackIds.map(() => "?").join(",")})`)
-    params.push(...trackIds)
+  const target = (row: CabinetSeriesRow) => series.get(row.comparison_id)!.get(row.platform_key)!
+  const params: unknown[] = []
+  let chartFilter = "TRUE"
+  if (trackIds.length) {
+    chartFilter = "c.id = ANY(?::text[])"
+    params.push(trackIds)
   } else if (albumId) {
-    whereParts.push("c.album_id = ?")
+    chartFilter = "c.album_id = ?"
     params.push(albumId)
   }
 
-  const whereSql = whereParts.join(" AND ")
-  const hasReleaseFilter = !!(albumId || trackIds.length > 0)
+  // Дублируем только трек, одновременно выбранный для графика и сравнения.
+  // Несколько импортированных ключей могут соответствовать одному треку.
+  const scope = `
+    ${CABINET_TRACK_JOIN}
+    CROSS JOIN LATERAL (
+      SELECT NULL::text AS comparison_id WHERE ${chartFilter}
+      ${comparisons.length ? "UNION ALL SELECT c.id WHERE c.id = ANY(?::text[])" : ""}
+    ) s
+    WHERE m.user_id = ? AND d.platform_key = ANY(?::text[])`
+  if (comparisons.length) params.push(comparisons)
+  params.push(userId, keys)
 
-  const dailyRows = await query<{
+  const dailyRows = await query<CabinetSeriesRow & {
     stat_date: string
     total_plays: string | number
     tracks_with_plays: string | number
   }>(
-    `
-        SELECT
-          d.stat_date,
-          COALESCE(SUM(d.plays), 0) AS total_plays,
-          COUNT(DISTINCT m.cabinet_track_id) AS tracks_with_plays
-        FROM music_platform_track_daily_plays d
-        ${cabinetTrackJoin}
-        WHERE ${whereSql}
-        GROUP BY d.stat_date
-        ORDER BY d.stat_date ASC
-      `,
+    `SELECT d.platform_key, s.comparison_id, d.stat_date, SUM(d.plays) AS total_plays,
+            COUNT(DISTINCT m.cabinet_track_id) AS tracks_with_plays
+     FROM music_platform_track_daily_plays d
+     ${scope}
+     GROUP BY d.platform_key, s.comparison_id, d.stat_date
+     ORDER BY d.stat_date`,
     params
   )
-
-  const topTracks = await getCabinetMusicStatsTopTracks({
-    cabinetUserEmail: email,
-    platformKeys: [platformKey],
-    filters: {
-      albumId,
-      trackIds: trackIds.length > 0 ? trackIds : null,
-    },
-  })
-
-  const totalsRow = await queryOne<{
-    total_plays: string | number
-    days_count: string | number
-    tracks_in_db: string | number
-  }>(
-    `
-        SELECT
-          COALESCE(SUM(d.plays), 0) AS total_plays,
-          COUNT(DISTINCT d.stat_date) AS days_count,
-          COALESCE(COUNT(DISTINCT m.cabinet_track_id), 0) AS tracks_in_db
-        FROM music_platform_track_daily_plays d
-        ${cabinetTrackJoin}
-        WHERE ${whereSql}
-      `,
-    params
-  )
-
-  const countryRows = await query<{ date: string; country: string; plays: string | number }>(
-    `
-        SELECT
-          d.stat_date AS date,
-          d.country,
-          COALESCE(SUM(d.plays), 0) AS plays
-        FROM music_platform_track_daily_plays_by_country d
-        ${cabinetTrackJoin}
-        WHERE ${whereSql}
-        GROUP BY d.stat_date, d.country
-        ORDER BY d.stat_date ASC, d.country ASC
-      `,
-    params
-  )
-
-  return {
-    source: importMeta?.source ?? null,
-    platformKey,
-    platformLabel: `${MUSIC_PLATFORM_LABELS[platformKey]}${
-      hasReleaseFilter ? " • мои релизы (фильтр)" : " • мои релизы"
-    }`,
-    exportedAt: importMeta?.exportedAt ?? null,
-    totalRows: importMeta?.totalRows ?? 0,
-    totalTracksInFile: Number(totalsRow?.tracks_in_db ?? 0),
-    totalPlays: Number(totalsRow?.total_plays ?? 0),
-    daysCount: Number(totalsRow?.days_count ?? 0),
-    dailyStats: dailyRows.map((r) => ({
-      date: r.stat_date,
-      totalPlays: Number(r.total_plays) || 0,
-      tracksWithPlays: Number(r.tracks_with_plays) || 0,
-    })),
-    topTracks,
-    countryStatsByDate: countryRows.map((r) => ({
-      date: r.date,
-      country: r.country,
-      plays: Number(r.plays) || 0,
-    })),
+  for (const row of dailyRows) {
+    const stats = target(row)
+    const totalPlays = Number(row.total_plays) || 0
+    stats.dailyStats.push({
+      date: row.stat_date,
+      totalPlays,
+      tracksWithPlays: Number(row.tracks_with_plays) || 0,
+    })
+    stats.daysCount++
+    stats.totalPlays += totalPlays
   }
+
+  const trackRows = await query<CabinetSeriesRow & {
+    title: string
+    author: string
+    plays: string | number
+  }>(
+    `SELECT d.platform_key, s.comparison_id, c.track_name AS title, c.artist_name AS author,
+            SUM(d.plays) AS plays
+     FROM music_platform_track_daily_plays d
+     ${scope}
+     GROUP BY d.platform_key, s.comparison_id, m.cabinet_track_id, c.track_name, c.artist_name
+     ORDER BY plays DESC`,
+    params
+  )
+  for (const row of trackRows) {
+    const stats = target(row)
+    stats.totalTracksInFile++
+    const plays = Number(row.plays)
+    if (plays > 0) stats.topTracks.push({ title: row.title, author: row.author, plays })
+  }
+
+  const countryRows = await query<CabinetSeriesRow & {
+    stat_date: string
+    country: string
+    plays: string | number
+  }>(
+    `SELECT d.platform_key, s.comparison_id, d.stat_date, d.country, SUM(d.plays) AS plays
+     FROM music_platform_track_daily_plays_by_country d
+     ${scope}
+     GROUP BY d.platform_key, s.comparison_id, d.stat_date, d.country
+     ORDER BY d.stat_date, d.country`,
+    params
+  )
+  for (const row of countryRows) {
+    target(row).countryStatsByDate.push({
+      date: row.stat_date,
+      country: row.country,
+      plays: Number(row.plays) || 0,
+    })
+  }
+  return result()
+}
+
+export async function getMusicStatsForCabinetUser(
+  platformKey: MusicPlatformKey,
+  cabinetUserEmail: string,
+  filters?: CabinetStatsFilters
+): Promise<MusicStatsResponse> {
+  const { chart } = await getCabinetMusicStatsSeries(cabinetUserEmail, [platformKey], filters)
+  return chart[0]!
 }
 
 export async function importMusicStatsFileToDb(args: {

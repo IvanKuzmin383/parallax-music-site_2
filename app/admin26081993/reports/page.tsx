@@ -193,6 +193,7 @@ export default function AdminReportsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           amount: amountNum,
+          updatedAt: selectedReport.updatedAt,
           fileName: editFileName || selectedReport.fileName,
         }),
         credentials: "include",
@@ -219,7 +220,7 @@ export default function AdminReportsPage() {
     if (!selectedReport) return
 
     try {
-      const response = await fetch(`/api/admin/reports/${selectedReport.id}`, {
+      const response = await fetch(`/api/admin/reports/${selectedReport.id}?updatedAt=${encodeURIComponent(selectedReport.updatedAt)}`, {
         method: "DELETE",
         credentials: "include",
       })
@@ -230,7 +231,8 @@ export default function AdminReportsPage() {
         setSelectedReport(null)
         loadData()
       } else {
-        toast.error("Не удалось удалить отчет")
+        const err = await response.json()
+        toast.error(err.error || "Не удалось удалить отчет")
       }
     } catch (error) {
       console.error("Error deleting report:", error)

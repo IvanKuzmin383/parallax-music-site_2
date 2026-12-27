@@ -69,7 +69,7 @@ export function CabinetKycProvider({ children }: { children: ReactNode }) {
   const [formOpen, setFormOpen] = useState(false)
   const [gateBlocked, setGateBlocked] = useState(false)
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (syncSession = true) => {
     if (!authenticated) {
       setState(null)
       setLoading(false)
@@ -81,7 +81,7 @@ export function CabinetKycProvider({ children }: { children: ReactNode }) {
       if (!res.ok) return
       const data = (await res.json()) as KycPublicState
       setState(data)
-      await refreshSession({ silent: true })
+      if (syncSession) await refreshSession({ silent: true })
     } catch {
       // ignore
     } finally {
@@ -90,7 +90,8 @@ export function CabinetKycProvider({ children }: { children: ReactNode }) {
   }, [authenticated, refreshSession])
 
   useEffect(() => {
-    void refresh()
+    // Сессия уже получена при открытии кабинета. После изменения KYC обновляем её явно.
+    void refresh(false)
   }, [refresh])
 
   // API - источник истины; до ответа берём kycStatus из сессии, чтобы не мигать "unverified"
