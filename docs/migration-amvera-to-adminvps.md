@@ -33,7 +33,7 @@
 
 ### 0.1. Запиши всё с Amvera
 
-В панели Amvera: проект → **переменные окружения** - скопируй все в блокнот.
+В панели Amvera сверь имена переменных окружения проекта. Значения переноси через защищённое хранилище. Отдельно проверь [настройку 2FA администратора](admin-2fa.md) до перезапуска.
 
 Типичный список для этого проекта:
 
@@ -42,6 +42,7 @@ NODE_ENV=production
 NEXT_PUBLIC_SITE_URL=https://parallaxmusic.ru
 
 ADMIN_PASSWORD=...
+ADMIN_TOTP_SECRET=...
 CRON_SECRET=...
 SUBSCRIPTION_REMINDER_SECRET=...
 
