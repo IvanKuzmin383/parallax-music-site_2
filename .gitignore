@@ -11,6 +11,9 @@
 # production
 /build
 
+# Локальные исследования, отчёты и скрипты SEO
+/seo-research/
+
 # debug
 npm-debug.log*
 yarn-debug.log*
