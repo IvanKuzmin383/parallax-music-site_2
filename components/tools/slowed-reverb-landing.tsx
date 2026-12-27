@@ -70,7 +70,7 @@ export function SlowedReverbLanding() {
   return (
     <div data-page-width data-page-start="nav" className="pm-tools-page">
       <ToolIntro title="Slowed / Reverb / Nightcore онлайн"
-        description="Загрузите песню, выберите пресет и настройте скорость, бас и реверберацию. Скачайте готовую версию в WAV. Аудио остаётся на вашем устройстве." />
+        description="Замедлите песню и добавьте реверберацию или ускорьте трек в режиме Nightcore. Настройте бас, сравните звук и скачайте WAV. Файл остаётся на устройстве." />
       <section id="editor" className={cn(dashboardGlassPanelClass, "p-4 sm:p-6")}>
         <SlowedReverbEditor source="public" />
       </section>
@@ -107,9 +107,10 @@ export function SlowedReverbLanding() {
       <section className={cn(dashboardGlassPanelClass, "mt-10 space-y-4 p-5 sm:p-6")}>
         <h2 className="text-lg font-semibold">Выпустите версию на стриминги</h2>
         <p className="max-w-2xl text-sm text-muted-foreground">
-          Инструмент бесплатный и не требует аккаунта. Если версия зашла - зарегистрируйтесь и
-          отправьте релиз в дистрибуцию Parallax Music: Spotify, Яндекс Музыка, Apple Music, VK и
-          другие площадки.
+          Проверьте, остались ли слова разборчивыми после обработки. В инструкции о том,{" "}
+          <Link className="underline underline-offset-4" href="/blog/kak-sdelat-slowed-reverb">как сделать Slowed + Reverb</Link>{" "}
+          разобраны настройки скорости и реверберации. Если у вас есть права на выпуск этой версии, проверьте{" "}
+          <Link className="underline underline-offset-4" href="/tools/release-check">WAV и обложку</Link> перед отправкой на площадки.
         </p>
         <ul className="space-y-2 text-sm text-muted-foreground">
           {[

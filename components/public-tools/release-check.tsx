@@ -2,6 +2,7 @@
 
 import Link from "next/link"
 import { useEffect, useState } from "react"
+import { clearNamingChoice, readNamingChoice } from "@/lib/public-tools/naming-handoff"
 import { format } from "date-fns"
 import { ImagePlus, Music2 } from "lucide-react"
 import { clearArtistName, readArtistName } from "@/lib/public-tools/artist-handoff"
@@ -203,7 +204,15 @@ export default function ReleaseCheck() {
   const [error, setError] = useState("")
 
   useEffect(() => {
-    const expand = () => { if (location.hash === "#metadata") setOpen(true) }
+    const expand = () => {
+      if (location.hash !== "#metadata") return
+      setOpen(true)
+      const choice = readNamingChoice("song")
+      if (choice) {
+        setTitle(current => current || choice)
+        clearNamingChoice("song")
+      }
+    }
     expand()
     window.addEventListener("hashchange", expand)
     return () => window.removeEventListener("hashchange", expand)

@@ -7,6 +7,10 @@ import type { Catalog } from "@/lib/public-tools/artist-names"
 const ArtistNameCheck = dynamic(() => import("./artist-name-check"))
 
 const editors = {
+  "genre-finder": dynamic(() => import("./genre-finder")),
+  "artist-name-generator": dynamic(() => import("./artist-name-generator")),
+  "song-title-generator": dynamic(() => import("./song-title-generator")),
+  "lrc-editor": dynamic(() => import("./lrc-editor")),
   "track-analysis": dynamic(() => import("./track-analysis")),
   "artist-photo": dynamic(() => import("./artist-photo")),
   "release-check": dynamic(() => import("./release-check")),

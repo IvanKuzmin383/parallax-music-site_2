@@ -1,0 +1,8 @@
+YAMNet, Google LLC, Apache License 2.0
+License: /genre/LICENSE.txt
+Model: https://www.kaggle.com/models/google/yamnet
+Original TF.js graph: https://tfhub.dev/google/tfjs-model/yamnet/tfjs/1
+Class indices: https://github.com/tensorflow/models/tree/master/research/audioset/yamnet
+Modified for Parallax Music: quantized int8 kernels, reordered weights and
+reduced classifier head (classes 0-275). Local inference and style aggregation
+are implemented by Parallax Music. No audio is sent to Google.

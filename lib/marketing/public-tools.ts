@@ -1,4 +1,8 @@
 export const freeTools = [
+  { slug: "genre-finder", icon: "audio-effects", label: "Определение жанра", description: "Вероятные стили песни по записи или отдельному фрагменту" },
+  { slug: "artist-name-generator", icon: "copyright", label: "Генератор псевдонимов", description: "Идеи имени артиста с переходом к проверке на площадках" },
+  { slug: "song-title-generator", icon: "music-generation", label: "Генератор названий песен", description: "Варианты на русском и английском по теме и настроению" },
+  { slug: "lrc-editor", icon: "lyrics-sync", label: "Редактор LRC", description: "Синхронизация строк песни с записью и скачивание текста с таймкодами" },
   { slug: "track-analysis", icon: "mastering", label: "Анализ трека", description: "Громкость, спектр, тональность и сравнение с референсом" },
   { slug: "artist-photo", icon: "ai-covers", label: "Фото под все площадки", description: "Карточки артиста, шапки и анонсы из одного фото" },
   { slug: "artist-name-check", icon: "copyright", label: "Проверка имени артиста", description: "Поиск совпадений псевдонима на музыкальных площадках" },

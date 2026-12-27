@@ -3,6 +3,7 @@
 import Image from "next/image"
 import { useRouter } from "next/navigation"
 import { useEffect, useRef, useState, type FormEvent } from "react"
+import { clearNamingChoice, readNamingChoice } from "@/lib/public-tools/naming-handoff"
 import { ArrowRight, ArrowUpRight, Search } from "lucide-react"
 import { PLATFORM_ICON_SRC } from "@/lib/smartlink-platforms"
 import { keepArtistName } from "@/lib/public-tools/artist-handoff"
@@ -82,6 +83,15 @@ export default function ArtistNameCheck({ automatic }: { automatic: Catalog[] })
   const [error, setError] = useState("")
   const [transferError, setTransferError] = useState(false)
   const request = useRef<AbortController | null>(null)
+
+  useEffect(() => {
+    if (location.hash !== "#from-generator") return
+    const choice = readNamingChoice("artist")
+    if (choice) {
+      setName(current => current || choice)
+      clearNamingChoice("artist")
+    }
+  }, [])
   useEffect(() => () => request.current?.abort(), [])
   const terms = nameVariants(name, alternative.trim())
   const pending = check && Object.values(check.sources).includes("loading")
@@ -131,7 +141,7 @@ export default function ArtistNameCheck({ automatic }: { automatic: Catalog[] })
   }
 
   return <div className="pm-stack">
-    <form className="pm-stack" onSubmit={submit}>
+    <form id="from-generator" className="pm-stack scroll-mt-24" onSubmit={submit}>
       <p className="pm-note">
         Автоматически проверим имя в {automatic.map(id => labels[id]).join(", ")}.
         {automatic.length < catalogs.length && <> Для поиска вручную дадим ссылки на {catalogs.filter(id => !automatic.includes(id)).map(id => labels[id]).join(" и ")}.</>}

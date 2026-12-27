@@ -1,30 +1,10 @@
+import { createFFT } from "./fft"
+
 export const bands = ["20-60", "60-120", "120-250", "250-500", "500-2k", "2-5k", "5-10k", "10-20k"]
 const edges = [60, 120, 250, 500, 2000, 5000, 10000, 20000]
 const size = 8192
-const cos = Float64Array.from({ length: size }, (_, i) => Math.cos(2 * Math.PI * i / size))
-const sin = Float64Array.from(cos, (_, i) => -Math.sin(2 * Math.PI * i / size))
-const reversed = Uint16Array.from(cos, (_, i) => {
-  let index = 0
-  for (let n = size; n > 1; n >>= 1, i >>= 1) index = index * 2 + (i & 1)
-  return index
-})
-
 // Pack two real channels into one complex transform. Hann windows overlap by 50%.
-function transform(x: Float64Array, y: Float64Array) {
-  for (let half = 1; half < size; half *= 2) {
-    for (let base = 0; base < size; base += 2 * half) {
-      for (let a = base, k = 0; a < base + half; a++, k += size / (2 * half)) {
-        const b = a + half
-        const re = x[b] * cos[k] - y[b] * sin[k]
-        const im = x[b] * sin[k] + y[b] * cos[k]
-        x[b] = x[a] - re
-        y[b] = y[a] - im
-        x[a] += re
-        y[a] += im
-      }
-    }
-  }
-}
+const { cos, reversed, transform } = createFFT(size)
 
 const profiles = [
   [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88],

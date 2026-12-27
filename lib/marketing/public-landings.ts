@@ -105,9 +105,9 @@ export const PUBLIC_LANDINGS: Record<PublicLandingKey, PublicLanding> = {
 export const SLOWED_REVERB_PUBLIC: PublicLanding = {
   path: "/tools/slowed-reverb",
   cabinetPath: "/cabinet/tools/slowed-reverb",
-  title: "Создать Slowed / Reverb / Nightcore онлайн бесплатно | Parallax Music",
+  title: "Замедлить песню онлайн - Slowed + Reverb и Nightcore | Parallax Music",
   description:
-    "Бесплатный Slowed Reverb Nightcore maker в браузере: загрузите трек, выберите пресет, скачайте WAV. Без регистрации - файл не хранится на сервере. Потом можно выпустить версию на стриминги.",
+    "Замедлите или ускорьте песню, добавьте реверберацию и настройте бас. Сделайте Slowed + Reverb или Nightcore и скачайте WAV бесплатно без регистрации.",
 }
 
 export function isFeatureLandingSlug(value: string): value is FeatureLandingSlug {
