@@ -252,7 +252,7 @@ const readingPaths: Record<string, [string, string, string, string]> = {
   "kak-sozdat-kartochku-artista-v-yandeks-muzyke-i-drugih-servisah": [
     "Проверка перед первой публикацией",
     "Найдите свой псевдоним в каталоге. Если обнаружили тёзку, не привязывайте заявку к чужой странице. Для уже вышедших треков сохраните ссылки на правильные профили по каждой площадке.",
-    "/blog/kak-vylozhit-pesnyu-v-yandeks-muzyku", "Выпуск песни в Яндекс Музыке",
+    "/tools/artist-photo", "Подготовить фото для карточек артиста",
   ],
   "kak-vybrat-distribyutora-muzyki-v-rossii": [
     "Сравните затраты на свой график выхода",

@@ -1,4 +1,5 @@
 export const freeTools = [
+  { slug: "artist-photo", icon: "ai-covers", label: "Фото под все площадки", description: "Карточки артиста, шапки и анонсы из одного фото" },
   { slug: "artist-name-check", icon: "copyright", label: "Проверка имени артиста", description: "Поиск совпадений псевдонима на музыкальных площадках" },
   { slug: "release-check", icon: "music-release", label: "Проверка релиза", description: "Трек, обложка и данные для дистрибуции" },
   { slug: "trim-audio", icon: "snippet", label: "Обрезка песни", description: "Фрагмент по времени или тактам с плавными краями" },
