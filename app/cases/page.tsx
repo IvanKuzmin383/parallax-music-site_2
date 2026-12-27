@@ -66,7 +66,7 @@ export default function CasesPage() {
                 className={cn(
                   marketingGlassPanelClass,
                   marketingGlassHoverClass,
-                  "inline-flex items-center gap-2 px-5 py-3 text-sm font-semibold uppercase tracking-wider"
+                  "inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold uppercase tracking-wider"
                 )}
               >
                 Все возможности

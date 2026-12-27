@@ -189,10 +189,15 @@
   .pm-tool-intro p { font-size: .9375rem; }
 }
 @media (max-width: 40rem) {
-  .pm-tool-nav { --pm-text: .8rem; --pm-label: .72rem; gap: .35rem; }
+  .pm-tool-nav { --pm-text: .8rem; --pm-label: .72rem; gap: .5rem; flex-wrap: nowrap; }
+  .pm-tool-nav .pm-back { flex-shrink: 0; }
+  .pm-tool-nav span { line-height: 1.35; text-align: right; text-wrap: balance; }
   .pm-tool-intro { margin-bottom: 1.25rem; }
   .pm-more { gap: 1.5rem; }
   .pm-table, .pm-workbench .pm-table .pm-btn { font-size: clamp(.68rem, 3.2vw, .87rem); }
   .pm-table th:first-child { width: 11%; }
   .pm-table td { padding-inline: .08rem; }
+}
+@media (max-width: 22.5rem) {
+  .pm-tool-nav span::before { display: none; }
 }
