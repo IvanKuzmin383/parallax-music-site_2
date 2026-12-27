@@ -9,12 +9,11 @@ import { YandexAdsLanding } from "@/components/cabinet/promotion/yandex-ads-land
 import { TiktokLanding } from "@/components/cabinet/promotion/tiktok-landing"
 import { PlaylisthubLanding } from "@/components/cabinet/promotion/playlisthub-landing"
 import { RadioLanding } from "@/components/cabinet/promotion/radio-landing"
-import AiMasteringPage from "@/app/cabinet/promotion/ai-mastering/page"
 import { PublicServiceLanding } from "@/components/cabinet/shared/service-landing-mode"
 import { getServiceBySlug } from "@/lib/cabinet/services-catalog"
 import { PUBLIC_LANDINGS, type PublicLandingKey } from "@/lib/marketing/public-landings"
 
-function LandingBody({ landing }: { landing: PublicLandingKey }) {
+function LandingBody({ landing }: { landing: Exclude<PublicLandingKey, "ai-mastering"> }) {
   switch (landing) {
     case "ai-covers":
       return <AiCoverLanding />
@@ -22,8 +21,6 @@ function LandingBody({ landing }: { landing: PublicLandingKey }) {
       return <YandexVideoshotLanding />
     case "vertical-videos":
       return <VerticalVideoLanding />
-    case "ai-mastering":
-      return <AiMasteringPage />
     case "lyrics-sync":
       return withService("lyrics-sync", (s) => <LyricsSyncLanding service={s} />)
     case "vk-ads":
@@ -47,7 +44,7 @@ function withService(
   return service ? render(service) : null
 }
 
-export function PublicLandingView({ landing }: { landing: PublicLandingKey }) {
+export function PublicLandingView({ landing }: { landing: Exclude<PublicLandingKey, "ai-mastering"> }) {
   return (
     <PublicServiceLanding cabinetPath={PUBLIC_LANDINGS[landing].cabinetPath}>
       <LandingBody landing={landing} />

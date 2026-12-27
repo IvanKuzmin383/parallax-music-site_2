@@ -22,7 +22,7 @@ export default function FeaturesPage() {
   return (
     <ErrorBoundary>
       <main id="main-content" className="min-h-screen">
-        <div className="mx-auto w-full max-w-[1180px] space-y-10 px-4 pb-20 pt-28 sm:px-6 md:pt-32 lg:px-8">
+        <div className="mx-auto w-full max-w-[1296px] space-y-10 px-4 pb-20 pt-24 sm:px-6">
           <header className="max-w-3xl space-y-4">
             <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
               Возможности

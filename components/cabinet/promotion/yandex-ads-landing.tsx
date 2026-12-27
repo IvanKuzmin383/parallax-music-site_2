@@ -402,7 +402,7 @@ export function YandexAdsLanding({ service }: { service: ServiceCatalogEntry }) 
           <h1 className="text-[2rem] font-bold leading-[1.1] tracking-tight break-words sm:text-[2.15rem] md:text-[3.1rem] lg:text-[3.25rem] lg:leading-[1.08]">
             <span className="text-foreground">Из рекламы - </span>
             <br className="hidden lg:block" />
-            <span className="text-[#F3264D]">к вашей музыке.</span>
+            <span className="text-[#F3264D]">к вашей музыке</span>
           </h1>
           <p className="max-w-xl text-[15px] leading-relaxed text-muted-foreground md:text-base">
             Продвигайте релиз, концерт или проект. Подготовим объявления, настроим аудитории и

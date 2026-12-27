@@ -2,7 +2,8 @@ import { HERO_BACKGROUND } from "@/lib/hero-background"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { ArrowLeft, ArrowUpRight } from "lucide-react"
+import { ToolIntro } from "@/components/public-tools/tool-intro"
+import { ArrowUpRight } from "lucide-react"
 import { ErrorBoundary } from "@/components/error-boundary"
 import { freeTools, type FreeToolSlug } from "@/lib/marketing/public-tools"
 import { ToolEditor } from "@/components/public-tools/tool-editor"
@@ -25,8 +26,8 @@ const pages: Record<FreeToolSlug, {
     links: [["/tools/artist-name-check", "Проверить псевдоним"], ["/tools/release-check", "Проверить релиз"], ["/distribution", "Выпустить трек"]],
   },
   "artist-name-check": {
-    title: "Проверить имя артиста на уникальность",
-    description: "Найдите артистов с таким же или похожим псевдонимом. Сравните написание на кириллице и латинице в Apple Music, Яндекс Музыке и Spotify.",
+    title: "Проверить имя артиста на музыкальных площадках",
+    description: "Узнайте, кто уже выпускает музыку под похожим псевдонимом. Можно сравнить два написания, например на кириллице и латинице.",
     question: "Что делать, если у другого артиста такое же имя?",
     answer: "Откройте карточку, сравните релизы и сохраните ссылку на свой профиль, если он уже есть. Перед выпуском сообщите дистрибьютору, какие карточки принадлежат вам. Если это дебют, обсудите создание отдельной карточки. Поиск видит только опубликованные профили и не подтверждает права на псевдоним.",
     links: [["/tools/artist-photo", "Подготовить фото артиста"], ["/tools/release-check", "Проверить трек и обложку"], ["/distribution", "Выпустить музыку"], ["/pricing", "Стоимость выпуска"]],
@@ -141,14 +142,7 @@ export default async function ToolPage({ params }: Props) {
   return <main className="min-h-screen" id="main-content">
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema).replace(/</g, "\\u003c") }} />
     <div className="pm-tools-page">
-      <div className="pm-tool-nav">
-        <Link href="/features#free-tools" className="pm-back"><ArrowLeft size={16} />Все инструменты</Link>
-        <span>Бесплатно без регистрации</span>
-      </div>
-      <header>
-        <h1>{page.title}</h1>
-        <p>{page.description}</p>
-      </header>
+      <ToolIntro title={page.title} description={page.description} />
       <div className="pm-workbench ym-hide-content">
         <ErrorBoundary>
           <ToolEditor slug={page.slug} automatic={page.slug === "artist-name-check" ? enabledCatalogs() : undefined} />
@@ -157,6 +151,7 @@ export default async function ToolPage({ params }: Props) {
       <aside className="pm-more">
         <div><h2>{page.question}</h2><p>{page.answer}</p></div>
         <nav aria-label="Следующий шаг">
+          <h2>Следующий шаг</h2>
           {page.links.map(([url, name]) => <Link key={url} href={url}>{name}<ArrowUpRight size={18} /></Link>)}
         </nav>
       </aside>

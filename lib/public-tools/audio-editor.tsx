@@ -13,7 +13,7 @@ export function fileBase(file: File) {
 
 const maxMinutes = 10
 
-export function AudioEditor({ children }: { children: (source: AudioSource) => ReactNode }) {
+export function AudioEditor({ children, example }: { example: ReactNode; children: (source: AudioSource) => ReactNode }) {
   const [source, setSource] = useState<AudioSource>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
@@ -71,7 +71,7 @@ export function AudioEditor({ children }: { children: (source: AudioSource) => R
       >
         <input type="file" className="sr-only" accept="audio/*,.wav,.mp3,.flac,.m4a,.ogg"
           disabled={busy} onChange={(e) => { void load(e.target.files?.[0]); e.target.value = "" }} />
-        <Upload size={20} aria-hidden />
+        {source ? <Upload size={20} aria-hidden /> : example}
         <span>{busy ? "Читаем аудио..." : source ? "Заменить аудио" : "Выбрать или перетащить аудио"}</span>
         {!source && <span className="pm-note">MP3, WAV, другие форматы браузера · до {MAX_CABINET_WAV_MB} МБ и {maxMinutes} минут</span>}
       </label>

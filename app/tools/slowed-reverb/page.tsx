@@ -1,3 +1,4 @@
+import "../[slug]/tools.css"
 import { HERO_BACKGROUND } from "@/lib/hero-background"
 import { ServiceGuide } from "@/components/marketing/service-guide"
 import type { Metadata } from "next"

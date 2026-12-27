@@ -390,7 +390,7 @@ export function PlaylisthubLanding({ service }: { service: ServiceCatalogEntry }
             asChild
           >
             <a href={PLAYLISTHUB_CATALOG_URL} target="_blank" rel="noopener noreferrer">
-              Перейти в каталог PlaylistHub
+              Открыть PlaylistHub
               <ExternalLink className="ml-2 h-4 w-4" aria-hidden />
             </a>
           </Button>

@@ -26,7 +26,7 @@ export function PublicServiceLanding({
 }) {
   return (
     <ServiceLandingModeContext.Provider value={{ mode: "public", cabinetPath }}>
-      <div data-cabinet-theme="dark" className="mx-auto w-full max-w-[1180px] px-4 pb-16 pt-24 sm:px-6 md:pt-28 lg:px-8">
+      <div data-cabinet-theme="dark" className="mx-auto w-full max-w-[1296px] px-4 pb-16 pt-24 sm:px-6">
         {children}
       </div>
     </ServiceLandingModeContext.Provider>
@@ -74,14 +74,14 @@ export function PublicOrderGate({ className }: { className?: string }) {
           баланса кабинета, статус заказа виден в разделе «Заказы».
         </p>
       </div>
-      <div className="flex flex-col gap-2.5 sm:flex-row">
-        <Button asChild className="h-11 min-h-11 flex-1 px-5">
+      <div className="flex flex-wrap gap-2.5">
+        <Button asChild className="h-11 min-h-11 flex-auto px-4">
           <Link href={cabinetAuthHref(ctx.cabinetPath)}>
             Заказать
             <ArrowRight className="h-4 w-4" />
           </Link>
         </Button>
-        <Button asChild variant="outline" className="h-11 min-h-11 flex-1 px-5">
+        <Button asChild variant="outline" className="h-11 min-h-11 flex-auto px-4">
           <Link href={cabinetAuthHref(ctx.cabinetPath, true)}>Создать кабинет</Link>
         </Button>
       </div>

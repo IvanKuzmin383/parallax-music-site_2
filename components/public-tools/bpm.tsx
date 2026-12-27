@@ -68,7 +68,7 @@ export default function Bpm() {
   }
   return <div className="pm-grid">
     <section className="pm-box pm-stack">
-      <h2>По аудиофайлу</h2>
+      <h2>Определить по файлу</h2>
       <label className="pm-drop" onDragOver={(e) => e.preventDefault()} onDrop={(e) => {
         e.preventDefault()
         if (e.dataTransfer.files[0]) void load(e.dataTransfer.files[0])
@@ -94,7 +94,7 @@ export default function Bpm() {
       {error && <p role="alert" className="pm-error">{error}</p>}
     </section>
     <section className="pm-box pm-stack">
-      <h2>Темп трека</h2>
+      <h2>{audio ? "Темп трека" : "Настучать вручную"}</h2>
       <div aria-live="polite">
         {analysis ? <>
           <p className="pm-number">{analysis.bpm} BPM</p>

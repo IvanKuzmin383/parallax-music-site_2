@@ -172,6 +172,7 @@ export default function SunoPrompts() {
         <button type="button" className="pm-btn pm-icon" title="Вернуть правку" aria-label="Вернуть правку" disabled={!future.length} onClick={() => travel(true)}><Redo2 /></button>
       </div>
       <a className={styles.jump} href="#suno-result">Промпт <ArrowDown size={15} aria-hidden /></a>
+      <CopyButton className={styles.jump} value={textFile(output)}>Копировать всё</CopyButton>
     </Sequence>
     <div className={styles.layout}>
       <section className="pm-box pm-stack" aria-label="Настройки песни">

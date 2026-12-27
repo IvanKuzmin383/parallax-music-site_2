@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import { ToolIntro } from "@/components/public-tools/tool-intro"
 import { Check, Music2, Shield, Sparkles, Upload } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
@@ -67,44 +68,14 @@ const FAQ = [
 
 export function SlowedReverbLanding() {
   return (
-    <div className="mx-auto w-full max-w-[1180px] space-y-14 px-4 pb-20 pt-28 sm:px-6 md:pt-32 lg:px-8">
-      <header className="max-w-3xl space-y-4">
-        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-          Бесплатный онлайн-инструмент
-        </p>
-        <h1 className="text-[2.15rem] font-bold leading-[1.1] tracking-tight sm:text-[2.75rem] md:text-[3.1rem]">
-          Создать трек{" "}
-          <span className="text-primary">Slowed / Reverb / Nightcore</span> онлайн
-        </h1>
-        <p className="text-[15px] leading-relaxed text-muted-foreground md:text-base">
-          Бесплатный Slowed Reverb Nightcore maker в браузере: загрузите песню, выберите пресет,
-          скачайте WAV. Без регистрации и без хранения файла на сервере. Потом можете выпустить
-          версию через кабинет Parallax Music.
-        </p>
-        <div className="flex flex-wrap gap-3">
-          <Button asChild className="h-11 min-h-11 px-5">
-            <a href="#editor">Сделать версию бесплатно</a>
-          </Button>
-          <Button asChild variant="outline" className="h-11 min-h-11 px-5">
-            <Link href="/cabinet?tab=register">Выпустить на площадки</Link>
-          </Button>
-        </div>
-      </header>
-
-      <section
-        id="editor"
-        className={cn(dashboardGlassPanelClass, "scroll-mt-28 space-y-5 p-4 sm:p-6")}
-      >
-        <div className="space-y-1">
-          <h2 className="text-lg font-semibold">Редактор</h2>
-          <p className="text-sm text-muted-foreground">
-            Превью и скачивание бесплатно. Обработка только на вашем устройстве.
-          </p>
-        </div>
+    <div className="pm-tools-page">
+      <ToolIntro title="Slowed / Reverb / Nightcore онлайн"
+        description="Загрузите песню, выберите пресет и настройте скорость, бас и реверберацию. Скачайте готовую версию в WAV. Аудио остаётся на вашем устройстве." />
+      <section id="editor" className={cn(dashboardGlassPanelClass, "p-4 sm:p-6")}>
         <SlowedReverbEditor source="public" />
       </section>
 
-      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <section className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {BENEFITS.map((item) => {
           const Icon = item.icon
           return (
@@ -119,7 +90,7 @@ export function SlowedReverbLanding() {
         })}
       </section>
 
-      <section className="space-y-4">
+      <section className="mt-10 space-y-4">
         <h2 className="text-lg font-semibold">Как сделать Slowed / Reverb / Nightcore</h2>
         <ol className="grid gap-3 md:grid-cols-3">
           {STEPS.map((step, index) => (
@@ -133,7 +104,7 @@ export function SlowedReverbLanding() {
         </ol>
       </section>
 
-      <section className={cn(dashboardGlassPanelClass, "space-y-4 p-5 sm:p-6")}>
+      <section className={cn(dashboardGlassPanelClass, "mt-10 space-y-4 p-5 sm:p-6")}>
         <h2 className="text-lg font-semibold">Выпустите версию на стриминги</h2>
         <p className="max-w-2xl text-sm text-muted-foreground">
           Инструмент бесплатный и не требует аккаунта. Если версия зашла - зарегистрируйтесь и
@@ -165,7 +136,7 @@ export function SlowedReverbLanding() {
         </div>
       </section>
 
-      <section className="space-y-3">
+      <section className="mt-10 space-y-3">
         <h2 className="text-lg font-semibold">Частые вопросы</h2>
         <Accordion type="single" collapsible className="w-full">
           {FAQ.map((item, index) => (

@@ -37,7 +37,7 @@ export default function DelayReverb() {
             <th scope="row">1/{n}</th>
             {Object.entries(rhythms).map(([name, factor]) => {
               const { ms, hz } = noteTime(bpm, n, factor)
-              return <td key={name}>{time(ms, name + " 1/" + n)}
+              return <td key={name} data-emphasis={((n === 4 || n === 8) && factor === 1) || (n === 8 && factor === 1.5) || undefined}>{time(ms, name + " 1/" + n)}
                 <small>{String(+hz.toFixed(3)).replace(".", ",")}</small>
               </td>
             })}

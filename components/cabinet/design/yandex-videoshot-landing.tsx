@@ -542,7 +542,7 @@ function YandexVideoshotLandingInner() {
             Видеошот в Яндекс Музыке
           </p>
           <h1 className="text-[2.1rem] font-bold leading-[1.12] tracking-tight sm:text-[2.6rem] md:text-[3rem]">
-            Дайте треку <span className="text-[#F21D43]">движе{"\u00AD"}ние</span>.
+            Дайте треку <span className="text-[#F21D43]">движение</span>
           </h1>
           <p className="max-w-xl text-[15px] leading-relaxed text-muted-foreground md:text-base">
             Короткий видеоряд передаёт настроение вашей музыки во время прослушивания. Загрузим ваш

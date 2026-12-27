@@ -132,6 +132,10 @@ export default function ArtistNameCheck({ automatic }: { automatic: Catalog[] })
 
   return <div className="pm-stack">
     <form className="pm-stack" onSubmit={submit}>
+      <p className="pm-note">
+        Автоматически проверим имя в {automatic.map(id => labels[id]).join(", ")}.
+        {automatic.length < catalogs.length && <> Для поиска вручную дадим ссылки на {catalogs.filter(id => !automatic.includes(id)).map(id => labels[id]).join(" и ")}.</>}
+      </p>
       <div className={styles.fields}>
         <label className="pm-field">Имя артиста или группы
           <input required maxLength={90} autoComplete="off" placeholder="Например, Кино" value={name}
@@ -146,10 +150,6 @@ export default function ArtistNameCheck({ automatic }: { automatic: Catalog[] })
         </button>
       </div>
       {error && <p role="alert" className="pm-error">{error}</p>}
-      {!check && <p className="pm-note">
-        После нажатия «Проверить имя» отправим варианты написания в {automatic.map((id) => labels[id]).join(", ")}.
-        {automatic.length < catalogs.length && " Для остальных площадок покажем ссылки на поиск."}
-      </p>}
     </form>
     {check && <>
       {automatic.map((id) => <Result key={id} id={id} state={check.sources[id] ?? "loading"} total={check.terms.length}

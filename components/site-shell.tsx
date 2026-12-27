@@ -65,6 +65,7 @@ export function SiteShell({ children, bareShell = false }: SiteShellProps) {
       <div
         className={marketing ? "relative z-10 " + home.page + " " + styles.site : "relative z-10"}
         data-section={section}
+        data-service={marketing ? pathname?.split("/")[2] : undefined}
         style={icon ? { "--service-icon": "url(/marketing/home-icons/" + icon + ".webp)" } as React.CSSProperties : undefined}
         data-illustrated={icon ? "" : undefined}
       >

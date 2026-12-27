@@ -17,6 +17,23 @@
   --studio: url("/marketing/home-atmospheric/01-hero-musician.webp");
 }
 
+/* Shared artwork follows the task, even when the editor has no hero image. */
+.site:is([data-service="artist-name-check"], [data-service="artist-photo"], [data-service="music-generation"]) {
+  --studio: url("/marketing/home-atmospheric/01-hero-musician.webp");
+}
+.site:is([data-service="royalties"], [data-service="bpm"], [data-service="business-music"]) {
+  --studio: url("/marketing/home-atmospheric/05-stats-studio-monitors.webp");
+}
+.site:is([data-service="ai-music-video"], [data-service="snippets"], [data-service="music-video"]) {
+  --studio: url("/marketing/home-atmospheric/03-promotion-concert.webp");
+}
+.site:is([data-service="release-check"], [data-service="suno-prompts"], [data-service="word-stress"]) {
+  --studio: url("/marketing/home-atmospheric/02-distribution-vinyl-mic.webp");
+}
+.site[data-section="tools"][data-illustrated] main h1::before { display: none; }
+.site[data-section="tools"] main { padding-top: 0; }
+.site[data-section="tools"]::before { opacity: .78; }
+
 .site::before {
   content: "";
   position: absolute;

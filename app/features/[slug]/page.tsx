@@ -8,8 +8,12 @@ import { ErrorBoundary } from "@/components/error-boundary"
 import { PublicLandingView } from "@/components/marketing/public-landing-view"
 import { isFeatureLandingSlug, PUBLIC_LANDINGS } from "@/lib/marketing/public-landings"
 import { EXTRA_SERVICE_PAGES, isExtraServiceSlug } from "@/lib/marketing/extra-service-pages"
-import { MarketingHero } from "@/components/marketing/marketing-hero"
-import { MasteringComparePlayer } from "@/components/home/mastering-compare-player"
+import Link from "next/link"
+import { ArrowLeft, ArrowRight } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { ToolPreview } from "@/components/marketing/tool-previews"
+import styles from "@/components/marketing/tool-hero.module.css"
+import { MAX_CABINET_WAV_MB } from "@/lib/cabinet-wav-upload-limits"
 import { TOOLS_MASTERING_FILE_TTL_DAYS } from "@/lib/tools-mastering-pricing"
 
 /** Лендинги читают searchParams (возврат с оплаты в кабинете) - без dynamic контент не попал бы в SSR. */
@@ -41,58 +45,73 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   }
 }
 
+const headings = {
+  "online-mastering": ["Онлайн-мастеринг", "трека"],
+  "ai-mastering": ["AI-мастеринг", "на заказ"],
+  snippets: ["Сниппет трека", "для Reels, Shorts и TikTok"],
+  "music-generation": ["Создание песни", "с помощью нейросети"],
+  "music-video": ["Дистрибуция", "видеоклипов"],
+  "business-music": ["Ваш трек в плейлистах", "«Музыки для бизнеса»"],
+} as const
+
 async function FeatureContent({ slug }: { slug: string }) {
-  if (isExtraServiceSlug(slug)) {
-    const service = EXTRA_SERVICE_PAGES[slug]
-    const cost = slug === "music-video" ? formatRub(await getServicePriceRub("music_video")) + " за клип"
-      : slug === "business-music" ? formatRub(await getServicePriceRub("business_music")) + " за трек"
-      : slug === "snippets" ? "Первое скачивание бесплатно, далее " + formatRub(await getServicePriceRub("tools_story_video"))
-      : slug === "music-generation" ? formatRub(AI_TRACKS_PRICE_RUB) + " за запуск"
-      : "Первое скачивание WAV бесплатно"
-    return (
-      <>
-        <MarketingHero
-          align="left"
-          className="min-h-0 md:min-h-0"
-          title={service.title}
-          description={`${service.description} ${cost}.`}
-          primaryHref={`/cabinet?next=${encodeURIComponent(service.cabinetPath)}`}
-          primaryLabel={service.action}
-          secondaryHref="/features"
-          secondaryLabel="Все инструменты"
-        />
-        {slug === "online-mastering" && (
-          <section aria-labelledby="mastering-demo-title" className="mx-auto grid max-w-5xl gap-6 px-4 pb-10 sm:px-6 md:grid-cols-2">
-            <div className="space-y-3">
-              <h2 id="mastering-demo-title" className="text-xl font-semibold">Послушайте до и после мастеринга</h2>
-              <p className="text-sm text-muted-foreground">Переключайте версии одного фрагмента во время воспроизведения.</p>
-              <MasteringComparePlayer beforeLabel="До мастеринга" afterLabel="После мастеринга" />
-            </div>
-            <div className="space-y-3">
-              <h2 className="text-xl font-semibold">Скачивание мастера</h2>
-              <p className="text-muted-foreground">
-                Сравните исходный звук и обработку в кабинете перед экспортом. Первое скачивание WAV бесплатно,
-                каждое следующее стоит {formatRub(await getServicePriceRub("tools_mastering"))}. Сохранённый мастер можно повторно
-                скачать из заказов в течение {TOOLS_MASTERING_FILE_TTL_DAYS} дней.
-              </p>
-            </div>
-          </section>
-        )}
-        <div className={`mx-auto grid max-w-5xl gap-5 px-4 pb-20 sm:px-6${slug === "online-mastering" ? "" : " sm:grid-cols-2"}`}>
-          <section className="rounded-2xl border border-border bg-card/60 p-6">
-            <h2 className="mb-2 text-xl font-semibold">Что понадобится</h2>
-            <p className="text-muted-foreground">{service.requirements}</p>
-          </section>
-          {"terms" in service && <section className="rounded-2xl border border-border bg-card/60 p-6">
-            <h2 className="mb-2 text-xl font-semibold">Условия</h2>
-            <p className="text-muted-foreground">{service.terms}</p>
-          </section>}
-        </div>
-      </>
-    )
+  if (isFeatureLandingSlug(slug) && slug !== "ai-mastering") {
+    return <PublicLandingView landing={slug} />
   }
-  if (!isFeatureLandingSlug(slug)) notFound()
-  return <PublicLandingView landing={slug} />
+  if (!isExtraServiceSlug(slug) && slug !== "ai-mastering") notFound()
+
+  const service = slug === "ai-mastering" ? {
+    cabinetPath: PUBLIC_LANDINGS[slug].cabinetPath,
+    description: "Передайте микс специалисту. Он подготовит звук для стриминговых площадок, а вы скачаете готовый WAV из раздела «Заказы».",
+    action: "Заказать мастеринг",
+    requirements: "Подготовьте стереомикс в WAV до " + MAX_CABINET_WAV_MB + " МБ. Укажите контакт для связи и загрузите файл в кабинете.",
+    terms: "Проверьте количество треков и стоимость перед оплатой с баланса. Статус обработки можно отслеживать в кабинете.",
+  } : EXTRA_SERVICE_PAGES[slug]
+  const [title, accent] = headings[slug]
+  const cost = slug === "music-video" ? formatRub(await getServicePriceRub("music_video")) + " за клип"
+    : slug === "business-music" ? formatRub(await getServicePriceRub("business_music")) + " за трек"
+    : slug === "snippets" ? "Первое скачивание бесплатно, далее " + formatRub(await getServicePriceRub("tools_story_video"))
+    : slug === "music-generation" ? formatRub(AI_TRACKS_PRICE_RUB) + " за запуск"
+    : slug === "ai-mastering" ? formatRub(await getServicePriceRub("ai_mastering")) + " за трек"
+    : "Первое скачивание WAV бесплатно"
+  const terms = "terms" in service ? service.terms
+    : "Каждое следующее скачивание стоит " + formatRub(await getServicePriceRub("tools_mastering")) +
+      ". Сохранённый мастер можно повторно скачать в разделе «Заказы» в течение " + TOOLS_MASTERING_FILE_TTL_DAYS + " дней."
+
+  return (
+    <div className={styles.wrap}>
+      <Link href="/features" className={styles.back}><ArrowLeft size={16} />Все инструменты</Link>
+      <div className={styles.hero}>
+        <header>
+          <h1>{title} <span>{accent}</span></h1>
+          <p className={styles.lead}>{service.description}</p>
+          <div className={styles.price}>{cost}</div>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+            <Button asChild size="lg">
+              <Link href={`/cabinet?next=${encodeURIComponent(service.cabinetPath)}`}>{service.action}<ArrowRight /></Link>
+            </Button>
+            {slug === "ai-mastering" && (
+              <Link className="text-sm font-medium hover:underline" href={`/cabinet?tab=register&next=${encodeURIComponent(service.cabinetPath)}`}>Создать кабинет</Link>
+            )}
+            {slug === "online-mastering" && (
+              <Link className="text-sm font-medium hover:underline" href="/features/ai-mastering">Заказать у специалиста</Link>
+            )}
+          </div>
+        </header>
+        <ToolPreview slug={slug} />
+      </div>
+      <div className={styles.details}>
+        <section>
+          <h2>Что понадобится</h2>
+          <p>{service.requirements}</p>
+        </section>
+        <section>
+          <h2>{slug === "online-mastering" ? "Скачивание мастера" : "Условия"}</h2>
+          <p>{terms}</p>
+        </section>
+      </div>
+    </div>
+  )
 }
 
 export default async function FeaturePage({ params }: PageProps) {

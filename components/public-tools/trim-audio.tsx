@@ -174,5 +174,18 @@ function TrimEditor({ audio, file }: AudioSource) {
 }
 
 export default function TrimAudio() {
-  return <AudioEditor>{(source) => <TrimEditor {...source} />}</AudioEditor>
+  return <AudioEditor example={
+    <span className="pm-audio-example">
+      <svg viewBox="0 0 320 60" aria-hidden>
+        <rect x="76" width="168" height="60" rx="4" fill="currentColor" opacity=".12" />
+        {Array.from({ length: 64 }, (_, i) => {
+          const h = 3 + (i * 13 % 15) + (i * 7 % 11)
+          return <rect key={i} x={i * 5} y={30 - h} width="3" height={h * 2} rx="1.5"
+            fill={i > 15 && i < 49 ? "currentColor" : "#786f7c"} />
+        })}
+        <path d="M76 0v60 M244 0v60" stroke="currentColor" strokeWidth="2" />
+      </svg>
+      <span className="pm-note">Выделите отрывок на волне и скачайте WAV</span>
+    </span>
+  }>{(source) => <TrimEditor {...source} />}</AudioEditor>
 }

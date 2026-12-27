@@ -68,7 +68,11 @@ export default function Royalties() {
       </div>)}
       <button type="button" className="pm-btn" disabled={members.length >= 20} onClick={() => setMembers([...members, { name: "", share: "" }])}>Добавить участника</button>
       <div aria-live="polite">
-        {result.net == null ? <p className="pm-note">{result.error}</p> : <>
+        {result.net == null ? <p className="pm-note">
+          {!plays[mode].trim() && !(report ? amount : rate).trim()
+            ? "Введите прослушивания и " + (report ? "начисления" : "ставку") + ". Здесь появятся доход после комиссии и сумма для каждого участника."
+            : result.error}
+        </p> : <>
           <h3>{title}{period && " • " + period}</h3>
           <p className="pm-number">{money(result.net)}</p>
           <dl>{output.map(([label, value], i) => <div key={i} className="pm-row"><dt>{label}</dt><dd>{value}</dd></div>)}</dl>

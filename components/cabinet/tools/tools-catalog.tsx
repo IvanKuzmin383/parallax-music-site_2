@@ -242,13 +242,18 @@ function ToolCard({ item, href }: { item: ToolItem; href: string }) {
           ) : null}
         </div>
         <p className="text-sm text-muted-foreground transition-colors group-hover:text-muted-foreground/90">
-          {item.description}
+          {item.id === "vertical-videos" ? "Монтаж готовых видеофрагментов под ваш трек"
+            : item.id === "slowed-reverb" ? "Скорость, басы, реверб и пресеты"
+            : item.id === "smartlinks" ? "Смартлинк в PRLLX со ссылками на музыкальные площадки"
+            : item.description}
         </p>
       </div>
 
-      <div className="relative mt-3 text-sm font-medium text-primary">
-        <ToolPrice item={item} />
-      </div>
+      {!href.startsWith("/tools/") && (
+        <div className="relative mt-3 text-sm font-medium text-primary">
+          <ToolPrice item={item} />
+        </div>
+      )}
     </Link>
   )
 }
@@ -263,13 +268,22 @@ export function ToolsCatalog({ publicLinks = false }: { publicLinks?: boolean })
       ? (publicPathForCabinetPath(item.href) ?? cabinetAuthHref(item.href, true))
       : item.href
 
+  const sections = publicLinks
+    ? TOOL_SECTIONS.map(section => ({
+        ...section,
+        items: section.items[0]?.href.startsWith("/tools/")
+          ? [...section.items, ...TOOL_ITEMS.filter(item => item.id === "slowed-reverb")]
+          : section.items.filter(item => item.id !== "slowed-reverb" && !item.soon),
+      }))
+    : TOOL_SECTIONS
+
   return (
     <>
-      {TOOL_SECTIONS.map((section) => (
+      {sections.map((section) => (
         <section key={section.title} id={section.items[0]?.href.startsWith("/tools/") ? "free-tools" : undefined} className="scroll-mt-24 space-y-4">
           <h2 className="text-lg font-semibold">{section.title}</h2>
           <div className={cabinetCatalogGridClass}>
-            {section.items.filter(item => !publicLinks || !item.soon).map((item) => publicLinks ? (
+            {section.items.map((item) => publicLinks ? (
               <ToolCard key={item.id} item={item} href={hrefFor(item)} />
             ) : (
               <CabinetCatalogCard

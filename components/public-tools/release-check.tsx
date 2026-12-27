@@ -94,7 +94,7 @@ function Picker({ audio, busy, value, onPick }: {
       <Icon aria-hidden="true" size={26} />
       <strong>{value ? "Заменить " : "Выбрать "}{name}</strong>
       <span className="pm-note break-all">{value ? value.name + " · " + size(value) :
-        audio ? `Для обработки - до ${MAX_CABINET_WAV_MB} МиБ. Для MP3, M4A и FLAC есть ограничение по длительности - 12 минут` : "JPEG, PNG или WebP до 40 МиБ"}</span>
+        audio ? `На обработку можно загрузить до ${MAX_CABINET_WAV_MB} МиБ. Для MP3, M4A и FLAC есть ограничение по длительности - 12 минут` : "На обработку можно загрузить JPEG, PNG или WebP до 40 МиБ"}</span>
       <input type="file" className="sr-only" aria-label={"Выбрать " + name}
         accept={audio ? ".wav,.mp3,.m4a,.flac,audio/*" : ".jpg,.jpeg,.png,.webp"} disabled={busy}
         onChange={(e) => {

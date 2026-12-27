@@ -125,5 +125,10 @@ function PitchEditor({ audio, url, file }: AudioSource) {
 }
 
 export default function ChangeKey() {
-  return <AudioEditor>{(source) => <PitchEditor {...source} />}</AudioEditor>
+  return <AudioEditor example={
+    <span className="pm-audio-example">
+      <span className="pm-pitch" aria-hidden>До <span>→</span> <b>Ре</b></span>
+      <span className="pm-note">Пример · на 2 полутона выше, темп сохраняется</span>
+    </span>
+  }>{(source) => <PitchEditor {...source} />}</AudioEditor>
 }

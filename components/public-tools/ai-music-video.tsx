@@ -111,7 +111,7 @@ export default function AiMusicVideo() {
     }
   }
 
-  return <div className="pm-grid">
+  return <div className={"pm-grid" + (!source ? " pm-video-empty" : "")}>
     <fieldset className="pm-box pm-stack min-w-0" disabled={busy}>
       <h2>Песня и оформление</h2>
       <label className="pm-drop" onDragOver={e => e.preventDefault()} onDrop={e => {
@@ -177,7 +177,7 @@ export default function AiMusicVideo() {
       </label>
     </fieldset>
     <section className="pm-box pm-stack min-w-0">
-      <h2>ИИ-монтаж клипа</h2>
+      <h2>Предпросмотр клипа</h2>
       <p className="pm-note">Нейросеть Кохонена учится на вашем треке. По тембру и громкости она помогает выбрать абстрактные сцены и моменты переходов. Запись остаётся на устройстве.</p>
       <canvas ref={canvas} width={width} height={height} aria-label="Предпросмотр клипа"
         className="mx-auto block h-auto w-full rounded-2xl" style={{ maxWidth: 420 * width / height }} />

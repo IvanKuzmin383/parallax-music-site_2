@@ -245,34 +245,39 @@ export function SectionEditor({ song, update, selected, select }: SequenceProps)
           <button type="button" className="pm-btn pm-icon" disabled={active.bars === 64} aria-label="Добавить такт" onClick={() => change({ bars: active.bars + 1 })}><Plus size={16} /></button>
         </div>
       </div>
-      {hasVoice && <div className={styles.pair}>
-        <Choice label="Кто поёт" options={Object.keys(singers)} value={active.singer} set={singer => change({ singer })} empty="Как во всём треке" />
-        {sings && <Choice label="Подача партии" options={Object.keys(deliveries)} value={active.delivery}
-          set={delivery => change({ delivery })} empty="Как во всём треке" />}
-      </div>}
-      <div className={styles.pair}>
-        {sings && <Choice label="Бэк-вокал" options={Object.keys(backing)} value={active.backing ?? ""} set={value => change({ backing: value })} empty="Не задавать" />}
-        <Choice label="Звуковой эффект" options={Object.keys(events)} value={active.event} set={event => change({ event })} empty="Без эффекта" />
-      </div>
-      {active.kind === "Соло" && <Choice label="Солирующий инструмент" value={active.solo ?? ""} empty="Не задавать"
-        set={solo => change({solo})} options={Object.keys(instrumentNames)} />}
-      {["Финал", "Кода", "Финальный аккорд", "Инструментальный финал", "Затухание"].includes(active.kind) &&
-        <Choice label="Как закончить" value={active.ending ?? ""} empty="Не задавать"
-          set={ending => change({ending})} options={Object.keys(endings)} />}
-      <h3>Аранжировка секции</h3>
-      <div className={styles.chips}>
-        {Object.entries(arrangementTags).map(([name, en]) => <button type="button" key={name} title={en} className={styles.chip}
-          aria-pressed={tags.includes(name)} onClick={() => change({ arrangementTags: tags.includes(name) ? tags.filter(t => t !== name) : [...tags, name] })}>{name}</button>)}
-      </div>
-      <label className="pm-field">Свои указания для секции
-        <input value={active.arrangement} maxLength={240} placeholder="muted guitars, half-time drums" onChange={e => change({ arrangement: e.target.value })} />
-      </label>
-      {song.voice === "Дуэт" && <button className="pm-btn" type="button" onClick={() => {
-        if (!sections.some(s => s.singer) || window.confirm("Перераспределить голоса в куплетах и припевах?")) update({ sections: duetParts(sections) })
-      }}>Чередовать голоса и петь припевы вместе</button>}
-      <label className="pm-field">Пожелания к структуре для студии Parallax
-        <input maxLength={240} value={song.structure} placeholder="Start with the chorus" onChange={e => update({ structure: e.target.value })} />
-      </label>
+      <details className={styles.details}>
+        <summary>Вокал, эффекты и аранжировка</summary>
+        <div className="pm-stack mt-3">
+          {hasVoice && <div className={styles.pair}>
+            <Choice label="Кто поёт" options={Object.keys(singers)} value={active.singer} set={singer => change({ singer })} empty="Как во всём треке" />
+            {sings && <Choice label="Подача партии" options={Object.keys(deliveries)} value={active.delivery}
+              set={delivery => change({ delivery })} empty="Как во всём треке" />}
+          </div>}
+          <div className={styles.pair}>
+            {sings && <Choice label="Бэк-вокал" options={Object.keys(backing)} value={active.backing ?? ""} set={value => change({ backing: value })} empty="Не задавать" />}
+            <Choice label="Звуковой эффект" options={Object.keys(events)} value={active.event} set={event => change({ event })} empty="Без эффекта" />
+          </div>
+          {active.kind === "Соло" && <Choice label="Солирующий инструмент" value={active.solo ?? ""} empty="Не задавать"
+            set={solo => change({solo})} options={Object.keys(instrumentNames)} />}
+          {["Финал", "Кода", "Финальный аккорд", "Инструментальный финал", "Затухание"].includes(active.kind) &&
+            <Choice label="Как закончить" value={active.ending ?? ""} empty="Не задавать"
+              set={ending => change({ending})} options={Object.keys(endings)} />}
+          <h3>Аранжировка секции</h3>
+          <div className={styles.chips}>
+            {Object.entries(arrangementTags).map(([name, en]) => <button type="button" key={name} title={en} className={styles.chip}
+              aria-pressed={tags.includes(name)} onClick={() => change({ arrangementTags: tags.includes(name) ? tags.filter(t => t !== name) : [...tags, name] })}>{name}</button>)}
+          </div>
+          <label className="pm-field">Свои указания для секции
+            <input value={active.arrangement} maxLength={240} placeholder="muted guitars, half-time drums" onChange={e => change({ arrangement: e.target.value })} />
+          </label>
+          {song.voice === "Дуэт" && <button className="pm-btn" type="button" onClick={() => {
+            if (!sections.some(s => s.singer) || window.confirm("Перераспределить голоса в куплетах и припевах?")) update({ sections: duetParts(sections) })
+          }}>Чередовать голоса и петь припевы вместе</button>}
+          <label className="pm-field">Пожелания к структуре для студии Parallax
+            <input maxLength={240} value={song.structure} placeholder="Start with the chorus" onChange={e => update({ structure: e.target.value })} />
+          </label>
+        </div>
+      </details>
     </>}
   </div>
 }
