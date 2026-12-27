@@ -4,8 +4,9 @@ import {
   listCabinetUsersWithActiveAutopay,
   touchAutopayReminderSent,
 } from "@/lib/cabinet-users"
-import { calculateTotalAmount, isPlanId, planIdToSubscriptionName } from "@/lib/plan-pricing"
-import { createOrder, hasPendingRecurringSubscriptionChargeToday, updateOrderStatus } from "@/lib/orders"
+import { calculateTotalAmount, isPlanId, normalizePeriodsCount, planIdToSubscriptionName } from "@/lib/plan-pricing"
+import { claimRecurringSubscriptionOrder } from "@/lib/orders"
+import { assertTbankConfigured } from "@/lib/tbank-cabinet-payment"
 import { createTbankSubscriptionRenewal } from "@/lib/tbank-subscription"
 import { formatMoscowDateString, moscowCalendarDayStart } from "@/lib/moscow-time"
 import { SUBSCRIPTION_REMINDER_DAYS_BEFORE_CHARGE } from "@/lib/subscription-notification-config"
@@ -47,6 +48,7 @@ export type SubscriptionBillingRunResult = {
   ok: true
   usersConsidered: number
   remindersSent: number
+  remindersQueued: number
   chargesInitiated: number
   errors?: string[]
 }
@@ -54,6 +56,7 @@ export type SubscriptionBillingRunResult = {
 export async function runSubscriptionBilling(): Promise<SubscriptionBillingRunResult> {
   const users = await listCabinetUsersWithActiveAutopay()
   let remindersSent = 0
+  let remindersQueued = 0
   let chargesInitiated = 0
   const errors: string[] = []
 
@@ -67,6 +70,8 @@ export async function runSubscriptionBilling(): Promise<SubscriptionBillingRunRe
         const baseUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://parallaxmusic.ru").replace(/\/$/, "")
         const profileUrl = `${baseUrl}/cabinet/profile`
         const r = await sendAutopayReminderEmail({
+          userId: u.id,
+          due: new Date(u.autopayNextChargeAt!).toISOString(),
           to: u.email,
           amountRub: amount.toFixed(2),
           chargeDateLabel: u.autopayNextChargeAt ?
@@ -76,10 +81,11 @@ export async function runSubscriptionBilling(): Promise<SubscriptionBillingRunRe
           profileUrl,
         })
         if (r.ok) {
-          remindersSent += 1
+          if (r.queued) remindersQueued += 1
+          else if (!r.duplicate) remindersSent += 1
           await touchAutopayReminderSent(u.id, new Date().toISOString())
         } else {
-          errors.push(`reminder ${u.email}: ${r.error}`)
+          errors.push(`reminder ${u.id}: ${r.error}`)
         }
       }
     }
@@ -95,7 +101,9 @@ export async function runSubscriptionBilling(): Promise<SubscriptionBillingRunRe
     const periodsCount = u.autopayPeriodsCount
 
     try {
-      if (await hasPendingRecurringSubscriptionChargeToday(u.email)) {
+      if (!u.tbankRebillId || !u.autopayNextChargeAt) continue
+      if (normalizePeriodsCount(period, periodsCount) !== periodsCount || !assertTbankConfigured().ok) {
+        errors.push(`charge ${u.id}: проверьте параметры автопродления и настройки банка`)
         continue
       }
 
@@ -103,29 +111,24 @@ export async function runSubscriptionBilling(): Promise<SubscriptionBillingRunRe
       if (!Number.isFinite(totalNumber) || totalNumber <= 0) continue
       const totalAmount = totalNumber.toFixed(2)
 
-      const order = await createOrder({
-        orderType: "subscription",
+      const orderId = await claimRecurringSubscriptionOrder({
         userEmail: u.email,
-        telegram: u.telegram,
         planId,
         period,
         periodsCount,
         totalAmount,
         userId: u.id,
-        isRecurringRenewal: true,
+        dueAt: u.autopayNextChargeAt,
+        rebillId: u.tbankRebillId,
       })
+      if (!orderId) continue
 
       const subscriptionName = planIdToSubscriptionName(planId)
       const periodLabel = period === "month" ? "мес" : "год"
       const description = `Подписка ${subscriptionName}, ${periodLabel} x ${periodsCount}, ${u.email} (автопродление)`
 
-      if (!u.tbankRebillId) {
-        errors.push(`charge ${u.email}: нет T-Bank RebillId`)
-        continue
-      }
-
       const pay = await createTbankSubscriptionRenewal({
-        orderId: order.id,
+        orderId,
         totalAmount,
         description,
         customerEmail: u.email,
@@ -139,11 +142,11 @@ export async function runSubscriptionBilling(): Promise<SubscriptionBillingRunRe
       if (pay.ok) {
         chargesInitiated += 1
       } else {
-        await updateOrderStatus(order.id, "failed")
-        errors.push(`charge ${u.email} (tbank): ${pay.error}`)
+        // Отсутствие подтверждения не доказывает отказ. Резерв остаётся до сверки.
+        errors.push(`charge ${orderId}: требуется сверка с банком`)
       }
-    } catch (e) {
-      errors.push(`charge ${u.email}: ${e instanceof Error ? e.message : String(e)}`)
+    } catch {
+      errors.push(`charge ${u.id}: ошибка автопродления, требуется сверка`)
     }
   }
 
@@ -151,6 +154,7 @@ export async function runSubscriptionBilling(): Promise<SubscriptionBillingRunRe
     ok: true,
     usersConsidered: users.length,
     remindersSent,
+    remindersQueued,
     chargesInitiated,
     errors: errors.length ? errors : undefined,
   }

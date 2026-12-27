@@ -9,7 +9,7 @@ import { createOrder } from "@/lib/orders"
 import {
   assertTbankConfigured,
   createCabinetTbankPayment,
-  getSiteBaseUrl,
+  getTbankSiteUrl,
 } from "@/lib/tbank-cabinet-payment"
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -28,6 +28,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid JSON", code: "invalid_body" }, { status: 400 })
   }
 
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({ error: "Invalid request body", code: "invalid_body" }, { status: 400 })
+  }
   const b = body as Record<string, unknown>
   if (
     b.consentPublicOffer !== true ||
@@ -55,7 +58,7 @@ export async function POST(request: NextRequest) {
   if (!isValidFixPackTracksCount(tracksCount)) {
     return NextResponse.json(
       {
-        error: `Количество треков должно быть от 1 до ${MAX_FIX_PACK_ORDER}`,
+        error: `Введите целое число треков от 1 до ${MAX_FIX_PACK_ORDER}`,
         code: "invalid_tracks_count",
       },
       { status: 400 }
@@ -90,7 +93,7 @@ export async function POST(request: NextRequest) {
     userId: existingUser?.id,
   })
 
-  const siteBase = getSiteBaseUrl()
+  const siteBase = getTbankSiteUrl()
   // Гость: страница возврата /pay/fix сама проверяет статус заказа на сервере.
   // Владелец кабинета: хаб подписки (после входа вернёт на него через ?next=) проверяет статус по своей сессии.
   const orderQuery = encodeURIComponent(order.id)

@@ -2,7 +2,7 @@ import crypto from "crypto"
 import { promises as fs } from "fs"
 import path from "path"
 import { AI_TRACKS_PRICE_RUB } from "@/lib/ai-tracks-config"
-import { refundAiTracksGeneration } from "@/lib/ai-tracks-billing"
+import { applyAiTracksPayment } from "@/lib/ai-tracks-billing"
 import { getAiTracksProvider } from "@/lib/ai-tracks-provider"
 import { sanitizeRemoteMessage } from "@/lib/ai-tracks-remote"
 import {
@@ -78,26 +78,29 @@ export async function failAiTracksJob(params: {
   code?: string
   priceRub?: number
 }): Promise<void> {
-  const updated = await execute(
-    `UPDATE ai_tracks_jobs
-     SET status = 'FAILED',
-         error_code = ?,
-         error_message = ?,
-         updated_at = NOW(),
-         finished_at = NOW()
-     WHERE id = ? AND user_id = ? AND status NOT IN ('SUCCEEDED', 'FAILED')`,
-    [
-      params.code || "failed",
-      sanitizeRemoteMessage(params.message).slice(0, 500) || "Не удалось завершить генерацию",
-      params.jobId,
-      params.userId,
-    ]
-  )
-  if (!updated) return
-  await refundAiTracksGeneration({
-    userId: params.userId,
-    jobId: params.jobId,
-    priceRub: params.priceRub ?? AI_TRACKS_PRICE_RUB,
+  await withTransaction(async (client) => {
+    // Уведомление провайдера не должно отменять уже начатый перенос результата.
+    const [updated] = await clientQuery<{ cost_attempts: number }>(
+      client,
+      `UPDATE ai_tracks_jobs
+       SET status = 'FAILED', error_code = ?, error_message = ?, updated_at = NOW(), finished_at = NOW()
+       WHERE id = ? AND user_id = ? AND status NOT IN ('SUCCEEDED', 'FAILED')
+         AND (status <> 'TRANSFERRING' OR ?::boolean)
+       RETURNING cost_attempts`,
+      [
+        params.code || "failed",
+        sanitizeRemoteMessage(params.message).slice(0, 500) || "Не удалось завершить генерацию",
+        params.jobId,
+        params.userId,
+        params.code !== "provider_failed",
+      ]
+    )
+    if (!updated) return
+    await applyAiTracksPayment(client, "refund", {
+      userId: params.userId,
+      jobId: params.jobId,
+      priceRub: Number(updated.cost_attempts) || params.priceRub || AI_TRACKS_PRICE_RUB,
+    })
   })
 }
 
@@ -199,14 +202,14 @@ export async function settleAiTracksJobSuccess(params: {
       )
     }
 
-    await execute(
+    const completed = await execute(
       `UPDATE ai_tracks_jobs
        SET status = 'SUCCEEDED', error_code = NULL, error_message = NULL,
            updated_at = NOW(), finished_at = NOW()
-       WHERE id = ?`,
+       WHERE id = ? AND status = 'TRANSFERRING'`,
       [claimed.id]
     )
-    return { ok: true }
+    return { ok: completed === 1 }
   } catch (e) {
     console.error("[ai-tracks-settle] success path failed")
     await failAiTracksJob({

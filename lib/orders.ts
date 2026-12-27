@@ -1,5 +1,5 @@
 import crypto from "crypto"
-import { query, queryOne, execute } from "./database"
+import { query, queryOne, execute, normalizePgTimestamptz, clientQuery, withTransaction } from "./database"
 import { formatMoscowDateString } from "./moscow-time"
 import { TRACK_COVER_PRICE_RUB } from "./track-cover-pricing"
 import { getVerticalVideoUnitPrice } from "./vertical-video-pricing"
@@ -62,6 +62,7 @@ export interface OrderSubscription extends OrderBase {
   userId?: string
   /** Автопродление (рекуррент), не первичная оплата */
   isRecurringRenewal?: boolean
+  autopayRequested?: boolean
   /** Детали (intent доп. слота и т.п.) */
   serviceDetails?: OrderServiceDetails
 }
@@ -233,8 +234,8 @@ interface OrderRow {
   order_type: string
   status: string
   payment_id: string | null
-  created_at: string
-  paid_at: string | null
+  created_at: string | Date
+  paid_at: string | Date | null
   user_email: string | null
   telegram: string | null
   plan_id: string | null
@@ -257,8 +258,8 @@ function rowToOrder(row: OrderRow): Order {
     paymentId: row.payment_id ?? undefined,
     draftId: row.draft_id ?? undefined,
     releaseId: row.release_id ?? undefined,
-    createdAt: row.created_at,
-    paidAt: row.paid_at ?? undefined,
+    createdAt: normalizePgTimestamptz(row.created_at),
+    paidAt: normalizePgTimestamptz(row.paid_at) || undefined,
   }
   if (row.order_type === "upload_addon_bundle") {
     return {
@@ -448,11 +449,11 @@ export async function createOrder(order: CreateOrderInput): Promise<Order> {
   }
   if (orderType === "subscription") {
     const o = order as Omit<OrderSubscription, "id" | "status" | "createdAt">
-    const recurring = o.isRecurringRenewal ?? false
+    if (o.isRecurringRenewal) throw new Error("Для автопродления требуется резервирование периода")
     await execute(
       `
-      INSERT INTO orders (id, order_type, status, payment_id, created_at, paid_at, user_email, telegram, plan_id, period, periods_count, total_amount, user_id, tracks_count, is_recurring_renewal, service_details_json)
-      VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO orders (id, order_type, status, payment_id, created_at, paid_at, user_email, telegram, plan_id, period, periods_count, total_amount, user_id, tracks_count, is_recurring_renewal, service_details_json, autopay_requested)
+      VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `,
       [
         id,
@@ -468,8 +469,9 @@ export async function createOrder(order: CreateOrderInput): Promise<Order> {
         totalAmount,
         o.userId ?? null,
         null,
-        recurring,
+        false,
         stringifyServiceDetails(o.serviceDetails),
+        o.autopayRequested === true && o.serviceDetails?.subscriptionPurchaseIntent !== "extra_slot",
       ]
     )
     return rowToOrder((await queryOne<OrderRow>("SELECT * FROM orders WHERE id = ?", [id])) as OrderRow)
@@ -802,7 +804,9 @@ export async function updateOrderStatus(
   }
 
   params.push(id)
-  await execute(`UPDATE orders SET ${setClauses.join(", ")} WHERE id = ?`, params)
+  // Запоздалый Init/Charge или отказ не должны отменять уже подтверждённую оплату.
+  const guard = status === "pending" ? " AND status = 'pending'" : " AND status <> 'paid'"
+  await execute(`UPDATE orders SET ${setClauses.join(", ")} WHERE id = ?${guard}`, params)
 
   return getOrderById(id)
 }
@@ -817,7 +821,10 @@ export async function getPaidOrdersByEmail(email: string): Promise<Order[]> {
 
 export async function getPaidFixPackOrdersByEmail(email: string): Promise<OrderFixPack[]> {
   const rows = await query<OrderRow>(
-    `SELECT * FROM orders WHERE status = 'paid' AND order_type = 'fix_pack' AND LOWER(user_email) = LOWER(?) ORDER BY paid_at ASC, created_at ASC`,
+    `SELECT * FROM orders WHERE status = 'paid' AND order_type = 'fix_pack'
+       AND user_id IS NULL
+       AND (fix_fulfillment_state IS NULL OR fix_fulfillment_state = 'pending_registration')
+       AND LOWER(user_email) = LOWER(?) ORDER BY paid_at ASC, created_at ASC`,
     [email]
   )
   return rows.map((row) => rowToOrder(row) as OrderFixPack)
@@ -827,15 +834,65 @@ export function isPaidFixPackOrder(order: Order): order is OrderFixPack {
   return order.orderType === "fix_pack" && order.status === "paid"
 }
 
-export async function hasPendingRecurringSubscriptionChargeToday(userEmail: string): Promise<boolean> {
-  const rows = await query<{ created_at: string }>(
-    `SELECT created_at FROM orders
-     WHERE order_type = 'subscription' AND status = 'pending'
-       AND is_recurring_renewal = true AND LOWER(user_email) = LOWER(?)`,
-    [userEmail.trim()]
-  )
-  const todayMoscow = formatMoscowDateString(new Date())
-  return rows.some((r) => formatMoscowDateString(new Date(r.created_at)) === todayMoscow)
+/**
+ * Один заказ на московскую дату действующего графика. Не снимаем резерв по
+ * таймауту, отказу или смене суток. Нужна явная сверка до следующей попытки.
+ */
+export async function claimRecurringSubscriptionOrder(params: {
+  userId: string
+  userEmail: string
+  planId: string
+  period: "month" | "year"
+  periodsCount: number
+  totalAmount: string
+  dueAt: string
+  rebillId: string
+}): Promise<string | null> {
+  const day = formatMoscowDateString(new Date(params.dueAt))
+  return withTransaction(async (client) => {
+    const [active] = await clientQuery<{ telegram: string | null }>(
+      client,
+      `SELECT telegram FROM cabinet_users
+       WHERE id = ? AND LOWER(email) = LOWER(?) AND autopay_enabled AND NOT is_disabled
+         AND tbank_rebill_id = ? AND TRIM(tbank_rebill_id) <> ''
+         AND autopay_plan_id = ? AND autopay_period = ? AND autopay_periods_count = ?
+         AND (autopay_next_charge_at AT TIME ZONE 'Europe/Moscow')::date = ?::date
+         AND ?::date <= (NOW() AT TIME ZONE 'Europe/Moscow')::date
+       FOR UPDATE`,
+      [
+        params.userId, params.userEmail, params.rebillId, params.planId, params.period,
+        params.periodsCount, day, day,
+      ]
+    )
+    if (!active) return null
+
+    // Старые pending, включая вчерашние, и попытки с даты списания
+    // не считаем безопасным основанием для повторного запроса в банк.
+    const [previous] = await clientQuery<{ id: string }>(
+      client,
+      `SELECT id FROM orders WHERE order_type = 'subscription' AND is_recurring_renewal
+         AND (user_id = ? OR LOWER(user_email) = LOWER(?))
+         AND (status = 'pending' OR renewal_due_day = ?::date OR
+              (renewal_due_day IS NULL AND (created_at AT TIME ZONE 'Europe/Moscow')::date >= ?::date))
+       LIMIT 1`,
+      [params.userId, params.userEmail, day, day]
+    )
+    if (previous) return null
+    const [row] = await clientQuery<{ id: string }>(
+      client,
+      `INSERT INTO orders (
+         id, order_type, status, created_at, user_email, telegram, plan_id, period,
+         periods_count, total_amount, user_id, is_recurring_renewal, renewal_due_day
+       ) VALUES (?, 'subscription', 'pending', NOW(), ?, ?, ?, ?, ?, ?, ?, TRUE, ?::date)
+       ON CONFLICT (user_id, renewal_due_day) WHERE renewal_due_day IS NOT NULL DO NOTHING
+       RETURNING id`,
+      [
+        crypto.randomUUID(), params.userEmail, active.telegram, params.planId, params.period,
+        params.periodsCount, params.totalAmount, params.userId, day,
+      ]
+    )
+    return row?.id ?? null
+  })
 }
 
 /** `prices` - актуальные цены из админки; без них - дефолты из кода. */

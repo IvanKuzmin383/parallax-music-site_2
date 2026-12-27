@@ -4,12 +4,11 @@ import { useState } from "react"
 import Link from "next/link"
 import { Input } from "@/components/ui/input"
 import {
-  calculateFixPackTotalRub,
   cheaperFixPack,
   FIX_PACK_TRACKS_MIN,
-  getFixPackUnitPriceRub,
-  isValidFixPackTracksCount,
+  getTrackPurchaseQuote,
   MAX_FIX_PACK_ORDER,
+  type TrackPurchaseQuote,
 } from "@/lib/fix-pack-pricing"
 import { PLAN_IDS, PLAN_PRICES, planIdToSubscriptionName } from "@/lib/plan-pricing"
 import {
@@ -24,7 +23,7 @@ import { getTrackLimit } from "@/lib/subscription-plans"
 
 const fieldClass = "mt-2 h-11 border-white/20 bg-white/[0.06] dark:bg-white/[0.06] focus-visible:border-[var(--home-accent)] focus-visible:ring-primary/25"
 
-function getReleaseOptions(tracks: number) {
+function getReleaseOptions({ tracksCount: tracks, unitPrice, total }: TrackPurchaseQuote) {
   const plan = PLAN_IDS.find((id) => {
     const limit = getTrackLimit(planIdToSubscriptionName(id))
     return limit === null || tracks <= limit
@@ -35,8 +34,8 @@ function getReleaseOptions(tracks: number) {
     {
       name: "Fix",
       monthly: false,
-      terms: `${tracks} × ${rub(getFixPackUnitPriceRub(tracks))}`,
-      price: calculateFixPackTotalRub(tracks),
+      terms: `${tracks} × ${rub(unitPrice)}`,
+      price: total,
     },
     {
       name,
@@ -53,9 +52,8 @@ function rub(value: number) {
 
 export function ReleaseCost() {
   const [count, setCount] = useState("1")
-  const tracks = /^\d+$/.test(count) ? Number(count) : NaN
-  const betterPack = cheaperFixPack(tracks)
-  const validCount = isValidFixPackTracksCount(tracks)
+  const quote = getTrackPurchaseQuote(count)
+  const betterPack = quote && cheaperFixPack(quote.tracksCount)
   const [date, setDate] = useState("")
   const selected = parseLocalDateFromYyyyMmDd(date)
   const tier = date ? selected && getReleaseDateTier(selected) : "standard"
@@ -68,13 +66,14 @@ export function ReleaseCost() {
       <Input
         id="release-tracks"
         type="number"
+        inputMode="numeric"
         min={FIX_PACK_TRACKS_MIN}
         max={MAX_FIX_PACK_ORDER}
         step={1}
         className={fieldClass}
         value={count}
         onChange={(event) => setCount(event.target.value)}
-        aria-invalid={!validCount}
+        aria-invalid={!quote}
         aria-describedby="release-quote"
       />
       <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
@@ -97,7 +96,7 @@ export function ReleaseCost() {
         aria-describedby="release-quote"
       />
       <div id="release-quote" aria-live="polite" aria-atomic="true" className="mt-4 space-y-4">
-        {!validCount && (
+        {!quote && (
           <p className="text-sm text-destructive">Введите целое число треков от {FIX_PACK_TRACKS_MIN} до {MAX_FIX_PACK_ORDER}.</p>
         )}
         {!tier && (
@@ -105,14 +104,14 @@ export function ReleaseCost() {
             Выберите будний день начиная с {getEarliestAvailableReleaseDate().toLocaleDateString("ru-RU")}.
           </p>
         )}
-        {validCount && tier && fee !== null && (
+        {quote && tier && fee !== null && (
           <>
             <p className="text-sm text-muted-foreground">
               {date ? RELEASE_DATE_TIER_LABEL[tier] : `При загрузке за ${RELEASE_DATE_STANDARD_FROM_CALENDAR_DAYS} календарных дней или раньше`}
               {fee ? ` · разовая доплата ${rub(fee)} за весь релиз включена в расчёт` : " · без доплаты за срок"}
             </p>
             <dl className="divide-y divide-border/60 border-y border-border/60">
-              {getReleaseOptions(tracks).map(({ name, terms, monthly, price }) => (
+              {getReleaseOptions(quote).map(({ name, terms, monthly, price }) => (
                 <div key={name} className="flex items-center justify-between gap-3 py-4">
                   <dt>
                     <span className="font-semibold">{name}{monthly && fee > 0 && " · первый месяц"}</span>

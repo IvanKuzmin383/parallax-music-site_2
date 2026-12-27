@@ -1,17 +1,17 @@
 import { getTbankConfig, initTbankPayment, rublesToKopecks, type TbankInitPaymentResult } from "@/lib/tbank-acquiring"
 import { buildTbankTestReceipt, shouldSendTbankReceipt } from "@/lib/tbank-receipt"
 import { updateOrderStatus } from "@/lib/orders"
+import { recordPaymentSignal } from "@/lib/monitoring/payment-signal"
+import { tbankSiteOrigin } from "./tbank-urls"
+
+export { getTbankNotificationUrl, getTbankSiteUrl } from "./tbank-urls"
 
 export function getSiteBaseUrl(): string {
   return (process.env.NEXT_PUBLIC_SITE_URL || "https://parallaxmusic.ru").replace(/\/$/, "")
 }
 
-export function getTbankNotificationUrl(): string {
-  return process.env.TBANK_NOTIFICATION_URL?.trim() || `${getSiteBaseUrl()}/api/payments/tbank/webhook`
-}
-
 export function assertTbankConfigured(): { ok: true } | { ok: false; error: string } {
-  if (!getTbankConfig()) {
+  if (!getTbankConfig() || !tbankSiteOrigin()) {
     return { ok: false, error: "Оплата временно недоступна" }
   }
   return { ok: true }
@@ -45,18 +45,7 @@ export async function createCabinetTbankPayment(
     return { ok: false, error: "Некорректная сумма заказа" }
   }
 
-  const tbank = getTbankConfig()
   const wantReceipt = shouldSendTbankReceipt()
-  console.info(`[${params.logPrefix}] T-Bank Init prepare`, {
-    terminalKey: tbank?.terminalKey,
-    passwordLength: tbank?.password.length ?? 0,
-    passwordHasDollar: Boolean(tbank?.password.includes("$")),
-    amountKopecks,
-    orderId: params.orderId,
-    notificationUrl: getTbankNotificationUrl(),
-    successUrl: params.successUrl,
-    wantReceipt,
-  })
 
   const receipt =
     wantReceipt ?
@@ -73,7 +62,6 @@ export async function createCabinetTbankPayment(
     description: params.description.slice(0, 140),
     successUrl: params.successUrl,
     failUrl: params.failUrl,
-    notificationUrl: getTbankNotificationUrl(),
     data: {
       orderId: params.orderId,
       orderType: params.orderType,
@@ -92,6 +80,7 @@ export async function createCabinetTbankPayment(
   }
 
   if (!pay.ok) {
+    await recordPaymentSignal(params.orderId, "failed")
     console.error(`[${params.logPrefix}] T-Bank Init error:`, pay.body)
     return {
       ok: false,

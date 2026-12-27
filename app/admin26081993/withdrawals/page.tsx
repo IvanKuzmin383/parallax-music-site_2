@@ -263,7 +263,7 @@ export default function AdminWithdrawalsPage() {
                       <Select
                         value={request.status}
                         onValueChange={(value) => handleStatusChange(request.id, value as "pending" | "rejected" | "completed")}
-                        disabled={updatingStatus === request.id}
+                        disabled={request.status !== "pending" || updatingStatus === request.id}
                       >
                         <SelectTrigger>
                           <SelectValue />

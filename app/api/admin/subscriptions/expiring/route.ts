@@ -167,7 +167,7 @@ export async function GET(request: NextRequest) {
       logContext: "subscriptions/expiring",
     })
 
-    if (!delivered.ok) {
+    if (!delivered.ok && !delivered.queued) {
       return NextResponse.json(
         {
           ok: false,
@@ -184,6 +184,7 @@ export async function GET(request: NextRequest) {
         ok: true,
         expired: expired.length,
         expiringSoon: expiringSoon.length,
+        queued: delivered.queued,
         notifiedVia: {
           telegram: delivered.telegram,
           email: delivered.email,

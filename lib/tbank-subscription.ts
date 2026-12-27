@@ -3,14 +3,16 @@ import type { PlanId } from "@/lib/plan-pricing"
 import { planIdToSubscriptionName } from "@/lib/plan-pricing"
 import {
   chargeTbankRecurrentPayment,
-  getTbankConfig,
   initTbankPayment,
   initTbankRecurrentChildPayment,
   rublesToKopecks,
 } from "@/lib/tbank-acquiring"
 import { buildTbankTestReceipt, shouldSendTbankReceipt } from "@/lib/tbank-receipt"
-import { getTbankNotificationUrl, getSiteBaseUrl } from "@/lib/tbank-cabinet-payment"
+import { assertTbankConfigured } from "./tbank-cabinet-payment"
+import { subscriptionReturnUrls } from "./tbank-urls"
 import { updateOrderStatus } from "@/lib/orders"
+import { execute } from "@/lib/database"
+import { recordPaymentSignal } from "@/lib/monitoring/payment-signal"
 
 /** Стабильный CustomerKey для привязки карты (рекурренты Т‑Банк). */
 export function tbankCustomerKeyFromEmail(email: string): string {
@@ -35,37 +37,7 @@ export function buildSubscriptionTbankReceipt(params: {
   })
 }
 
-/**
- * URL возврата после оплаты.
- * @param returnPathOverride - относительный путь (например /cabinet/subscription) или полный URL
- */
-export function subscriptionReturnUrls(
-  planId: string,
-  orderId: string,
-  returnPathOverride?: string | null
-): { successUrl: string; failUrl: string } {
-  const siteBase = getSiteBaseUrl()
-  const q = `payment=return&orderId=${encodeURIComponent(orderId)}`
-  const fq = `payment=fail&orderId=${encodeURIComponent(orderId)}`
-  const override = returnPathOverride?.trim()
-  let returnPath: string
-  if (override) {
-    returnPath = override.startsWith("http")
-      ? override
-      : `${siteBase}${override.startsWith("/") ? override : `/${override}`}`
-  } else {
-    returnPath =
-      process.env.TBANK_SUBSCRIPTION_RETURN_URL?.trim() ||
-      process.env.YOOKASSA_RETURN_URL?.trim() ||
-      `${siteBase}/pay/${planId}`
-  }
-  const base = returnPath.replace(/\/$/, "")
-  const sep = base.includes("?") ? "&" : "?"
-  return {
-    successUrl: `${base}${sep}${q}`,
-    failUrl: `${base}${sep}${fq}`,
-  }
-}
+export { subscriptionReturnUrls } from "./tbank-urls"
 
 export type CreateTbankSubscriptionPaymentParams = {
   orderId: string
@@ -88,7 +60,7 @@ export async function createTbankSubscriptionPayment(
   | { ok: true; confirmationUrl: string; paymentId: string }
   | { ok: false; error: string; details?: unknown }
 > {
-  if (!getTbankConfig()) {
+  if (!assertTbankConfigured().ok) {
     return { ok: false, error: "Оплата временно недоступна" }
   }
 
@@ -103,7 +75,7 @@ export async function createTbankSubscriptionPayment(
     params.orderId,
     params.returnPath
   )
-  const saveRecurrent = params.enableRecurrent !== false
+  const saveRecurrent = params.enableRecurrent === true
 
   const receipt =
     shouldSendTbankReceipt() ?
@@ -122,7 +94,6 @@ export async function createTbankSubscriptionPayment(
     description: params.description.slice(0, 140),
     successUrl,
     failUrl,
-    notificationUrl: getTbankNotificationUrl(),
     receipt,
     recurrent: saveRecurrent,
     customerKey,
@@ -140,6 +111,7 @@ export async function createTbankSubscriptionPayment(
   })
 
   if (!pay.ok) {
+    await recordPaymentSignal(params.orderId, "failed")
     console.error(`[${params.logPrefix ?? "tbank-subscription"}] Init error:`, pay.body)
     return {
       ok: false,
@@ -164,7 +136,7 @@ export async function createTbankSubscriptionRenewal(params: {
   rebillId: string
   telegram?: string
 }): Promise<{ ok: true; paymentId: string } | { ok: false; error: string; details?: unknown }> {
-  if (!getTbankConfig()) {
+  if (!assertTbankConfigured().ok) {
     return { ok: false, error: "T-Bank not configured" }
   }
 
@@ -192,7 +164,6 @@ export async function createTbankSubscriptionRenewal(params: {
     orderId: params.orderId,
     description: params.description.slice(0, 140),
     customerKey,
-    notificationUrl: getTbankNotificationUrl(),
     successUrl,
     failUrl,
     receipt,
@@ -209,6 +180,7 @@ export async function createTbankSubscriptionRenewal(params: {
   })
 
   if (!childInit.ok) {
+    await recordPaymentSignal(params.orderId, "failed")
     return {
       ok: false,
       error: childInit.message || "Init failed",
@@ -216,20 +188,36 @@ export async function createTbankSubscriptionRenewal(params: {
     }
   }
 
+  // Сохранить PaymentId до Charge. Любой повтор, отключение автоплатежа
+  // либо смена привязки между резервом и Init останавливают списание.
+  const claimed = await execute(
+    `UPDATE orders o SET payment_id = ?
+     FROM cabinet_users u
+     WHERE o.id = ? AND o.status = 'pending' AND o.payment_id IS NULL
+       AND o.order_type = 'subscription' AND o.is_recurring_renewal
+       AND o.subscription_fulfillment_started_at IS NULL
+       AND o.total_amount = ? AND o.user_id = u.id AND u.autopay_enabled AND NOT u.is_disabled
+       AND u.tbank_rebill_id = ? AND TRIM(u.tbank_rebill_id) <> ''
+       AND u.autopay_plan_id = o.plan_id AND u.autopay_period = o.period
+       AND u.autopay_periods_count = o.periods_count
+       AND (u.autopay_next_charge_at AT TIME ZONE 'Europe/Moscow')::date = o.renewal_due_day`,
+    [childInit.paymentId, params.orderId, params.totalAmount, params.rebillId]
+  )
+  if (!claimed) return { ok: false, error: "Заказ изменился или уже обрабатывается" }
+
   const charge = await chargeTbankRecurrentPayment({
     paymentId: childInit.paymentId,
     rebillId: params.rebillId,
   })
 
   if (!charge.ok) {
+    await recordPaymentSignal(params.orderId, "failed")
     return {
       ok: false,
       error: charge.message || "Charge failed",
       details: charge.body,
     }
   }
-
-  await updateOrderStatus(params.orderId, "pending", { paymentId: childInit.paymentId })
 
   return { ok: true, paymentId: childInit.paymentId }
 }

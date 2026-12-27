@@ -17,7 +17,7 @@ import {
   upsertPendingSubscriptionAutopay,
 } from "@/lib/pending-subscription-autopay"
 import { escapeHtml } from "@/lib/telegram"
-import { compareTimestampsDesc } from "@/lib/database"
+import { compareTimestampsDesc, execute, queryOne } from "@/lib/database"
 import { getTracksByUserId } from "@/lib/tracks"
 
 export type FulfillSubscriptionOrderParams = {
@@ -43,6 +43,17 @@ export async function fulfillSubscriptionOrder(params: FulfillSubscriptionOrderP
   const periodMeta = order.period as "month" | "year"
   const periodsCountMeta = order.periodsCount ?? 1
 
+  // Одно уведомление получает право выдачи. Если процесс остановится,
+  // начатое исполнение без paid нужно сверить вручную до повтора.
+  const claim = await queryOne<{ autopay_requested: boolean }>(
+    `UPDATE orders SET subscription_fulfillment_started_at = NOW()
+     WHERE id = ? AND order_type = 'subscription' AND status <> 'paid'
+       AND subscription_fulfillment_started_at IS NULL
+     RETURNING autopay_requested`,
+    [orderId]
+  )
+  if (!claim) return
+
   if (!email || !planIdMeta || !isPlanId(planIdMeta) || !periodMeta || periodsCountMeta < 1) {
     console.error("[fulfill-subscription-order] Invalid order subscription fields", {
       orderId,
@@ -63,9 +74,12 @@ export async function fulfillSubscriptionOrder(params: FulfillSubscriptionOrderP
   const forceNewSlot = order.serviceDetails?.subscriptionPurchaseIntent === "extra_slot"
 
   const savedRebillId = params.tbankRebillId?.trim() || null
-  const hasAutopayBinding = Boolean(savedRebillId)
+  const hasAutopayBinding = Boolean(savedRebillId) && claim.autopay_requested && !isRenewal && !forceNewSlot
 
   const user = await getCabinetUserByEmail(email)
+  if (isRenewal && (!user || (order.userId && order.userId !== user.id))) {
+    throw new Error(`Уточните владельца заказа автопродления ${orderId}`)
+  }
   let newExpiresAt: string | null = null
   let currentExpires: Date | null = null
   const now = new Date()
@@ -130,6 +144,34 @@ export async function fulfillSubscriptionOrder(params: FulfillSubscriptionOrderP
         preferredArtistNames: [user.artistName, latestTrackArtist],
       })
     }
+    if (isRenewal) {
+      // Не заменять карту и не включать отключённое продление по позднему webhook.
+      // Продвинуть только график, которому принадлежит оплаченный период.
+      await execute(
+        `UPDATE cabinet_users u
+         SET autopay_next_charge_at = ?, autopay_last_reminder_sent_at = NULL
+         FROM orders o
+         WHERE o.id = ? AND u.id = ? AND u.autopay_enabled AND NOT u.is_disabled
+           AND u.autopay_plan_id = o.plan_id AND u.autopay_period = o.period
+           AND u.autopay_periods_count = o.periods_count
+           AND ((u.autopay_next_charge_at AT TIME ZONE 'Europe/Moscow')::date = o.renewal_due_day OR
+             (o.renewal_due_day IS NULL AND
+              (u.autopay_next_charge_at AT TIME ZONE 'Europe/Moscow')::date <=
+              (o.created_at AT TIME ZONE 'Europe/Moscow')::date))`,
+        [newExpiresAt, orderId, user.id]
+      )
+    } else if (hasAutopayBinding) {
+      await setCabinetUserAutopay(user.id, {
+        tbankRebillId: savedRebillId,
+        yookassaPaymentMethodId: null,
+        autopayEnabled: true,
+        autopayPlanId: planId,
+        autopayPeriod: periodMeta,
+        autopayPeriodsCount: periodsCount,
+        autopayNextChargeAt: newExpiresAt,
+        autopayLastReminderSentAt: null,
+      })
+    }
     await updateOrderStatus(orderId, "paid", { paidAt, paymentId, userId: user.id })
     const { tryNotifyPaymentSuccess } = await import("@/lib/cabinet-notifications")
     await tryNotifyPaymentSuccess({
@@ -153,22 +195,7 @@ export async function fulfillSubscriptionOrder(params: FulfillSubscriptionOrderP
         e,
       })
     }
-
-    if (hasAutopayBinding && newExpiresAt) {
-      await setCabinetUserAutopay(user.id, {
-        tbankRebillId: savedRebillId,
-        yookassaPaymentMethodId: null,
-        autopayEnabled: true,
-        autopayPlanId: planId,
-        autopayPeriod: periodMeta,
-        autopayPeriodsCount: periodsCount,
-        autopayNextChargeAt: newExpiresAt,
-        autopayLastReminderSentAt: null,
-      })
-    }
   } else {
-    await updateOrderStatus(orderId, "paid", { paidAt, paymentId })
-
     if (hasAutopayBinding) {
       await upsertPendingSubscriptionAutopay({
         email,
@@ -178,6 +205,7 @@ export async function fulfillSubscriptionOrder(params: FulfillSubscriptionOrderP
         periodsCount,
       })
     }
+    await updateOrderStatus(orderId, "paid", { paidAt, paymentId })
 
     if (!isRenewal && isEmailConfigured()) {
       try {
@@ -210,7 +238,7 @@ export async function fulfillSubscriptionOrder(params: FulfillSubscriptionOrderP
         user
           ? "<b>Автосписание:</b> подключено (Т‑Банк)"
           : "<b>Автосписание:</b> включается при регистрации в кабинете с этим email - привязка сохранена"
-      : "<b>Автосписание:</b> не подключено (карта не привязана для рекуррентов)"
+      : "<b>Автосписание:</b> новая привязка не создавалась"
 
     const messageLines = [
       `<b>${title}</b> (${provider})`,
@@ -232,7 +260,7 @@ export async function fulfillSubscriptionOrder(params: FulfillSubscriptionOrderP
     ]
 
     if (isStaffNotificationConfigured()) {
-      notifyStaffInBackground({
+      await notifyStaffInBackground({
         telegramMessage: messageLines.join("\n"),
         emailSubject: `[Parallax] Оплата подписки ${subscriptionName}: ${email}`,
         logContext: `payments/${provider}/webhook subscription`,

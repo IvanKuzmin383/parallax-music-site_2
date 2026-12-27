@@ -42,6 +42,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Неверный JSON" }, { status: 400 })
   }
 
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({ error: "Неверные данные заказа" }, { status: 400 })
+  }
   const raw = body as Record<string, unknown>
   if (raw.consentOfferLicense !== true) {
     return NextResponse.json(
@@ -62,7 +65,7 @@ export async function POST(request: NextRequest) {
     tracksCount > MAX_TRACKS_TOPUP
   ) {
     return NextResponse.json(
-      { error: `Количество треков должно быть от 1 до ${MAX_TRACKS_TOPUP}` },
+      { error: `Введите целое число треков от 1 до ${MAX_TRACKS_TOPUP}` },
       { status: 400 }
     )
   }

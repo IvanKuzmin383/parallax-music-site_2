@@ -1,8 +1,6 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
-import { format } from "date-fns"
-import { ru } from "date-fns/locale"
 import { Check, Loader2, X } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -39,33 +37,22 @@ export function CabinetSubscriptionAutopayPanel({
 }: Props) {
   const { openCheckout } = useCabinetSubscription()
   const [info, setInfo] = useState<AutopayInfo | null>(null)
+  const [unavailable, setUnavailable] = useState(false)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const renewPlanId = subscriptionNameToPlanId(subscriptionName)
 
   const refresh = useCallback(async () => {
+    setUnavailable(false)
+    setInfo(null)
     try {
-      const res = await fetch("/api/cabinet/subscription/autopay", { credentials: "include" })
-      if (!res.ok) {
-        setInfo({
-          autopayEnabled: false,
-          autopayNextChargeAt: null,
-          nextAmountRub: null,
-          disableDeadlineYmd: null,
-          manualDisableEmail: "parallaxmusiclabel@gmail.com",
-        })
-        return
-      }
+      const res = await fetch("/api/cabinet/subscription/autopay", { credentials: "include", cache: "no-store" })
+      if (!res.ok) throw new Error("autopay")
       const data = (await res.json()) as AutopayInfo
+      if (typeof data?.autopayEnabled !== "boolean") throw new Error("autopay")
       setInfo(data)
     } catch {
-      setInfo({
-        autopayEnabled: false,
-        autopayNextChargeAt: null,
-        nextAmountRub: null,
-        disableDeadlineYmd: null,
-        manualDisableEmail: "parallaxmusiclabel@gmail.com",
-      })
+      setUnavailable(true)
     }
   }, [])
 
@@ -74,6 +61,24 @@ export function CabinetSubscriptionAutopayPanel({
   }, [refresh])
 
   if (!subscriptionName || subscriptionName === "Fix") return null
+
+  if (unavailable) {
+    return (
+      <Card className={cn("gap-0 border-0 bg-muted/20 py-0 shadow-none", className)}>
+        <CardContent className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+          <div className="min-w-0 text-sm" role="status">
+            Не удалось проверить автопродление.
+            <p className="break-all text-xs text-muted-foreground">
+              Поддержка <a href="mailto:parallaxmusiclabel@gmail.com" className="underline">parallaxmusiclabel@gmail.com</a>
+            </p>
+          </div>
+          <Button type="button" size="sm" variant="outline" onClick={() => void refresh()}>
+            Проверить снова
+          </Button>
+        </CardContent>
+      </Card>
+    )
+  }
 
   const row = (
     <Card className={cn("gap-0 border-0 bg-muted/20 py-0 shadow-none", className)}>
@@ -131,12 +136,16 @@ export function CabinetSubscriptionAutopayPanel({
             <DialogTitle>Автопродление подписки</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 text-sm">
-            {info?.autopayEnabled ? (
+            {info == null ? (
+              <p role="status">Проверяем автопродление...</p>
+            ) : info.autopayEnabled ? (
               <>
                 {info.autopayNextChargeAt ? (
                   <p>
                     <span className="text-muted-foreground">Плановое списание: </span>
-                    {format(new Date(info.autopayNextChargeAt), "d MMMM yyyy", { locale: ru })}{" "}
+                    {new Date(info.autopayNextChargeAt).toLocaleDateString("ru-RU", {
+                      timeZone: "Europe/Moscow", day: "numeric", month: "long", year: "numeric",
+                    })}{" "}
                     (московское время)
                   </p>
                 ) : null}

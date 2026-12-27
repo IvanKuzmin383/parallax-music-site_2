@@ -1,13 +1,9 @@
-import {
-  getCabinetUserByEmail,
-  updateCabinetUserSubscription,
-} from "@/lib/cabinet-users"
-import { addFixPackCredits } from "@/lib/fix-pack-credits"
+import type { PoolClient } from "pg"
+import { clientExecute, clientQuery, withTransaction } from "@/lib/database"
+import { isValidFixPackTracksCount } from "@/lib/fix-pack-pricing"
 import { isEmailConfigured, sendFixPackRegistrationEmail } from "@/lib/email"
 import { isStaffNotificationConfigured, notifyStaffInBackground } from "@/lib/form-notifications"
 import type { OrderFixPack } from "@/lib/orders"
-import { updateOrderStatus } from "@/lib/orders"
-import { addPendingFixCredits } from "@/lib/pending-fix-credits"
 import { escapeHtml } from "@/lib/telegram"
 
 export type FulfillFixPackOrderParams = {
@@ -18,6 +14,18 @@ export type FulfillFixPackOrderParams = {
   provider?: "tbank" | "yookassa" | "wallet"
 }
 
+async function grantFixCredits(client: PoolClient, userId: string, count: number) {
+  const updated = await clientExecute(client,
+    `UPDATE cabinet_users SET subscription_name = 'Fix',
+       subscription_expires_at = CASE WHEN subscription_name = 'Fix' THEN subscription_expires_at END,
+       subscription_track_limit = COALESCE(subscription_track_limit, 0),
+       purchased_tracks_balance = COALESCE(purchased_tracks_balance, 0) + ?
+     WHERE id = ? AND NOT is_disabled AND COALESCE(subscription_name, '') IN ('', 'Fix')`,
+    [count, userId]
+  )
+  if (!updated) throw new Error("Не удалось начислить треки Fix")
+}
+
 export async function fulfillFixPackOrder(params: FulfillFixPackOrderParams): Promise<void> {
   const { order, paymentId, paidAt } = params
   const orderId = order.id
@@ -26,31 +34,50 @@ export async function fulfillFixPackOrder(params: FulfillFixPackOrderParams): Pr
   const tracksCount = order.tracksCount
 
   const email = order.userEmail?.trim().toLowerCase()
-  if (!email || !Number.isInteger(tracksCount) || tracksCount < 1) {
-    console.error("[fulfill-fix-pack-order] Invalid order fields", { orderId, email, tracksCount })
-    await updateOrderStatus(orderId, "paid", { paidAt, paymentId })
+  const result = await withTransaction(async (client) => {
+    const [current] = await clientQuery<{
+      status: string; user_id: string | null; user_email: string | null; tracks_count: number; total_amount: string
+    }>(client, `SELECT status, user_id, user_email, tracks_count, total_amount
+      FROM orders WHERE id = ? AND order_type = 'fix_pack' FOR UPDATE`, [orderId])
+    if (!current) throw new Error("Заказ Fix не найден")
+    if (current.status === "paid") return null
+    const [user] = await clientQuery<{ id: string; subscription_name: string | null; is_disabled: boolean }>(
+      client, "SELECT id, subscription_name, is_disabled FROM cabinet_users WHERE LOWER(email) = ? FOR UPDATE",
+      [email]
+    )
+    const review = !email || !isValidFixPackTracksCount(tracksCount) ||
+      current.user_email?.trim().toLowerCase() !== email || current.tracks_count !== tracksCount ||
+      !(Number(amount) > 0) || Number(amount) !== Number(current.total_amount) ||
+      (current.user_id && current.user_id !== user?.id) || user?.is_disabled ||
+      (user?.subscription_name && user.subscription_name !== "Fix")
+    const state = review ? "review" : user ? "granted" : "pending_registration"
+    if (review) {
+      await clientExecute(client,
+        "UPDATE wallet_order_fulfillments SET state = 'review', updated_at = NOW() WHERE order_id = ?",
+        [orderId])
+    } else if (user) {
+      await grantFixCredits(client, user.id, tracksCount)
+    } else {
+      await clientExecute(client,
+        `INSERT INTO pending_fix_credits (email, tracks_count, order_id, created_at)
+         SELECT ?::text, ?::integer, ?::text, NOW()
+         WHERE NOT EXISTS (SELECT 1 FROM pending_fix_credits WHERE order_id = ?)`,
+        [email, tracksCount, orderId, orderId])
+    }
+    await clientExecute(client,
+      `UPDATE orders SET status = 'paid', paid_at = ?, payment_id = ?,
+       user_id = COALESCE(user_id, ?), fix_fulfillment_state = ? WHERE id = ?`,
+      [paidAt, paymentId, review ? null : user?.id ?? null, state, orderId])
+    return { user, state }
+  })
+  if (!result) return
+  if (result.state === "review") {
+    console.error("[fulfill-fix-pack-order] payment requires review", { orderId })
     return
   }
 
-  const user = await getCabinetUserByEmail(email)
-
+  const { user } = result
   if (user) {
-    if (user.subscriptionName && user.subscriptionName !== "Fix") {
-      console.error("[fulfill-fix-pack-order] User has non-Fix subscription", {
-        orderId,
-        email,
-        subscriptionName: user.subscriptionName,
-      })
-      await updateOrderStatus(orderId, "paid", { paidAt, paymentId, userId: user.id })
-      return
-    }
-
-    if (user.subscriptionName !== "Fix") {
-      await updateCabinetUserSubscription(user.id, "Fix", null, user.subscriptionTrackLimit ?? 0)
-    }
-
-    await addFixPackCredits(user.id, tracksCount)
-    await updateOrderStatus(orderId, "paid", { paidAt, paymentId, userId: user.id })
     const { tryNotifyPaymentSuccess } = await import("@/lib/cabinet-notifications")
     await tryNotifyPaymentSuccess({
       userKey: user.id,
@@ -59,9 +86,6 @@ export async function fulfillFixPackOrder(params: FulfillFixPackOrderParams): Pr
       amountRub: amount,
     })
   } else {
-    await addPendingFixCredits({ email, tracksCount, orderId })
-    await updateOrderStatus(orderId, "paid", { paidAt, paymentId })
-
     if (isEmailConfigured()) {
       try {
         const baseUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://parallaxmusic.ru").replace(/\/$/, "")
@@ -86,7 +110,7 @@ export async function fulfillFixPackOrder(params: FulfillFixPackOrderParams): Pr
       : "Оплата пакета Fix (пользователь ещё не зарегистрирован)"
 
     if (isStaffNotificationConfigured()) {
-      notifyStaffInBackground({
+      await notifyStaffInBackground({
         telegramMessage: [
           `<b>${title}</b> (${provider})`,
           "",
@@ -113,23 +137,34 @@ export async function applyFixPackCreditsOnRegister(
   email: string,
   paidFixPackOrders: OrderFixPack[]
 ): Promise<void> {
-  const { deletePendingFixCreditsByEmail, sumPendingFixCredits } = await import(
-    "@/lib/pending-fix-credits"
-  )
-
-  const totalFromOrders = paidFixPackOrders.reduce(
-    (sum, order) => sum + Math.max(0, order.tracksCount ?? 0),
-    0
-  )
-  const totalFromPending = await sumPendingFixCredits(email)
-  // Берём максимум: pending может содержать корректное число, если в заказе tracks_count = 0.
-  // Не суммируем оба источника - один заказ может быть и в orders, и в pending.
-  const totalTracks = Math.max(totalFromOrders, totalFromPending)
-
-  await updateCabinetUserSubscription(userId, "Fix", null, 0)
-
-  if (totalTracks > 0) {
-    await addFixPackCredits(userId, totalTracks)
-    await deletePendingFixCreditsByEmail(email)
-  }
+  await withTransaction(async (client) => {
+    const eligible = paidFixPackOrders.map((o) => o.id)
+    const rows = await clientQuery<{ id: string; count: number }>(client,
+      `SELECT o.id, COALESCE(NULLIF(o.tracks_count, 0), (
+           SELECT MAX(p.tracks_count) FROM pending_fix_credits p
+           WHERE p.order_id = o.id AND LOWER(p.email) = LOWER(o.user_email)
+         )) AS count
+       FROM orders o WHERE o.status = 'paid' AND o.order_type = 'fix_pack'
+         AND LOWER(o.user_email) = LOWER(?) AND o.user_id IS NULL
+         AND o.id = ANY(?::text[])
+         AND (o.fix_fulfillment_state = 'pending_registration' OR o.fix_fulfillment_state IS NULL)
+       ORDER BY o.id FOR UPDATE`, [email.trim(), eligible])
+    if (!rows.length) return
+    const [user] = await clientQuery<{ subscription_name: string | null; is_disabled: boolean }>(
+      client, "SELECT subscription_name, is_disabled FROM cabinet_users WHERE id = ? AND LOWER(email) = LOWER(?) FOR UPDATE",
+      [userId, email.trim()])
+    const canGrant = user && !user.is_disabled && (!user.subscription_name || user.subscription_name === "Fix")
+    let total = 0
+    for (const row of rows) {
+      const grant = canGrant && isValidFixPackTracksCount(row.count)
+      if (grant) total += row.count
+      await clientExecute(client,
+        "UPDATE orders SET fix_fulfillment_state = ?, user_id = ? WHERE id = ?",
+        [grant ? "granted" : "review", userId, row.id])
+      if (grant) await clientExecute(client,
+        "DELETE FROM pending_fix_credits WHERE order_id = ? AND LOWER(email) = LOWER(?)",
+        [row.id, email.trim()])
+    }
+    if (total) await grantFixCredits(client, userId, total)
+  })
 }

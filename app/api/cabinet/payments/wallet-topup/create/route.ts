@@ -5,7 +5,7 @@ import { createOrder } from "@/lib/orders"
 import {
   assertTbankConfigured,
   createCabinetTbankPayment,
-  getSiteBaseUrl,
+  getTbankSiteUrl,
 } from "@/lib/tbank-cabinet-payment"
 import {
   parseWalletTopupAmount,
@@ -58,7 +58,7 @@ export async function POST(request: NextRequest) {
     totalAmount,
   })
 
-  const siteBase = getSiteBaseUrl()
+  const siteBase = getTbankSiteUrl()
   const returnUrl = `${siteBase}/cabinet/finance/balance?payment=return&orderId=${encodeURIComponent(order.id)}`
   const failUrl = `${siteBase}/cabinet/finance/balance?payment=fail&orderId=${encodeURIComponent(order.id)}`
 

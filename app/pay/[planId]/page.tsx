@@ -12,6 +12,8 @@ import { useI18n } from "@/lib/i18n-context"
 import { formatMonthsCountLabel, formatPayPeriodOptionLabel } from "@/lib/pay-period-labels"
 import { calculateTotalAmount, getMaxPeriods, isPlanId } from "@/lib/plan-pricing"
 import { PaymentReturnStatus } from "@/components/payments/payment-return-status"
+import { readPaymentReturn } from "@/lib/payment-return"
+import { Spinner } from "@/components/ui/spinner"
 import { Disc3, ChevronLeft } from "lucide-react"
 import { toast } from "sonner"
 
@@ -43,17 +45,16 @@ function PayPageContent() {
   const [agreeTerms, setAgreeTerms] = useState(false)
   const [agreePersonalData, setAgreePersonalData] = useState(false)
   const [agreePrivacy, setAgreePrivacy] = useState(false)
-  const [enableAutopay, setEnableAutopay] = useState(true)
+  const [enableAutopay, setEnableAutopay] = useState(false)
   const [loading, setLoading] = useState(false)
 
   useEffect(() => {
     // После оплаты с кабинета банк может вернуть на /pay/... - уводим на хаб
-    const payment = searchParams.get("payment")
-    const orderId = searchParams.get("orderId")
-    if (payment && (fromCabinet || returnPath)) {
+    const paymentReturn = readPaymentReturn(searchParams)
+    if (paymentReturn && (fromCabinet || returnPath)) {
       const q = new URLSearchParams()
-      q.set("payment", payment)
-      if (orderId) q.set("orderId", orderId)
+      q.set("payment", searchParams.get("payment") === "fail" ? "fail" : "return")
+      if (paymentReturn.orderId) q.set("orderId", paymentReturn.orderId)
       window.location.replace(`/cabinet/subscription?${q.toString()}`)
       return
     }
@@ -145,16 +146,17 @@ function PayPageContent() {
   }
 
   // Возврат из банка (гость): статус заказа подтверждаем на сервере, а не по параметру URL.
-  const returnPaymentParam = searchParams.get("payment")
-  const returnOrderId = searchParams.get("orderId")
-  if (returnPaymentParam && returnOrderId && !fromCabinet && !returnPath) {
+  const paymentReturn = readPaymentReturn(searchParams)
+  if (paymentReturn && (fromCabinet || returnPath)) {
+    return <Spinner className="mx-auto my-20 h-8 w-8" />
+  }
+  if (paymentReturn) {
     return (
       <main className="min-h-screen bg-background pt-20">
         <div className="container mx-auto px-4 py-5">
           <div className="mx-auto max-w-xl space-y-4">
             <PaymentReturnStatus
-              orderId={returnOrderId}
-              hint={returnPaymentParam === "fail" ? "fail" : "return"}
+              orderId={paymentReturn.orderId}
               guest={!emailLocked}
               continueHref="/cabinet/subscription"
               continueLabel={t.pay.backToCabinet}
@@ -397,7 +399,7 @@ function PayPageContent() {
                   <Checkbox
                     id="enable-autopay"
                     checked={enableAutopay}
-                    onCheckedChange={(checked) => setEnableAutopay(Boolean(checked))}
+                    onCheckedChange={(checked) => setEnableAutopay(checked === true)}
                     disabled={loading}
                   />
                   <label htmlFor="enable-autopay" className="text-sm font-medium leading-snug cursor-pointer">

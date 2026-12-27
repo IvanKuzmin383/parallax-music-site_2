@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getOrderById, updateOrderStatus, type OrderFixPack, type OrderSubscription } from "@/lib/orders"
 import { getTbankConfig, verifyTbankNotification } from "@/lib/tbank-acquiring"
+import { recordPaymentSignal } from "@/lib/monitoring/payment-signal"
 import { fulfillFixPackOrder } from "@/lib/fulfill-fix-pack-order"
 import { fulfillPaidOrder } from "@/lib/fulfill-paid-order"
 import { fulfillSubscriptionOrder } from "@/lib/fulfill-subscription-order"
@@ -98,6 +99,7 @@ export async function POST(request: NextRequest) {
   const failedStatuses = new Set(["REJECTED", "CANCELED", "REVERSED", "DEADLINE_EXPIRED"])
   if (failedStatuses.has(status) && orderIdRaw) {
     const order = await getOrderById(orderIdRaw)
+    if (order?.status === "pending") await recordPaymentSignal(order.id, "failed")
     // Страница возврата показывает "ошибка" только по статусу заказа из БД.
     // Если банк позже пришлёт CONFIRMED (повторная попытка оплаты), заказ всё равно исполнится ниже.
     const isReturnFlowOrder =
@@ -129,6 +131,7 @@ export async function POST(request: NextRequest) {
   const amountKopecks = typeof body.Amount === "number" ? body.Amount : parseInt(String(body.Amount ?? ""), 10)
   const expectedKopecks = Math.round(parseFloat(order.totalAmount) * 100)
   if (!Number.isFinite(amountKopecks) || amountKopecks !== expectedKopecks) {
+    await recordPaymentSignal(order.id, "failed")
     console.error("[payments/tbank/webhook] Amount mismatch", {
       orderId: orderIdRaw,
       expectedKopecks,
@@ -137,6 +140,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Amount mismatch" }, { status: 400 })
   }
 
+  // Зафиксировать подтверждение до выдачи, в том числе если выдача затем прервётся.
+  await recordPaymentSignal(order.id, "confirmed")
   const paymentId = body.PaymentId != null ? String(body.PaymentId) : ""
   const paidAt = new Date().toISOString()
   const amountRub = (amountKopecks / 100).toFixed(2)

@@ -1,5 +1,6 @@
 import crypto from "crypto"
 import https from "https"
+import { getTbankNotificationUrl, tbankSiteOrigin } from "./tbank-urls"
 import type { TbankReceiptPayload } from "./tbank-receipt"
 
 const TBANK_API_BASE = (process.env.TBANK_API_URL || "https://securepay.tinkoff.ru/v2").replace(/\/$/, "")
@@ -88,7 +89,6 @@ export type TbankInitPaymentParams = {
   description: string
   successUrl: string
   failUrl: string
-  notificationUrl?: string
   data?: Record<string, string>
   recurrent?: boolean
   customerKey?: string
@@ -166,6 +166,19 @@ async function postTbank<T extends Record<string, unknown>>(
   }
 }
 
+function validReturnUrls(params: { successUrl: string; failUrl: string }): boolean {
+  const site = tbankSiteOrigin()
+  if (!site) return false
+  try {
+    return [params.successUrl, params.failUrl].every(value => {
+      const url = new URL(value)
+      return url.origin === site && !url.username && !url.password
+    })
+  } catch {
+    return false
+  }
+}
+
 function buildInitPayload(params: TbankInitPaymentParams): {
   requestBody: Record<string, unknown>
   tokenParams: Record<string, unknown>
@@ -190,10 +203,9 @@ function buildInitPayload(params: TbankInitPaymentParams): {
     FailURL: params.failUrl,
   }
 
-  if (params.notificationUrl) {
-    requestBody.NotificationURL = params.notificationUrl
-    tokenParams.NotificationURL = params.notificationUrl
-  }
+  // Все вызовы Init, включая автопродление и тесты терминала, относятся к одной БД.
+  requestBody.NotificationURL = getTbankNotificationUrl()
+  tokenParams.NotificationURL = requestBody.NotificationURL
 
   if (params.data && Object.keys(params.data).length > 0) {
     requestBody.DATA = params.data
@@ -226,7 +238,7 @@ export type TbankInitPaymentResult =
   | { ok: false; status: number; errorCode?: string; message?: string; body: unknown }
 
 export async function initTbankPayment(params: TbankInitPaymentParams): Promise<TbankInitPaymentResult> {
-  if (!getTbankConfig()) {
+  if (!getTbankConfig() || !validReturnUrls(params)) {
     return { ok: false, status: 500, message: "T-Bank not configured", body: { error: "no_config" } }
   }
 
@@ -295,13 +307,12 @@ export async function initTbankRecurrentChildPayment(params: {
   orderId: string
   description: string
   customerKey: string
-  notificationUrl?: string
-  successUrl?: string
-  failUrl?: string
+  successUrl: string
+  failUrl: string
   data?: Record<string, string>
   receipt?: TbankReceiptPayload
 }): Promise<TbankInitPaymentResult> {
-  if (!getTbankConfig()) {
+  if (!getTbankConfig() || !validReturnUrls(params)) {
     return { ok: false, status: 500, message: "T-Bank not configured", body: { error: "no_config" } }
   }
 
@@ -309,9 +320,8 @@ export async function initTbankRecurrentChildPayment(params: {
     amountKopecks: params.amountKopecks,
     orderId: params.orderId,
     description: params.description,
-    successUrl: params.successUrl ?? "https://example.com/tbank-recurrent-test-success",
-    failUrl: params.failUrl ?? "https://example.com/tbank-recurrent-test-fail",
-    notificationUrl: params.notificationUrl,
+    successUrl: params.successUrl,
+    failUrl: params.failUrl,
     data: params.data,
     customerKey: params.customerKey,
     operationInitiatorType: "R",

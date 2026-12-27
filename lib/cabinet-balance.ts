@@ -1,7 +1,10 @@
 import crypto from "crypto"
+import type { PoolClient } from "pg"
+import { pendingWithdrawalsTotal } from "./royalty-balance"
 import {
   clientExecute,
   clientQuery,
+  normalizePgTimestamptz,
   query,
   withTransaction,
 } from "@/lib/database"
@@ -53,7 +56,8 @@ type TxRow = {
   royalty_delta: number | string
   wallet_delta: number | string
   note: string | null
-  created_at: string
+  created_at: string | Date
+  reversal_of?: string | null
 }
 
 function rowToTx(row: TxRow): BalanceTransaction {
@@ -65,7 +69,7 @@ function rowToTx(row: TxRow): BalanceTransaction {
     royaltyDelta: Number(row.royalty_delta) || 0,
     walletDelta: Number(row.wallet_delta) || 0,
     note: row.note,
-    createdAt: row.created_at,
+    createdAt: normalizePgTimestamptz(row.created_at),
   }
 }
 
@@ -130,9 +134,10 @@ export async function transferRoyaltyToWallet(params: {
 
       const royalty = roundMoney(Number(row.streaming_balance) || 0)
       const wallet = roundMoney(Number(row.wallet_balance) || 0)
-      if (amount > royalty) {
+      const available = Math.max(0, roundMoney(royalty - await pendingWithdrawalsTotal(client, user.id)))
+      if (amount > available) {
         const err = new Error("INSUFFICIENT_ROYALTY")
-        ;(err as Error & { royalty: number }).royalty = royalty
+        ;(err as Error & { royalty: number }).royalty = available
         throw err
       }
 
@@ -231,254 +236,192 @@ export type CreditWalletTopupResult =
   | { ok: true; amount: number; walletBalance: number; transaction: BalanceTransaction }
   | { ok: false; error: string }
 
-/** Пополнение wallet_balance после успешной оплаты + запись в журнал. */
+export class WalletOperationError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message)
+  }
+}
+
+type WalletMovement = {
+  userId: string
+  amount: number
+  note: string
+} & (
+  | { type: "service_payment" | "refund"; key: string }
+  | { type: "topup" | "referral_bonus" | "achievement_reward"; key?: string }
+)
+
+export type WalletMovementResult = {
+  amount: number
+  walletBalance: number
+  transaction: BalanceTransaction
+  reused: boolean
+}
+
+export type DebitWalletForServiceResult =
+  | ({ ok: true } & WalletMovementResult)
+  | { ok: false; error: string; status: number }
+
+function conflict(): never {
+  throw new WalletOperationError("Операция требует сверки с историей баланса", 409)
+}
+
+// Только для строк до миграции 049. Точные прежние форматы, без поиска ID по подстроке.
+function legacyMovementNote(type: WalletMovement["type"], key: string): string {
+  const jobId = key.startsWith("ai-tracks:") ? key.slice("ai-tracks:".length) : null
+  switch (type) {
+    case "service_payment":
+      return jobId ? `AI-генерация музыки (${jobId})` : `Оплата услуги с баланса (заказ ${key})`
+    case "refund":
+      return jobId ? `Возврат AI-генерации (${jobId})` : `Возврат за услугу на баланс (заказ ${key})`
+    case "topup":
+      return `Пополнение баланса (заказ ${key})`
+    case "referral_bonus":
+      return ` (заказ ${key.replace(/^ref-order:/, "")})`
+    case "achievement_reward":
+      return ` (${key.replace(/^ach:/, "")})`
+  }
+}
+
+async function findWalletMovement(
+  client: PoolClient,
+  userId: string,
+  type: WalletMovement["type"],
+  key: string,
+  amount: number
+): Promise<TxRow | undefined> {
+  const legacy = legacyMovementNote(type, key)
+  const suffix = type === "referral_bonus" || type === "achievement_reward"
+  const rows = await clientQuery<TxRow>(
+    client,
+    `SELECT * FROM cabinet_balance_transactions WHERE user_id = ? AND type = ?
+       AND (operation_key = ? OR (operation_key IS NULL AND
+         ${suffix ? "RIGHT(note, LENGTH(?::text)) = ?" : "note = ?"}))
+     LIMIT 2`,
+    [userId, type, key, ...(suffix ? [legacy, legacy] : [legacy])]
+  )
+  if (rows.length > 1) conflict()
+  const previous = rows[0]
+  if (previous && (
+    roundMoney(Number(previous.amount)) !== amount ||
+    roundMoney(Number(previous.wallet_delta)) !== (type === "service_payment" ? -amount : amount)
+  )) conflict()
+  return previous
+}
+
+/** Владелец транзакции должен откатить её при любом исключении. */
+export async function applyWalletMovement(
+  client: PoolClient,
+  movement: WalletMovement
+): Promise<WalletMovementResult> {
+  const { userId, type, note } = movement
+  const key = movement.key?.trim()
+  const amount = roundMoney(movement.amount)
+  if (!Number.isFinite(amount) || amount <= 0) {
+    throw new WalletOperationError("Сумма должна быть больше 0", 400)
+  }
+  if (!key && (movement.key != null || type === "service_payment" || type === "refund")) {
+    throw new WalletOperationError("Не указан ключ операции", 400)
+  }
+
+  // При READ COMMITTED проверяем повторы после захвата строки владельца.
+  const [user] = await clientQuery<{ wallet_balance: number | string }>(
+    client,
+    "SELECT wallet_balance FROM cabinet_users WHERE id = ? FOR UPDATE",
+    [userId]
+  )
+  if (!user) throw new WalletOperationError("Пользователь не найден", 404)
+  const wallet = roundMoney(Number(user.wallet_balance))
+  if (!Number.isFinite(wallet)) conflict()
+
+  let reversalOf: string | null = null
+  if (key) {
+    if (type === "refund") {
+      const debit = await findWalletMovement(client, userId, "service_payment", key, amount)
+      if (!debit) conflict()
+      reversalOf = debit.id
+    }
+    const previous = await findWalletMovement(client, userId, type, key, amount)
+    if (previous) {
+      if (type === "refund" && previous.reversal_of && previous.reversal_of !== reversalOf) conflict()
+      return { amount, walletBalance: wallet, transaction: rowToTx(previous), reused: true }
+    }
+  }
+
+  if (type === "service_payment" && wallet < amount) {
+    throw new WalletOperationError("Недостаточно средств на балансе", 400)
+  }
+  const walletDelta = type === "service_payment" ? -amount : amount
+  const walletBalance = roundMoney(wallet + walletDelta)
+  const [row] = await clientQuery<TxRow>(
+    client,
+    `INSERT INTO cabinet_balance_transactions (
+       id, user_id, type, amount, royalty_delta, wallet_delta, note, created_at, operation_key, reversal_of
+     ) VALUES (?, ?, ?, ?, 0, ?, ?, NOW(), ?, ?) RETURNING *`,
+    [crypto.randomUUID(), userId, type, amount, walletDelta, note, key ?? null, reversalOf]
+  )
+  await clientExecute(client, "UPDATE cabinet_users SET wallet_balance = ? WHERE id = ?", [walletBalance, userId])
+  return { amount, walletBalance, transaction: rowToTx(row), reused: false }
+}
+
+async function postWalletMovement(movement: WalletMovement): Promise<DebitWalletForServiceResult> {
+  try {
+    const result = await withTransaction((client) => applyWalletMovement(client, movement))
+    return { ok: true, ...result }
+  } catch (error) {
+    if (error instanceof WalletOperationError) {
+      return { ok: false, error: error.message, status: error.status }
+    }
+    console.error("[cabinet-balance] wallet operation failed", error)
+    return { ok: false, error: "Не удалось подтвердить операцию по балансу", status: 500 }
+  }
+}
+
 export async function creditWalletTopup(params: {
   userId: string
   amount: number
   note?: string
-  /** Идемпотентность: не создавать вторую запись для того же заказа. */
   orderId?: string
 }): Promise<CreditWalletTopupResult> {
-  const amount = roundMoney(params.amount)
-  if (!Number.isFinite(amount) || amount <= 0) {
-    return { ok: false, error: "Сумма должна быть больше 0" }
-  }
-
-  const note =
-    params.note?.trim() ||
-    (params.orderId
+  const result = await postWalletMovement({
+    userId: params.userId,
+    amount: params.amount,
+    type: "topup",
+    key: params.orderId,
+    note: params.note?.trim() || (params.orderId
       ? `Пополнение баланса (заказ ${params.orderId})`
-      : "Пополнение баланса")
-
-  try {
-    const result = await withTransaction(async (client) => {
-      if (params.orderId) {
-        const existing = await clientQuery<{ id: string }>(
-          client,
-          `
-          SELECT id FROM cabinet_balance_transactions
-          WHERE user_id = ? AND type = 'topup' AND note LIKE ?
-          LIMIT 1
-          `,
-          [params.userId, `%${params.orderId}%`]
-        )
-        if (existing[0]) {
-          const balRows = await clientQuery<{ wallet_balance: number | string | null }>(
-            client,
-            `SELECT wallet_balance FROM cabinet_users WHERE id = ?`,
-            [params.userId]
-          )
-          return {
-            amount,
-            walletBalance: roundMoney(Number(balRows[0]?.wallet_balance) || 0),
-            transaction: null as BalanceTransaction | null,
-            alreadyCredited: true as const,
-          }
-        }
-      }
-
-      const rows = await clientQuery<{ wallet_balance: number | string | null }>(
-        client,
-        `SELECT wallet_balance FROM cabinet_users WHERE id = ? FOR UPDATE`,
-        [params.userId]
-      )
-      const row = rows[0]
-      if (!row) throw new Error("USER_NOT_FOUND")
-
-      const nextWallet = roundMoney((Number(row.wallet_balance) || 0) + amount)
-      const now = new Date().toISOString()
-      const txId = crypto.randomUUID()
-
-      await clientExecute(
-        client,
-        `UPDATE cabinet_users SET wallet_balance = ? WHERE id = ?`,
-        [nextWallet, params.userId]
-      )
-      await clientExecute(
-        client,
-        `
-        INSERT INTO cabinet_balance_transactions (
-          id, user_id, type, amount, royalty_delta, wallet_delta, note, created_at
-        ) VALUES (?, ?, 'topup', ?, 0, ?, ?, ?)
-        `,
-        [txId, params.userId, amount, amount, note, now]
-      )
-
-      return {
-        amount,
-        walletBalance: nextWallet,
-        transaction: {
-          id: txId,
-          userId: params.userId,
-          type: "topup" as const,
-          amount,
-          royaltyDelta: 0,
-          walletDelta: amount,
-          note,
-          createdAt: now,
-        },
-        alreadyCredited: false as const,
-      }
-    })
-
+      : "Пополнение баланса"),
+  })
+  if (result.ok && !result.reused) {
     try {
       const { tryEvaluateAchievements } = await import("@/lib/cabinet-achievements")
       await tryEvaluateAchievements(params.userId)
     } catch {
-      // ignore
+      // Не менять результат уже проведённого пополнения.
     }
-
-    if (result.alreadyCredited || !result.transaction) {
-      return {
-        ok: true,
-        amount: result.amount,
-        walletBalance: result.walletBalance,
-        transaction: {
-          id: "existing",
-          userId: params.userId,
-          type: "topup",
-          amount: result.amount,
-          royaltyDelta: 0,
-          walletDelta: amount,
-          note,
-          createdAt: new Date().toISOString(),
-        },
-      }
-    }
-
-    return {
-      ok: true,
-      amount: result.amount,
-      walletBalance: result.walletBalance,
-      transaction: result.transaction,
-    }
-  } catch (error) {
-    if (error instanceof Error && error.message === "USER_NOT_FOUND") {
-      return { ok: false, error: "Пользователь не найден" }
-    }
-    console.error("[cabinet-balance] creditWalletTopup failed:", error)
-    return { ok: false, error: "Не удалось пополнить баланс" }
   }
+  return result
 }
 
-/** Бонус на wallet (реферал / ачивка). type: referral_bonus | achievement_reward */
 export async function creditWalletBonus(params: {
   userId: string
   amount: number
   type: "referral_bonus" | "achievement_reward"
   note: string
-  /** Идемпотентность по note LIKE %token% */
   idempotencyToken?: string
 }): Promise<CreditWalletTopupResult> {
-  const amount = roundMoney(params.amount)
-  if (!Number.isFinite(amount) || amount <= 0) {
-    return { ok: false, error: "Сумма должна быть больше 0" }
+  const result = await postWalletMovement({
+    userId: params.userId,
+    amount: params.amount,
+    type: params.type,
+    key: params.idempotencyToken,
+    note: params.note.trim() || "Бонус",
+  })
+  // Сохранить контракт уведомлений для уже начисленного реферального бонуса.
+  if (result.ok && result.reused) {
+    return { ...result, transaction: { ...result.transaction, id: "existing" } }
   }
-  const note = params.note.trim() || "Бонус"
-  const type = params.type
-
-  try {
-    const result = await withTransaction(async (client) => {
-      if (params.idempotencyToken) {
-        const existing = await clientQuery<{ id: string }>(
-          client,
-          `
-          SELECT id FROM cabinet_balance_transactions
-          WHERE user_id = ? AND type = ? AND note LIKE ?
-          LIMIT 1
-          `,
-          [params.userId, type, `%${params.idempotencyToken}%`]
-        )
-        if (existing[0]) {
-          const balRows = await clientQuery<{ wallet_balance: number | string | null }>(
-            client,
-            `SELECT wallet_balance FROM cabinet_users WHERE id = ?`,
-            [params.userId]
-          )
-          return {
-            amount,
-            walletBalance: roundMoney(Number(balRows[0]?.wallet_balance) || 0),
-            transaction: null as BalanceTransaction | null,
-            alreadyCredited: true as const,
-          }
-        }
-      }
-
-      const rows = await clientQuery<{ wallet_balance: number | string | null }>(
-        client,
-        `SELECT wallet_balance FROM cabinet_users WHERE id = ? FOR UPDATE`,
-        [params.userId]
-      )
-      const row = rows[0]
-      if (!row) throw new Error("USER_NOT_FOUND")
-
-      const nextWallet = roundMoney((Number(row.wallet_balance) || 0) + amount)
-      const now = new Date().toISOString()
-      const txId = crypto.randomUUID()
-
-      await clientExecute(
-        client,
-        `UPDATE cabinet_users SET wallet_balance = ? WHERE id = ?`,
-        [nextWallet, params.userId]
-      )
-      await clientExecute(
-        client,
-        `
-        INSERT INTO cabinet_balance_transactions (
-          id, user_id, type, amount, royalty_delta, wallet_delta, note, created_at
-        ) VALUES (?, ?, ?, ?, 0, ?, ?, ?)
-        `,
-        [txId, params.userId, type, amount, amount, note, now]
-      )
-
-      return {
-        amount,
-        walletBalance: nextWallet,
-        transaction: {
-          id: txId,
-          userId: params.userId,
-          type,
-          amount,
-          royaltyDelta: 0,
-          walletDelta: amount,
-          note,
-          createdAt: now,
-        } satisfies BalanceTransaction,
-        alreadyCredited: false as const,
-      }
-    })
-
-    if (result.alreadyCredited || !result.transaction) {
-      return {
-        ok: true,
-        amount: result.amount,
-        walletBalance: result.walletBalance,
-        transaction: {
-          id: "existing",
-          userId: params.userId,
-          type,
-          amount: result.amount,
-          royaltyDelta: 0,
-          walletDelta: amount,
-          note,
-          createdAt: new Date().toISOString(),
-        },
-      }
-    }
-
-    return {
-      ok: true,
-      amount: result.amount,
-      walletBalance: result.walletBalance,
-      transaction: result.transaction,
-    }
-  } catch (error) {
-    if (error instanceof Error && error.message === "USER_NOT_FOUND") {
-      return { ok: false, error: "Пользователь не найден" }
-    }
-    console.error("[cabinet-balance] creditWalletBonus failed:", error)
-    return { ok: false, error: "Не удалось начислить бонус" }
-  }
+  return result
 }
 
 export type CreditRoyaltyResult =
@@ -551,230 +494,31 @@ export async function creditRoyalty(params: {
   }
 }
 
-export type DebitWalletForServiceResult =
-  | { ok: true; amount: number; walletBalance: number; transaction: BalanceTransaction }
-  | { ok: false; error: string; status: number }
-
-/**
- * Списание с wallet_balance за услугу + запись service_payment в журнал.
- * Идемпотентно по orderId в note.
- */
-export async function debitWalletForServicePayment(params: {
+type WalletServicePayment = {
   userId: string
   amount: number
   orderId: string
   note?: string
-}): Promise<DebitWalletForServiceResult> {
-  const amount = roundMoney(params.amount)
-  if (!Number.isFinite(amount) || amount <= 0) {
-    return { ok: false, error: "Сумма должна быть больше 0", status: 400 }
-  }
-  const orderId = params.orderId.trim()
-  if (!orderId) {
-    return { ok: false, error: "Не указан заказ", status: 400 }
-  }
-
-  const note =
-    params.note?.trim() || `Оплата услуги с баланса (заказ ${orderId})`
-
-  try {
-    const result = await withTransaction(async (client) => {
-      const existing = await clientQuery<TxRow>(
-        client,
-        `
-        SELECT * FROM cabinet_balance_transactions
-        WHERE user_id = ? AND type = 'service_payment' AND note LIKE ?
-        ORDER BY created_at DESC
-        LIMIT 1
-        `,
-        [params.userId, `%${orderId}%`]
-      )
-      if (existing[0]) {
-        const balRows = await clientQuery<{ wallet_balance: number | string | null }>(
-          client,
-          `SELECT wallet_balance FROM cabinet_users WHERE id = ?`,
-          [params.userId]
-        )
-        return {
-          amount,
-          walletBalance: roundMoney(Number(balRows[0]?.wallet_balance) || 0),
-          transaction: rowToTx(existing[0]),
-          alreadyDebited: true as const,
-        }
-      }
-
-      const rows = await clientQuery<{ wallet_balance: number | string | null }>(
-        client,
-        `SELECT wallet_balance FROM cabinet_users WHERE id = ? FOR UPDATE`,
-        [params.userId]
-      )
-      const row = rows[0]
-      if (!row) throw new Error("USER_NOT_FOUND")
-
-      const prevWallet = roundMoney(Number(row.wallet_balance) || 0)
-      if (prevWallet < amount) {
-        throw new Error("INSUFFICIENT_FUNDS")
-      }
-
-      const nextWallet = roundMoney(prevWallet - amount)
-      const now = new Date().toISOString()
-      const txId = crypto.randomUUID()
-
-      await clientExecute(
-        client,
-        `UPDATE cabinet_users SET wallet_balance = ? WHERE id = ?`,
-        [nextWallet, params.userId]
-      )
-      await clientExecute(
-        client,
-        `
-        INSERT INTO cabinet_balance_transactions (
-          id, user_id, type, amount, royalty_delta, wallet_delta, note, created_at
-        ) VALUES (?, ?, 'service_payment', ?, 0, ?, ?, ?)
-        `,
-        [txId, params.userId, amount, -amount, note, now]
-      )
-
-      return {
-        amount,
-        walletBalance: nextWallet,
-        transaction: {
-          id: txId,
-          userId: params.userId,
-          type: "service_payment" as const,
-          amount,
-          royaltyDelta: 0,
-          walletDelta: -amount,
-          note,
-          createdAt: now,
-        },
-        alreadyDebited: false as const,
-      }
-    })
-
-    return {
-      ok: true,
-      amount: result.amount,
-      walletBalance: result.walletBalance,
-      transaction: result.transaction,
-    }
-  } catch (error) {
-    if (error instanceof Error && error.message === "USER_NOT_FOUND") {
-      return { ok: false, error: "Пользователь не найден", status: 404 }
-    }
-    if (error instanceof Error && error.message === "INSUFFICIENT_FUNDS") {
-      return { ok: false, error: "Недостаточно средств на балансе", status: 400 }
-    }
-    console.error("[cabinet-balance] debitWalletForServicePayment failed:", error)
-    return { ok: false, error: "Не удалось списать с баланса", status: 500 }
-  }
 }
 
-/**
- * Возврат на wallet после списания service_payment.
- * Идемпотентно по orderId в note (type = refund).
- */
-export async function refundWalletForServicePayment(params: {
-  userId: string
-  amount: number
-  orderId: string
-  note?: string
-}): Promise<DebitWalletForServiceResult> {
-  const amount = roundMoney(params.amount)
-  if (!Number.isFinite(amount) || amount <= 0) {
-    return { ok: false, error: "Сумма должна быть больше 0", status: 400 }
-  }
-  const orderId = params.orderId.trim()
-  if (!orderId) {
-    return { ok: false, error: "Не указан заказ", status: 400 }
-  }
+export function debitWalletForServicePayment(params: WalletServicePayment): Promise<DebitWalletForServiceResult> {
+  return postWalletMovement({
+    type: "service_payment",
+    userId: params.userId,
+    amount: params.amount,
+    key: params.orderId,
+    note: params.note?.trim() || `Оплата услуги с баланса (заказ ${params.orderId})`,
+  })
+}
 
-  const note =
-    params.note?.trim() || `Возврат за услугу на баланс (заказ ${orderId})`
-
-  try {
-    const result = await withTransaction(async (client) => {
-      const existingRefund = await clientQuery<TxRow>(
-        client,
-        `
-        SELECT * FROM cabinet_balance_transactions
-        WHERE user_id = ? AND type = 'refund' AND note LIKE ?
-        ORDER BY created_at DESC
-        LIMIT 1
-        `,
-        [params.userId, `%${orderId}%`]
-      )
-      if (existingRefund[0]) {
-        const balRows = await clientQuery<{ wallet_balance: number | string | null }>(
-          client,
-          `SELECT wallet_balance FROM cabinet_users WHERE id = ?`,
-          [params.userId]
-        )
-        return {
-          amount,
-          walletBalance: roundMoney(Number(balRows[0]?.wallet_balance) || 0),
-          transaction: rowToTx(existingRefund[0]),
-          alreadyDebited: true as const,
-        }
-      }
-
-      const rows = await clientQuery<{ wallet_balance: number | string | null }>(
-        client,
-        `SELECT wallet_balance FROM cabinet_users WHERE id = ? FOR UPDATE`,
-        [params.userId]
-      )
-      const row = rows[0]
-      if (!row) throw new Error("USER_NOT_FOUND")
-
-      const nextWallet = roundMoney((Number(row.wallet_balance) || 0) + amount)
-      const now = new Date().toISOString()
-      const txId = crypto.randomUUID()
-
-      await clientExecute(
-        client,
-        `UPDATE cabinet_users SET wallet_balance = ? WHERE id = ?`,
-        [nextWallet, params.userId]
-      )
-      await clientExecute(
-        client,
-        `
-        INSERT INTO cabinet_balance_transactions (
-          id, user_id, type, amount, royalty_delta, wallet_delta, note, created_at
-        ) VALUES (?, ?, 'refund', ?, 0, ?, ?, ?)
-        `,
-        [txId, params.userId, amount, amount, note, now]
-      )
-
-      return {
-        amount,
-        walletBalance: nextWallet,
-        transaction: {
-          id: txId,
-          userId: params.userId,
-          type: "refund" as const,
-          amount,
-          royaltyDelta: 0,
-          walletDelta: amount,
-          note,
-          createdAt: now,
-        },
-        alreadyDebited: false as const,
-      }
-    })
-
-    return {
-      ok: true,
-      amount: result.amount,
-      walletBalance: result.walletBalance,
-      transaction: result.transaction,
-    }
-  } catch (error) {
-    if (error instanceof Error && error.message === "USER_NOT_FOUND") {
-      return { ok: false, error: "Пользователь не найден", status: 404 }
-    }
-    console.error("[cabinet-balance] refundWalletForServicePayment failed:", error)
-    return { ok: false, error: "Не удалось вернуть средства на баланс", status: 500 }
-  }
+export function refundWalletForServicePayment(params: WalletServicePayment): Promise<DebitWalletForServiceResult> {
+  return postWalletMovement({
+    type: "refund",
+    userId: params.userId,
+    amount: params.amount,
+    key: params.orderId,
+    note: params.note?.trim() || `Возврат за услугу на баланс (заказ ${params.orderId})`,
+  })
 }
 
 export type AdminSetBalancesResult =
@@ -834,6 +578,9 @@ export async function adminSetBalances(params: {
       const nextWallet = hasWallet ? roundMoney(params.walletBalance!) : prevWallet
       const royaltyDelta = roundMoney(nextRoyalty - prevRoyalty)
       const walletDelta = roundMoney(nextWallet - prevWallet)
+      if (royaltyDelta < 0 && nextRoyalty < await pendingWithdrawalsTotal(client, params.userId)) {
+        throw new WalletOperationError("Часть роялти зарезервирована для вывода", 409)
+      }
 
       if (royaltyDelta === 0 && walletDelta === 0) {
         return {
@@ -894,6 +641,9 @@ export async function adminSetBalances(params: {
   } catch (error) {
     if (error instanceof Error && error.message === "USER_NOT_FOUND") {
       return { ok: false, error: "Пользователь не найден", status: 404 }
+    }
+    if (error instanceof WalletOperationError) {
+      return { ok: false, error: error.message, status: error.status }
     }
     console.error("[cabinet-balance] adminSetBalances failed:", error)
     return { ok: false, error: "Не удалось обновить балансы", status: 500 }

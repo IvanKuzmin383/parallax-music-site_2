@@ -1,184 +1,123 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { trackGoalOnce } from "@/lib/analytics"
-
-type OrderStatus = "pending" | "paid" | "failed"
-type ViewState = "checking" | "paid" | "failed" | "waiting"
-
-const POLL_INTERVAL_MS = 2000
-const MAX_ATTEMPTS = 30
-
-type StatusResponse = { status?: string; orderType?: string }
-
-async function fetchOrderStatus(orderId: string): Promise<{ status: OrderStatus | "unknown"; orderType?: string }> {
-  const res = await fetch(`/api/payments/order-status?orderId=${encodeURIComponent(orderId)}`, {
-    cache: "no-store",
-  })
-  if (res.status === 404) return { status: "unknown" }
-  if (!res.ok) throw new Error(`status ${res.status}`)
-  const data = (await res.json()) as StatusResponse
-  const status = data.status === "paid" || data.status === "failed" || data.status === "pending" ? data.status : "unknown"
-  return { status, orderType: data.orderType }
-}
+import { paymentPurchaseType, pollPaymentReturn, type PaymentCheck } from "@/lib/payment-return"
 
 type PaymentReturnStatusProps = {
   orderId: string
-  /** Что написано в URL возврата. Влияет только на подсказку, успех подтверждается сервером. */
-  hint: "return" | "fail"
-  /** Для гостя: после успеха предлагаем создать кабинет на тот же email. */
+  cabinet?: boolean
   guest?: boolean
-  /** Куда вести кнопкой после успеха для авторизованного пользователя. */
   continueHref?: string
   continueLabel?: string
   onPaid?: () => void
-  className?: string
+  onSupport?: () => void
 }
 
-/**
- * Состояния возврата после оплаты: проверка, успех, ошибка, ожидание.
- * Успех показывается только если сервер подтвердил статус заказа (вебхук платёжной системы).
- */
-export function PaymentReturnStatus({
+export function PaymentReturnStatus(props: PaymentReturnStatusProps) {
+  // При смене заказа сразу убираем предыдущий результат и завершаем его проверку.
+  return <OrderCheck key={`${props.cabinet ? "cabinet" : "public"}:${props.orderId}`} {...props} />
+}
+
+function OrderCheck({
   orderId,
-  hint,
+  cabinet = false,
   guest = false,
   continueHref = "/cabinet",
   continueLabel = "Перейти в кабинет",
   onPaid,
-  className,
+  onSupport,
 }: PaymentReturnStatusProps) {
-  const [view, setView] = useState<ViewState>("checking")
-  const [orderType, setOrderType] = useState<string | undefined>()
-  const cancelledRef = useRef(false)
+  const [view, setView] = useState<PaymentCheck["status"] | "checking">("checking")
   const onPaidRef = useRef(onPaid)
-  onPaidRef.current = onPaid
-
-  const poll = useCallback(async () => {
-    setView("checking")
-    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-      if (cancelledRef.current) return
-      try {
-        const result = await fetchOrderStatus(orderId)
-        if (cancelledRef.current) return
-        if (result.status === "paid") {
-          setOrderType(result.orderType)
-          setView("paid")
-          trackGoalOnce(orderId, "purchase_success", {
-            order_type: result.orderType && /^[a-z0-9_]+$/i.test(result.orderType) ? result.orderType : undefined,
-            method: "card",
-          })
-          onPaidRef.current?.()
-          return
-        }
-        if (result.status === "failed") {
-          setView("failed")
-          return
-        }
-        if (result.status === "unknown") {
-          setView("failed")
-          return
-        }
-        // Банк вернул пользователя по ссылке ошибки и статус так и не подтвердился.
-        if (hint === "fail" && attempt >= 2) {
-          setView("failed")
-          return
-        }
-      } catch {
-        // сетевая ошибка - пробуем ещё
-      }
-      await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS))
-    }
-    if (!cancelledRef.current) setView("waiting")
-  }, [orderId, hint])
+  useEffect(() => {
+    onPaidRef.current = onPaid
+  }, [onPaid])
 
   useEffect(() => {
-    cancelledRef.current = false
-    void poll()
-    return () => {
-      cancelledRef.current = true
-    }
-  }, [poll])
-
-  const isSubscriptionLike = orderType === "subscription" || orderType === "fix_pack"
+    if (view !== "checking") return
+    const controller = new AbortController()
+    void pollPaymentReturn(orderId, cabinet, controller.signal).then((result) => {
+      if (controller.signal.aborted) return
+      setView(result.status)
+      if (result.status !== "paid") return
+      const orderType = paymentPurchaseType(result)
+      if (orderType) trackGoalOnce(orderId, "purchase_success", { order_type: orderType, method: "card" })
+      onPaidRef.current?.()
+    })
+    return () => controller.abort()
+  }, [orderId, cabinet, view])
 
   return (
     <div
-      className={className ?? "rounded-xl border border-border/60 bg-card/60 p-6 text-center backdrop-blur"}
+      className="space-y-4 rounded-xl border border-border/60 bg-card/60 p-6 text-center backdrop-blur"
       role="status"
       aria-live="polite"
     >
       {view === "checking" ? (
-        <div className="space-y-3">
+        <>
           <Loader2 className="mx-auto h-8 w-8 animate-spin text-primary" aria-hidden />
           <h2 className="text-lg font-semibold">Проверяем оплату</h2>
           <p className="text-sm text-muted-foreground">
-            Ждём подтверждение от банка. Обычно это занимает несколько секунд, страницу можно не закрывать.
+            Ждём подтверждения от банка. Не оплачивайте заказ повторно.
           </p>
-        </div>
-      ) : null}
-
-      {view === "paid" ? (
-        <div className="space-y-4">
+        </>
+      ) : view === "paid" ? (
+        <>
           <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-400" aria-hidden />
           <h2 className="text-lg font-semibold">Оплата подтверждена</h2>
           {guest ? (
-            <>
-              <p className="text-sm text-muted-foreground">
-                {isSubscriptionLike
-                  ? "Создайте кабинет на тот же email, который вы указали при оплате. Оплаченный тариф или треки появятся в нём автоматически."
-                  : "Создайте кабинет на тот же email, который вы указали при оплате."}
-              </p>
-              <Button asChild>
-                <Link href="/cabinet?tab=register">Создать кабинет</Link>
-              </Button>
-            </>
-          ) : (
-            <Button asChild>
-              <Link href={continueHref}>{continueLabel}</Link>
-            </Button>
-          )}
-        </div>
-      ) : null}
-
-      {view === "failed" ? (
-        <div className="space-y-4">
-          <AlertCircle className="mx-auto h-8 w-8 text-destructive" aria-hidden />
-          <h2 className="text-lg font-semibold">Оплата не завершена</h2>
+            <p className="text-sm text-muted-foreground">
+              Создайте кабинет на тот же email, который вы указали при оплате.
+            </p>
+          ) : null}
+          <Button asChild>
+            <Link replace href={guest ? "/cabinet?tab=register" : continueHref}>
+              {guest ? "Создать кабинет" : continueLabel}
+            </Link>
+          </Button>
+        </>
+      ) : (
+        <>
+          <AlertCircle
+            className={`mx-auto h-8 w-8 ${view === "failed" ? "text-destructive" : "text-amber-500"}`}
+            aria-hidden
+          />
+          <h2 className="text-lg font-semibold">
+            {view === "failed"
+              ? "Оплата не завершена"
+              : view === "waiting"
+                ? "Платёж ещё обрабатывается"
+                : "Не удалось проверить оплату"}
+          </h2>
           <p className="text-sm text-muted-foreground">
-            Деньги не списаны или платёж отклонён банком. Попробуйте ещё раз или выберите другой способ оплаты.
+            {view === "invalid" ? "В ссылке нет корректного номера заказа. " : null}
+            {view === "unavailable" ? "Статус заказа сейчас недоступен. " : null}
+            Не оплачивайте заказ повторно. Проверьте операции в приложении банка.
+            Если деньги списаны или статус остаётся неясным, обратитесь в поддержку.
           </p>
+          {orderId ? <p className="break-all text-xs text-muted-foreground">Номер заказа: {orderId}</p> : null}
           <div className="flex flex-wrap justify-center gap-2">
-            <Button asChild variant="outline">
-              <Link href={guest ? "/pricing" : "/cabinet/subscription"}>Вернуться к тарифам</Link>
-            </Button>
-          </div>
-        </div>
-      ) : null}
-
-      {view === "waiting" ? (
-        <div className="space-y-4">
-          <Loader2 className="mx-auto h-8 w-8 text-amber-400" aria-hidden />
-          <h2 className="text-lg font-semibold">Платёж ещё обрабатывается</h2>
-          <p className="text-sm text-muted-foreground">
-            Банк пока не подтвердил оплату. Если деньги списаны, статус обновится в течение нескольких минут.
-            {guest ? " Мы пришлём письмо со ссылкой на регистрацию." : ""}
-          </p>
-          <div className="flex flex-wrap justify-center gap-2">
-            <Button type="button" variant="outline" onClick={() => void poll()}>
-              Проверить ещё раз
-            </Button>
-            {!guest ? (
-              <Button asChild variant="ghost">
-                <Link href={continueHref}>{continueLabel}</Link>
+            {view !== "invalid" ? (
+              <Button type="button" variant="outline" onClick={() => setView("checking")}>
+                Проверить статус ещё раз
               </Button>
             ) : null}
+            {onSupport ? (
+              <Button type="button" variant="ghost" onClick={onSupport}>
+                Написать в поддержку
+              </Button>
+            ) : (
+              <Button asChild variant="ghost">
+                <Link href="/#contact">Контакты поддержки</Link>
+              </Button>
+            )}
           </div>
-        </div>
-      ) : null}
+        </>
+      )}
     </div>
   )
 }

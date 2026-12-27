@@ -37,7 +37,7 @@ export function SubscriptionLimitDialog({
 
   const handleGoToPricing = () => {
     onOpenChange(false)
-    router.push("/#pricing")
+    router.push("/pricing?billing=subscription#pricing")
   }
 
   return (

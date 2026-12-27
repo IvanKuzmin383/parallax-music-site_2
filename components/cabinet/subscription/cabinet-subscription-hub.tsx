@@ -1,6 +1,7 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCabinetReleases } from "@/lib/cabinet/hooks/use-cabinet-releases"
+import { useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { format } from "date-fns"
 import { ru } from "date-fns/locale"
@@ -21,128 +22,16 @@ import { CabinetSubscriptionAutopayPanel } from "@/components/cabinet/subscripti
 import { CabinetSubscriptionExpiredBanner } from "@/components/cabinet/subscription/cabinet-subscription-expired-banner"
 import { PurchaseTracksDialog } from "@/components/purchase-tracks-dialog"
 import { getSubscriptionPlanPurchaseBlockReason } from "@/lib/subscription-plan-eligibility"
-import { trackGoal, trackGoalOnce } from "@/lib/analytics"
-
-type UserSub = {
-  subscriptionName?: string | null
-  subscriptionExpiresAt?: string | null
-  email?: string | null
-}
-
-type PollResult = { state: "paid" | "failed" | "pending"; orderType?: string }
-
-/** Статус заказа подтверждается сервером (вебхук банка), а не параметром URL. */
-async function pollOrderPaid(orderId: string, attempts = 20): Promise<PollResult> {
-  for (let i = 0; i < attempts; i++) {
-    try {
-      const res = await fetch(
-        `/api/cabinet/payments/order-status?orderId=${encodeURIComponent(orderId)}`,
-        { credentials: "include", cache: "no-store" }
-      )
-      const data = (await res.json().catch(() => ({}))) as { status?: string; orderType?: string }
-      if (data.status === "paid") return { state: "paid", orderType: data.orderType }
-      if (data.status === "failed") return { state: "failed", orderType: data.orderType }
-    } catch {
-      // retry
-    }
-    await new Promise((r) => setTimeout(r, 1500))
-  }
-  return { state: "pending" }
-}
+import { trackGoal } from "@/lib/analytics"
 
 export function CabinetSubscriptionHub() {
   const plans = useMemo(() => listCabinetPlanCards(), [])
-  const { refresh: refreshSession } = useCabinetSession()
+  const { user, refresh: refreshSession } = useCabinetSession()
+  const { tracks: planTracks, loading, reload } = useCabinetReleases()
   const { openCheckout } = useCabinetSubscription()
-  const [loading, setLoading] = useState(true)
-  const [user, setUser] = useState<UserSub | null>(null)
-  const [planTracks, setPlanTracks] = useState<
-    Array<{ status?: string | null; artistName?: string | null }>
-  >([])
   const [fixDialogOpen, setFixDialogOpen] = useState(false)
-  const [fixInitialTracks, setFixInitialTracks] = useState<number | undefined>()
-  const paymentHandledRef = useRef(false)
+  const [fixInitialTracks, setFixInitialTracks] = useState<string>()
   const buyHandledRef = useRef(false)
-
-  const loadUser = useCallback(async () => {
-    try {
-      const [userRes, tracksRes] = await Promise.all([
-        fetch("/api/cabinet/user", { credentials: "include" }),
-        fetch("/api/cabinet/tracks", { credentials: "include" }),
-      ])
-      if (userRes.ok) {
-        const data = (await userRes.json()) as { user?: UserSub }
-        setUser(data.user ?? null)
-      }
-      if (tracksRes.ok) {
-        const data = (await tracksRes.json()) as {
-          tracks?: Array<{ status?: string | null; artistName?: string | null }>
-        }
-        setPlanTracks(data.tracks ?? [])
-      }
-    } catch {
-      toast.error("Не удалось загрузить подписку")
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    void loadUser()
-  }, [loadUser])
-
-  useEffect(() => {
-    try {
-      const params = new URLSearchParams(window.location.search)
-      const paymentState = params.get("payment")
-      const orderId = params.get("orderId")
-      if (!paymentState || paymentHandledRef.current) return
-      paymentHandledRef.current = true
-
-      if (paymentState !== "return" && paymentState !== "fail") return
-
-      if (!orderId) {
-        if (paymentState === "fail") {
-          toast.error("Оплата не завершена. Деньги не списаны или платёж отклонён банком.")
-        }
-        window.history.replaceState({}, "", "/cabinet/subscription")
-        return
-      }
-
-      void (async () => {
-        toast.message("Проверяем оплату…")
-        const result = await pollOrderPaid(orderId)
-        if (result.state === "paid") {
-          toast.success(
-            result.orderType === "fix_pack"
-              ? "Оплата подтверждена. Треки Fix добавлены в кабинет."
-              : "Оплата подтверждена. Подписка активна."
-          )
-          trackGoalOnce(orderId, "purchase_success", {
-            order_type:
-              result.orderType && /^[a-z0-9_]+$/i.test(result.orderType) ? result.orderType : undefined,
-            method: "card",
-          })
-          await refreshSession({ silent: true })
-          setLoading(true)
-          await loadUser()
-        } else if (result.state === "failed") {
-          toast.error("Оплата не завершена. Попробуйте ещё раз.")
-        } else if (paymentState === "fail") {
-          toast.error("Оплата не завершена. Деньги не списаны или платёж отклонён банком.")
-        } else {
-          toast.message(
-            "Банк ещё не подтвердил платёж. Если деньги списаны, статус обновится в течение нескольких минут. Страницу можно обновить."
-          )
-          await refreshSession({ silent: true })
-          await loadUser()
-        }
-        window.history.replaceState({}, "", "/cabinet/subscription")
-      })()
-    } catch {
-      // ignore
-    }
-  }, [loadUser, refreshSession])
 
   const renewPlanId = subscriptionNameToPlanId(user?.subscriptionName)
   const expiresLabel =
@@ -150,14 +39,15 @@ export function CabinetSubscriptionHub() {
       ? format(new Date(user.subscriptionExpiresAt), "d MMMM yyyy", { locale: ru })
       : null
 
-  const startCheckout = (planId: PlanId, period?: "month" | "year") => {
+  const startCheckout = (planId: PlanId, period?: "month" | "year", trigger?: HTMLElement) => {
     const block = getSubscriptionPlanPurchaseBlockReason(planId, planTracks)
     if (block) {
       toast.error(block)
       return
     }
     trackGoal("plan_checkout_start", { plan: planId, ...(period ? { period } : {}) })
-    openCheckout({ planId, period })
+    // У прямой ссылки нет кнопки-инициатора. После закрытия вернёмся к выбранному тарифу.
+    openCheckout({ planId, period }, trigger ?? document.getElementById(`cabinet-checkout-${planId}`))
   }
 
   const isOnFix = user?.subscriptionName === "Fix"
@@ -184,8 +74,7 @@ export function CabinetSubscriptionHub() {
     buyHandledRef.current = true
     window.history.replaceState({}, "", "/cabinet/subscription")
     if (buy === "fix") {
-      const n = parseInt(params.get("tracks") ?? "", 10)
-      if (Number.isInteger(n) && n >= 1) setFixInitialTracks(Math.min(n, 100))
+      setFixInitialTracks(params.get("tracks") ?? undefined)
       onFixSelect()
       return
     }
@@ -246,7 +135,7 @@ export function CabinetSubscriptionHub() {
                   )}
                 </div>
                 {renewPlanId ? (
-                  <Button type="button" size="sm" onClick={() => startCheckout(renewPlanId)}>
+                  <Button type="button" size="sm" onClick={(event) => startCheckout(renewPlanId, undefined, event.currentTarget)}>
                     Продлить
                   </Button>
                 ) : null}
@@ -314,6 +203,7 @@ export function CabinetSubscriptionHub() {
                 ) : null}
                 <div className="mt-auto pt-2">
                   <Button
+                    id={`cabinet-checkout-${plan.id}`}
                     type="button"
                     className="w-full"
                     variant={isCurrent ? "default" : "outline"}
@@ -356,6 +246,7 @@ export function CabinetSubscriptionHub() {
             </p>
             <div className="mt-auto pt-2">
               <Button
+                id="cabinet-checkout-fix"
                 type="button"
                 className="w-full"
                 variant={isOnFix ? "default" : "outline"}
@@ -377,14 +268,17 @@ export function CabinetSubscriptionHub() {
       <PurchaseTracksDialog
         open={fixDialogOpen}
         onOpenChange={setFixDialogOpen}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          document.getElementById("cabinet-checkout-fix")?.focus()
+        }}
         useFixPackPricing
         initialTracks={fixInitialTracks}
         onPaid={() => {
-          setLoading(true)
-          void loadUser()
+          void refreshSession({ silent: true })
+          void reload()
         }}
         title="Пакет Fix"
-        description="Оплата пакета треков: 1-5 шт. - 500 ₽/трек, 6-10 - 400 ₽, 11+ - 350 ₽."
       />
     </div>
   )

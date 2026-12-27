@@ -1,7 +1,7 @@
 "use client"
 
 import { Suspense } from "react"
-import { useRouter, useSearchParams } from "next/navigation"
+import { useSearchParams } from "next/navigation"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -20,7 +20,6 @@ function formatPriceFromOrder(template: string, amount: number, locale: string):
 
 function PricingContent({ asPageHeader }: { asPageHeader: boolean }) {
   const { t, locale } = useI18n()
-  const router = useRouter()
   const searchParams = useSearchParams()
   const billingMode = searchParams.get("billing") === "onetime" ? "onetime" : "subscription"
   const period = searchParams.get("period") === "month" ? "month" : "year"
@@ -28,12 +27,6 @@ function PricingContent({ asPageHeader }: { asPageHeader: boolean }) {
     const url = new URL(window.location.href)
     url.searchParams.set(key, value)
     window.history.replaceState(null, "", url.toString())
-  }
-
-  // Покупка тарифа - внутри кабинета: гость сначала бесплатно регистрируется, затем открывается оплата выбранного тарифа.
-  const handleStartClick = (planId: string) => {
-    trackGoal("cta_pricing_click", { location: "pricing", plan: planId, period })
-    router.push(cabinetAuthHref(`/cabinet/subscription?buy=${planId}&period=${period}`, true))
   }
 
   const { fixTiers, plans } = t.pricing
@@ -134,6 +127,7 @@ function PricingContent({ asPageHeader }: { asPageHeader: boolean }) {
                       >
                         <Link
                           href={cabinetAuthHref(`/cabinet/subscription?buy=fix&tracks=${tier.defaultTracks}`, true)}
+                          aria-label={`${t.pricing.fixCtaButton} Fix · ${tier.title}`}
                           onClick={() => trackGoal("cta_pricing_click", { location: "pricing", plan: "fix" })}
                         >
                           {t.pricing.fixCtaButton}
@@ -228,9 +222,15 @@ function PricingContent({ asPageHeader }: { asPageHeader: boolean }) {
                         size="lg"
                         variant={plan.popular ? "default" : "outline"}
                         className="w-full h-auto min-h-10 whitespace-normal px-3 py-2"
-                        onClick={() => handleStartClick(plan.id)}
+                        asChild
                       >
-                        {t.pricing.ctaButton}
+                        <Link
+                          href={cabinetAuthHref(`/cabinet/subscription?buy=${plan.id}&period=${period}`, true)}
+                          aria-label={`${t.pricing.ctaButton} · ${plan.title}`}
+                          onClick={() => trackGoal("cta_pricing_click", { location: "pricing", plan: plan.id, period })}
+                        >
+                          {t.pricing.ctaButton}
+                        </Link>
                       </Button>
                     </CardContent>
                   </Card>

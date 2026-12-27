@@ -2,8 +2,22 @@ import { NextRequest, NextResponse } from "next/server"
 import { getCabinetSession, getCabinetToken } from "@/lib/cabinet-auth"
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
 import { getOrderById } from "@/lib/orders"
+import { isPaymentOrderId } from "@/lib/payment-return"
 
 export async function GET(request: NextRequest) {
+  try {
+    const response = await getStatus(request)
+    response.headers.set("Cache-Control", "no-store")
+    return response
+  } catch {
+    return NextResponse.json(
+      { error: "Не удалось проверить статус" },
+      { status: 500, headers: { "Cache-Control": "no-store" } },
+    )
+  }
+}
+
+async function getStatus(request: NextRequest) {
   const token = getCabinetToken(request)
   const session = getCabinetSession(token)
   if (!session) {
@@ -11,8 +25,8 @@ export async function GET(request: NextRequest) {
   }
 
   const orderId = request.nextUrl.searchParams.get("orderId")?.trim()
-  if (!orderId) {
-    return NextResponse.json({ error: "Не указан orderId" }, { status: 400 })
+  if (!orderId || !isPaymentOrderId(orderId)) {
+    return NextResponse.json({ error: "Некорректный orderId" }, { status: 400 })
   }
 
   const user = await getCabinetUserByEmail(session.email)

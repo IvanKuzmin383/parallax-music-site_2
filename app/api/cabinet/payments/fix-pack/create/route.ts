@@ -12,7 +12,7 @@ import { createOrder } from "@/lib/orders"
 import {
   assertTbankConfigured,
   createCabinetTbankPayment,
-  getSiteBaseUrl,
+  getTbankSiteUrl,
 } from "@/lib/tbank-cabinet-payment"
 
 export async function POST(request: NextRequest) {
@@ -58,6 +58,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Неверный JSON" }, { status: 400 })
   }
 
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({ error: "Неверные данные заказа" }, { status: 400 })
+  }
   const raw = body as Record<string, unknown>
   if (raw.consentOfferLicense !== true) {
     return NextResponse.json(
@@ -72,7 +75,7 @@ export async function POST(request: NextRequest) {
   const tracksCount = typeof raw.tracksCount === "number" ? raw.tracksCount : undefined
   if (!isValidFixPackTracksCount(tracksCount)) {
     return NextResponse.json(
-      { error: `Количество треков должно быть от 1 до ${MAX_FIX_PACK_ORDER}` },
+      { error: `Введите целое число треков от 1 до ${MAX_FIX_PACK_ORDER}` },
       { status: 400 }
     )
   }
@@ -102,7 +105,7 @@ export async function POST(request: NextRequest) {
   }
 
   // Оплата картой через T-Bank: возврат в хаб тарифов, статус проверяется на сервере.
-  const siteBase = getSiteBaseUrl()
+  const siteBase = getTbankSiteUrl()
   const pay = await createCabinetTbankPayment({
     orderId: order.id,
     totalAmount,

@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react"
@@ -29,7 +30,7 @@ type CabinetSubscriptionContextValue = {
   openPaywall: (reason?: string | null) => void
   /** Toast + paywall для блока загрузки; профиль - toast без paywall. */
   handleUploadBlock: (reason: string | null | undefined) => void
-  openCheckout: (params: CabinetSubscriptionCheckoutParams) => void
+  openCheckout: (params: CabinetSubscriptionCheckoutParams, trigger?: HTMLElement | null) => void
 }
 
 const CabinetSubscriptionContext = createContext<CabinetSubscriptionContextValue | null>(null)
@@ -40,6 +41,7 @@ export function CabinetSubscriptionProvider({ children }: { children: ReactNode 
   const [reason, setReason] = useState<string | null>(null)
 
   const [checkoutOpen, setCheckoutOpen] = useState(false)
+  const checkoutTrigger = useRef<HTMLElement | null>(null)
   const [checkoutPlanId, setCheckoutPlanId] = useState<PlanId | null>(null)
   const [checkoutIntent, setCheckoutIntent] = useState<SubscriptionPurchaseIntent | undefined>()
   const [checkoutPeriod, setCheckoutPeriod] = useState<"month" | "year">("year")
@@ -52,11 +54,13 @@ export function CabinetSubscriptionProvider({ children }: { children: ReactNode 
     : null
 
   const openPaywall = useCallback((nextReason?: string | null) => {
+    checkoutTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     setReason(nextReason?.trim() || UPLOAD_ACTIVE_SUBSCRIPTION_REQUIRED)
     setPaywallOpen(true)
   }, [])
 
-  const openCheckout = useCallback((params: CabinetSubscriptionCheckoutParams) => {
+  const openCheckout = useCallback((params: CabinetSubscriptionCheckoutParams, trigger?: HTMLElement | null) => {
+    checkoutTrigger.current = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null)
     setPaywallOpen(false)
     setCheckoutPlanId(params.planId)
     setCheckoutIntent(params.purchaseIntent)
@@ -103,7 +107,7 @@ export function CabinetSubscriptionProvider({ children }: { children: ReactNode 
         reason={reason}
         status={status}
         onOpenChange={setPaywallOpen}
-        onCheckout={openCheckout}
+        onCheckout={(params) => openCheckout(params, checkoutTrigger.current)}
       />
       <CabinetSubscriptionCheckoutDialog
         open={checkoutOpen}
@@ -112,6 +116,17 @@ export function CabinetSubscriptionProvider({ children }: { children: ReactNode 
         initialPeriod={checkoutPeriod}
         userEmail={user?.email}
         onOpenChange={setCheckoutOpen}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          const trigger = checkoutTrigger.current
+          checkoutTrigger.current = null
+          // При переходе между окнами кнопка предыдущего окна могла исчезнуть.
+          if (trigger?.isConnected && trigger !== document.body && !trigger.closest('[role="dialog"]')) {
+            trigger.focus()
+            if (document.activeElement === trigger) return
+          }
+          document.getElementById(`cabinet-checkout-${checkoutPlanId}`)?.focus()
+        }}
       />
     </CabinetSubscriptionContext.Provider>
   )

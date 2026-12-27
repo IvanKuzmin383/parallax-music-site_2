@@ -39,6 +39,7 @@ type Props = {
   initialPeriod?: "month" | "year"
   userEmail?: string | null
   onOpenChange: (open: boolean) => void
+  onCloseAutoFocus: (event: Event) => void
 }
 
 type Period = "month" | "year"
@@ -50,6 +51,7 @@ export function CabinetSubscriptionCheckoutDialog({
   initialPeriod = "year",
   userEmail,
   onOpenChange,
+  onCloseAutoFocus,
 }: Props) {
   const [period, setPeriod] = useState<Period>(initialPeriod)
   const [periodsCount, setPeriodsCount] = useState(1)
@@ -57,7 +59,7 @@ export function CabinetSubscriptionCheckoutDialog({
   const [agreeTerms, setAgreeTerms] = useState(false)
   const [agreePersonalData, setAgreePersonalData] = useState(false)
   const [agreePrivacy, setAgreePrivacy] = useState(false)
-  const [enableAutopay, setEnableAutopay] = useState(true)
+  const [enableAutopay, setEnableAutopay] = useState(false)
   const [loading, setLoading] = useState(false)
 
   useEffect(() => {
@@ -68,7 +70,7 @@ export function CabinetSubscriptionCheckoutDialog({
     setAgreeTerms(false)
     setAgreePersonalData(false)
     setAgreePrivacy(false)
-    setEnableAutopay(true)
+    setEnableAutopay(false)
     setLoading(false)
   }, [open, initialPeriod, planId, purchaseIntent])
 
@@ -115,7 +117,7 @@ export function CabinetSubscriptionCheckoutDialog({
           consentTermsOfUse: true,
           consentPersonalData: true,
           consentPrivacyPolicy: true,
-          enableRecurrent: enableAutopay,
+          enableRecurrent: !isExtraSlot && enableAutopay,
           fromCabinet: true,
           returnPath: "/cabinet/subscription",
           ...(isExtraSlot ? { purchaseIntent: "extra_slot" } : {}),
@@ -139,8 +141,11 @@ export function CabinetSubscriptionCheckoutDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
-        <DialogHeader className="space-y-1.5 border-b px-6 py-5 text-left">
+      <DialogContent
+        className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-md"
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
+        <DialogHeader className="space-y-1.5 border-b py-5 pr-12 pl-4 text-left sm:pl-6">
           <DialogTitle>
             {isExtraSlot ? "Дополнительный слот артиста" : `Оплата - ${planTitle}`}
           </DialogTitle>
@@ -149,12 +154,14 @@ export function CabinetSubscriptionCheckoutDialog({
               Новый свободный слот тарифа {planTitle}. Текущие артисты и сроки их слотов не
               затрагиваются.
             </DialogDescription>
-          ) : null}
+          ) : (
+            <DialogDescription className="sr-only">Выберите срок и подтвердите условия оплаты.</DialogDescription>
+          )}
         </DialogHeader>
 
-        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
+        <div className="min-h-0 min-w-0 flex-1 space-y-5 overflow-y-auto px-4 py-5 sm:px-6">
           {userEmail ? (
-            <div className="rounded-xl bg-muted/40 px-3.5 py-2.5 text-sm">
+            <div className="rounded-xl bg-muted/40 px-3.5 py-2.5 text-sm [overflow-wrap:anywhere]">
               <span className="text-muted-foreground">Email: </span>
               <span className="font-medium">{userEmail}</span>
             </div>
@@ -173,7 +180,7 @@ export function CabinetSubscriptionCheckoutDialog({
                 if (v === "year") setPeriodsCount(1)
               }}
             >
-              <TabsList className="grid w-full grid-cols-2">
+              <TabsList aria-label="Срок оплаты" className="cabinet-section-tabs grid w-full grid-cols-2">
                 <TabsTrigger value="month" disabled={loading}>
                   Помесячно
                 </TabsTrigger>
@@ -197,7 +204,7 @@ export function CabinetSubscriptionCheckoutDialog({
             </select>
             <p className="text-sm text-muted-foreground">
               {pricePerMonth.toLocaleString("ru-RU")} ₽/мес × {formatMonthsCountLabel(totalMonths, "ru")} ={" "}
-              <span className="font-semibold text-foreground">
+              <span className="font-semibold whitespace-nowrap text-foreground">
                 {totalAmount.toLocaleString("ru-RU")} ₽
               </span>
             </p>
@@ -240,25 +247,31 @@ export function CabinetSubscriptionCheckoutDialog({
             </ConsentRow>
           </div>
 
-          <div className="rounded-xl border p-3.5 space-y-2">
-            <ConsentRow
-              id="cab-enable-autopay"
-              checked={enableAutopay}
-              onCheckedChange={setEnableAutopay}
-              disabled={loading}
-              labelClassName="font-medium"
-            >
-              Подключить автопродление
-            </ConsentRow>
-            <p className="pl-7 text-xs text-muted-foreground leading-relaxed">
-              {enableAutopay
-                ? "Подписка будет продлеваться автоматически: раз в выбранный период (месяц или год) с карты спишется стоимость тарифа. Отключить можно здесь, в разделе Подписка, в любой момент, не позднее чем за 3 рабочих дня до списания. Если подписка не продлевается, размещённые релизы остаются в дистрибуции на условиях оферты (п. 4.13 и 11.3). Условия автопродления - в разделе 5 оферты. На форме оплаты могут быть недоступны SberPay и другие кошельки. Оплата проходит через ТБанк."
-                : "Оплачивается только выбранный срок. Автосписание не подключится."}
+          {isExtraSlot ? (
+            <p className="rounded-xl border p-3.5 text-xs text-muted-foreground">
+              Слот оплачивается разово. Настройки автопродления основной подписки сохранятся.
             </p>
-          </div>
+          ) : (
+            <div className="rounded-xl border p-3.5 space-y-2">
+              <ConsentRow
+                id="cab-enable-autopay"
+                checked={enableAutopay}
+                onCheckedChange={setEnableAutopay}
+                disabled={loading}
+                labelClassName="font-medium"
+              >
+                Подключить автопродление
+              </ConsentRow>
+              <p className="pl-7 text-xs text-muted-foreground leading-relaxed">
+                {enableAutopay
+                  ? "При автопродлении с карты спишется стоимость выбранного количества периодов. Отключить можно здесь, в разделе Подписка, в любой момент, не позднее чем за 3 рабочих дня до списания. Если подписка не продлевается, размещённые релизы остаются в дистрибуции на условиях оферты (п. 4.13 и 11.3). Условия автопродления - в разделе 5 оферты. На форме оплаты могут быть недоступны SberPay и другие кошельки. Оплата проходит через ТБанк."
+                  : "Оплачивается только выбранный срок. Настройки ранее подключённого автопродления сохранятся."}
+              </p>
+            </div>
+          )}
         </div>
 
-        <div className="border-t px-6 py-4 space-y-3">
+        <div className="space-y-3 border-t px-4 py-4 sm:px-6">
           <div className="flex items-center justify-between">
             <span className="text-sm font-medium">Итого</span>
             <span className="text-xl font-semibold tabular-nums">
@@ -327,7 +340,7 @@ function ConsentRow({
       />
       <label
         htmlFor={id}
-        className={cn("cursor-pointer text-sm leading-snug", labelClassName)}
+        className={cn("min-w-0 cursor-pointer text-sm leading-snug [overflow-wrap:anywhere]", labelClassName)}
       >
         {children}
       </label>

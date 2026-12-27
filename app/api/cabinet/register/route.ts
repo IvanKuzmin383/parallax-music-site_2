@@ -222,7 +222,7 @@ export async function POST(request: NextRequest) {
       "#регистрация #кабинет",
     ].filter(Boolean) as string[]
 
-    notifyStaffInBackground({
+    await notifyStaffInBackground({
       telegramMessage: messageLines.join("\n"),
       emailSubject: `[Parallax] Регистрация: ${user.email}`,
       logContext: "cabinet/register",

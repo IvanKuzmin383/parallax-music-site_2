@@ -36,13 +36,13 @@ function getClientIp(request: NextRequest): string | null {
   return request.headers.get("x-real-ip")
 }
 
-function notifyPaymentStaff(
+async function notifyPaymentStaff(
   telegramMessage: string,
   emailSubject: string,
   logContext: string
-): void {
+): Promise<void> {
   if (!isStaffNotificationConfigured()) return
-  notifyStaffInBackground({
+  await notifyStaffInBackground({
     telegramMessage,
     emailSubject,
     logContext: `payments/webhook ${logContext}`,
@@ -160,7 +160,7 @@ export async function POST(request: NextRequest) {
         "#оплата #кабинет",
       ].filter(Boolean) as string[]
 
-      notifyPaymentStaff(
+      await notifyPaymentStaff(
         messageLines.join("\n"),
         `[Parallax] Оплата Fix: ${email}`,
         "tracks_topup"
@@ -209,7 +209,7 @@ export async function POST(request: NextRequest) {
         "#ai_mastering #оплата",
       ].filter(Boolean) as string[]
 
-      notifyPaymentStaff(
+      await notifyPaymentStaff(
         messageLines.join("\n"),
         `[Parallax] Оплата AI мастеринг: ${accountEmail}`,
         "ai_mastering"
@@ -252,7 +252,7 @@ export async function POST(request: NextRequest) {
         "#vertical_video #оплата",
       ].filter(Boolean) as string[]
 
-      notifyPaymentStaff(
+      await notifyPaymentStaff(
         messageLines.join("\n"),
         `[Parallax] Оплата вертикальные видео: ${accountEmail}`,
         "vertical_video"
@@ -292,7 +292,7 @@ export async function POST(request: NextRequest) {
         "#track_cover #оплата",
       ].filter(Boolean) as string[]
 
-      notifyPaymentStaff(
+      await notifyPaymentStaff(
         messageLines.join("\n"),
         `[Parallax] Оплата обложка: ${accountEmail}`,
         "track_cover"
@@ -418,7 +418,7 @@ export async function POST(request: NextRequest) {
         `${config.hashtag} #оплата`,
       ].filter(Boolean) as string[]
 
-      notifyPaymentStaff(
+      await notifyPaymentStaff(
         messageLines.join("\n"),
         `[Parallax] Оплата ${config.title}: ${accountEmail}`,
         order.orderType

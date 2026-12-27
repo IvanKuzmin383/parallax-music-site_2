@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server"
 import { z } from "zod"
 import { getAdminToken, verifySession } from "@/lib/auth"
-import { getWithdrawalRequestById, updateWithdrawalRequestStatus } from "@/lib/withdrawal-requests"
-import { getCabinetUserById, updateCabinetUserBalance } from "@/lib/cabinet-users"
+import { updateWithdrawalRequestStatus } from "@/lib/withdrawal-requests"
+import { RoyaltyConflict } from "@/lib/royalty-balance"
 
 const updateStatusSchema = z.object({
   status: z.enum(["pending", "rejected", "completed"]),
@@ -22,45 +22,6 @@ export async function PATCH(
     const body = await request.json()
     const { status } = updateStatusSchema.parse(body)
     
-    const withdrawalRequest = await getWithdrawalRequestById(id)
-    if (!withdrawalRequest) {
-      return NextResponse.json(
-        { error: "Заявка не найдена" },
-        { status: 404 }
-      )
-    }
-
-    // Если статус меняется на "completed", списываем средства с баланса пользователя
-    if (status === "completed" && withdrawalRequest.status !== "completed") {
-      const user = await getCabinetUserById(withdrawalRequest.userId)
-      if (user) {
-        const currentBalance = user.streamingBalance || 0
-        if (currentBalance >= withdrawalRequest.amount) {
-          await updateCabinetUserBalance(
-            withdrawalRequest.userId,
-            currentBalance - withdrawalRequest.amount
-          )
-        } else {
-          return NextResponse.json(
-            { error: "Недостаточно средств на балансе пользователя" },
-            { status: 400 }
-          )
-        }
-      }
-    }
-
-    // Если статус меняется с "completed" на другой, возвращаем средства
-    if (withdrawalRequest.status === "completed" && status !== "completed") {
-      const user = await getCabinetUserById(withdrawalRequest.userId)
-      if (user) {
-        const currentBalance = user.streamingBalance || 0
-        await updateCabinetUserBalance(
-          withdrawalRequest.userId,
-          currentBalance + withdrawalRequest.amount
-        )
-      }
-    }
-
     const updated = await updateWithdrawalRequestStatus(id, status)
     
     if (!updated) {
@@ -72,6 +33,7 @@ export async function PATCH(
 
     return NextResponse.json({ request: updated })
   } catch (error) {
+    if (error instanceof RoyaltyConflict) return NextResponse.json({ error: error.message }, { status: 409 })
     if (error instanceof z.ZodError) {
       return NextResponse.json(
         { error: "Ошибка валидации данных", errors: error.errors },

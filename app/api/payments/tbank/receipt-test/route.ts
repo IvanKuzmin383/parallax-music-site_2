@@ -1,4 +1,5 @@
 import crypto from "crypto"
+import { getTbankSiteUrl, tbankSiteOrigin } from "@/lib/tbank-urls"
 import { NextRequest, NextResponse } from "next/server"
 import { cancelTbankPayment, getTbankConfig, initTbankPayment } from "@/lib/tbank-acquiring"
 import { buildTbankTestReceipt } from "@/lib/tbank-receipt"
@@ -21,14 +22,6 @@ function disabledResponse() {
 
 function unauthorizedResponse() {
   return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-}
-
-function siteBase(): string {
-  return (process.env.NEXT_PUBLIC_SITE_URL || "https://parallaxmusic.ru").replace(/\/$/, "")
-}
-
-function notificationUrl(): string {
-  return process.env.TBANK_NOTIFICATION_URL?.trim() || `${siteBase()}/api/payments/tbank/webhook`
 }
 
 export async function GET(request: NextRequest) {
@@ -61,7 +54,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   if (!isTbankRecurrentTestEnabled()) return disabledResponse()
   if (!verifyTbankRecurrentTestAccess(request)) return unauthorizedResponse()
-  if (!getTbankConfig()) {
+  if (!getTbankConfig() || !tbankSiteOrigin()) {
     return NextResponse.json({ error: "T-Bank not configured" }, { status: 500 })
   }
 
@@ -82,7 +75,7 @@ export async function POST(request: NextRequest) {
   }
 
   const orderId = crypto.randomUUID()
-  const base = siteBase()
+  const base = getTbankSiteUrl()
   const returnUrl = `${base}/admin26081993/tbank-receipt-test?payment=return`
   const failUrl = `${base}/admin26081993/tbank-receipt-test?payment=fail`
 
@@ -98,7 +91,6 @@ export async function POST(request: NextRequest) {
     description: "T-Bank receipt test payment",
     successUrl: returnUrl,
     failUrl,
-    notificationUrl: notificationUrl(),
     receipt,
     data: {
       testKind: "receipt",
@@ -148,7 +140,7 @@ export async function PUT(request: NextRequest) {
   if (state.paymentStatus !== "CONFIRMED") {
     return NextResponse.json(
       {
-        error: "Платёж ещё не CONFIRMED. Дождитесь webhook или повторите оплату.",
+        error: "Платёж ещё не CONFIRMED. Дождитесь webhook и проверьте статус. Не повторяйте оплату.",
         state,
       },
       { status: 400 }

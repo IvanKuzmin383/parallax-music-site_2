@@ -105,7 +105,7 @@ function validateInput(body: unknown): ValidInput | { error: string; code: strin
     periodsCount,
     email: email.toLowerCase(),
     telegram: typeof telegramRaw === "string" && telegramRaw.trim() ? telegramRaw.trim() : undefined,
-    enableRecurrent: b.enableRecurrent !== false,
+    enableRecurrent: purchaseIntent !== "extra_slot" && b.enableRecurrent === true,
     fromCabinet: b.fromCabinet === true || Boolean(sanitizeReturnPath(b.returnPath)),
     purchaseIntent,
   }
@@ -198,6 +198,7 @@ export async function POST(request: NextRequest) {
 
   const order = await createOrder({
     orderType: "subscription",
+    autopayRequested: enableRecurrent,
     userEmail: email,
     telegram,
     planId,

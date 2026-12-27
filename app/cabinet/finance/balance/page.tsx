@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { format } from "date-fns"
 import { ru } from "date-fns/locale"
 import { Receipt } from "lucide-react"
@@ -29,6 +29,13 @@ import {
   WALLET_TOPUP_PRESETS_RUB,
 } from "@/lib/wallet-topup-pricing"
 import { cn } from "@/lib/utils"
+import {
+  isWithdrawalRecipientStatus,
+  snapshotWithdrawalPayout,
+  WITHDRAWAL_RECIPIENT_STATUSES,
+  WITHDRAWAL_RECIPIENT_STATUS_LABELS,
+  type WithdrawalRecipientStatus,
+} from "@/lib/withdrawal-payout-calc"
 
 type Tx = {
   id: string
@@ -51,7 +58,7 @@ type WithdrawalRequest = {
 export default function FinanceBalancePage() {
   const { user, loading, refresh } = useCabinetSession()
   const walletBalance = user?.walletBalance ?? 0
-  const royaltyBalance = user?.streamingBalance ?? 0
+  const totalRoyalties = user?.streamingBalance ?? 0
 
   const [transferOpen, setTransferOpen] = useState(false)
   const [amountStr, setAmountStr] = useState("")
@@ -60,7 +67,6 @@ export default function FinanceBalancePage() {
   const [topupOpen, setTopupOpen] = useState(false)
   const [topupAmountStr, setTopupAmountStr] = useState("1000")
   const [topupSubmitting, setTopupSubmitting] = useState(false)
-  const paymentHandledRef = useRef(false)
 
   const [withdrawOpen, setWithdrawOpen] = useState(false)
   const [withdrawalType, setWithdrawalType] = useState<"sbp" | "card">("sbp")
@@ -74,7 +80,12 @@ export default function FinanceBalancePage() {
   const [txLoading, setTxLoading] = useState(true)
   const [transactions, setTransactions] = useState<Tx[]>([])
 
-  const hasPending = withdrawals.some((w) => w.status === "pending")
+  const [recipientStatus, setRecipientStatus] = useState<WithdrawalRecipientStatus | "">("")
+  const [withdrawalsState, setWithdrawalsState] = useState<"loading" | "ready" | "error">("loading")
+  const reserved = withdrawals.reduce((sum, w) => sum + (w.status === "pending" ? w.amount : 0), 0)
+  const hasPending = reserved > 0
+  const royaltyBalance = Math.max(0, Math.floor((totalRoyalties - reserved) * 100 + 1e-7) / 100)
+  const payout = recipientStatus ? snapshotWithdrawalPayout(royaltyBalance, recipientStatus) : null
 
   const loadTransactions = useCallback(async () => {
     setTxLoading(true)
@@ -96,14 +107,16 @@ export default function FinanceBalancePage() {
   }, [])
 
   const loadWithdrawals = useCallback(async () => {
+    setWithdrawalsState("loading")
     try {
       const res = await fetch("/api/cabinet/withdrawals", { credentials: "include" })
-      if (res.ok) {
-        const data = (await res.json()) as { requests?: WithdrawalRequest[] }
-        setWithdrawals(data.requests ?? [])
-      }
+      if (!res.ok) throw new Error("withdrawals")
+      const data = (await res.json()) as { requests: WithdrawalRequest[] }
+      if (!Array.isArray(data.requests)) throw new Error("withdrawals")
+      setWithdrawals(data.requests)
+      setWithdrawalsState("ready")
     } catch {
-      // ignore
+      setWithdrawalsState("error")
     }
   }, [])
 
@@ -121,53 +134,6 @@ export default function FinanceBalancePage() {
       // ignore
     }
   }, [])
-
-  useEffect(() => {
-    try {
-      const params = new URLSearchParams(window.location.search)
-      const paymentState = params.get("payment")
-      const orderId = params.get("orderId")
-      if (!paymentState || paymentHandledRef.current) return
-      paymentHandledRef.current = true
-
-      if (paymentState === "fail") {
-        toast.error("Оплата не завершена")
-        window.history.replaceState({}, "", "/cabinet/finance/balance")
-        return
-      }
-
-      if (paymentState === "return" && orderId) {
-        void (async () => {
-          try {
-            const res = await fetch(
-              `/api/cabinet/payments/order-status?orderId=${encodeURIComponent(orderId)}`,
-              { credentials: "include" }
-            )
-            const data = (await res.json().catch(() => ({}))) as { status?: string }
-            if (data.status === "paid") {
-              toast.success("Баланс пополнен")
-              await refresh({ silent: true })
-              void loadTransactions()
-            } else if (data.status === "failed") {
-              toast.error("Оплата не завершена")
-            } else {
-              toast.message("Платёж обрабатывается - баланс обновится через несколько секунд")
-              window.setTimeout(() => {
-                void refresh({ silent: true })
-                void loadTransactions()
-              }, 4000)
-            }
-          } catch {
-            toast.error("Не удалось проверить статус оплаты")
-          } finally {
-            window.history.replaceState({}, "", "/cabinet/finance/balance")
-          }
-        })()
-      }
-    } catch {
-      // ignore
-    }
-  }, [refresh, loadTransactions])
 
   const openTransfer = () => {
     setAmountStr(royaltyBalance > 0 ? String(royaltyBalance) : "")
@@ -275,6 +241,7 @@ export default function FinanceBalancePage() {
       toast.error("Укажите номер карты и банк")
       return
     }
+    if (!recipientStatus || withdrawalsState !== "ready" || hasPending) return
     setWithdrawSubmitting(true)
     try {
       const res = await fetch("/api/cabinet/withdrawal", {
@@ -284,6 +251,7 @@ export default function FinanceBalancePage() {
         body: JSON.stringify({
           amount: royaltyBalance,
           type: withdrawalType,
+          recipientStatus,
           phone: withdrawalType === "sbp" ? phone : undefined,
           cardNumber: withdrawalType === "card" ? cardNumber : undefined,
           bank: withdrawalType === "card" ? bank : undefined,
@@ -297,6 +265,11 @@ export default function FinanceBalancePage() {
       if (res.ok && result.success) {
         toast.success("Запрос на вывод отправлен")
         setWithdrawOpen(false)
+        setRecipientStatus("")
+        setPhone("")
+        setCardNumber("")
+        setBank("")
+        setRecipientName("")
         await refresh({ silent: true })
         void loadWithdrawals()
         void loadTransactions()
@@ -351,14 +324,20 @@ export default function FinanceBalancePage() {
           <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
             <div className="min-w-0 space-y-1">
               <p className="text-xs font-medium uppercase tracking-[0.12em] text-muted-foreground">
-                Роялти
+                Доступные роялти
               </p>
               <p className="text-2xl font-bold tabular-nums leading-none text-amber-700 dark:text-amber-400">
-                {royaltyBalance.toLocaleString("ru-RU")} ₽
+                {withdrawalsState === "ready" ? `${royaltyBalance.toLocaleString("ru-RU")} ₽` : "..."}
               </p>
-              <p className="text-xs text-muted-foreground">
-                Вывод или перевод на баланс кабинета
-              </p>
+              {withdrawalsState === "error" ? (
+                <Button type="button" size="sm" variant="outline" onClick={() => void loadWithdrawals()}>
+                  Не удалось проверить заявки. Повторить
+                </Button>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  {hasPending ? `В заявке на вывод ${reserved.toLocaleString("ru-RU")} ₽` : "Вывод или перевод на баланс кабинета"}
+                </p>
+              )}
               {royaltyBalance > 0 && royaltyBalance < 1000 ? (
                 <p className="text-xs text-muted-foreground">
                   Минимальная сумма вывода - 1 000 ₽
@@ -370,7 +349,7 @@ export default function FinanceBalancePage() {
                 type="button"
                 size="sm"
                 onClick={openTransfer}
-                disabled={royaltyBalance <= 0}
+                disabled={withdrawalsState !== "ready" || royaltyBalance <= 0}
               >
                 На баланс
               </Button>
@@ -379,7 +358,7 @@ export default function FinanceBalancePage() {
                 size="sm"
                 variant="outline"
                 onClick={openWithdraw}
-                disabled={royaltyBalance < 1000 || hasPending}
+                disabled={withdrawalsState !== "ready" || royaltyBalance < 1000 || hasPending}
               >
                 {hasPending ? "Заявка в обработке" : "Вывод"}
               </Button>
@@ -590,8 +569,7 @@ export default function FinanceBalancePage() {
           <DialogHeader className="shrink-0 space-y-1.5 border-b border-border px-6 py-5 pr-12 text-left">
             <DialogTitle>Вывод роялти</DialogTitle>
             <DialogDescription>
-              К выводу: {royaltyBalance.toLocaleString("ru-RU")} ₽. Выводится весь текущий
-              баланс роялти. Минимум - 1 000 ₽.
+              В заявку войдут все доступные роялти. Минимум до удержаний - 1 000 ₽.
             </DialogDescription>
           </DialogHeader>
 
@@ -602,6 +580,32 @@ export default function FinanceBalancePage() {
                 <p className="text-2xl font-semibold tabular-nums">
                   {royaltyBalance.toLocaleString("ru-RU")} ₽
                 </p>
+              </div>
+
+              <div className="space-y-3">
+                <Label htmlFor="withdraw-status">Статус получателя *</Label>
+                <select
+                  id="withdraw-status"
+                  value={recipientStatus}
+                  onChange={(e) => setRecipientStatus(isWithdrawalRecipientStatus(e.target.value) ? e.target.value : "")}
+                  className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                  required
+                >
+                  <option value="">Выберите статус</option>
+                  {WITHDRAWAL_RECIPIENT_STATUSES.map((status) => (
+                    <option key={status} value={status}>{WITHDRAWAL_RECIPIENT_STATUS_LABELS[status]}</option>
+                  ))}
+                </select>
+                {payout && (
+                  <div className="text-sm" aria-live="polite">
+                    {recipientStatus === "individual" && (
+                      <p className="text-muted-foreground">
+                        НДФЛ {payout.payoutNdfl.toLocaleString("ru-RU")} ₽, страховые взносы {payout.payoutInsurance.toLocaleString("ru-RU")} ₽
+                      </p>
+                    )}
+                    <p>Прогноз перечисления {payout.payoutNet.toLocaleString("ru-RU")} ₽</p>
+                  </div>
+                )}
               </div>
 
               <div className="space-y-3">
@@ -690,7 +694,7 @@ export default function FinanceBalancePage() {
             </Button>
             <Button
               type="button"
-              disabled={withdrawSubmitting || royaltyBalance < 1000 || hasPending}
+              disabled={withdrawSubmitting || !recipientStatus || withdrawalsState !== "ready" || royaltyBalance < 1000 || hasPending}
               onClick={() => void handleWithdraw()}
             >
               {withdrawSubmitting ? <Spinner className="mr-1 h-4 w-4" /> : null}

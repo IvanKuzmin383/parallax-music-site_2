@@ -1,19 +1,18 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getOrderById } from "@/lib/orders"
+import { isPaymentOrderId } from "@/lib/payment-return"
 
 /**
  * Публичная проверка статуса заказа для страниц возврата после оплаты (в том числе для гостей).
- * Статус берётся из БД: его выставляет только подтверждённый вебхук платёжной системы.
+ * Статус берётся из БД независимо от ссылки возврата из банка.
  * Отдаём минимум: статус и тип заказа. Email, сумма и прочие данные заказа не раскрываются.
  * Идентификатор заказа - случайный UUID, перебором не угадывается.
  */
-const ORDER_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
 const NO_STORE = { "Cache-Control": "no-store" }
 
 export async function GET(request: NextRequest) {
   const orderId = request.nextUrl.searchParams.get("orderId")?.trim() ?? ""
-  if (!ORDER_ID_RE.test(orderId)) {
+  if (!isPaymentOrderId(orderId)) {
     return NextResponse.json({ error: "Некорректный orderId" }, { status: 400, headers: NO_STORE })
   }
 

@@ -1,5 +1,4 @@
 import { getLastCabinetUserDeletionAt } from "@/lib/cabinet-users"
-import { sumPendingFixCredits } from "@/lib/pending-fix-credits"
 import { getPaidFixPackOrdersByEmail, getPaidOrdersByEmail, type Order, type OrderFixPack } from "@/lib/orders"
 import { isPlanId, type PlanId } from "@/lib/plan-pricing"
 import type { OrderSubscription } from "@/lib/orders"
@@ -12,7 +11,7 @@ function filterOrdersAfterDeletion<T extends { paidAt?: string; createdAt: strin
   return orders.filter((order) => {
     const orderDateRaw = order.paidAt ?? order.createdAt
     const orderDateTs = Date.parse(orderDateRaw)
-    const deletedAtTs = Date.parse(deletedAt)
+    const deletedAtTs = new Date(deletedAt).getTime()
     if (Number.isNaN(orderDateTs) || Number.isNaN(deletedAtTs)) return false
     return orderDateTs > deletedAtTs
   })
@@ -59,8 +58,9 @@ export async function checkCabinetRegisterEligibility(email: string): Promise<Re
   const hasPaidSubscription = eligiblePaidSubscriptions.some(
     (o) => o.orderType === "subscription" && isPlanId(o.planId)
   )
-  const hasPaidFixPack =
-    eligiblePaidFixPacks.length > 0 || (await sumPendingFixCredits(normalized)) > 0
+  // Отложенные треки уточняют количество только у подходящего оплаченного заказа.
+  // Старая запись сама по себе не доказывает право на повторную выдачу.
+  const hasPaidFixPack = eligiblePaidFixPacks.length > 0
 
   if (hasPaidSubscription && hasPaidFixPack) {
     return {

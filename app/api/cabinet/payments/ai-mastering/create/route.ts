@@ -1,20 +1,16 @@
 import { NextRequest, NextResponse } from "next/server"
-import { promises as fs } from "fs"
-import path from "path"
 import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
 import { respondWithWalletPayment } from "@/lib/cabinet-wallet-pay"
 import { createOrder } from "@/lib/orders"
 import { MAX_AI_MASTERING_TRACKS } from "@/lib/ai-mastering-pricing"
 import { getServicePriceRub } from "@/lib/service-prices"
-import { getUploadsBasePath } from "@/lib/tracks"
-import { validateWavStereoFromPrefix } from "@/lib/wav-parse-stereo"
-import { copyFileToPathAtomic } from "@/lib/node-atomic-upload"
+import { beginMasteringUpload, finishMasteringUpload, publishMasteringUpload } from "@/lib/ai-mastering-uploads"
+import { validateWavFormatFromFilePath } from "@/lib/node-wav-validation"
 import {
   MultipartRequestError,
   ParsedMultipartFile,
   parseMultipartRequestStream,
-  readFilePrefix,
 } from "@/lib/node-streaming-multipart"
 import { MAX_CABINET_WAV_BYTES, MAX_CABINET_WAV_MB } from "@/lib/cabinet-wav-upload-limits"
 import {
@@ -24,15 +20,7 @@ import {
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const MAX_WAV_BYTES = MAX_CABINET_WAV_BYTES
-
-async function persistAiMasteringWavs(orderId: string, files: ParsedMultipartFile[]): Promise<void> {
-  const base = await getUploadsBasePath()
-  const dir = path.join(base, "ai-mastering-orders", orderId)
-  await fs.mkdir(dir, { recursive: true })
-  for (let i = 0; i < files.length; i++) {
-    await copyFileToPathAtomic(files[i].tempFilePath, path.join(dir, `track-${i + 1}.wav`))
-  }
-}
+const WAV_PREFIX_STEPS = [64 * 1024, 512 * 1024, 2 * 1024 * 1024, 8 * 1024 * 1024] as const
 
 export async function POST(request: NextRequest) {
   const token = getCabinetToken(request)
@@ -51,11 +39,17 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Ожидается multipart/form-data" }, { status: 400 })
   }
 
+  let batch: Awaited<ReturnType<typeof beginMasteringUpload>> | undefined
+  let published = false
   try {
+    batch = await beginMasteringUpload()
     const multipart = await parseMultipartRequestStream(request, {
+      uploadDir: batch.uploadDir,
+      strictFileWrites: true,
       maxFiles: MAX_AI_MASTERING_TRACKS,
       maxFields: 20,
-      maxFileSizeBytes: MAX_WAV_BYTES,
+      // Busboy генерирует limit при достижении границы, включаем сам лимит.
+      maxFileSizeBytes: MAX_WAV_BYTES + 1,
       maxFieldSizeBytes: 64 * 1024,
     })
     try {
@@ -71,7 +65,7 @@ export async function POST(request: NextRequest) {
       }
 
       const tracksCountRaw = multipart.getField("tracksCount")
-      const tracksCount = tracksCountRaw ? parseInt(tracksCountRaw, 10) : NaN
+      const tracksCount = Number(tracksCountRaw)
       if (
         !Number.isInteger(tracksCount) ||
         Number.isNaN(tracksCount) ||
@@ -84,6 +78,9 @@ export async function POST(request: NextRequest) {
         )
       }
 
+      if (multipart.files.length > tracksCount) {
+        return NextResponse.json({ error: "Загружены лишние файлы" }, { status: 400 })
+      }
       const wavFiles: ParsedMultipartFile[] = []
       for (let i = 0; i < tracksCount; i++) {
         const file = multipart.getFile(`audio_${i}`)
@@ -105,8 +102,9 @@ export async function POST(request: NextRequest) {
             { status: 400 }
           )
         }
-        const stereoProbe = await readFilePrefix(file.tempFilePath, 512 * 1024)
-        const stereoErr = validateWavStereoFromPrefix(new Uint8Array(stereoProbe))
+        const stereoErr = await validateWavFormatFromFilePath(
+          file.tempFilePath, WAV_PREFIX_STEPS, "mastering"
+        )
         if (stereoErr) {
           return NextResponse.json({ error: `Позиция ${i + 1}: ${stereoErr}` }, { status: 400 })
         }
@@ -163,7 +161,8 @@ export async function POST(request: NextRequest) {
       })
 
       try {
-        await persistAiMasteringWavs(order.id, wavFiles)
+        await publishMasteringUpload(batch, order.id, wavFiles)
+        published = true
       } catch (err) {
         console.error("[payments/ai-mastering/create] Failed to save WAV files:", order.id, err)
         return NextResponse.json(
@@ -172,15 +171,17 @@ export async function POST(request: NextRequest) {
         )
       }
 
-      return respondWithWalletPayment(order)
+      return await respondWithWalletPayment(order)
     } finally {
-      await multipart.cleanup()
+      if (!published) await multipart.cleanup()
     }
   } catch (error) {
     if (error instanceof MultipartRequestError) {
       return NextResponse.json({ error: error.message }, { status: error.status })
     }
     console.error("[payments/ai-mastering/create] Unexpected error:", error)
-    return NextResponse.json({ error: "Некорректное тело запроса" }, { status: 400 })
+    return NextResponse.json({ error: "Не удалось обработать заказ" }, { status: 500 })
+  } finally {
+    if (batch) await finishMasteringUpload(batch, published)
   }
 }

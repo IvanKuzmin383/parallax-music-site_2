@@ -1,5 +1,6 @@
 import crypto from "crypto"
-import { query, queryOne, execute } from "./database"
+import { query, queryOne, clientQuery, withTransaction } from "./database"
+import { lockRoyaltyAccount, pendingWithdrawalsTotal, postRoyaltyChange, RoyaltyConflict } from "./royalty-balance"
 import {
   isWithdrawalRecipientStatus,
   type WithdrawalPayoutSnapshot,
@@ -104,80 +105,89 @@ export async function createWithdrawalRequest(
   const now = new Date().toISOString()
   const id = crypto.randomUUID()
 
-  await execute(
-    `
-    INSERT INTO withdrawal_requests (
-      id, user_id, amount, type, phone, card_number, bank, recipient_name,
-      recipient_status, payout_gross, payout_ndfl, payout_insurance, payout_net,
-      status, created_at, updated_at
+  return withTransaction(async (client) => {
+    const balance = await lockRoyaltyAccount(client, userId)
+    if (!Number.isFinite(payout.amount) || payout.amount <= 0 || payout.amount > balance) {
+      throw new RoyaltyConflict("Недостаточно средств на балансе")
+    }
+    if ((await pendingWithdrawalsTotal(client, userId)) > 0) {
+      throw new RoyaltyConflict("Предыдущая заявка ещё в обработке")
+    }
+    const [created] = await clientQuery<WithdrawalRequestRow>(
+      client,
+      `
+      INSERT INTO withdrawal_requests (
+        id, user_id, amount, type, phone, card_number, bank, recipient_name,
+        recipient_status, payout_gross, payout_ndfl, payout_insurance, payout_net,
+        status, created_at, updated_at
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)
+      RETURNING *
+    `,
+      [
+        id,
+        userId,
+        payout.amount,
+        type,
+        phone ?? null,
+        cardNumber ?? null,
+        bank ?? null,
+        recipientName,
+        payout.recipientStatus,
+        payout.payoutGross,
+        payout.payoutNdfl,
+        payout.payoutInsurance,
+        payout.payoutNet,
+        now,
+        now,
+      ]
     )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)
-  `,
-    [
-      id,
-      userId,
-      payout.amount,
-      type,
-      phone ?? null,
-      cardNumber ?? null,
-      bank ?? null,
-      recipientName,
-      payout.recipientStatus,
-      payout.payoutGross,
-      payout.payoutNdfl,
-      payout.payoutInsurance,
-      payout.payoutNet,
-      now,
-      now,
-    ]
-  )
-
-  if (process.env.NODE_ENV === "development") {
-    console.log("[withdrawal-requests] Created withdrawal request", {
-      id,
-      userId,
-      amount: payout.amount,
-      type,
-      recipientStatus: payout.recipientStatus,
-    })
-  }
-
-  return (await getWithdrawalRequestById(id)) as WithdrawalRequest
+    return rowToWithdrawal(created)
+  })
 }
 
 export async function updateWithdrawalRequestStatus(
   id: string,
   status: WithdrawalStatus
 ): Promise<WithdrawalRequest | null> {
-  const current = await getWithdrawalRequestById(id)
-  if (!current) return null
+  const result = await withTransaction(async (client) => {
+    const [row] = await clientQuery<WithdrawalRequestRow>(
+      client, "SELECT * FROM withdrawal_requests WHERE id = ? FOR UPDATE", [id]
+    )
+    if (!row) return null
+    if (row.status === status) return { request: rowToWithdrawal(row), changed: false }
+    if (row.status !== "pending") {
+      throw new RoyaltyConflict("Заявка уже закрыта. Для корректировки необходима сверка выплаты")
+    }
 
-  const now = new Date().toISOString()
-  await execute("UPDATE withdrawal_requests SET status = ?, updated_at = ? WHERE id = ?", [status, now, id])
+    await lockRoyaltyAccount(client, row.user_id)
+    const [updated] = await clientQuery<WithdrawalRequestRow>(
+      client,
+      "UPDATE withdrawal_requests SET status = ?, updated_at = NOW() WHERE id = ? AND status = 'pending' RETURNING *",
+      [status, id]
+    )
+    if (!updated) throw new RoyaltyConflict("Статус изменился. Обновите список заявок")
+    if (status === "completed") {
+      await postRoyaltyChange(
+        client, row.user_id, Number(row.amount), 0, "withdrawal", `withdrawal:${id}`, "Вывод роялти"
+      )
+    }
+    return { request: rowToWithdrawal(updated), changed: true }
+  })
 
-  if (process.env.NODE_ENV === "development") {
-    console.log("[withdrawal-requests] Updated withdrawal request status", { id, status })
+  if (!result) return null
+  if (result.changed && (status === "completed" || status === "rejected")) {
+    try {
+      const { tryNotifyWithdrawalStatus } = await import("@/lib/cabinet-notifications")
+      await tryNotifyWithdrawalStatus({
+        userId: result.request.userId,
+        withdrawalId: id,
+        amount: result.request.amount,
+        status,
+      })
+    } catch {
+      console.error("[withdrawal-requests] status notification failed", { id })
+    }
   }
-
-  if (current.status !== status && (status === "completed" || status === "rejected")) {
-    const { tryNotifyWithdrawalStatus } = await import("@/lib/cabinet-notifications")
-    await tryNotifyWithdrawalStatus({
-      userId: current.userId,
-      withdrawalId: id,
-      amount: current.amount,
-      status,
-    })
-  }
-
-  return getWithdrawalRequestById(id)
-}
-
-export async function deleteWithdrawalRequest(id: string): Promise<boolean> {
-  const changes = await execute("DELETE FROM withdrawal_requests WHERE id = ?", [id])
-
-  if (process.env.NODE_ENV === "development" && changes > 0) {
-    console.log("[withdrawal-requests] Deleted withdrawal request", { id })
-  }
-
-  return changes > 0
+  return result.request
 }

@@ -40,14 +40,14 @@ function metaOrDetails(
   return details?.comment?.trim() || ""
 }
 
-function notifyStaff(
+async function notifyStaff(
   telegramMessage: string,
   emailSubject: string,
   logContext: string,
   provider: "tbank" | "yookassa" | "wallet"
 ) {
   if (!isStaffNotificationConfigured()) return
-  notifyStaffInBackground({
+  await notifyStaffInBackground({
     telegramMessage,
     emailSubject,
     logContext: `payments/${provider}/webhook ${logContext}`,
@@ -141,7 +141,7 @@ export async function fulfillPaidOrder(params: FulfillPaidOrderParams): Promise<
 
     const user = updatedUser ?? (await getCabinetUserById(order.userId))
     const email = user?.email ?? `userId=${order.userId}`
-    notifyStaff(
+    await notifyStaff(
       [
         "<b>Выполнена оплата (тариф Fix)</b>",
         "",
@@ -181,7 +181,7 @@ export async function fulfillPaidOrder(params: FulfillPaidOrderParams): Promise<
 
     const user = await getCabinetUserById(order.userId)
     const email = user?.email ?? `userId=${order.userId}`
-    notifyStaff(
+    await notifyStaff(
       [
         "<b>Пополнение баланса кабинета</b>",
         "",
@@ -213,7 +213,7 @@ export async function fulfillPaidOrder(params: FulfillPaidOrderParams): Promise<
 
     const user = await getCabinetUserById(order.userId)
     const email = user?.email ?? `userId=${order.userId}`
-    notifyStaff(
+    await notifyStaff(
       [
         `<b>Оплата: онлайн-мастеринг Tools (${provider})</b>`,
         "",
@@ -246,7 +246,7 @@ export async function fulfillPaidOrder(params: FulfillPaidOrderParams): Promise<
 
     const user = await getCabinetUserById(order.userId)
     const email = user?.email ?? `userId=${order.userId}`
-    notifyStaff(
+    await notifyStaff(
       [
         `<b>Оплата: сторис из трека Tools (${provider})</b>`,
         "",
@@ -279,7 +279,7 @@ export async function fulfillPaidOrder(params: FulfillPaidOrderParams): Promise<
 
     const user = await getCabinetUserById(order.userId)
     const email = user?.email ?? `userId=${order.userId}`
-    notifyStaff(
+    await notifyStaff(
       [
         `<b>Оплата: Slowed / Reverb / Nightcore Tools (${provider})</b>`,
         "",
@@ -314,7 +314,7 @@ export async function fulfillPaidOrder(params: FulfillPaidOrderParams): Promise<
 
     const user = await getCabinetUserById(order.userId)
     const email = user?.email ?? `userId=${order.userId}`
-    notifyStaff(
+    await notifyStaff(
       [
         `<b>Оплата: смартлинк Tools (${provider})</b>`,
         "",
@@ -351,7 +351,7 @@ export async function fulfillPaidOrder(params: FulfillPaidOrderParams): Promise<
     if (order.contactEmail) contactLines.push(`<b>Контакт (email):</b> ${escapeHtml(order.contactEmail)}`)
     if (order.contactTelegram) contactLines.push(`<b>Контакт (Telegram):</b> ${escapeHtml(order.contactTelegram)}`)
 
-    notifyStaff(
+    await notifyStaff(
       [
         `<b>Оплата: AI мастеринг (${provider})</b>`,
         "",
@@ -386,7 +386,7 @@ export async function fulfillPaidOrder(params: FulfillPaidOrderParams): Promise<
         (parseFloat(order.totalAmount) / order.tracksCount).toFixed(2)
       : "-")
 
-    notifyStaff(
+    await notifyStaff(
       [
         `<b>Оплата: вертикальные видео (${provider})</b>`,
         "",
@@ -424,7 +424,7 @@ export async function fulfillPaidOrder(params: FulfillPaidOrderParams): Promise<
     const user = await getCabinetUserById(order.userId)
     const accountEmail = user?.email ?? `userId=${order.userId}`
 
-    notifyStaff(
+    await notifyStaff(
       [
         `<b>Оплата: обложка для трека (${provider})</b>`,
         "",
@@ -541,7 +541,7 @@ export async function fulfillPaidOrder(params: FulfillPaidOrderParams): Promise<
     const commentLabel =
       order.orderType === "yandex_videoshot_creation" ? "Пожелания" : "Комментарий"
     const lyricsText = order.orderType === "lyrics_sync" ? details?.lyricsText?.trim() || "" : ""
-    notifyStaff(
+    await notifyStaff(
       [
         `<b>Оплата: ${config.title} (${provider})</b>`,
         "",

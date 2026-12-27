@@ -6,7 +6,9 @@ import {
   AI_TRACKS_DIRECTIONS,
   aiTracksModelLabel,
 } from "@/lib/ai-tracks-config"
-import { chargeAiTracksGeneration, refundAiTracksGeneration } from "@/lib/ai-tracks-billing"
+import { applyAiTracksPayment } from "@/lib/ai-tracks-billing"
+import { WalletOperationError, type WalletMovementResult } from "@/lib/cabinet-balance"
+import { failAiTracksJob } from "@/lib/ai-tracks-settle"
 import { getAiTracksPublicConfig } from "@/lib/ai-tracks-config-server"
 import { getAiTracksProvider } from "@/lib/ai-tracks-provider"
 import {
@@ -280,76 +282,36 @@ export async function createAiTracksJob(params: {
   const jobId = crypto.randomUUID()
   const now = new Date().toISOString()
 
+  let charged: WalletMovementResult | null
   try {
-    const txResult = await withTransaction(async (client) => {
-      try {
-        await clientExecute(
-          client,
-          `INSERT INTO ai_tracks_jobs (
-            id, user_id, idempotency_key, status, mode, settings_json,
-            provider, model_id, cost_attempts, created_at, updated_at
-          ) VALUES (?, ?, ?, 'QUEUED', ?, ?, ?, ?, ?, ?, ?)`,
-          [
-            jobId,
-            params.userId,
-            idempotencyKey,
-            settings.mode,
-            JSON.stringify(settings),
-            AI_TRACKS_PROVIDER_ID,
-            settings.modelId || AI_TRACKS_MODEL_ID,
-            priceRub,
-            now,
-            now,
-          ]
-        )
-      } catch (e: unknown) {
-        const code =
-          e && typeof e === "object" && "code" in e ? String((e as { code: unknown }).code) : ""
-        if (code === "23505") {
-          return { kind: "duplicate" as const }
-        }
-        throw e
-      }
-      return { kind: "created" as const }
-    })
-
-    if (txResult.kind === "duplicate") {
-      const again = await queryOne<JobRow>(
-        `SELECT * FROM ai_tracks_jobs WHERE user_id = ? AND idempotency_key = ?`,
-        [params.userId, idempotencyKey]
+    charged = await withTransaction(async (client) => {
+      const inserted = await clientExecute(
+        client,
+        `INSERT INTO ai_tracks_jobs (
+          id, user_id, idempotency_key, status, mode, settings_json,
+          provider, model_id, cost_attempts, created_at, updated_at
+        ) VALUES (?, ?, ?, 'QUEUED', ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (user_id, idempotency_key) DO NOTHING`,
+        [
+          jobId, params.userId, idempotencyKey, settings.mode, JSON.stringify(settings),
+          AI_TRACKS_PROVIDER_ID, settings.modelId || AI_TRACKS_MODEL_ID, priceRub, now, now,
+        ]
       )
-      if (again) {
-        const job = await getAiTracksJobForUser(params.userId, again.id)
-        const walletBalance = await getWalletBalance(params.userId)
-        if (job) return { ok: true, job, walletBalance, reused: true }
-      }
-      return { ok: false, error: "user_not_found", message: "Задача не найдена" }
-    }
+      if (!inserted) return null
+      return applyAiTracksPayment(client, "service_payment", { userId: params.userId, jobId, priceRub })
+    })
   } catch (e) {
-    throw e
-  }
-
-  const charged = await chargeAiTracksGeneration({
-    userId: params.userId,
-    jobId,
-    priceRub,
-  })
-
-  if (!charged.ok) {
-    await execute(`DELETE FROM ai_tracks_jobs WHERE id = ? AND user_id = ?`, [
-      jobId,
-      params.userId,
-    ])
-    if (charged.status === 404) {
+    if (!(e instanceof WalletOperationError)) throw e
+    if (e.status === 404) {
       return {
         ok: false,
         error: "user_not_found",
-        message: charged.error,
+        message: e.message,
         walletBalance: 0,
       }
     }
     const walletBalance = await getWalletBalance(params.userId)
-    if (charged.status === 400) {
+    if (e.status === 400) {
       return {
         ok: false,
         error: "insufficient",
@@ -360,9 +322,19 @@ export async function createAiTracksJob(params: {
     return {
       ok: false,
       error: "unavailable",
-      message: charged.error || AI_TRACKS_STATUS_MESSAGES.service_unavailable,
+      message: e.message,
       walletBalance,
     }
+  }
+
+  if (!charged) {
+    const again = await queryOne<JobRow>(
+      `SELECT * FROM ai_tracks_jobs WHERE user_id = ? AND idempotency_key = ?`,
+      [params.userId, idempotencyKey]
+    )
+    const job = again && await getAiTracksJobForUser(params.userId, again.id)
+    if (!job) return { ok: false, error: "user_not_found", message: "Задача не найдена" }
+    return { ok: true, job, walletBalance: await getWalletBalance(params.userId), reused: true }
   }
 
   const provider = getAiTracksProvider()
@@ -377,13 +349,9 @@ export async function createAiTracksJob(params: {
   })
 
   if (!created.ok) {
-    await execute(
-      `UPDATE ai_tracks_jobs
-       SET status = 'FAILED', error_code = ?, error_message = ?, updated_at = NOW(), finished_at = NOW()
-       WHERE id = ?`,
-      [created.code, created.message, jobId]
-    )
-    await refundAiTracksGeneration({
+    await failAiTracksJob({
+      message: created.message,
+      code: created.code,
       userId: params.userId,
       jobId,
       priceRub,
@@ -399,7 +367,7 @@ export async function createAiTracksJob(params: {
   await execute(
     `UPDATE ai_tracks_jobs
      SET status = 'RUNNING', external_task_id = ?, started_at = NOW(), updated_at = NOW()
-     WHERE id = ?`,
+     WHERE id = ? AND status = 'QUEUED'`,
     [created.externalTaskId, jobId]
   )
 
@@ -423,7 +391,7 @@ export async function markAiTracksJobSucceeded(params: {
   await execute(
     `UPDATE ai_tracks_jobs
      SET status = 'SUCCEEDED', updated_at = NOW(), finished_at = NOW()
-     WHERE id = ? AND user_id = ?`,
+     WHERE id = ? AND user_id = ? AND status NOT IN ('FAILED', 'SUCCEEDED')`,
     [params.jobId, params.userId]
   )
 }

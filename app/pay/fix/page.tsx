@@ -9,13 +9,14 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Checkbox } from "@/components/ui/checkbox"
 import { useI18n } from "@/lib/i18n-context"
 import {
-  calculateFixPackTotalRub,
   cheaperFixPack,
+  FIX_PACK_TRACKS_MIN,
   getFixPackUnitPriceRub,
-  isValidFixPackTracksCount,
+  getTrackPurchaseQuote,
   MAX_FIX_PACK_ORDER,
 } from "@/lib/fix-pack-pricing"
 import { PaymentReturnStatus } from "@/components/payments/payment-return-status"
+import { readPaymentReturn } from "@/lib/payment-return"
 import { Disc3, ChevronLeft } from "lucide-react"
 import { toast } from "sonner"
 
@@ -37,14 +38,11 @@ function PayFixPageContent() {
   const [agreePrivacy, setAgreePrivacy] = useState(false)
   const [loading, setLoading] = useState(false)
 
-  const tracksCount = /^\d+$/.test(tracksInput) ? Number(tracksInput) : NaN
-  const validCount = isValidFixPackTracksCount(tracksCount)
-  const unitPrice = validCount ? getFixPackUnitPriceRub(tracksCount) : 0
-  const totalAmount = validCount ? calculateFixPackTotalRub(tracksCount) : 0
-  const betterPack = cheaperFixPack(tracksCount)
+  const quote = getTrackPurchaseQuote(tracksInput)
+  const betterPack = quote && cheaperFixPack(quote.tracksCount)
 
   const canSubmit =
-    validCount &&
+    !!quote &&
     !!email.trim() &&
     agreeOffer &&
     agreeTerms &&
@@ -54,7 +52,7 @@ function PayFixPageContent() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (loading) return
+    if (loading || !quote) return
     if (!canSubmit) {
       toast.error(t.pay.validationAgree)
       return
@@ -65,7 +63,7 @@ function PayFixPageContent() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          tracksCount,
+          tracksCount: quote.tracksCount,
           email: email.trim(),
           telegram: telegram.trim(),
           consentPublicOffer: true,
@@ -89,18 +87,13 @@ function PayFixPageContent() {
   }
 
   // Возврат из банка: статус заказа подтверждаем на сервере, а не по параметру URL.
-  const returnPaymentParam = searchParams.get("payment")
-  const returnOrderId = searchParams.get("orderId")
-  if (returnPaymentParam && returnOrderId) {
+  const paymentReturn = readPaymentReturn(searchParams)
+  if (paymentReturn) {
     return (
       <main className="min-h-screen bg-background pt-20">
         <div className="container mx-auto px-4 py-5">
           <div className="mx-auto max-w-xl space-y-4">
-            <PaymentReturnStatus
-              orderId={returnOrderId}
-              hint={returnPaymentParam === "fail" ? "fail" : "return"}
-              guest
-            />
+            <PaymentReturnStatus orderId={paymentReturn.orderId} guest />
           </div>
         </div>
       </main>
@@ -150,23 +143,23 @@ function PayFixPageContent() {
                   id="fix-tracks"
                   type="number"
                   inputMode="numeric"
-                  min={1}
+                  min={FIX_PACK_TRACKS_MIN}
                   max={MAX_FIX_PACK_ORDER}
                   step={1}
                   required
                   value={tracksInput}
-                  aria-invalid={!validCount}
+                  aria-invalid={!quote}
                   aria-describedby="track-count-hint"
                   onChange={(e) => setTracksInput(e.target.value)}
                   disabled={loading}
                 />
-                <p id="track-count-hint" aria-live="polite" className={validCount ? "text-sm text-muted-foreground" : "text-sm text-rose-300"}>
-                  {(validCount ? fix.tracksCountHint : fix.invalidTracksCount).replace("{max}", String(MAX_FIX_PACK_ORDER))}
+                <p id="track-count-hint" aria-live="polite" className={quote ? "text-sm text-muted-foreground" : "text-sm text-rose-300"}>
+                  {(quote ? fix.tracksCountHint : fix.invalidTracksCount).replace("{max}", String(MAX_FIX_PACK_ORDER))}
                 </p>
-                {validCount && (
+                {quote && (
                   <p aria-live="polite" className="text-sm text-muted-foreground">
-                    {unitPrice} ₽ × {tracksCount} ={" "}
-                    <span className="font-semibold text-foreground">{totalAmount} ₽</span>
+                    {quote.unitPrice} ₽ × {quote.tracksCount} ={" "}
+                    <span className="font-semibold text-foreground">{quote.total} ₽</span>
                   </p>
                 )}
                 {betterPack && (
@@ -286,7 +279,7 @@ function PayFixPageContent() {
             <div className="flex flex-col gap-4">
               <div className="flex items-center justify-between rounded-lg border p-4">
                 <span className="font-medium">{t.pay.total}</span>
-                <span className="text-2xl font-bold">{validCount ? totalAmount + " ₽" : "-"}</span>
+                <span className="text-2xl font-bold">{quote ? quote.total + " ₽" : "-"}</span>
               </div>
               <Button type="submit" size="lg" className="w-full" disabled={!canSubmit || loading}>
                 {loading ? t.pay.loading : t.pay.payButton}
@@ -308,7 +301,7 @@ export default function PayFixPage() {
             <p className="text-muted-foreground">Загрузка формы оплаты</p>
             <noscript>
               <p>Для оформления заказа включите JavaScript в браузере.</p>
-              <a className="underline" href="/pricing">К тарифам</a>
+              <a className="underline" href="/pricing?billing=onetime#pricing">К тарифам Fix</a>
             </noscript>
           </div>
         </main>

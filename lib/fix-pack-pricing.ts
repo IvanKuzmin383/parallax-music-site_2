@@ -1,3 +1,5 @@
+import { MAX_TRACKS_TOPUP } from "./track-pricing"
+
 /** Цена за трек при покупке 1-5 шт. в одном заказе (публичный тариф Fix), RUB */
 export const FIX_PACK_PRICE_TIER_1_RUB = 500
 
@@ -36,6 +38,24 @@ export function isValidFixPackTracksCount(tracksCount: unknown): tracksCount is 
     tracksCount >= FIX_PACK_TRACKS_MIN &&
     tracksCount <= MAX_FIX_PACK_ORDER
   )
+}
+
+export type TrackPurchaseQuote = { tracksCount: number; unitPrice: number; total: number }
+
+/** Неполное значение из поля или ссылки нельзя округлять или подменять другим пакетом. */
+export function getTrackPurchaseQuote(input: string, legacyUnitPriceRub?: number): TrackPurchaseQuote | null {
+  if (!/^\d+$/.test(input)) return null
+  const tracksCount = Number(input)
+  if (legacyUnitPriceRub !== undefined) {
+    if (!Number.isInteger(tracksCount) || tracksCount < 1 || tracksCount > MAX_TRACKS_TOPUP) return null
+    return { tracksCount, unitPrice: legacyUnitPriceRub, total: tracksCount * legacyUnitPriceRub }
+  }
+  if (!isValidFixPackTracksCount(tracksCount)) return null
+  return {
+    tracksCount,
+    unitPrice: getFixPackUnitPriceRub(tracksCount),
+    total: calculateFixPackTotalRub(tracksCount),
+  }
 }
 
 /** На границе тарифа цена за трек снижается для всего заказа. */

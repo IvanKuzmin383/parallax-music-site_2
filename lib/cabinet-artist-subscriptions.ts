@@ -1,5 +1,6 @@
 import crypto from "crypto"
-import { query, queryOne, execute, normalizePgTimestamptz, compareTimestampsDesc } from "./database"
+import type { PoolClient } from "pg"
+import { clientQuery, query, queryOne, execute, normalizePgTimestamptz, compareTimestampsDesc } from "./database"
 
 export type CabinetArtistSubscription = {
   id: string
@@ -78,51 +79,40 @@ export async function createCabinetArtistSubscriptionSlot(params: {
   return rowToModel(row!)
 }
 
-export async function listCabinetArtistSubscriptionsByUserId(userId: string): Promise<CabinetArtistSubscription[]> {
-  const rows = await query<CabinetArtistSubscriptionRow>(
-    `SELECT * FROM cabinet_user_artist_subscriptions
-     WHERE user_id = ?
-     ORDER BY created_at ASC`,
-    [userId]
-  )
+export async function listCabinetArtistSubscriptionsByUserId(
+  userId: string,
+  lockIn?: PoolClient
+): Promise<CabinetArtistSubscription[]> {
+  const sql = "SELECT * FROM cabinet_user_artist_subscriptions WHERE user_id = ? ORDER BY created_at, id"
+  const rows = lockIn
+    ? await clientQuery<CabinetArtistSubscriptionRow>(lockIn, sql + " FOR UPDATE", [userId])
+    : await query<CabinetArtistSubscriptionRow>(sql, [userId])
   return rows.map(rowToModel)
 }
 
 export async function listActiveCabinetArtistSubscriptionsByUserId(
-  userId: string
+  userId: string,
+  lockIn?: PoolClient
 ): Promise<CabinetArtistSubscription[]> {
-  const all = await listCabinetArtistSubscriptionsByUserId(userId)
+  const all = await listCabinetArtistSubscriptionsByUserId(userId, lockIn)
   return all.filter((s) => isSlotActive(s.subscriptionExpiresAt))
 }
 
+/** Вызывается после блокировки слотов пользователя в той же транзакции. */
 export async function claimArtistForActiveSlot(
-  userId: string,
+  client: PoolClient,
+  slot: CabinetArtistSubscription,
   artistName: string
-): Promise<CabinetArtistSubscription | null> {
-  const normalizedIncoming = normalizeArtist(artistName)
-  const active = await listActiveCabinetArtistSubscriptionsByUserId(userId)
-
-  const matched = active.find(
-    (s) => s.artistName && normalizeArtist(s.artistName) === normalizedIncoming
-  )
-  if (matched) return matched
-
-  const freeSlot = active.find((s) => !s.artistName || !s.artistName.trim())
-  if (!freeSlot) return null
-
-  const now = new Date().toISOString()
-  await execute(
+): Promise<boolean> {
+  if (!artistName.trim() || !isSlotActive(slot.subscriptionExpiresAt)) return false
+  const rows = await clientQuery(client,
     `UPDATE cabinet_user_artist_subscriptions
-     SET artist_name = ?, updated_at = ?
-     WHERE id = ?`,
-    [artistName.trim(), now, freeSlot.id]
+     SET artist_name = ?, updated_at = NOW()
+     WHERE id = ? AND user_id = ? AND COALESCE(TRIM(artist_name), '') = ''
+     RETURNING id`,
+    [artistName.trim(), slot.id, slot.userId]
   )
-
-  const row = await queryOne<CabinetArtistSubscriptionRow>(
-    "SELECT * FROM cabinet_user_artist_subscriptions WHERE id = ?",
-    [freeSlot.id]
-  )
-  return row ? rowToModel(row) : null
+  return rows.length === 1
 }
 
 export async function updateCabinetArtistSubscriptionSlot(
