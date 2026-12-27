@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import dynamic from "next/dynamic"
 import { useRouter } from "next/navigation"
 import { ArrowDown, ArrowUp, Download, Redo2, RotateCcw, Save, Undo2 } from "lucide-react"
 import { cabinetAuthHref } from "@/components/cabinet/shared/service-landing-mode"
@@ -13,11 +14,14 @@ import {
 } from "@/lib/public-tools/prompt-arrangement"
 import { parseTempo } from "@/lib/public-tools/tempo"
 import { CopyButton } from "./controls"
+import home from "@/components/home/home-showcase.module.css"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { SectionEditor, Sequence } from "./suno-sections"
 import { Setup, Voices, Band, Exclusions } from "./suno-sound"
 import styles from "./suno-prompts.module.css"
 
 const panels = ["Секция", "Основа", "Вокал", "Инструменты", "Исключить"] as const
+const WordStress = dynamic(() => import("./word-stress"))
 type Snapshot = { draft: Draft; selected: number }
 const limits = { style: AI_TRACKS_LIMITS.styleMax, lyrics: AI_TRACKS_LIMITS.lyricsMax, idea: AI_TRACKS_LIMITS.ideaMax }
 
@@ -40,6 +44,7 @@ export default function SunoPrompts() {
   const [notice, setNotice] = useState("")
   const [error, setError] = useState("")
   const [dirty, setDirty] = useState(false)
+  const [stressOpen, setStressOpen] = useState(false)
   const { song, edits } = draft
   const { output: generated, untranslated, tags } = compilePrompt(song)
   const output = finalText(generated, edits)
@@ -123,7 +128,23 @@ export default function SunoPrompts() {
           <h3 lang="en">{title}</h3>
           <span className="pm-note">{key === "exclude" ? value.split(",").filter(s => s.trim()).length : value.length + " / " + limits[key]}</span>
         </div>
-        <CopyButton className={styles.chip} value={value}>Копировать {title}</CopyButton>
+        <div className={styles.chips}>
+          {key === "lyrics" && <Dialog open={stressOpen} onOpenChange={setStressOpen}>
+            <DialogTrigger asChild><button type="button" className={styles.chip}>Ударения</button></DialogTrigger>
+            <DialogContent className={home.page + " max-h-[90dvh] overflow-y-auto sm:max-w-4xl p-4"}>
+              <DialogHeader>
+                <DialogTitle>Ударения в тексте</DialogTitle>
+                <DialogDescription>После применения изменится ручная версия Lyrics. Текст секций останется прежним.</DialogDescription>
+              </DialogHeader>
+              <div className="pm-tools-page" style={{ width: "100%", padding: 0 }}>
+                <div className="pm-workbench ym-hide-content">
+                  <WordStress initialText={value} onApply={result => { edit("lyrics", result); setStressOpen(false) }} />
+                </div>
+              </div>
+            </DialogContent>
+          </Dialog>}
+          <CopyButton className={styles.chip} value={value}>Копировать {title}</CopyButton>
+        </div>
       </div>
       <textarea value={value} maxLength={200000} aria-label={"Текст " + title} rows={rows}
         translate="no" lang={key === "lyrics" ? undefined : "en"} spellCheck={false} onChange={e => edit(key, e.target.value)}

@@ -230,6 +230,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
 const checkAudio = { href: "/tools/release-check", label: "Проверить трек и обложку бесплатно" }
 const checkName = { href: "/tools/artist-name-check", label: "Проверить имя артиста на площадках" }
 const articleTools: Record<string, { href: string; label: string }> = {
+  "udarenie-v-suno": { href: "/tools/word-stress", label: "Расставить ударения в тексте бесплатно" },
   "foto-artista-dlya-ploshchadok": { href: "/tools/artist-photo", label: "Подготовить фото для всех площадок" },
   "kak-vypustit-pervyy-trek-na-muzykalnyh-ploschadkah": checkAudio,
   "kak-vypustit-ai-muzyku-na-ploschadki-i-mozhno-li-eyo-monetizirovat": checkAudio,

@@ -1,0 +1,11 @@
+Русский словарь ударений Parallax Music. Данные ru-v1.bin и variants-v1.json доступны по лицензии Creative Commons Attribution-ShareAlike 4.0 International.
+https://creativecommons.org/licenses/by-sa/4.0/
+
+Исходные данные подготовили участники Викисловаря (Wiktionary contributors).
+https://www.wiktionary.org/
+Извлечение словоформ через Wiktextract / Kaikki и подготовка словарей - eugenysilin.
+https://github.com/eugenysilin/russian-ukrainian-stress-data/tree/43f8dbb2b1af21350ec8d4109055de2dab06dc0f
+Исходные таблицы ru-stress-dict.gz, ru-class-a.tsv, ru-locative.tsv.
+
+Изменения Parallax Music. Отобраны русские словоформы с двумя и более гласными, выполнено преобразование в сжатый конечный автомат. Таблицы вариантов перекодированы в JSON с отсчётом позиции от нуля. Данные распространяются на тех же условиях CC BY-SA 4.0, без гарантий полноты или точности.
+Файлы рядом с этим уведомлением доступны по относительным адресам ./ru-v1.bin и ./variants-v1.json.
