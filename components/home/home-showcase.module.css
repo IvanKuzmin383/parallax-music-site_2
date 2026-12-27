@@ -32,7 +32,8 @@
   }
 
   .header > div:first-child {
-    padding-block: clamp(1.1rem, 3.2vw, 2.8rem);
+    /* Keep the transparent fixed header clear of the links below it. */
+    padding-block: clamp(1.1rem, 3.2vw, 2.8rem) 0;
   }
 }
 
