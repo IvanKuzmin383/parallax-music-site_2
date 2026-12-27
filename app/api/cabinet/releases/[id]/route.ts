@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
-import { getUploadArtistPolicyViolationWithSlots } from "@/lib/cabinet-upload-artist-policy"
+import { checkUploadArtistSlots } from "@/lib/cabinet-upload-artist-policy"
 import { getReleaseById, isReleaseEditableStatus, updateRelease, deleteRelease } from "@/lib/releases"
 import { getTracksByReleaseId, updateTrack } from "@/lib/tracks"
 import { looksLikeAudioFileBaseName } from "@/lib/track-display-name"
@@ -75,12 +75,15 @@ export async function PATCH(
 
   try {
     const body = (await request.json()) as Record<string, unknown>
+    if (body.expectedUpdatedAt !== undefined && body.expectedUpdatedAt !== release.updatedAt) {
+      return NextResponse.json({ error: "Релиз изменился в другом окне. Обновите страницу." }, { status: 409 })
+    }
     const artistName = typeof body.artistName === "string" ? body.artistName.trim() : undefined
 
     if (artistName) {
       const user = await getCabinetUserByEmail(session.email)
       if (user) {
-        const artistPolicyError = await getUploadArtistPolicyViolationWithSlots(user, artistName)
+        const artistPolicyError = await checkUploadArtistSlots(user, artistName)
         if (artistPolicyError) return NextResponse.json({ error: artistPolicyError }, { status: 400 })
       }
     }
@@ -105,9 +108,9 @@ export async function PATCH(
       patch.acceptShortReleaseDate = body.acceptShortReleaseDate
     }
 
-    const updated = await updateRelease(id, patch)
+    const updated = await updateRelease(id, patch, release.updatedAt)
     if (!updated) {
-      return NextResponse.json({ error: "Релиз не найден" }, { status: 404 })
+      return NextResponse.json({ error: "Релиз изменился. Обновите страницу." }, { status: 409 })
     }
 
     // Сингл: если в track_name осталось имя WAV - подтянуть название релиза.

@@ -32,6 +32,9 @@ export async function PATCH(
   try {
     const body = (await request.json()) as Record<string, unknown>
 
+    if (body.expectedReleaseUpdatedAt !== undefined && body.expectedReleaseUpdatedAt !== release.updatedAt) {
+      return NextResponse.json({ error: "Релиз изменился в другом окне. Обновите страницу." }, { status: 409 })
+    }
     const genre =
       typeof body.genre === "string" && GENRES.includes(body.genre as (typeof GENRES)[number])
         ? (body.genre as (typeof GENRES)[number])
@@ -101,8 +104,9 @@ export async function PATCH(
           : body.tiktokSoundStartSec !== undefined
             ? parseTiktokSoundStartSec(body.tiktokSoundStartSec)
             : undefined,
-    })
+    }, track.updatedAt)
 
+    if (!updated) return NextResponse.json({ error: "Трек изменился. Обновите страницу." }, { status: 409 })
     return NextResponse.json({ track: updated })
   } catch (error) {
     console.error("[releases/tracks PATCH]", error)
@@ -135,7 +139,9 @@ export async function DELETE(
 
   try {
     const { deleteTrack } = await import("@/lib/tracks")
-    await deleteTrack(trackId)
+    if (!(await deleteTrack(trackId, releaseId))) {
+      return NextResponse.json({ error: "Трек изменился. Обновите страницу." }, { status: 409 })
+    }
     return NextResponse.json({ ok: true })
   } catch (error) {
     console.error("[releases/tracks DELETE]", error)

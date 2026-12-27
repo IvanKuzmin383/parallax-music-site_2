@@ -7,7 +7,7 @@ import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
 import { checkProfileCompleteForUpload } from "@/lib/cabinet-upload-profile-gate"
 import { checkKycVerifiedForDistribution } from "@/lib/cabinet-kyc-gate"
-import { getUploadArtistPolicyViolationWithSlots } from "@/lib/cabinet-upload-artist-policy"
+import { checkUploadArtistSlots } from "@/lib/cabinet-upload-artist-policy"
 import {
   MAX_CABINET_COVER_BYTES,
   validateCabinetCoverImageFromFilePath,
@@ -73,7 +73,7 @@ export async function POST(request: NextRequest) {
     )
 
     if (artistName) {
-      const artistPolicyError = await getUploadArtistPolicyViolationWithSlots(user, artistName)
+      const artistPolicyError = await checkUploadArtistSlots(user, artistName)
       if (artistPolicyError) return NextResponse.json({ error: artistPolicyError }, { status: 400 })
     }
 

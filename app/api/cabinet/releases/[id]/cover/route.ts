@@ -9,7 +9,7 @@ import {
   validateCabinetCoverImageFromFilePath,
 } from "@/lib/cabinet-cover-validation"
 import { copyFileToPathAtomic } from "@/lib/node-atomic-upload"
-import { getCoversDir } from "@/lib/tracks"
+import { getCoversDir, removeUnreferencedMedia } from "@/lib/tracks"
 import { getReleaseById, isReleaseEditableStatus, updateRelease } from "@/lib/releases"
 
 function coverExtFromUpload(file: File): string | undefined {
@@ -96,7 +96,12 @@ export async function POST(
     const coverPath = path.join(coversDir, `release-${coverId}.${coverExt}`)
     await copyFileToPathAtomic(tempCoverPath, coverPath)
 
-    const updated = await updateRelease(id, { coverPath })
+    const updated = await updateRelease(id, { coverPath }, release.updatedAt)
+    if (!updated) {
+      await removeUnreferencedMedia(coverPath, id)
+      return NextResponse.json({ error: "Релиз изменился. Обновите страницу." }, { status: 409 })
+    }
+    await removeUnreferencedMedia(release.coverPath, id)
     return NextResponse.json({ release: updated })
   } catch (error) {
     console.error("[releases/cover POST]", error)
@@ -126,14 +131,8 @@ export async function DELETE(
     return NextResponse.json({ error: "Релиз нельзя редактировать" }, { status: 400 })
   }
 
-  if (release.coverPath) {
-    try {
-      await fs.unlink(release.coverPath)
-    } catch {
-      // файл мог уже отсутствовать
-    }
-  }
-
-  const updated = await updateRelease(id, { coverPath: "" })
+  const updated = await updateRelease(id, { coverPath: "" }, release.updatedAt)
+  if (!updated) return NextResponse.json({ error: "Релиз изменился. Обновите страницу." }, { status: 409 })
+  await removeUnreferencedMedia(release.coverPath, id)
   return NextResponse.json({ release: updated })
 }

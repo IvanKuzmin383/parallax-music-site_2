@@ -33,6 +33,7 @@ import { LYRICS_SYNC_PLATFORMS_SHORT, LYRICS_SYNC_PRICE_RUB } from "@/lib/lyrics
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import Link from "next/link"
 import { CabinetAudioPlayer } from "@/components/cabinet/shared/cabinet-audio-player"
+import { ExampleVideoGallery } from "@/components/cabinet/shared/example-video-gallery"
 import {
   AddonPriceBanner,
   AddonPriceLabel,
@@ -710,21 +711,8 @@ export function CabinetUploadAdditionalServicesSection({
                 )}
               </div>
             ) : null}
-            {info.exampleVideos?.length ? (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                {info.exampleVideos.map((video) => (
-                  <div key={video.src} className="aspect-[9/16] overflow-hidden rounded-md border border-border bg-muted">
-                    <video
-                      src={video.src}
-                      controls
-                      playsInline
-                      className="h-full w-full object-cover"
-                      preload="metadata"
-                      title={video.title}
-                    />
-                  </div>
-                ))}
-              </div>
+            {addonInfoOpen && info.exampleVideos?.length ? (
+              <ExampleVideoGallery key={addonInfoKey} videos={info.exampleVideos} />
             ) : null}
             {info.exampleAudios?.length ? (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

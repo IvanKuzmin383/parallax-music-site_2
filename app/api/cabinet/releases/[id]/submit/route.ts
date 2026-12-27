@@ -3,12 +3,15 @@ import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
 import { checkKycVerifiedForDistribution } from "@/lib/cabinet-kyc-gate"
 import { uploadDraftRequiredPaymentRub } from "@/lib/cabinet-upload-draft-addons"
-import { getReleaseById, findUserReleaseOccupyingDate, releasePayloadForPricing, updateRelease } from "@/lib/releases"
+import { getReleaseById, releasePayloadForPricing } from "@/lib/releases"
 import { submitReleaseToModeration } from "@/lib/release-submit"
-import { RELEASE_DATE_OCCUPIED_MESSAGE } from "@/lib/release-date-validation"
+import { currentOffer, getClientIp, getUserAgent } from "@/lib/legal-acceptance"
 
-function clientIp(request: NextRequest): string | null {
-  return request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null
+export async function GET(request: NextRequest) {
+  if (!getCabinetSession(getCabinetToken(request))) {
+    return NextResponse.json({ error: "Необходима авторизация" }, { status: 401 })
+  }
+  return NextResponse.json(currentOffer(), { headers: { "Cache-Control": "private, no-store" } })
 }
 
 export async function POST(
@@ -30,40 +33,26 @@ export async function POST(
     return NextResponse.json({ error: "Релиз не найден" }, { status: 404 })
   }
 
-  const body = (await request.json().catch(() => ({}))) as { action?: string }
-  const requiredRub = await uploadDraftRequiredPaymentRub(releasePayloadForPricing(release))
-
-  if (release.releaseDate) {
-    const occupying = await findUserReleaseOccupyingDate(
-      release.userId,
-      release.releaseDate,
-      release.id,
-      release.artistName
-    )
-    if (occupying) {
-      return NextResponse.json({ error: RELEASE_DATE_OCCUPIED_MESSAGE }, { status: 400 })
-    }
-  }
-
-  if (body.action === "prepare_payment") {
-    if (requiredRub <= 0) {
-      return NextResponse.json({ error: "Оплата не требуется" }, { status: 400 })
-    }
-    await updateRelease(id, { status: "awaiting_payment" })
-    return NextResponse.json({ requiresPayment: true, amountRub: requiredRub })
-  }
-
-  // Проверка оплаты - внутри submitReleaseToModeration (assertUploadDraftBundlePayment).
-  // Здесь нельзя отклонять только по requiredRub > 0: после оплаты с баланса
-  // клиент сразу вызывает finalize, и оплаченный bundleOrderId должен пропускать дальше.
+  const body = await request.json().catch(() => null)
+  const preparePayment = body?.action === "prepare_payment"
   const result = await submitReleaseToModeration(id, {
-    clientIp: clientIp(request),
-    userAgent: request.headers.get("user-agent"),
-  })
+    consentOffer: body?.consentOffer === true,
+    offerHash: body?.offerHash,
+    expectedAmountRub: body?.expectedAmountRub,
+    expectedUpdatedAt: body?.expectedUpdatedAt,
+    clientIp: getClientIp(request),
+    userAgent: getUserAgent(request),
+  }, preparePayment ? { preparePayment: true } : undefined)
 
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: result.status })
   }
-
+  if (preparePayment) {
+    const requiredRub = await uploadDraftRequiredPaymentRub(releasePayloadForPricing(result.release))
+    if (requiredRub <= 0 || result.release.status === "on_moderation") {
+      return NextResponse.json({ error: "Оплата не требуется" }, { status: 409 })
+    }
+    return NextResponse.json({ requiresPayment: true, amountRub: requiredRub })
+  }
   return NextResponse.json({ release: result.release, tracks: result.tracks })
 }

@@ -1,29 +1,14 @@
 "use client"
 
+import { useCabinetSession } from "@/lib/cabinet/hooks/use-cabinet-session"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { MAX_RELEASE_WAV_MIB, RELEASE_WAV_LIMIT_BYTES } from "@/lib/cabinet-wav-upload-limits"
 import Link from "next/link"
 import Image from "next/image"
-import { format, startOfMonth } from "date-fns"
+import { format, isSameDay, startOfMonth } from "date-fns"
 import { ru } from "date-fns/locale"
-import {
-  ArrowLeft,
-  ArrowDown,
-  ArrowUp,
-  CalendarIcon,
-  Check,
-  ChevronLeft,
-  CreditCard,
-  GripVertical,
-  Pause,
-  Play,
-  Save,
-  Trash2,
-  Upload,
-  AlertCircle,
-  X,
-} from "lucide-react"
+import { ArrowLeft, CalendarIcon, Check, ChevronLeft, CreditCard, Save, Upload, AlertCircle, X } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -38,26 +23,24 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
-import { Progress } from "@/components/ui/progress"
-import { Slider } from "@/components/ui/slider"
 import { Calendar } from "@/components/ui/calendar"
+import { getReleaseCalendarView } from "@/lib/cabinet/release-calendar"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { cn } from "@/lib/utils"
 import { normalizeArtistForPolicy } from "@/lib/artist-name-normalize"
 import {
   isReleaseDateWeekend,
+  parseLocalDateFromYyyyMmDd,
   RELEASE_DATE_OCCUPIED_MESSAGE,
   isReleaseDateOccupyingStatus,
   toReleaseDateYyyyMmDd,
 } from "@/lib/release-date-validation"
 import {
-  getEarliestAvailableReleaseDate,
   getReleaseDateCalendarTier,
   getReleaseDateTier,
   getReleaseDateTierPriceRub,
   isReleaseDateSelectable,
   isShortReleaseDate,
-  parseReleaseDateInput,
   RELEASE_DATE_TIER_LABEL,
   RELEASE_DATE_TIER_PRICE_RUB,
 } from "@/lib/release-date-tiers"
@@ -88,16 +71,8 @@ import {
   normalizeStreamingScope,
   type TrackStreamingScope,
 } from "@/lib/track-constants"
-import {
-  StreamingServicesField,
-  streamingScopeShortLabel,
-} from "@/components/streaming-services-field"
-import { getFirstTrackMetadataIssue } from "@/lib/track-meta-validation"
-import {
-  revealWizardFieldWhenReady,
-  wizardFieldId,
-  wizardTrackFieldId,
-} from "@/lib/cabinet-wizard-field-focus"
+import { StreamingServicesField } from "@/components/streaming-services-field"
+import { revealWizardFieldWhenReady, wizardFieldId } from "@/lib/cabinet-wizard-field-focus"
 import { ReleaseUploadStepper, WIZARD_STEP_COUNT } from "./release-upload-stepper"
 import { TrackMetadataFields, type TrackDraftPatch } from "./track-metadata-fields"
 import {
@@ -111,10 +86,6 @@ import {
   TrackAiLabelingFields,
 } from "./track-ai-labeling-fields"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
-import {
-  aiLabelingModeLabel,
-  validateTrackAiLabeling,
-} from "@/lib/track-ai-labeling"
 import { CabinetUploadProfileGateBanner } from "@/components/cabinet-upload-profile-gate-banner"
 import { uploadReleaseTrackAudio } from "@/lib/cabinet-release-audio-upload"
 import {
@@ -129,17 +100,27 @@ import {
   isUploadSubscriptionPaywallReason,
   UPLOAD_ACTIVE_SUBSCRIPTION_REQUIRED,
 } from "@/lib/cabinet-upload-subscription-client"
-
-type AudioUploadItem = {
-  id: string
-  fileName: string
-  progress: number
-  status: "pending" | "uploading" | "done" | "error"
-  error?: string
-}
+import { checkWavFileIsStereo } from "@/lib/wav-parse-stereo"
+import { ReleaseFilesStep, type AudioUploadItem } from "./release-files-step"
+import { useReleaseValidation, type StepIssue } from "./use-release-validation"
 
 type WizardProps = {
   releaseId?: string
+}
+
+function TrackAccordionTrigger({ index, title, album }: { index: number; title: string; album: boolean }) {
+  return (
+    <AccordionTrigger className="min-w-0 max-w-full items-center py-4 hover:no-underline">
+      <span className="flex min-w-0 flex-1 items-center gap-3 text-left">
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold tabular-nums">
+          {index + 1}
+        </span>
+        <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">
+          {album ? `Трек ${index + 1}: ${title || "без названия"}` : title || `Трек ${index + 1}`}
+        </span>
+      </span>
+    </AccordionTrigger>
+  )
 }
 
 export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps) {
@@ -155,19 +136,23 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
   const [loading, setLoading] = useState(Boolean(initialReleaseId))
   const [saving, setSaving] = useState(false)
   const [submitting, setSubmitting] = useState(false)
-  const [profileCompleteForUpload, setProfileCompleteForUpload] = useState<boolean | null>(null)
+  const { user } = useCabinetSession()
+  const profileCompleteForUpload = user?.profileCompleteForUpload === true
   const [uploadQueue, setUploadQueue] = useState<AudioUploadItem[]>([])
 
   const [kind, setKind] = useState<ReleaseKind>("single")
   const [title, setTitle] = useState("")
   const [artistName, setArtistName] = useState("")
+  const [nameIssue, setNameIssue] = useState<StepIssue | null>(null)
+  const titleError = !title.trim() && nameIssue?.fieldId === "release-title" ? nameIssue.message : undefined
+  const artistError = !artistName.trim() && nameIssue?.fieldId === "release-artist" ? nameIssue.message : undefined
   const [releaseDate, setReleaseDate] = useState<Date | undefined>()
   const [datePopoverOpen, setDatePopoverOpen] = useState(false)
-  const [calendarMonth, setCalendarMonth] = useState<Date>(() => getEarliestAvailableReleaseDate())
   const [upc, setUpc] = useState("")
   const [streamingScope, setStreamingScope] = useState<TrackStreamingScope>("all")
   const [coverPreview, setCoverPreview] = useState<string | null>(null)
   const [consentOffer, setConsentOffer] = useState(false)
+  const [offer, setOffer] = useState<{ hash: string; revision: string } | null>(null)
   /** Подтверждение совпадения текста песни - по trackId. */
   const [requestAiCover, setRequestAiCover] = useState(false)
   const [aiCoverComment, setAiCoverComment] = useState("")
@@ -175,10 +160,9 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
   const [coverCreatedWithAi, setCoverCreatedWithAi] = useState<CoverAiLevel | null>(null)
   const [acceptShortReleaseDate, setAcceptShortReleaseDate] = useState(false)
 
-  const earliestAvailableDate = useMemo(() => getEarliestAvailableReleaseDate(), [])
   const selectedReleaseTier = releaseDate ? getReleaseDateTier(releaseDate) : null
   const showShortDateRisk = Boolean(releaseDate && isShortReleaseDate(releaseDate))
-  const { releases: existingReleases } = useCabinetReleases()
+  const { releases: existingReleases, reload: reloadReleases } = useCabinetReleases()
 
   const occupiedReleaseDates = useMemo(() => {
     const set = new Set<string>()
@@ -216,20 +200,11 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
   const [addonSpotifyVideoshot, setAddonSpotifyVideoshot] = useState(false)
   const [addonLyricsSync, setAddonLyricsSync] = useState(false)
 
-  const [playingTrackId, setPlayingTrackId] = useState<string | null>(null)
-  const [isAudioPlaying, setIsAudioPlaying] = useState(false)
-  const [audioTime, setAudioTime] = useState(0)
-  const [audioDuration, setAudioDuration] = useState(0)
   const [metaAccordionOpen, setMetaAccordionOpen] = useState<string[]>([])
   const [albumSharedMetaRevealKey, setAlbumSharedMetaRevealKey] = useState(0)
   const [albumSharedAiRevealKey, setAlbumSharedAiRevealKey] = useState(0)
   const [aiLabelingAccordionOpen, setAiLabelingAccordionOpen] = useState<string[]>([])
-  const [dragTrackIndex, setDragTrackIndex] = useState<number | null>(null)
-  const [dragOverTrackIndex, setDragOverTrackIndex] = useState<number | null>(null)
-  const audioRef = useRef<HTMLAudioElement | null>(null)
-  const audioSeekingRef = useRef(false)
   const coverInputRef = useRef<HTMLInputElement>(null)
-  const audioInputRef = useRef<HTMLInputElement>(null)
   const tracksRef = useRef(tracks)
   const streamingScopeRef = useRef(streamingScope)
   const trackSaveTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
@@ -294,10 +269,9 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
     if (!title && handoff.title) setTitle(handoff.title)
     if (!artistName && handoff.artistName) setArtistName(handoff.artistName)
     if (!coverCreatedWithAi && handoff.coverCreatedWithAi) setCoverCreatedWithAi(handoff.coverCreatedWithAi)
-    const date = parseReleaseDateInput(handoff.releaseDate ?? "")
+    const date = parseLocalDateFromYyyyMmDd(handoff.releaseDate ?? "")
     if (!releaseDate && date && isReleaseDateSelectable(date)) {
       setReleaseDate(date)
-      setCalendarMonth(date)
     }
     setUseCheckedFiles(true)
     if (!handoff.audio && !handoff.cover && !handoff.track) void dismissHandoff()
@@ -348,38 +322,15 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
   }, [step, trackIdsKey])
 
   useEffect(() => {
-    void (async () => {
-      try {
-        const res = await fetch("/api/cabinet/user", { credentials: "include" })
-        if (!res.ok) {
-          setProfileCompleteForUpload(false)
-          return
-        }
-        const data = (await res.json()) as {
-          user?: {
-            profileCompleteForUpload?: boolean
-            canUploadRelease?: boolean
-            uploadBlockReason?: string | null
-          }
-        }
-        setProfileCompleteForUpload(data.user?.profileCompleteForUpload === true)
-
-        // Новый и существующий черновик: без активной подписки - paywall / профиль
-        if (data.user?.canUploadRelease === false) {
-          const reason =
-            data.user.uploadBlockReason?.trim() || UPLOAD_ACTIVE_SUBSCRIPTION_REQUIRED
-          handleUploadBlock(reason)
-          router.replace(
-            isUploadSubscriptionPaywallReason(reason)
-              ? "/cabinet/subscription"
-              : "/cabinet/settings?tab=profile"
-          )
-        }
-      } catch {
-        setProfileCompleteForUpload(false)
-      }
-    })()
-  }, [initialReleaseId, router, handleUploadBlock])
+    if (user?.canUploadRelease !== false) return
+    const reason = user.uploadBlockReason?.trim() || UPLOAD_ACTIVE_SUBSCRIPTION_REQUIRED
+    handleUploadBlock(reason)
+    router.replace(
+      isUploadSubscriptionPaywallReason(reason)
+        ? "/cabinet/subscription"
+        : "/cabinet/settings?tab=profile"
+    )
+  }, [initialReleaseId, user?.canUploadRelease, user?.uploadBlockReason, router, handleUploadBlock])
 
   useEffect(() => {
     if (!isUploadingAudio) return
@@ -399,9 +350,7 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
     setArtistName(r.artistName)
     setUpc(r.upc ?? "")
     setStreamingScope(normalizeStreamingScope(t[0]?.streamingScope))
-    const loadedDate = r.releaseDate ? new Date(r.releaseDate) : undefined
-    setReleaseDate(loadedDate)
-    if (loadedDate) setCalendarMonth(loadedDate)
+    setReleaseDate(parseLocalDateFromYyyyMmDd(r.releaseDate?.slice(0, 10) ?? "") ?? undefined)
     setRequestAiCover(r.requestAiCover)
     setCoverCreatedWithAi(r.coverCreatedWithAi ?? null)
     setAcceptShortReleaseDate(r.acceptShortReleaseDate === true)
@@ -456,9 +405,8 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
   useEffect(() => {
     if (initialReleaseId) return
     const raw = searchParams.get("date")?.trim()
-    if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return
-    const [y, m, d] = raw.split("-").map(Number)
-    const parsed = new Date(y, m - 1, d)
+    const parsed = parseLocalDateFromYyyyMmDd(raw ?? "")
+    if (!parsed) return
     if (isReleaseDateWeekend(parsed) || !isReleaseDateSelectable(parsed)) {
       toast.error(
         isReleaseDateWeekend(parsed)
@@ -471,32 +419,29 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
   }, [initialReleaseId, searchParams])
 
   useEffect(() => {
-    const payment = searchParams.get("payment")
-    if (payment === "return" && releaseId && step === 6) {
-      void (async () => {
+    setConsentOffer(false)
+    setOffer(null)
+    if (step !== WIZARD_STEP_COUNT || !releaseId) return
+    const controller = new AbortController()
+    void (async () => {
+      try {
         const res = await fetch(`/api/cabinet/releases/${releaseId}/submit`, {
-          method: "POST",
-          credentials: "include",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({}),
+          credentials: "include", cache: "no-store", signal: controller.signal,
         })
-        const data = await parseCabinetApiJson(res)
-        if (res.ok) {
-          toast.success("Оплата получена, релиз отправлен на модерацию")
-          router.push("/cabinet/distribution/music")
-        } else if (data.error?.includes("оплатите")) {
-          toast.message("Ожидаем подтверждение оплаты…")
-        }
-      })()
-    }
-    if (payment === "fail") {
-      toast.error("Оплата не завершена")
-    }
-  }, [searchParams, releaseId, step, router])
+        const data = await parseCabinetApiJson<{ hash?: string; revision?: string }>(res)
+        if (!res.ok || !data.hash || !data.revision) throw new Error("Offer unavailable")
+        if (!controller.signal.aborted) setOffer({ hash: data.hash, revision: data.revision })
+      } catch {
+        if (!controller.signal.aborted) toast.error("Не удалось загрузить оферту. Сохраните черновик и обновите страницу.")
+      }
+    })()
+    return () => controller.abort()
+  }, [releaseId, step])
 
   useEffect(() => {
     const s = Math.min(WIZARD_STEP_COUNT, Math.max(1, stepFromUrl))
     setStep(s)
+    setDatePopoverOpen(false)
     setMaxStep((prev) => Math.max(prev, s))
   }, [stepFromUrl])
 
@@ -596,10 +541,11 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
           method: "PATCH",
           credentials: "include",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(buildTrackMetadataPatch(track)),
+          body: JSON.stringify({ ...buildTrackMetadataPatch(track), expectedReleaseUpdatedAt: release?.updatedAt }),
         })
         return res.ok
       })
+      .catch(() => false)
 
     trackSaveChainsRef.current[trackId] = next
     return next
@@ -617,17 +563,17 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
     return results.every(Boolean)
   }
 
-  const saveDraft = async (silent = false): Promise<boolean> => {
+  const saveDraft = async (silent = false): Promise<Release | null> => {
     let id = releaseId
     if (!id) {
       if (!requestAiCover) {
         if (!silent) toast.error("Сначала загрузите обложку - черновик создастся автоматически")
-        return false
+        return null
       }
       setSaving(true)
       try {
         const createdId = await createDraftWithoutCover()
-        if (!createdId) return false
+        if (!createdId) return null
         id = createdId
       } finally {
         setSaving(false)
@@ -638,23 +584,29 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
       const tracksOk = await flushTrackMetadataSaves()
       if (!tracksOk) {
         toast.error("Не удалось сохранить данные треков")
-        return false
+        return null
       }
 
       const res = await fetch(`/api/cabinet/releases/${id}`, {
         method: "PATCH",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(buildReleasePatch()),
+        body: JSON.stringify({ ...buildReleasePatch(), expectedUpdatedAt: release?.id === id ? release.updatedAt : undefined }),
       })
       const data = await parseCabinetApiJson<{ release?: Release }>(res)
       if (!res.ok || !data.release) {
         toast.error(data.error ?? "Не удалось сохранить")
-        return false
+        return null
       }
       setRelease(data.release)
-      if (!silent) toast.success("Черновик сохранён")
-      return true
+      if (!silent) {
+        toast.success("Черновик сохранён")
+        if (releaseId) void reloadReleases()
+      }
+      return data.release
+    } catch {
+      toast.error("Не удалось сохранить черновик. Проверьте соединение и повторите попытку.")
+      return null
     } finally {
       setSaving(false)
     }
@@ -846,6 +798,8 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
       )
 
       try {
+        const wavError = await checkWavFileIsStereo(file)
+        if (wavError) throw new Error(wavError)
         const data = await uploadReleaseTrackAudio(releaseId, file, (percent) => {
           setUploadQueue((prev) =>
             prev.map((item) => (item.id === queueId ? { ...item, progress: percent } : item))
@@ -965,7 +919,6 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
       return
     }
     if (formDisabled) return
-    if (playingTrackId === trackId) stopAudio()
 
     if (trackSaveTimersRef.current[trackId]) {
       clearTimeout(trackSaveTimersRef.current[trackId])
@@ -1012,329 +965,44 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
     }
   }
 
-  const reorderTracksByIndex = async (from: number, to: number) => {
-    if (from === to || from < 0 || to < 0 || from >= tracks.length || to >= tracks.length) return
-    const next = [...tracks]
-    const [item] = next.splice(from, 1)
-    next.splice(to, 0, item)
-    await persistTrackOrder(next)
-  }
-
-  const moveTrack = async (index: number, direction: -1 | 1) => {
-    await reorderTracksByIndex(index, index + direction)
-  }
-
-  const formatAudioClock = (sec: number) => {
-    if (!Number.isFinite(sec) || sec < 0) return "0:00"
-    const m = Math.floor(sec / 60)
-    const s = Math.floor(sec % 60)
-    return `${m}:${String(s).padStart(2, "0")}`
-  }
-
-  const readAudioDuration = (audio: HTMLAudioElement): number => {
-    if (Number.isFinite(audio.duration) && audio.duration > 0) return audio.duration
-    try {
-      if (audio.seekable.length > 0) {
-        const end = audio.seekable.end(audio.seekable.length - 1)
-        if (Number.isFinite(end) && end > 0) return end
-      }
-    } catch {
-      // ignore
-    }
-    return 0
-  }
-
-  const syncAudioDuration = (audio: HTMLAudioElement) => {
-    const next = readAudioDuration(audio)
-    if (next > 0) setAudioDuration(next)
-  }
-
-  const stopAudio = useCallback(() => {
-    if (audioRef.current) {
-      audioRef.current.pause()
-      audioRef.current.src = ""
-      audioRef.current = null
-    }
-    setPlayingTrackId(null)
-    setIsAudioPlaying(false)
-    setAudioTime(0)
-    setAudioDuration(0)
-  }, [])
-
-  const togglePlay = (trackId: string) => {
-    if (!releaseId) return
-
-    if (playingTrackId === trackId && audioRef.current) {
-      if (isAudioPlaying) {
-        audioRef.current.pause()
-        setIsAudioPlaying(false)
-      } else {
-        void audioRef.current.play().catch(() => toast.error("Не удалось воспроизвести"))
-      }
-      return
-    }
-
-    if (audioRef.current) {
-      audioRef.current.pause()
-      audioRef.current.src = ""
-    }
-
-    const audio = new Audio(`/api/cabinet/releases/${releaseId}/audio/${trackId}`)
-    audio.preload = "auto"
-    audioRef.current = audio
-    audioSeekingRef.current = false
-    setPlayingTrackId(trackId)
-    setIsAudioPlaying(false)
-    setAudioTime(0)
-    setAudioDuration(0)
-
-    audio.ontimeupdate = () => {
-      if (!audioSeekingRef.current) setAudioTime(audio.currentTime)
-      syncAudioDuration(audio)
-    }
-    audio.onloadedmetadata = () => syncAudioDuration(audio)
-    audio.ondurationchange = () => syncAudioDuration(audio)
-    audio.onloadeddata = () => syncAudioDuration(audio)
-    audio.oncanplay = () => syncAudioDuration(audio)
-    audio.onended = () => {
-      setIsAudioPlaying(false)
-      setAudioTime(0)
-    }
-    audio.onplay = () => setIsAudioPlaying(true)
-    audio.onpause = () => setIsAudioPlaying(false)
-
-    void audio.play().catch(() => {
-      toast.error("Не удалось воспроизвести")
-      stopAudio()
-    })
-  }
-
-  const seekAudio = (nextTime: number) => {
-    const audio = audioRef.current
-    if (!audio || !Number.isFinite(nextTime)) return
-    const duration = readAudioDuration(audio)
-    const capped =
-      duration > 0
-        ? Math.min(Math.max(0, nextTime), duration)
-        : Math.max(0, nextTime)
-    try {
-      audio.currentTime = capped
-      setAudioTime(capped)
-    } catch {
-      toast.error("Перемотка пока недоступна")
-    }
-  }
-
-  useEffect(() => {
-    const onVisibility = () => {
-      if (document.hidden) stopAudio()
-    }
-    document.addEventListener("visibilitychange", onVisibility)
-    return () => document.removeEventListener("visibilitychange", onVisibility)
-  }, [stopAudio])
-
-  useEffect(() => {
-    if (step !== 2) stopAudio()
-  }, [step, stopAudio])
-
-  useEffect(() => {
-    return () => {
-      if (audioRef.current) {
-        audioRef.current.pause()
-        audioRef.current.src = ""
-        audioRef.current = null
-      }
-    }
-  }, [])
-
-  type StepIssue = {
-    message: string
-    fieldId?: string
-    step: number
-    trackId?: string
-  }
-
-  const validateStep1 = (): StepIssue | null => {
-    if (!title.trim()) {
-      return {
-        message: "Укажите название релиза",
-        fieldId: wizardFieldId("release-title"),
-        step: 1,
-      }
-    }
-    if (!artistName.trim()) {
-      return {
-        message: "Укажите имя артиста / название группы",
-        fieldId: wizardFieldId("release-artist"),
-        step: 1,
-      }
-    }
-    if (!releaseDate) {
-      return {
-        message: "Укажите дату релиза",
-        fieldId: wizardFieldId("release-date"),
-        step: 1,
-      }
-    }
-    if (isReleaseDateWeekend(releaseDate)) {
-      return {
-        message: "Дата публикации не может приходиться на выходной",
-        fieldId: wizardFieldId("release-date"),
-        step: 1,
-      }
-    }
-    if (!isReleaseDateSelectable(releaseDate)) {
-      return {
-        message: "Дата публикации не может быть в прошлом",
-        fieldId: wizardFieldId("release-date"),
-        step: 1,
-      }
-    }
-    if (occupiedReleaseDates.has(format(releaseDate, "yyyy-MM-dd"))) {
-      return {
-        message: RELEASE_DATE_OCCUPIED_MESSAGE,
-        fieldId: wizardFieldId("release-date"),
-        step: 1,
-      }
-    }
-    if (!release?.coverPath && !coverPreview && !requestAiCover) {
-      return {
-        message: "Загрузите обложку или закажите AI-обложку",
-        fieldId: wizardFieldId("release-cover"),
-        step: 1,
-      }
-    }
-    if (!coverCreatedWithAi) {
-      return {
-        message: "Укажите, создана ли обложка при помощи ИИ",
-        fieldId: wizardFieldId("cover-created-with-ai"),
-        step: 1,
-      }
-    }
-    if (requestAiCover && aiCoverComment.trim().length < 2) {
-      return {
-        message: "Укажите пожелания / комментарий для AI обложки",
-        fieldId: wizardFieldId("ai-cover-comment"),
-        step: 1,
-      }
-    }
-    if (isShortReleaseDate(releaseDate) && !acceptShortReleaseDate) {
-      return {
-        message: "Подтвердите согласие на короткий срок релиза",
-        fieldId: wizardFieldId("accept-short-date"),
-        step: 1,
-      }
-    }
-    return null
-  }
-
-  const validateStep2 = (): StepIssue | null => {
-    const min = kind === "album" ? 2 : 1
-    if (tracks.length < min) {
-      return {
-        message: kind === "album" ? "Загрузите минимум 2 трека" : "Загрузите аудиофайл",
-        fieldId: wizardFieldId("release-tracks"),
-        step: 2,
-      }
-    }
-    return null
-  }
-
-  const resolveAlbumMetaFieldFocus = (trackId: string, field: string) => {
-    // Поля остаются у каждого трека; групповой блок только массово заполняет их.
-    return { fieldId: wizardTrackFieldId(trackId, field), trackId }
-  }
-
-  const resolveAlbumAiFieldFocus = (track: Track) => {
-    // Маркировка остаётся у каждого трека; групповой блок только массово заполняет её.
-    return {
-      fieldId: wizardTrackFieldId(track.id, "aiLabeling"),
-      trackId: track.id,
-    }
-  }
-
-  const validateStep3 = (): StepIssue | null => {
-    if (tracks.length === 0) {
-      return {
-        message: "Сначала загрузите треки на шаге 'Файлы'",
-        fieldId: wizardFieldId("release-tracks"),
-        step: 2,
-      }
-    }
-    for (const track of tracks) {
-      const issue = getFirstTrackMetadataIssue(track, {
-        requireAudio: false,
-        requireLyricsMatchConfirmed: true,
-        lyricsMatchConfirmed: track.lyricsMatchConfirmed === true,
-      })
-      if (issue) {
-        const focus = resolveAlbumMetaFieldFocus(track.id, issue.field)
-        return {
-          message: issue.message,
-          fieldId: focus.fieldId,
-          step: 3,
-          trackId: focus.trackId,
-        }
-      }
-    }
-    return null
-  }
-
-  const validateStep4 = (): StepIssue | null => {
-    if (tracks.length === 0) {
-      return {
-        message: "Сначала загрузите треки на шаге 'Файлы'",
-        fieldId: wizardFieldId("release-tracks"),
-        step: 2,
-      }
-    }
-    for (const track of tracks) {
-      const err = validateTrackAiLabeling(track.aiLabeling)
-      if (err) {
-        const label = track.trackName.trim() || "Трек"
-        const focus = resolveAlbumAiFieldFocus(track)
-        return {
-          message: `${err} ("${label}")`,
-          fieldId: focus.fieldId,
-          step: 4,
-          trackId: focus.trackId,
-        }
-      }
-    }
-    return null
-  }
-
-  const validateStep5 = (): StepIssue | null => {
-    if (requestAiCover && aiCoverComment.trim().length < 2) {
-      return {
-        message: "Укажите пожелания / комментарий для AI обложки",
-        fieldId: wizardFieldId("ai-cover-comment"),
-        step: 5,
-      }
-    }
-    if (addonVerticalVideo && addonVerticalVideoComment.trim().length < 2) {
-      return {
-        message: "Укажите пожелания / комментарий для видео",
-        fieldId: wizardFieldId("vertical-video-comment"),
-        step: 5,
-      }
-    }
-    if (addonYandexVideoshot) {
-      const url = addonYandexVideoshotFileUrl.trim()
-      if (url.length < 8 || !/^https?:\/\//i.test(url)) {
-        return {
-          message: "Укажите ссылку на файлообменник с видеошотом (http/https)",
-          fieldId: wizardFieldId("yandex-videoshot-file-url"),
-          step: 5,
-        }
-      }
-    }
-    return null
-  }
+  const {
+    validateStep1, validateStep2, validateStep3, validateStep4, validateStep5, reviewChecks, issueSteps,
+  } = useReleaseValidation({
+    title,
+    artistName,
+    releaseDate,
+    occupiedReleaseDates,
+    releaseDateOccupied,
+    selectedReleaseTier,
+    showShortDateRisk,
+    acceptShortReleaseDate,
+    release,
+    kind,
+    tracks,
+    coverPreview,
+    requestAiCover,
+    coverCreatedWithAi,
+    aiCoverComment,
+    upc,
+    streamingScope,
+    addonVerticalVideo,
+    addonVerticalVideoCount,
+    addonVerticalVideoComment,
+    addonAiMastering,
+    addonAiMasteringCount,
+    addonYandexVideoshot,
+    addonYandexVideoshotFileUrl,
+    addonYandexVideoshotCreation,
+    addonSpotifyVideoshot,
+    paymentTotal,
+  })
 
   const focusStepIssue = useCallback(
     (issue: StepIssue, options?: { toast?: boolean }) => {
       if (options?.toast !== false) toast.error(issue.message)
+      if (issue.fieldId === "release-title" || issue.fieldId === "release-artist") {
+        setNameIssue(issue)
+      }
 
       if (issue.trackId && issue.step === 3) {
         setMetaAccordionOpen((prev) =>
@@ -1404,7 +1072,7 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
           setSaving(false)
         }
       } else {
-        await saveDraft(true)
+        if (!(await saveDraft(true))) return
       }
     }
     if (step === 2) {
@@ -1413,7 +1081,7 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
         focusStepIssue(err)
         return
       }
-      await saveDraft(true)
+      if (!(await saveDraft(true))) return
     }
     if (step === 3) {
       const err = validateStep3()
@@ -1421,7 +1089,7 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
         focusStepIssue(err)
         return
       }
-      await saveDraft(true)
+      if (!(await saveDraft(true))) return
     }
     if (step === 4) {
       const err = validateStep4()
@@ -1429,7 +1097,7 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
         focusStepIssue(err)
         return
       }
-      await saveDraft(true)
+      if (!(await saveDraft(true))) return
     }
     if (step === 5) {
       const err = validateStep5()
@@ -1437,13 +1105,13 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
         focusStepIssue(err)
         return
       }
-      await saveDraft(true)
+      if (!(await saveDraft(true))) return
     }
     goToStep(step + 1)
   }
 
   const handleSubmit = async () => {
-    if (!consentOffer) {
+    if (!consentOffer || !offer) {
       focusStepIssue({
         message: "Подтвердите согласие с публичной офертой",
         fieldId: wizardFieldId("consent-offer"),
@@ -1488,22 +1156,35 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
     if (submitting) return
     setSubmitting(true)
     try {
-      await saveDraft(true)
+      const saved = await saveDraft(true)
+      if (!saved) return
+      const confirmation = {
+        consentOffer,
+        offerHash: offer.hash,
+        expectedUpdatedAt: saved.updatedAt,
+        expectedAmountRub: paymentTotal,
+      }
       if (paymentTotal > 0) {
         const prep = await fetch(`/api/cabinet/releases/${releaseId}/submit`, {
           method: "POST",
           credentials: "include",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "prepare_payment" }),
+          body: JSON.stringify({ ...confirmation, action: "prepare_payment" }),
         })
-        const prepData = await parseCabinetApiJson(prep)
+        const prepData = await parseCabinetApiJson<{ amountRub?: number; requiresPayment?: boolean }>(prep)
         if (!prep.ok) {
           toast.error(prepData.error ?? "Ошибка подготовки оплаты")
+          return
+        }
+        if (prepData.requiresPayment !== true || prepData.amountRub !== paymentTotal) {
+          toast.error("Стоимость изменилась. Обновите страницу и проверьте итог.")
           return
         }
         const payRes = await fetch(`/api/cabinet/releases/${releaseId}/payment/create`, {
           method: "POST",
           credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(confirmation),
         })
         const payData = await parseCabinetApiJson<{ paymentUrl?: string; paid?: boolean; error?: string }>(
           payRes
@@ -1524,15 +1205,17 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
+        body: JSON.stringify(confirmation),
       })
-      const data = await parseCabinetApiJson(res)
-      if (!res.ok) {
+      const data = await parseCabinetApiJson<{ release?: Release }>(res)
+      if (!res.ok || data.release?.status !== "on_moderation") {
         toast.error(data.error ?? "Не удалось отправить")
         return
       }
       toast.success("Релиз отправлен на модерацию")
       router.push("/cabinet/distribution/music")
+    } catch {
+      toast.error("Не удалось подтвердить отправку. Проверьте статус релиза и оплаты перед повтором.")
     } finally {
       setSubmitting(false)
     }
@@ -1548,239 +1231,6 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
     return null
   }, [tracks])
 
-  const reviewChecks = useMemo(() => {
-    type ReviewCheck = {
-      ok: boolean
-      label: string
-      value?: string
-      step: number
-      fieldId?: string
-      trackId?: string
-    }
-    const items: ReviewCheck[] = [
-      {
-        ok: Boolean(artistName.trim()),
-        label: "Артист",
-        value: artistName.trim() || undefined,
-        step: 1,
-        fieldId: wizardFieldId("release-artist"),
-      },
-      {
-        ok: Boolean(title.trim()),
-        label: "Название релиза",
-        value: title.trim() || undefined,
-        step: 1,
-        fieldId: wizardFieldId("release-title"),
-      },
-      {
-        ok: Boolean(releaseDate) && !releaseDateOccupied,
-        label: "Дата релиза",
-        value: releaseDateOccupied
-          ? "Дата занята - выберите другую"
-          : releaseDate
-            ? format(releaseDate, "dd.MM.yyyy", { locale: ru })
-            : undefined,
-        step: 1,
-        fieldId: wizardFieldId("release-date"),
-      },
-      {
-        ok: kind === "single" || kind === "album",
-        label: "Тип",
-        value: kind === "single" ? "Сингл" : "Альбом",
-        step: 1,
-      },
-      {
-        ok: Boolean(release?.coverPath || coverPreview || requestAiCover),
-        label: "Обложка",
-        value:
-          release?.coverPath || coverPreview
-            ? "Загружена"
-            : requestAiCover
-              ? "Заказана AI-обложка"
-              : undefined,
-        step: 1,
-        fieldId: wizardFieldId("release-cover"),
-      },
-      {
-        ok: Boolean(coverCreatedWithAi),
-        label: "Обложка создана при помощи ИИ",
-        value: coverCreatedWithAi ? COVER_AI_LEVEL_LABELS[coverCreatedWithAi] : undefined,
-        step: 1,
-        fieldId: wizardFieldId("cover-created-with-ai"),
-      },
-    ]
-
-    if (showShortDateRisk) {
-      items.push({
-        ok: acceptShortReleaseDate,
-        label: "Короткий срок релиза",
-        value: acceptShortReleaseDate ? "Риск принят" : undefined,
-        step: 1,
-        fieldId: wizardFieldId("accept-short-date"),
-      })
-    }
-
-    if (upc.trim()) {
-      items.push({ ok: true, label: "UPC / EAN", value: upc.trim(), step: 1 })
-    }
-
-    items.push({
-      ok: true,
-      label: "Стриминг-сервисы",
-      value: streamingScopeShortLabel(streamingScope),
-      step: 1,
-    })
-
-    const minTracks = kind === "album" ? 2 : 1
-    items.push({
-      ok: tracks.length >= minTracks,
-      label: "Треки",
-      value:
-        tracks.length > 0
-          ? tracks.map((t, i) => `${i + 1}. ${t.trackName}`).join("; ")
-          : undefined,
-      step: 2,
-      fieldId: wizardFieldId("release-tracks"),
-    })
-
-    for (const t of tracks) {
-      const metaIssue = getFirstTrackMetadataIssue(t, {
-        requireAudio: false,
-        requireLyricsMatchConfirmed: true,
-        lyricsMatchConfirmed: t.lyricsMatchConfirmed === true,
-      })
-      const metaFocus = metaIssue
-        ? resolveAlbumMetaFieldFocus(t.id, metaIssue.field)
-        : null
-      items.push({
-        ok: !metaIssue,
-        label: `Метаданные: ${t.trackName}`,
-        value: metaIssue
-          ? metaIssue.message
-          : [t.genre, t.mood].filter(Boolean).join(" · ") || undefined,
-        step: 3,
-        fieldId: metaFocus?.fieldId,
-        trackId: metaIssue ? metaFocus?.trackId : t.id,
-      })
-      const aiErr = validateTrackAiLabeling(t.aiLabeling)
-      const aiFocus = resolveAlbumAiFieldFocus(t)
-      items.push({
-        ok: !aiErr,
-        label: `AI-маркировка: ${t.trackName}`,
-        value: aiErr ? aiErr : aiLabelingModeLabel(t.aiLabeling?.mode),
-        step: 4,
-        fieldId: aiFocus.fieldId,
-        trackId: aiErr ? aiFocus.trackId : t.id,
-      })
-    }
-
-    if (requestAiCover) {
-      items.push({
-        ok: aiCoverComment.trim().length >= 2,
-        label: "Услуга",
-        value:
-          aiCoverComment.trim().length >= 2
-            ? "AI обложка для трека"
-            : "Укажите пожелания / комментарий для AI обложки",
-        step: 5,
-        fieldId: wizardFieldId("ai-cover-comment"),
-      })
-    }
-    if (selectedReleaseTier && RELEASE_DATE_TIER_PRICE_RUB[selectedReleaseTier] > 0) {
-      items.push({
-        ok: true,
-        label: "Услуга",
-        value: `${RELEASE_DATE_TIER_LABEL[selectedReleaseTier]}: ${RELEASE_DATE_TIER_PRICE_RUB[selectedReleaseTier]}₽`,
-        step: 5,
-      })
-    }
-    if (addonVerticalVideo) {
-      items.push({
-        ok: addonVerticalVideoComment.trim().length >= 2,
-        label: "Услуга",
-        value:
-          addonVerticalVideoComment.trim().length >= 2
-            ? `Видео для трека × ${addonVerticalVideoCount}`
-            : "Укажите пожелания / комментарий для видео",
-        step: 5,
-        fieldId: wizardFieldId("vertical-video-comment"),
-      })
-    }
-    if (addonAiMastering) {
-      items.push({
-        ok: true,
-        label: "Услуга",
-        value: `AI мастеринг × ${addonAiMasteringCount}`,
-        step: 5,
-      })
-    }
-    if (addonYandexVideoshot) {
-      const url = addonYandexVideoshotFileUrl.trim()
-      items.push({
-        ok: true,
-        label: "Услуга",
-        value: url ? `Яндекс видеошот · ${url}` : "Яндекс видеошот",
-        step: 5,
-      })
-    }
-    if (addonYandexVideoshotCreation) {
-      items.push({
-        ok: true,
-        label: "Услуга",
-        value: "Создание видеошота Яндекс",
-        step: 5,
-      })
-    }
-    if (addonSpotifyVideoshot) {
-      items.push({ ok: true, label: "Услуга", value: "Spotify видеошот", step: 5 })
-    }
-    if (paymentTotal > 0) {
-      items.push({
-        ok: true,
-        label: "К оплате",
-        value: `${paymentTotal.toLocaleString("ru-RU")} ₽`,
-        step: 5,
-      })
-    }
-
-    return items
-  }, [
-    artistName,
-    title,
-    releaseDate,
-    releaseDateOccupied,
-    kind,
-    release?.coverPath,
-    coverPreview,
-    upc,
-    streamingScope,
-    tracks,
-    requestAiCover,
-    aiCoverComment,
-    coverCreatedWithAi,
-    showShortDateRisk,
-    acceptShortReleaseDate,
-    selectedReleaseTier,
-    addonVerticalVideo,
-    addonVerticalVideoCount,
-    addonVerticalVideoComment,
-    addonAiMastering,
-    addonAiMasteringCount,
-    addonYandexVideoshot,
-    addonYandexVideoshotFileUrl,
-    addonYandexVideoshotCreation,
-    addonSpotifyVideoshot,
-    paymentTotal,
-  ])
-
-  const issueSteps = useMemo(() => {
-    const steps = new Set<number>()
-    for (const c of reviewChecks) {
-      if (!c.ok) steps.add(c.step)
-    }
-    return steps
-  }, [reviewChecks])
-
   if (loading) {
     return (
       <div className="flex justify-center py-20">
@@ -1790,12 +1240,14 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
   }
 
   return (
-    <div className="w-full space-y-6 pb-12">
+    <div className="w-full space-y-6 pb-20">
       <div className="flex items-center gap-3">
         <Button variant="ghost" size="icon" asChild>
-          <Link href="/cabinet/distribution/music"><ArrowLeft className="h-4 w-4" /></Link>
+          <Link href="/cabinet/distribution/music" aria-label="К списку релизов">
+            <ArrowLeft className="h-4 w-4" />
+          </Link>
         </Button>
-        <h1 className="min-w-0 truncate text-xl font-semibold">
+        <h1 className="min-w-0 text-xl font-semibold [overflow-wrap:anywhere]">
           Новый релиз
           {artistName.trim() || title.trim()
             ? ` ${[artistName.trim(), title.trim()].filter(Boolean).join(" - ")}`
@@ -1854,7 +1306,7 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
         maxReachedStep={maxStep}
         issueSteps={issueSteps}
         onStepClick={(target) => {
-          if (target !== step && target <= maxStep) goToStep(target)
+          if (!formDisabled && target !== step && target <= maxStep) goToStep(target)
         }}
       />
 
@@ -1881,42 +1333,42 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
             <div className="space-y-4 min-w-0">
               <div className="grid gap-4 md:grid-cols-2 md:items-start">
                 <div data-wizard-field={wizardFieldId("release-title")}>
-                  <Label>Название релиза *</Label>
-                  <Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={100} disabled={formDisabled} />
+                  <Label htmlFor="release-title">Название релиза *</Label>
+                  <Input
+                    id="release-title"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    maxLength={100}
+                    disabled={formDisabled}
+                    required
+                    aria-invalid={Boolean(titleError)}
+                    aria-describedby={titleError ? "release-title-error" : undefined}
+                  />
+                  {titleError && (
+                    <p id="release-title-error" className="mt-1 text-sm text-destructive">{titleError}</p>
+                  )}
                 </div>
                 <div data-wizard-field={wizardFieldId("release-artist")}>
-                  <Label>Имя артиста / название группы *</Label>
-                  <Input value={artistName} onChange={(e) => setArtistName(e.target.value)} maxLength={100} disabled={formDisabled} />
+                  <Label htmlFor="release-artist">Имя артиста / название группы *</Label>
+                  <Input
+                    id="release-artist"
+                    value={artistName}
+                    onChange={(e) => setArtistName(e.target.value)}
+                    maxLength={100}
+                    disabled={formDisabled}
+                    required
+                    aria-invalid={Boolean(artistError)}
+                    aria-describedby={artistError ? "release-artist-error" : undefined}
+                  />
+                  {artistError && (
+                    <p id="release-artist-error" className="mt-1 text-sm text-destructive">{artistError}</p>
+                  )}
                 </div>
               </div>
               <div className="grid gap-4 md:grid-cols-2 md:items-start">
                 <div data-wizard-field={wizardFieldId("release-date")}>
                   <Label>Дата релиза *</Label>
-                  <Popover
-                    open={datePopoverOpen}
-                    onOpenChange={(open) => {
-                      setDatePopoverOpen(open)
-                      if (open) {
-                        const focusDate = releaseDate ?? earliestAvailableDate
-                        setCalendarMonth(focusDate)
-                        if (!releaseDate) {
-                          let candidate = earliestAvailableDate
-                          for (let i = 0; i < 60; i++) {
-                            const ymd = format(candidate, "yyyy-MM-dd")
-                            if (
-                              isReleaseDateSelectable(candidate) &&
-                              !occupiedReleaseDates.has(ymd)
-                            ) {
-                              setReleaseDate(candidate)
-                              break
-                            }
-                            candidate = new Date(candidate)
-                            candidate.setDate(candidate.getDate() + 1)
-                          }
-                        }
-                      }
-                    }}
-                  >
+                  <Popover open={datePopoverOpen} onOpenChange={setDatePopoverOpen}>
                     <PopoverTrigger asChild>
                       <Button
                         variant="outline"
@@ -1933,19 +1385,18 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
                     <PopoverContent className="w-auto p-0" align="start">
                       <Calendar
                         mode="single"
-                        month={calendarMonth}
-                        onMonthChange={setCalendarMonth}
-                        selected={releaseDate}
+                        required
+                        {...getReleaseCalendarView(releaseDate, occupiedReleaseDates)}
                         onSelect={(date) => {
-                          if (date && occupiedReleaseDates.has(format(date, "yyyy-MM-dd"))) {
+                          if (occupiedReleaseDates.has(format(date, "yyyy-MM-dd"))) {
                             toast.error(RELEASE_DATE_OCCUPIED_MESSAGE)
                             return
                           }
                           setReleaseDate(date)
-                          if (date && !isShortReleaseDate(date)) {
+                          if (!releaseDate || !isSameDay(date, releaseDate)) {
                             setAcceptShortReleaseDate(false)
                           }
-                          if (date) setDatePopoverOpen(false)
+                          setDatePopoverOpen(false)
                         }}
                         autoFocus
                         showOutsideDays={false}
@@ -2194,179 +1645,18 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
       ) : null}
 
       {step === 2 ? (
-        <div className="space-y-4" data-wizard-field={wizardFieldId("release-tracks")}>
-          <p className="text-sm text-muted-foreground">
-            Формат файла: *.wav · Частота дискретизации: 44 100 Гц · Стерео · меньше {MAX_RELEASE_WAV_MIB} МиБ
-            {kind === "album" ? " · можно выбрать или перетащить несколько файлов" : ""}
-          </p>
-          <div
-            className={cn(
-              "border border-dashed border-border rounded-lg p-8 text-center transition-colors",
-              formDisabled ? "opacity-50 pointer-events-none" : "cursor-pointer hover:bg-muted/30",
-              isUploadingAudio && "border-primary/50 bg-primary/5"
-            )}
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => {
-              e.preventDefault()
-              if (formDisabled) return
-              void handleAudioFiles(e.dataTransfer.files)
-            }}
-            onClick={() => !formDisabled && audioInputRef.current?.click()}
-          >
-            {isUploadingAudio ? (
-              <Spinner className="h-10 w-10 mx-auto text-primary mb-2" />
-            ) : (
-              <Upload className="h-10 w-10 mx-auto text-muted-foreground mb-2" />
-            )}
-            <p className="text-sm">
-              {isUploadingAudio
-                ? "Идёт загрузка - не закрывайте страницу"
-                : "Перетащите WAV сюда или нажмите для выбора"}
-            </p>
-          </div>
-          <input
-            ref={audioInputRef}
-            type="file"
-            accept=".wav,audio/wav"
-            multiple={kind === "album"}
-            className="hidden"
-            disabled={formDisabled}
-            onChange={(e) => {
-              if (e.target.files?.length) void handleAudioFiles(e.target.files)
-              e.target.value = ""
-            }}
-          />
-          {uploadQueue.some((item) => item.status !== "done") ? (
-            <ul className="space-y-2">
-              {uploadQueue
-                .filter((item) => item.status !== "done")
-                .map((item) => (
-                <li key={item.id} className="rounded-md border border-border p-3 space-y-2">
-                  <div className="flex items-center justify-between gap-2 text-sm">
-                    <span className="truncate">{item.fileName}</span>
-                    <span className="text-muted-foreground shrink-0">
-                      {item.status === "pending" && "В очереди"}
-                      {item.status === "uploading" && `${item.progress}%`}
-                      {item.status === "error" && "Ошибка"}
-                    </span>
-                  </div>
-                  {item.status === "uploading" ? <Progress value={item.progress} /> : null}
-                  {item.error ? <p className="text-xs text-destructive">{item.error}</p> : null}
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          <ul className="space-y-2">
-            {tracks.map((track, index) => {
-              const isActive = playingTrackId === track.id
-              const canReorder = kind === "album" && tracks.length > 1 && !formDisabled
-              return (
-              <li
-                key={track.id}
-                className={cn(
-                  "flex items-center gap-2 rounded-md border border-border p-3 transition-colors",
-                  dragTrackIndex === index && "opacity-50",
-                  dragOverTrackIndex === index && dragTrackIndex !== index && "border-primary bg-primary/5",
-                )}
-                onDragOver={(e) => {
-                  if (!canReorder || dragTrackIndex === null) return
-                  e.preventDefault()
-                  e.dataTransfer.dropEffect = "move"
-                  if (dragOverTrackIndex !== index) setDragOverTrackIndex(index)
-                }}
-                onDrop={(e) => {
-                  if (!canReorder || dragTrackIndex === null) return
-                  e.preventDefault()
-                  e.stopPropagation()
-                  const from = dragTrackIndex
-                  setDragTrackIndex(null)
-                  setDragOverTrackIndex(null)
-                  void reorderTracksByIndex(from, index)
-                }}
-                onDragEnd={() => {
-                  setDragTrackIndex(null)
-                  setDragOverTrackIndex(null)
-                }}
-              >
-                {canReorder ? (
-                  <div
-                    className="cursor-grab touch-none text-muted-foreground active:cursor-grabbing"
-                    draggable
-                    role="button"
-                    tabIndex={0}
-                    aria-label={`Перетащить трек ${index + 1}`}
-                    onDragStart={(e) => {
-                      setDragTrackIndex(index)
-                      e.dataTransfer.effectAllowed = "move"
-                      e.dataTransfer.setData("text/plain", track.id)
-                    }}
-                  >
-                    <GripVertical className="h-4 w-4" />
-                  </div>
-                ) : null}
-                <span className="text-sm text-muted-foreground w-6 shrink-0">{index + 1}</span>
-                <span className="min-w-0 flex-1 truncate text-sm sm:max-w-[40%] md:max-w-[12rem]">
-                  {track.trackName.trim() || `Трек ${index + 1}`}
-                </span>
-                {isActive ? (
-                  <div className="flex min-w-0 flex-[1.5] items-center gap-2">
-                    <span className="w-10 shrink-0 text-right text-[11px] tabular-nums text-muted-foreground">
-                      {formatAudioClock(audioTime)}
-                    </span>
-                    <Slider
-                      className="min-w-0 flex-1"
-                      min={0}
-                      max={Math.max(audioDuration, audioTime, 0.1)}
-                      step={0.1}
-                      value={[Math.min(audioTime, Math.max(audioDuration, audioTime, 0.1))]}
-                      disabled={!isActive}
-                      aria-label="Перемотка трека"
-                      onValueChange={(vals) => {
-                        audioSeekingRef.current = true
-                        setAudioTime(vals[0] ?? 0)
-                      }}
-                      onValueCommit={(vals) => {
-                        seekAudio(vals[0] ?? 0)
-                        audioSeekingRef.current = false
-                      }}
-                      onPointerDown={(e) => e.stopPropagation()}
-                    />
-                    <span className="w-10 shrink-0 text-[11px] tabular-nums text-muted-foreground">
-                      {formatAudioClock(audioDuration)}
-                    </span>
-                  </div>
-                ) : (
-                  <div className="hidden min-w-0 flex-[1.5] sm:block" />
-                )}
-                <Button type="button" size="icon" variant="ghost" disabled={formDisabled} onClick={() => togglePlay(track.id)}>
-                  {isActive && isAudioPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-                </Button>
-                {kind === "album" ? (
-                  <>
-                    <Button type="button" size="icon" variant="ghost" disabled={index === 0 || formDisabled} onClick={() => void moveTrack(index, -1)}>
-                      <ArrowUp className="h-4 w-4" />
-                    </Button>
-                    <Button type="button" size="icon" variant="ghost" disabled={index === tracks.length - 1 || formDisabled} onClick={() => void moveTrack(index, 1)}>
-                      <ArrowDown className="h-4 w-4" />
-                    </Button>
-                  </>
-                ) : null}
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="ghost"
-                  disabled={formDisabled}
-                  aria-label="Удалить аудиофайл"
-                  title="Удалить"
-                  onClick={() => void deleteTrack(track.id)}
-                >
-                  <Trash2 className="h-4 w-4 text-destructive" />
-                </Button>
-              </li>
-              )
-            })}
-          </ul>
-        </div>
+        <ReleaseFilesStep
+          key={releaseId}
+          releaseId={releaseId}
+          kind={kind}
+          tracks={tracks}
+          uploadQueue={uploadQueue}
+          isUploadingAudio={isUploadingAudio}
+          formDisabled={formDisabled}
+          handleAudioFiles={handleAudioFiles}
+          onDelete={deleteTrack}
+          persistTrackOrder={persistTrackOrder}
+        />
       ) : null}
 
       {step === 3 ? (
@@ -2391,18 +1681,7 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
                 value={track.id}
                 className="overflow-hidden rounded-md border border-border px-4 last:border-b"
               >
-                <AccordionTrigger className="py-4 hover:no-underline">
-                  <span className="flex min-w-0 items-center gap-3 text-left">
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold tabular-nums">
-                      {index + 1}
-                    </span>
-                    <span className="min-w-0 truncate font-semibold">
-                      {kind === "album"
-                        ? `Трек ${index + 1}: ${track.trackName.trim() || "без названия"}`
-                        : track.trackName.trim() || `Трек ${index + 1}`}
-                    </span>
-                  </span>
-                </AccordionTrigger>
+                <TrackAccordionTrigger index={index} title={track.trackName.trim()} album={kind === "album"} />
                 <AccordionContent className="pb-4">
                   <TrackMetadataFields
                     track={track}
@@ -2439,18 +1718,7 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
                 value={track.id}
                 className="overflow-hidden rounded-md border border-border px-4 last:border-b"
               >
-                <AccordionTrigger className="py-4 hover:no-underline">
-                  <span className="flex min-w-0 items-center gap-3 text-left">
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold tabular-nums">
-                      {index + 1}
-                    </span>
-                    <span className="min-w-0 truncate font-semibold">
-                      {kind === "album"
-                        ? `Трек ${index + 1}: ${track.trackName.trim() || "без названия"}`
-                        : track.trackName.trim() || `Трек ${index + 1}`}
-                    </span>
-                  </span>
-                </AccordionTrigger>
+                <TrackAccordionTrigger index={index} title={track.trackName.trim()} album={kind === "album"} />
                 <AccordionContent className="pb-4">
                   <TrackAiLabelingFields
                     trackId={track.id}
@@ -2550,7 +1818,7 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
                     ) : (
                       <AlertCircle className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
                     )}
-                    <div className="min-w-0">
+                    <div className="min-w-0 [overflow-wrap:anywhere]">
                       <span className="text-muted-foreground">{c.label}: </span>
                       <span
                         className={cn(
@@ -2599,25 +1867,26 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
           >
             <Checkbox
               id="consent-offer"
+              disabled={!offer || formDisabled}
               checked={consentOffer}
               onCheckedChange={(c) => setConsentOffer(c === true)}
             />
-            <Label htmlFor="consent-offer" className="text-sm font-normal cursor-pointer leading-snug">
+            <Label htmlFor="consent-offer" className="block min-w-0 flex-1 cursor-pointer text-sm font-normal leading-snug [overflow-wrap:anywhere]">
               Я ознакомился(ась) и согласен(сна) с{" "}
               <Link href="/offer" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
                 публичной офертой и лицензионными условиями
               </Link>{" "}
-              *
+              {offer ? `(редакция ${offer.revision})` : "(версия не загружена)"} *
             </Label>
           </div>
         </div>
       ) : null}
 
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-border">
+      <div className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <Button type="button" variant="outline" disabled={step <= 1 || formDisabled} onClick={() => goToStep(step - 1)}>
           <ChevronLeft className="h-4 w-4 mr-1" /> Назад
         </Button>
-        <div className="flex gap-2">
+        <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap">
           <Button
             type="button"
             variant="ghost"
@@ -2632,7 +1901,7 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
               Далее
             </Button>
           ) : (
-            <Button type="button" onClick={() => void handleSubmit()} disabled={submitting || !consentOffer || formDisabled || releaseDateOccupied}>
+            <Button type="button" onClick={() => void handleSubmit()} disabled={submitting || !offer || !consentOffer || formDisabled || releaseDateOccupied}>
               {submitting ? (
                 <Spinner className="h-4 w-4 mr-1" />
               ) : paymentTotal > 0 ? (

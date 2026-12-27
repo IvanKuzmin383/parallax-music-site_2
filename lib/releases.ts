@@ -1,13 +1,14 @@
 import crypto from "crypto"
 import { promises as fs } from "fs"
 import path from "path"
-import { query, queryOne, execute } from "./database"
+import type { PoolClient } from "pg"
+import { clientQuery, normalizePgTimestamptz, query, queryOne, execute } from "./database"
 import { getUploadsBasePath } from "./tracks"
 import type { UploadDraftPayload } from "./upload-drafts"
 import { parseCoverAiLevel, type CoverAiLevel } from "./cover-ai-level"
 import { normalizeArtistForPolicy } from "./artist-name-normalize"
 import {
-  isReleaseDateOccupyingStatus,
+  RELEASE_DATE_OCCUPYING_STATUSES,
   toReleaseDateYyyyMmDd,
 } from "./release-date-validation"
 
@@ -116,8 +117,8 @@ export function rowToRelease(row: ReleaseRow): Release {
     bundleOrderId: row.bundle_order_id ?? undefined,
     albumId: row.album_id ?? undefined,
     aiAnalysisText: row.ai_analysis_text?.trim() ? row.ai_analysis_text : null,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
+    createdAt: normalizePgTimestamptz(row.created_at),
+    updatedAt: normalizePgTimestamptz(row.updated_at),
   }
 }
 
@@ -142,8 +143,11 @@ export async function getReleaseMediaDir(releaseId: string): Promise<string> {
   return dir
 }
 
-export async function getReleaseById(id: string): Promise<Release | null> {
-  const row = await queryOne<ReleaseRow>("SELECT * FROM releases WHERE id = ?", [id])
+export async function getReleaseById(id: string, lockIn?: PoolClient): Promise<Release | null> {
+  const sql = "SELECT * FROM releases WHERE id = ?"
+  const row = lockIn
+    ? (await clientQuery<ReleaseRow>(lockIn, sql + " FOR UPDATE", [id]))[0]
+    : await queryOne<ReleaseRow>(sql, [id])
   return row ? rowToRelease(row) : null
 }
 
@@ -168,16 +172,20 @@ export async function findUserReleaseOccupyingDate(
   userId: string,
   releaseDateYmd: string,
   excludeReleaseId?: string,
-  artistName?: string | null
+  artistName?: string | null,
+  client?: PoolClient
 ): Promise<Release | null> {
   const target = toReleaseDateYyyyMmDd(releaseDateYmd)
   if (!target) return null
   const artistNorm = normalizeArtistForPolicy(artistName ?? "")
   if (!artistNorm) return null
-  const releases = await listReleasesByUserId(userId, 300)
+  const sql = `SELECT * FROM releases WHERE LOWER(user_id) = LOWER(?)
+    AND status = ANY(?::text[]) AND LEFT(TRIM(release_date), 10) = ?`
+  const args = [userId, RELEASE_DATE_OCCUPYING_STATUSES, target]
+  const rows = client ? await clientQuery<ReleaseRow>(client, sql, args) : await query<ReleaseRow>(sql, args)
+  const releases = rows.map(rowToRelease)
   for (const r of releases) {
     if (excludeReleaseId && r.id === excludeReleaseId) continue
-    if (!isReleaseDateOccupyingStatus(r.status)) continue
     if (normalizeArtistForPolicy(r.artistName) !== artistNorm) continue
     if (toReleaseDateYyyyMmDd(r.releaseDate) === target) return r
   }
@@ -280,7 +288,11 @@ export type UpdateReleaseInput = Partial<{
   aiAnalysisText: string | null
 }>
 
-export async function updateRelease(id: string, partial: UpdateReleaseInput): Promise<Release | null> {
+export async function updateRelease(
+  id: string,
+  partial: UpdateReleaseInput,
+  expectedUpdatedAt?: string,
+): Promise<Release | null> {
   const current = await getReleaseById(id)
   if (!current) return null
 
@@ -313,16 +325,19 @@ export async function updateRelease(id: string, partial: UpdateReleaseInput): Pr
           : null
         : current.aiAnalysisText,
     addons: partial.addons ?? current.addons,
-    updatedAt: new Date().toISOString(),
+    updatedAt: new Date(Math.max(Date.now(), Date.parse(current.updatedAt) + 1)).toISOString(),
   }
 
-  await execute(
+  const guard = expectedUpdatedAt
+    ? " AND date_trunc('milliseconds', updated_at) = ?::timestamptz AND status = ? AND bundle_order_id IS NOT DISTINCT FROM ?::text"
+    : ""
+  const updatedRow = await queryOne<ReleaseRow>(
     `UPDATE releases SET
       kind = ?, title = ?, artist_name = ?, label_name = ?, cover_path = ?,
       release_date = ?, upc = ?, status = ?, wizard_step = ?, addons_json = ?,
       request_ai_cover = ?, cover_created_with_ai = ?, accept_short_release_date = ?,
       bundle_order_id = ?, album_id = ?, ai_analysis_text = ?, updated_at = ?
-    WHERE id = ?`,
+    WHERE id = ?${guard} RETURNING *`,
     [
       updated.kind,
       updated.title,
@@ -342,23 +357,35 @@ export async function updateRelease(id: string, partial: UpdateReleaseInput): Pr
       updated.aiAnalysisText ?? null,
       updated.updatedAt,
       id,
+      ...(expectedUpdatedAt ? [expectedUpdatedAt, current.status, current.bundleOrderId ?? null] : []),
     ]
   )
 
-  return getReleaseById(id)
+  return updatedRow ? rowToRelease(updatedRow) : null
 }
 
-export async function markReleaseAwaitingPayment(id: string, orderId: string): Promise<Release | null> {
-  return updateRelease(id, { status: "awaiting_payment", bundleOrderId: orderId })
+/** Атомарно привязать заказ до списания. Смена заказа не изменяет версию формы. */
+export async function markReleaseAwaitingPayment(release: Release, orderId: string): Promise<boolean> {
+  const changes = await execute(
+    `UPDATE releases SET status = 'awaiting_payment', bundle_order_id = ?
+     WHERE id = ? AND date_trunc('milliseconds', updated_at) = ?::timestamptz
+     AND status = ? AND bundle_order_id IS NOT DISTINCT FROM ?::text
+     AND (bundle_order_id IS NULL OR EXISTS (
+       SELECT 1 FROM orders o WHERE o.id = releases.bundle_order_id AND o.status = 'failed'
+     ))`,
+    [orderId, release.id, release.updatedAt, release.status, release.bundleOrderId ?? null]
+  )
+  return changes === 1
 }
 
 export async function markReleasePaid(id: string, orderId: string): Promise<Release | null> {
-  const release = await getReleaseById(id)
-  if (!release) return null
-  if (release.status === "awaiting_payment") {
-    return updateRelease(id, { bundleOrderId: orderId })
-  }
-  return updateRelease(id, { bundleOrderId: orderId })
+  // Не перезаписывать изменения формы или привязку другого заказа при позднем уведомлении.
+  const row = await queryOne<ReleaseRow>(
+    `UPDATE releases SET bundle_order_id = ?
+     WHERE id = ? AND (bundle_order_id IS NULL OR bundle_order_id = ?) RETURNING *`,
+    [orderId, id, orderId]
+  )
+  return row ? rowToRelease(row) : null
 }
 
 export async function deleteRelease(id: string): Promise<boolean> {

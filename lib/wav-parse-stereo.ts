@@ -9,52 +9,66 @@ export type ParsedWavFmt = {
   numChannels: number
   sampleRate: number
   bitsPerSample: number
+  blockAlign: number
 }
 
-/**
- * Ищет чанк pcm `fmt ` и читает поля. Подходит для Uint8Array (Node и браузер).
- */
+function isWave(view: DataView): boolean {
+  return view.byteLength >= 12 && view.getUint32(0) === 0x52494646 && view.getUint32(8) === 0x57415645
+}
+
+/** RIFF выравнивает нечётные блоки по границе двух байт. */
+function* chunks(view: DataView) {
+  const end = Math.min(view.byteLength, view.getUint32(4, true) + 8)
+  for (let offset = 12; offset + 8 <= end; ) {
+    const size = view.getUint32(offset + 4, true)
+    yield { id: view.getUint32(offset), start: offset + 8, size }
+    offset += 8 + size + (size & 1)
+  }
+}
+
+/** Поля fmt можно прочитать до попадания заголовка data в префикс. */
 export function parseWavFmtChunk(data: Uint8Array): ParsedWavFmt | null {
-  if (data.length < 12) {
-    return null
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength)
+  if (!isWave(view)) return null
+  for (const { id, start, size } of chunks(view)) {
+    if (id !== 0x666d7420) continue // fmt
+    if (size < 16 || start + 16 > data.byteLength) return null
+    return {
+      audioFormat: view.getUint16(start, true),
+      numChannels: view.getUint16(start + 2, true),
+      sampleRate: view.getUint32(start + 4, true),
+      blockAlign: view.getUint16(start + 12, true),
+      bitsPerSample: view.getUint16(start + 14, true),
+    }
   }
+  return null
+}
 
-  const riffHeader = String.fromCharCode(data[0], data[1], data[2], data[3])
-  const waveHeader = String.fromCharCode(data[8], data[9], data[10], data[11])
-  if (riffHeader !== "RIFF" || waveHeader !== "WAVE") {
-    return null
-  }
+export const INVALID_WAV_DATA = "В WAV нет целого блока данных. Проверьте исходный файл."
 
-  let offset = 12
-  const dvParent = new DataView(data.buffer, data.byteOffset, data.byteLength)
-
-  while (offset + 8 <= data.length) {
-    const chunkId = String.fromCharCode(
-      data[offset],
-      data[offset + 1],
-      data[offset + 2],
-      data[offset + 3]
-    )
-    const chunkSize = dvParent.getUint32(offset + 4, true)
-
-    if (chunkId === "fmt ") {
-      if (chunkSize < 16 || offset + 8 + chunkSize > data.length) {
-        return null
-      }
-      const base = offset + 8
-      const dv = new DataView(data.buffer, data.byteOffset + base, Math.min(chunkSize, 32))
-      return {
-        audioFormat: dv.getUint16(0, true),
-        numChannels: dv.getUint16(2, true),
-        sampleRate: dv.getUint32(4, true),
-        bitsPerSample: dv.getUint16(14, true),
+/** undefined означает, что следующего заголовка нет в префиксе. Сэмплы не читаются. */
+export function checkWavData(
+  data: Uint8Array,
+  fileSize: number,
+  format: ParsedWavFmt,
+): string | null | undefined {
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength)
+  if (!isWave(view)) return INVALID_WAV_DATA
+  const end = view.getUint32(4, true) + 8
+  if (end > fileSize) return "WAV обрывается до конца записи. Проверьте исходный файл."
+  for (const { id, start, size } of chunks(view)) {
+    if (start + size + (size & 1) > end) return INVALID_WAV_DATA
+    if (id !== 0x64617461) continue // data
+    if (!size) return "Файл WAV не содержит аудио."
+    if (format.audioFormat === 1) {
+      const expected = format.numChannels * Math.ceil(format.bitsPerSample / 8)
+      if (!expected || format.blockAlign !== expected || size % expected !== 0) {
+        return "Некорректный размер аудиокадра или неполный кадр в WAV."
       }
     }
-
-    offset += 8 + chunkSize
+    return null
   }
-
-  return null
+  return data.byteLength < end ? undefined : INVALID_WAV_DATA
 }
 
 export function validateWavChannels(numChannels: number): string | null {
@@ -68,12 +82,12 @@ export function validateWavChannels(numChannels: number): string | null {
  * Проверка по префиксу файла (для браузера до отправки на сервер).
  * Возвращает ошибку или null, если по префиксу нельзя судить (нет fmt / не WAV PCM).
  */
-export function validateWavStereoFromPrefix(data: Uint8Array): string | null {
+export function validateWavStereoFromPrefix(data: Uint8Array, fileSize?: number): string | null {
   const parsed = parseWavFmtChunk(data)
-  if (!parsed || parsed.audioFormat !== 1) {
-    return null
-  }
-  return validateWavChannels(parsed.numChannels)
+  if (!parsed) return null
+  const channelError = parsed.audioFormat === 1 ? validateWavChannels(parsed.numChannels) : null
+  if (channelError || fileSize === undefined) return channelError
+  return checkWavData(data, fileSize, parsed) ?? null
 }
 
 const DEFAULT_PREFIX_BYTES = 512 * 1024
@@ -86,7 +100,7 @@ export async function checkWavFileIsStereo(file: File, prefixBytes = DEFAULT_PRE
   }
   try {
     const buf = await file.slice(0, n).arrayBuffer()
-    return validateWavStereoFromPrefix(new Uint8Array(buf))
+    return validateWavStereoFromPrefix(new Uint8Array(buf), file.size)
   } catch (err) {
     if (err instanceof DOMException && err.name === "NotReadableError") {
       return WAV_FILE_READ_ERROR

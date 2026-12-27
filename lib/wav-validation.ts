@@ -1,4 +1,4 @@
-import { parseWavFmtChunk, validateWavChannels, WAV_MONO_NOT_ALLOWED_ERROR } from "@/lib/wav-parse-stereo"
+import { checkWavData, INVALID_WAV_DATA, parseWavFmtChunk, validateWavChannels, WAV_MONO_NOT_ALLOWED_ERROR } from "@/lib/wav-parse-stereo"
 
 /** Допустима только частота CD: 44100 Hz */
 export const ALLOWED_WAV_SAMPLE_RATES = new Set([44100])
@@ -12,17 +12,32 @@ export function describeSampleRateHz(hz: number): string {
 }
 
 export function validateWavFormat(audioBuffer: Uint8Array): string | null {
-  if (audioBuffer.length < 44) {
+  const error = validateWavFormatPrefix(audioBuffer, audioBuffer.byteLength)
+  return error === undefined ? INVALID_WAV_DATA : error
+}
+
+/** undefined запрашивает больше заголовков. Для мастеринга сохраняем его профиль формата. */
+export function validateWavFormatPrefix(
+  audioBuffer: Uint8Array,
+  fileSize: number,
+  profile: "release" | "mastering" = "release"
+): string | null | undefined {
+  if (fileSize < 44) {
     return "Некорректный WAV-файл: слишком маленький размер."
   }
 
-  const u8 = new Uint8Array(audioBuffer.buffer, audioBuffer.byteOffset, audioBuffer.byteLength)
-  const parsed = parseWavFmtChunk(u8)
+  const parsed = parseWavFmtChunk(audioBuffer)
   if (!parsed) {
+    if (audioBuffer.byteLength < fileSize) return undefined
     return "В файле нет корректного заголовка RIFF/WAVE - это не WAV или файл повреждён. Нужен несжатый WAV (PCM), 44.1 kHz (44100 Hz), 16 или 24 bit."
   }
 
   const { audioFormat, numChannels, sampleRate, bitsPerSample } = parsed
+
+  if (profile === "mastering") {
+    const channelError = audioFormat === 1 ? validateWavChannels(numChannels) : null
+    return channelError ?? checkWavData(audioBuffer, fileSize, parsed)
+  }
 
   if (audioFormat !== 1) {
     return `В файле не PCM, а другой формат (код ${audioFormat}, ожидается 1 - несжатый PCM). Нужен WAV PCM, 44.1 kHz (44100 Hz), 16 или 24 bit.`
@@ -50,5 +65,5 @@ export function validateWavFormat(audioBuffer: Uint8Array): string | null {
     return `Параметры файла не подходят. В файле: ${actual.join(", ")}. Нужно: ${needed.join(", ")}.`
   }
 
-  return null
+  return checkWavData(audioBuffer, fileSize, parsed)
 }
