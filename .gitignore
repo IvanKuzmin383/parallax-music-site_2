@@ -74,6 +74,7 @@ data/app.db
 /data/app.db
 /data/reviews.json
 /data/kyc/
+/data/uploads/
 data/kyc/
 *.db-journal
 *.db-wal

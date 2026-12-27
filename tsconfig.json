@@ -36,6 +36,14 @@
     ".next/dev/types/**/*.ts"
   ],
   "exclude": [
-    "node_modules"
+    "node_modules",
+    "_tmp_*",
+    "tools/bandlink-upc-lookup",
+    "scripts/yoga-transfer",
+    "scripts/bandlink-*.ts",
+    "scripts/_tmp-*.ts",
+    "lib/bandlink-playwright.ts",
+    "lib/parallax-admin-api.ts",
+    "lib/parallax-admin-playwright.ts"
   ]
 }

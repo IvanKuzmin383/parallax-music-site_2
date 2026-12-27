@@ -80,8 +80,12 @@ const htmlLimitedBots =
 const nextConfig = {
   // Удалено ignoreBuildErrors для безопасности типов
   reactStrictMode: true,
+  // Правила проекта ведём вручную в AGENTS.md.
+  agentRules: false,
+  serverExternalPackages: ['pg'],
   htmlLimitedBots,
   experimental: {
+    agentUpgrade: false,
     proxyClientMaxBodySize: '120mb',
   },
   compress: true,
@@ -143,15 +147,6 @@ const nextConfig = {
       {
         source: '/:path*',
         headers: securityHeaders,
-      },
-      {
-        source: '/_next/static/:path*',
-        headers: [
-          {
-            key: 'Cache-Control',
-            value: 'public, max-age=31536000, immutable',
-          },
-        ],
       },
       {
         source: '/svg logo partners/:path*',
