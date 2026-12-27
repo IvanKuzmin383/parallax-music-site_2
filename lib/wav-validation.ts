@@ -16,11 +16,13 @@ export function validateWavFormat(audioBuffer: Uint8Array): string | null {
   return error === undefined ? INVALID_WAV_DATA : error
 }
 
+export type WavProfile = "release" | "mastering" | "online-mastering"
+
 /** undefined запрашивает больше заголовков. Для мастеринга сохраняем его профиль формата. */
 export function validateWavFormatPrefix(
   audioBuffer: Uint8Array,
   fileSize: number,
-  profile: "release" | "mastering" = "release"
+  profile: WavProfile = "release"
 ): string | null | undefined {
   if (fileSize < 44) {
     return "Некорректный WAV-файл: слишком маленький размер."
@@ -33,6 +35,14 @@ export function validateWavFormatPrefix(
   }
 
   const { audioFormat, numChannels, sampleRate, bitsPerSample } = parsed
+
+  // Браузер кодирует PCM с частотой AudioContext и сохраняет каналы исходника, включая моно.
+  if (profile === "online-mastering") {
+    if (audioFormat !== 1 || !sampleRate || !numChannels || ![8, 16, 24, 32].includes(bitsPerSample)) {
+      return INVALID_WAV_DATA
+    }
+    return checkWavData(audioBuffer, fileSize, parsed)
+  }
 
   if (profile === "mastering") {
     const channelError = audioFormat === 1 ? validateWavChannels(numChannels) : null

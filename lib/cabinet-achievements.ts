@@ -348,7 +348,7 @@ async function loadAchievementCounters(userId: string): Promise<AchievementCount
       empty.hasStudioTool = true
     } else {
       const masteringFile = await queryOne<{ id: string }>(
-        `SELECT id FROM tools_mastering_files WHERE user_id = ? LIMIT 1`,
+        `SELECT id FROM tools_mastering_files WHERE user_id = ? AND state = 'ready' LIMIT 1`,
         [userId]
       )
       empty.hasStudioTool = Boolean(masteringFile)

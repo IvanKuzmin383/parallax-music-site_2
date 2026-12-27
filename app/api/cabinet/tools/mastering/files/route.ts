@@ -1,22 +1,14 @@
-import { promises as fs } from "node:fs"
-import { randomUUID } from "node:crypto"
 import { NextRequest, NextResponse } from "next/server"
 import { getCabinetSession, getCabinetToken } from "@/lib/cabinet-auth"
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
 import { MAX_CABINET_WAV_BYTES, cabinetWavMaxSizeError } from "@/lib/cabinet-wav-upload-limits"
-import { execute } from "@/lib/database"
-import {
-  consumeToolsMasteringDownload,
-  getToolsMasteringEntitlement,
-} from "@/lib/tools-mastering-entitlement"
+import { MultipartRequestError, parseMultipartRequestStream } from "@/lib/node-streaming-multipart"
+import { validateWavFormatFromFilePath } from "@/lib/node-wav-validation"
 import {
   TOOLS_MASTERING_FILE_TTL_DAYS,
-  createToolsMasteringFile,
-  deleteToolsMasteringFileRecord,
-  getToolsMasteringFilesDir,
   listToolsMasteringFilesForUser,
   sanitizeMasteringDownloadName,
-  toolsMasteringFileAbsolutePath,
+  saveToolsMasteringFile,
 } from "@/lib/tools-mastering-files"
 
 export const runtime = "nodejs"
@@ -49,119 +41,56 @@ export async function GET(request: NextRequest) {
   })
 }
 
-/**
- * Сохранить отрендеренный WAV, затем списать free/credit.
- * Если списание не удалось - файл удаляется (кредит не теряется впустую).
- */
+/** Выдаём только сохранённый результат. Повтор того же WAV не требует второго кредита. */
 export async function POST(request: NextRequest) {
-  const token = getCabinetToken(request)
-  const session = getCabinetSession(token)
+  const session = getCabinetSession(getCabinetToken(request))
   if (!session) return NextResponse.json({ error: "Необходима авторизация" }, { status: 401 })
 
   const user = await getCabinetUserByEmail(session.email)
   if (!user) return NextResponse.json({ error: "Пользователь не найден" }, { status: 404 })
 
-  const entitlement = await getToolsMasteringEntitlement(user.id)
-  if (!entitlement?.canDownload) {
-    return NextResponse.json(
-      {
-        error: "Нужна оплата скачивания",
-        code: "payment_required",
-        entitlement,
-      },
-      { status: 402 },
-    )
-  }
-
-  let form: FormData
   try {
-    form = await request.formData()
-  } catch {
-    return NextResponse.json({ error: "Некорректные данные" }, { status: 400 })
-  }
-
-  const blob = form.get("file")
-  if (!(blob instanceof File)) {
-    return NextResponse.json({ error: "Нужен файл WAV" }, { status: 400 })
-  }
-
-  const size = blob.size
-  if (!Number.isFinite(size) || size <= 0) {
-    return NextResponse.json({ error: "Пустой файл" }, { status: 400 })
-  }
-  if (size > MAX_CABINET_WAV_BYTES) {
-    return NextResponse.json({ error: cabinetWavMaxSizeError() }, { status: 400 })
-  }
-
-  const rawName =
-    (typeof form.get("fileName") === "string" ? String(form.get("fileName")) : "") ||
-    blob.name ||
-    "master.wav"
-  const fileName = sanitizeMasteringDownloadName(rawName)
-  const storageName = `${randomUUID()}.wav`
-
-  const dir = await getToolsMasteringFilesDir(user.id)
-  const fullPath = toolsMasteringFileAbsolutePath(user.id, storageName, dir)
-
-  const buffer = Buffer.from(await blob.arrayBuffer())
-  await fs.writeFile(fullPath, buffer)
-
-  let createdId: string | null = null
-  try {
-    // Сначала запись о файле (used временно free), потом списание - при ошибке списания чистим всё.
-    const saved = await createToolsMasteringFile({
-      userId: user.id,
-      fileName,
-      storageName,
-      sizeBytes: size,
-      used: "free",
+    const form = await parseMultipartRequestStream(request, {
+      maxFiles: 1, maxFields: 3, maxFileSizeBytes: MAX_CABINET_WAV_BYTES + 1,
+      maxFieldSizeBytes: 1024, strictFileWrites: true,
     })
-    createdId = saved.id
-
-    const consume = await consumeToolsMasteringDownload(user.id)
-    if (!consume.ok) {
-      await deleteToolsMasteringFileRecord(saved.id, user.id)
-      if (consume.error === "payment_required") {
-        return NextResponse.json(
-          {
-            error: "Нужна оплата скачивания",
-            code: "payment_required",
-            entitlement: consume.entitlement,
-          },
-          { status: 402 },
-        )
+    try {
+      const file = form.getFile("file")
+      if (!file?.size) return NextResponse.json({ error: "Нужен непустой файл WAV" }, { status: 400 })
+      if (file.size > MAX_CABINET_WAV_BYTES) {
+        return NextResponse.json({ error: cabinetWavMaxSizeError() }, { status: 400 })
       }
-      return NextResponse.json({ error: "Пользователь не найден" }, { status: 404 })
+      if (await validateWavFormatFromFilePath(file.tempFilePath, undefined, "online-mastering")) {
+        return NextResponse.json({ error: "Не удалось прочитать WAV. Заново создайте мастер." }, { status: 400 })
+      }
+      const result = await saveToolsMasteringFile({
+        userId: user.id,
+        fileName: sanitizeMasteringDownloadName(form.getField("fileName") || file.originalFilename || "master.wav"),
+        tempFilePath: file.tempFilePath,
+        sizeBytes: file.size,
+      })
+      if (!result.ok) {
+        if (result.error === "user_not_found") {
+          return NextResponse.json({ error: "Пользователь не найден" }, { status: 404 })
+        }
+        return NextResponse.json({
+          error: "Нужна оплата скачивания", code: result.error, entitlement: result.entitlement,
+        }, { status: 402 })
+      }
+      return NextResponse.json({
+        ok: true, used: result.file.used, entitlement: result.entitlement, reused: result.reused,
+        ttlDays: TOOLS_MASTERING_FILE_TTL_DAYS, file: toClientItem(result.file),
+      }, { status: result.reused ? 200 : 201 })
+    } finally {
+      await form.cleanup()
     }
-
-    if (consume.used !== "free") {
-      await execute(`UPDATE tools_mastering_files SET used = ? WHERE id = ? AND user_id = ?`, [
-        consume.used,
-        saved.id,
-        user.id,
-      ])
-    }
-
-    return NextResponse.json(
-      {
-        ok: true,
-        used: consume.used,
-        entitlement: consume.entitlement,
-        ttlDays: TOOLS_MASTERING_FILE_TTL_DAYS,
-        file: {
-          ...toClientItem(saved),
-          used: consume.used,
-        },
-      },
-      { status: 201 },
-    )
   } catch (error) {
-    console.error("[tools-mastering-files] save failed:", error)
-    if (createdId) {
-      await deleteToolsMasteringFileRecord(createdId, user.id).catch(() => undefined)
-    } else {
-      await fs.unlink(fullPath).catch(() => undefined)
+    if (error instanceof MultipartRequestError) {
+      return NextResponse.json({ error: error.message }, { status: error.status })
     }
-    return NextResponse.json({ error: "Не удалось сохранить файл" }, { status: 500 })
+    console.error("[tools-mastering-files] save failed", { code: (error as NodeJS.ErrnoException)?.code })
+    return NextResponse.json({
+      error: "Не удалось подтвердить сохранение. Проверьте раздел «Заказы» или повторите сохранение WAV.",
+    }, { status: 500 })
   }
 }

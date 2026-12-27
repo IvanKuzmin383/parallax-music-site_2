@@ -1,5 +1,5 @@
 import { stat } from "node:fs/promises"
-import { validateWavFormatPrefix } from "@/lib/wav-validation"
+import { validateWavFormatPrefix, type WavProfile } from "@/lib/wav-validation"
 import { readFilePrefix } from "@/lib/node-streaming-multipart"
 
 const DEFAULT_PREFIX_STEPS = [512 * 1024, 2 * 1024 * 1024, 8 * 1024 * 1024] as const
@@ -22,7 +22,7 @@ function hasRiffWaveHeader(buf: Buffer): boolean {
 export async function validateWavFormatFromFilePath(
   filePath: string,
   prefixSteps: readonly number[] = DEFAULT_PREFIX_STEPS,
-  profile: "release" | "mastering" = "release"
+  profile: WavProfile = "release"
 ): Promise<string | null> {
   const { size } = await stat(filePath)
   if (size < 44) return INVALID_WAV_ERROR

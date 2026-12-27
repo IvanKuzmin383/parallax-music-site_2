@@ -497,6 +497,14 @@ function ToolsMasteringInner() {
   const [renderPercent, setRenderPercent] = useState(0)
   const [renderLabel, setRenderLabel] = useState("")
   const renderAbortRef = useRef<AbortController | null>(null)
+  // При потере ответа повторно отправляем ровно тот же WAV без нового рендера.
+  const [pendingDownload, setPendingDownload] = useState<{
+    file: File
+    params: MasteringParams
+    rendered: Awaited<ReturnType<typeof renderMasteredWav>>
+  } | null>(null)
+  const retryDownload = pendingDownload?.file === file && pendingDownload?.params === params
+    ? pendingDownload.rendered : null
 
   const [loadState, setLoadState] = useState<LoadState>("idle")
   const [loadPercent, setLoadPercent] = useState(0)
@@ -598,6 +606,7 @@ function ToolsMasteringInner() {
     setCleanPercent(0)
     setCleanLabel("")
 
+    setPendingDownload(null)
     setFile(picked)
     setSampleRateHz(null)
     setError(null)
@@ -849,7 +858,7 @@ function ToolsMasteringInner() {
       toast.error("Сначала загрузите WAV")
       return
     }
-    if (entitlement && !entitlement.canDownload) {
+    if (!retryDownload && entitlement && !entitlement.canDownload) {
       setPayDialogOpen(true)
       return
     }
@@ -884,7 +893,7 @@ function ToolsMasteringInner() {
     setRenderPercent(0)
     setRenderLabel(aiClean && preCleaned ? "Рендер мастера…" : aiClean ? "Подготовка очистки…" : "Рендер…")
     try {
-      const rendered = await renderMasteredWav(file, params, {
+      const rendered = retryDownload ?? await renderMasteredWav(file, params, {
         signal: abort.signal,
         preCleanedBuffer: preCleaned,
         onProgress: (p) => {
@@ -896,6 +905,7 @@ function ToolsMasteringInner() {
       if (abort.signal.aborted) throw new DOMException("Aborted", "AbortError")
 
       setRenderLabel("Сохранение на сервер…")
+      setPendingDownload({ file, params, rendered })
       const form = new FormData()
       form.append("file", rendered.blob, rendered.fileName)
       form.append("fileName", rendered.fileName)
@@ -904,17 +914,21 @@ function ToolsMasteringInner() {
         method: "POST",
         credentials: "include",
         body: form,
+      }).catch(() => {
+        throw new Error("Не удалось получить ответ сервера. Проверьте раздел «Заказы» или повторите сохранение WAV.")
       })
       const saveData = (await saveRes.json().catch(() => ({}))) as {
         error?: string
         code?: string
         entitlement?: ToolsMasteringEntitlement
         used?: string
+        reused?: boolean
         file?: { id: string }
         ttlDays?: number
       }
 
       if (saveRes.status === 402) {
+        setPendingDownload(null)
         if (saveData.entitlement) setEntitlement(saveData.entitlement)
         setPayDialogOpen(true)
         return
@@ -922,9 +936,13 @@ function ToolsMasteringInner() {
       if (!saveRes.ok || !saveData.file) {
         throw new Error(saveData.error || "Не удалось сохранить мастер")
       }
+      setPendingDownload(null)
       if (saveData.entitlement) setEntitlement(saveData.entitlement)
-
       triggerBlobDownload(rendered.blob, rendered.fileName)
+      if (saveData.reused) {
+        toast.success("Этот WAV уже есть в «Заказах». Повторного списания нет.")
+        return
+      }
       trackGoal(saveData.used === "free" ? "tool_free_used" : "tool_paid_used", { tool: "mastering" })
 
       const ttl = saveData.ttlDays ?? TOOLS_MASTERING_FILE_TTL_DAYS
@@ -954,9 +972,10 @@ function ToolsMasteringInner() {
   const aiCleanPreviewReady = !aiCleanActive || cleanState === "ready"
   const playbackReady = loadState === "ready" && aiCleanPreviewReady && !aiCleanBusy
 
-  const needsPurchase = Boolean(entitlement && !entitlement.canDownload)
+  const needsPurchase = Boolean(!retryDownload && entitlement && !entitlement.canDownload)
   const downloadPriceRub = entitlement?.priceRub ?? TOOLS_MASTERING_DOWNLOAD_PRICE_RUB
   const downloadLabel = (() => {
+    if (retryDownload) return "Повторить сохранение WAV"
     const base = aiCleanActive ? "Скачать очищенный WAV" : "Скачать мастер"
     if (!entitlement) return base
     if (entitlement.freeAvailable) return `${base} бесплатно`

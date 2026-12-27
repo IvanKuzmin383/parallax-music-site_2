@@ -212,7 +212,7 @@ export default function AdminPage() {
   const handlePurgeExpiredMastering = async () => {
     if (
       !window.confirm(
-        "Удалить с диска и из БД все просроченные WAV онлайн-мастеринга (старше 14 дней)?",
+        "Удалить до 200 WAV онлайн-мастеринга с истёкшим сроком хранения? Сюда входят готовые файлы старше 14 дней и незавершённые загрузки с истёкшим сроком.",
       )
     ) {
       return
@@ -231,14 +231,26 @@ export default function AdminPage() {
       const data = (await response.json().catch(() => ({}))) as {
         ok?: boolean
         deleted?: number
+        missing?: number
+        failed?: number
+        remaining?: number
+        retrying?: number
         error?: string
       }
-      if (!response.ok) {
+      if (typeof data.deleted !== "number" || typeof data.remaining !== "number") {
         toast.error(data.error ?? "Не удалось очистить просроченные файлы")
         return
       }
-      const n = data.deleted ?? 0
-      toast.success(n === 0 ? "Просроченных файлов нет" : `Удалено файлов: ${n}`)
+      const summary = [
+        `Удалено WAV - ${data.deleted}`,
+        data.missing ? `Уже отсутствовали - ${data.missing}` : "",
+        data.failed ? `Ошибок - ${data.failed}` : "",
+        data.remaining ? `Осталось - ${data.remaining}` : "",
+        data.retrying ? `Ждут повтора - ${data.retrying}` : "",
+      ].filter(Boolean).join(". ")
+      if (!response.ok || !data.ok) toast.error(summary)
+      else if (data.remaining) toast.info(summary)
+      else toast.success(!data.deleted && !data.missing ? "Просроченных файлов нет" : summary)
       void loadStorageUsage()
     } catch (error) {
       console.error("Error purging mastering files:", error)

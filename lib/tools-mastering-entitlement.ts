@@ -1,3 +1,4 @@
+import type { PoolClient } from "pg"
 import { clientExecute, clientQuery, withTransaction, queryOne } from "@/lib/database"
 import { getServicePriceRub } from "@/lib/service-prices"
 import {
@@ -47,72 +48,29 @@ export async function getToolsMasteringEntitlement(userId: string): Promise<Tool
   return rowToEntitlement(row, priceRub)
 }
 
-export type ConsumeDownloadResult =
-  | { ok: true; used: "free" | "credit"; entitlement: ToolsMasteringEntitlement }
-  | { ok: false; error: "payment_required" | "user_not_found"; entitlement?: ToolsMasteringEntitlement }
+/** Одна блокировка для повтора загрузки и расходования права на скачивание. */
+export async function lockMasteringEntitlement(client: PoolClient, userId: string, priceRub: number) {
+  const row = await queryOne<EntitlementRow>(
+    "SELECT tools_mastering_free_used, tools_mastering_credits FROM cabinet_users WHERE id = ? FOR UPDATE",
+    [userId], client
+  )
+  return row ? rowToEntitlement(row, priceRub) : null
+}
 
-/** Списать 1 download: сначала бесплатный (навсегда), затем кредиты. */
-export async function consumeToolsMasteringDownload(userId: string): Promise<ConsumeDownloadResult> {
-  const priceRub = await masteringPriceRub()
-  return withTransaction(async (client) => {
-    const rows = await clientQuery<EntitlementRow>(
-      client,
-      `SELECT tools_mastering_free_used, tools_mastering_credits FROM cabinet_users WHERE id = ? FOR UPDATE`,
-      [userId]
-    )
-    const row = rows[0]
-    if (!row) {
-      return { ok: false, error: "user_not_found" }
-    }
-
-    const freeUsed = row.tools_mastering_free_used === true
-    const credits = Math.max(0, Number(row.tools_mastering_credits ?? 0) || 0)
-
-    if (!freeUsed) {
-      await clientExecute(
-        client,
-        `UPDATE cabinet_users SET tools_mastering_free_used = TRUE WHERE id = ?`,
-        [userId]
-      )
-      return {
-        ok: true,
-        used: "free",
-        entitlement: {
-          freeUsed: true,
-          freeAvailable: false,
-          credits,
-          canDownload: credits > 0,
-          priceRub,
-        },
-      }
-    }
-
-    if (credits <= 0) {
-      return {
-        ok: false,
-        error: "payment_required",
-        entitlement: rowToEntitlement(row, priceRub),
-      }
-    }
-
-    const nextCredits = credits - 1
-    await clientExecute(
-      client,
-      `UPDATE cabinet_users SET tools_mastering_credits = ? WHERE id = ?`,
-      [nextCredits, userId]
-    )
-    return {
-      ok: true,
-      used: "credit",
-      entitlement: {
-        freeUsed: true,
-        freeAvailable: false,
-        credits: nextCredits,
-        canDownload: nextCredits > 0,
-        priceRub,
-      },
-    }
-  })
+/** Вызывается только внутри транзакции публикации сохранённого файла. */
+export async function consumeLockedMasteringDownload(
+  client: PoolClient, userId: string, current: ToolsMasteringEntitlement
+) {
+  const used = current.freeAvailable ? "free" : "credit"
+  const row = await queryOne<EntitlementRow>(
+    `UPDATE cabinet_users
+     SET tools_mastering_free_used = TRUE,
+         tools_mastering_credits = tools_mastering_credits - CASE WHEN tools_mastering_free_used THEN 1 ELSE 0 END
+     WHERE id = ? AND (NOT tools_mastering_free_used OR tools_mastering_credits > 0)
+     RETURNING tools_mastering_free_used, tools_mastering_credits`, [userId], client
+  )
+  if (!row) throw new Error("MASTERING_ENTITLEMENT_CHANGED")
+  return { used, entitlement: rowToEntitlement(row, current.priceRub) } as const
 }
 
 export async function addToolsMasteringCredits(
