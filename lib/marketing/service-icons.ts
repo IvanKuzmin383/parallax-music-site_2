@@ -19,7 +19,6 @@ export const serviceIcons: Partial<Record<string, string>> = {
   "/promotion/radio": "radio-promotion",
   "/promotion/tiktok-shorts": "influencer-promotion",
   "/promotion/first-listeners": "analytics-royalties",
-  "/distribution": "music-release",
   "/stihi": "lyrics-sync",
   "/pricing": "pricing",
   "/cases": "analytics-royalties",

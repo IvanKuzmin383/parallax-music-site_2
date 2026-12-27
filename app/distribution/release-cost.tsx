@@ -22,6 +22,8 @@ import {
 import { parseLocalDateFromYyyyMmDd, toReleaseDateYyyyMmDd } from "@/lib/release-date-validation"
 import { getTrackLimit } from "@/lib/subscription-plans"
 
+const fieldClass = "mt-2 h-11 border-white/20 bg-white/[0.06] dark:bg-white/[0.06] focus-visible:border-[var(--home-accent)] focus-visible:ring-primary/25"
+
 function getReleaseOptions(tracks: number) {
   const plan = PLAN_IDS.find((id) => {
     const limit = getTrackLimit(planIdToSubscriptionName(id))
@@ -32,12 +34,14 @@ function getReleaseOptions(tracks: number) {
   return [
     {
       name: "Fix",
-      terms: `Разовая оплата · ${tracks} × ${rub(getFixPackUnitPriceRub(tracks))}`,
+      monthly: false,
+      terms: `${tracks} × ${rub(getFixPackUnitPriceRub(tracks))}`,
       price: calculateFixPackTotalRub(tracks),
     },
     {
       name,
-      terms: limit === null ? "Первый месяц, без лимита треков" : `Первый месяц, до ${limit} треков в каталоге`,
+      monthly: true,
+      terms: limit === null ? "Без лимита треков" : `До ${limit} треков в каталоге`,
       price: PLAN_PRICES[plan].priceMonth,
     },
   ]
@@ -58,8 +62,8 @@ export function ReleaseCost() {
   const fee = tier && RELEASE_DATE_TIER_PRICE_RUB[tier]
 
   return (
-    <section id="release-cost" aria-labelledby="release-price" className="min-w-0 scroll-mt-24 rounded-2xl border border-border/60 bg-card/80 p-5 sm:p-8">
-      <h2 id="release-price" className="text-2xl font-semibold tracking-tight">Сколько стоит выпустить сингл, EP или альбом?</h2>
+    <section id="release-cost" aria-labelledby="release-price" className="min-w-0 scroll-mt-24 rounded-2xl border border-white/10 bg-card/95 p-5 sm:p-8">
+      <h2 id="release-price" className="text-balance text-xl font-semibold tracking-tight sm:text-2xl">Рассчитайте стоимость релиза</h2>
       <label className="mt-5 block text-sm font-medium" htmlFor="release-tracks">Количество треков в релизе</label>
       <Input
         id="release-tracks"
@@ -67,7 +71,7 @@ export function ReleaseCost() {
         min={FIX_PACK_TRACKS_MIN}
         max={MAX_FIX_PACK_ORDER}
         step={1}
-        className="mt-2 h-11"
+        className={fieldClass}
         value={count}
         onChange={(event) => setCount(event.target.value)}
         aria-invalid={!validCount}
@@ -77,7 +81,7 @@ export function ReleaseCost() {
         <label className="text-sm font-medium" htmlFor="release-date">Дата выхода</label>
         <button
           type="button"
-          className="text-sm underline underline-offset-4 hover:text-primary"
+          className="text-sm font-medium underline decoration-white/30 underline-offset-4 transition-colors hover:text-[var(--home-accent)]"
           onClick={() => setDate(toReleaseDateYyyyMmDd(getEarliestAvailableReleaseDate()) ?? "")}
         >
           Ближайшая дата
@@ -86,7 +90,7 @@ export function ReleaseCost() {
       <Input
         id="release-date"
         type="date"
-        className="mt-2 h-11 min-w-0 w-full dark:[color-scheme:dark]"
+        className={`${fieldClass} [color-scheme:dark]`}
         value={date}
         onChange={(event) => setDate(event.target.value)}
         aria-invalid={!tier}
@@ -105,18 +109,20 @@ export function ReleaseCost() {
           <>
             <p className="text-sm text-muted-foreground">
               {date ? RELEASE_DATE_TIER_LABEL[tier] : `При загрузке за ${RELEASE_DATE_STANDARD_FROM_CALENDAR_DAYS} календарных дней или раньше`}
-              {fee ? ` · доплата ${rub(fee)} за весь релиз` : " · без доплаты за срок"}
+              {fee ? ` · разовая доплата ${rub(fee)} за весь релиз включена в расчёт` : " · без доплаты за срок"}
             </p>
             <dl className="divide-y divide-border/60 border-y border-border/60">
-              {getReleaseOptions(tracks).map(({ name, terms, price }) => (
+              {getReleaseOptions(tracks).map(({ name, terms, monthly, price }) => (
                 <div key={name} className="flex items-center justify-between gap-3 py-4">
                   <dt>
-                    <span className="font-semibold">{name}</span>
+                    <span className="font-semibold">{name}{monthly && fee > 0 && " · первый месяц"}</span>
                     <span className="mt-1 block text-sm text-muted-foreground">{terms}</span>
                   </dt>
                   <dd className="shrink-0 text-right tabular-nums">
-                    <strong className="block text-2xl tracking-tight">{rub(price + fee)}</strong>
-                    {fee > 0 && <span className="text-xs text-muted-foreground">{rub(price)} + {rub(fee)}</span>}
+                    <strong className="block text-xl tracking-tight sm:text-2xl">{rub(price + fee)}</strong>
+                    <span className="block text-xs text-muted-foreground">
+                      {!monthly ? "разово" : fee > 0 ? `далее ${rub(price)}/мес.` : "в месяц"}
+                    </span>
                   </dd>
                 </div>
               ))}

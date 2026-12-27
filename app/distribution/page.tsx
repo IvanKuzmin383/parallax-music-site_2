@@ -3,7 +3,8 @@ import { MAX_RELEASE_WAV_MIB } from "@/lib/cabinet-wav-upload-limits"
 import type { Metadata } from "next"
 import Image from "next/image"
 import Link from "next/link"
-import { ArrowRight, Check } from "lucide-react"
+import { ArrowRight, AudioLines, Check, UserRoundSearch } from "lucide-react"
+import home from "@/components/home/home-showcase.module.css"
 import { Button } from "@/components/ui/button"
 import { calculateFixPackTotalRub } from "@/lib/fix-pack-pricing"
 import { PLAN_PRICES } from "@/lib/plan-pricing"
@@ -43,12 +44,14 @@ const platforms = [
 ] as const
 
 const linkClass = "font-medium text-foreground underline decoration-muted-foreground/60 underline-offset-4 hover:decoration-primary"
+const containerClass = `container mx-auto px-4 ${home.headerWidth}`
+const heroLinkClass = "inline-flex min-h-10 items-center gap-2 text-sm font-medium transition-colors hover:text-[var(--home-accent)]"
 const sectionClass = "scroll-mt-24 border-t border-border/40 py-12 md:py-16"
 const headingClass = "text-balance text-2xl font-semibold tracking-tight md:text-3xl"
 
 function UploadLink() {
   return (
-    <Button size="lg" asChild>
+    <Button size="lg" className={home.primaryAction} asChild>
       <Link href={uploadHref} prefetch={false}>Загрузить релиз <ArrowRight aria-hidden /></Link>
     </Button>
   )
@@ -59,10 +62,10 @@ export default function DistributionPage() {
     <main id="main-content" className="min-h-screen">
       <section className="relative isolate overflow-hidden pb-12 pt-24 md:pb-16 md:pt-36">
         <div className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_10%_35%,var(--primary),transparent_65%)] opacity-10" />
-        <div className="container mx-auto grid items-center gap-7 px-4 lg:grid-cols-[1.25fr_1fr] lg:gap-16">
-          <div className="space-y-4 sm:space-y-6">
-            <h1 className="text-balance text-4xl font-bold leading-[1.07] tracking-tight sm:text-5xl xl:text-6xl">
-              Дистрибуция музыки <span className="text-primary">на 50+ площадок</span>
+        <div className={`${containerClass} grid items-center gap-7 lg:grid-cols-[1.25fr_1fr] lg:gap-12 xl:gap-16`}>
+          <div className="min-w-0 space-y-4 sm:space-y-6">
+            <h1 className="text-balance text-4xl font-bold leading-[1.07] tracking-tight sm:text-5xl xl:text-[min(4.15vw,3.75rem)]">
+              Дистрибуция музыки <span className="block text-primary">на 50+ площадок</span>
             </h1>
             <p className="max-w-xl text-pretty leading-relaxed text-muted-foreground sm:text-lg">
               Отправьте сингл, EP или альбом одной заявкой. Мы проверим релиз и доставим его
@@ -79,22 +82,34 @@ export default function DistributionPage() {
                 </li>
               ))}
             </ul>
-            <div className="flex flex-wrap items-center gap-5">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 sm:gap-x-5">
               <UploadLink />
-              <Link className={linkClass} href="#release-timing">Сроки и доплаты</Link>
+              <Link className={heroLinkClass} href="#release-timing">
+                Сроки и доплаты <ArrowRight className="size-4" aria-hidden />
+              </Link>
             </div>
-            <p className="text-sm text-muted-foreground">
-              Перед загрузкой нужно подтвердить профиль и выбрать тариф.
-              {" "}<Link href="/tools/release-check" className={linkClass}>Проверить трек и обложку бесплатно</Link>
-              {" · "}<Link href="/tools/artist-name-check" className={linkClass}>Проверить имя артиста</Link>
-            </p>
+            <div>
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                Перед загрузкой подтвердите профиль и выберите тариф
+              </p>
+              <div className="mt-2 flex flex-wrap gap-x-6">
+                <Link href="/tools/release-check" className={heroLinkClass}>
+                  <AudioLines aria-hidden className="size-4 shrink-0 text-primary" />
+                  Проверить трек и обложку бесплатно
+                </Link>
+                <Link href="/tools/artist-name-check" className={heroLinkClass}>
+                  <UserRoundSearch aria-hidden className="size-4 shrink-0 text-primary" />
+                  Проверить имя артиста
+                </Link>
+              </div>
+            </div>
           </div>
           <ReleaseCost />
         </div>
       </section>
 
       <section id="platforms" className={sectionClass}>
-        <div className="container mx-auto px-4">
+        <div className={containerClass}>
           <h2 className={headingClass}>Где слушатели найдут ваш трек</h2>
           <ul className="my-7 grid grid-cols-2 gap-x-3 gap-y-5 md:grid-cols-3 xl:grid-cols-6">
             {platforms.map(([key, name]) => (
@@ -139,7 +154,7 @@ export default function DistributionPage() {
       </section>
 
       <section id="pricing" className={sectionClass}>
-        <div className="container mx-auto px-4">
+        <div className={containerClass}>
           <h2 className={headingClass}>Что выбрать для выпуска музыки: Fix или подписку?</h2>
           <div className="mt-7 grid gap-6 md:grid-cols-2">
             <div className="space-y-3">
@@ -165,7 +180,7 @@ export default function DistributionPage() {
       </section>
 
       <section id="release-timing" className={sectionClass}>
-        <div className="container mx-auto grid gap-8 px-4 lg:grid-cols-2 lg:gap-16">
+        <div className={`${containerClass} grid gap-8 lg:grid-cols-2 lg:gap-16`}>
           <div className="space-y-4">
             <h2 className={headingClass}>Как быстро можно выпустить трек на площадках?</h2>
             <p className="leading-relaxed text-muted-foreground">
@@ -198,7 +213,7 @@ export default function DistributionPage() {
       </section>
 
       <section id="how-to-release" className={sectionClass}>
-        <div className="container mx-auto px-4">
+        <div className={containerClass}>
           <h2 className={headingClass}>Как выпустить первый трек на стриминговых площадках</h2>
           <ol id="requirements" className="my-8 scroll-mt-24 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {[
@@ -228,7 +243,7 @@ export default function DistributionPage() {
       </section>
 
       <section id="analytics" className={sectionClass}>
-        <div className="container mx-auto grid gap-8 px-4 lg:grid-cols-[2fr_3fr] lg:gap-16">
+        <div className={`${containerClass} grid gap-8 lg:grid-cols-[2fr_3fr] lg:gap-16`}>
           <div className="space-y-4">
             <h2 className={headingClass}>Права, роялти и условия выпуска</h2>
             <p className="leading-relaxed text-muted-foreground">
@@ -271,7 +286,7 @@ export default function DistributionPage() {
       </section>
 
       <section className="border-t border-border/40 py-14">
-        <div className="container mx-auto flex flex-wrap items-center justify-between gap-6 px-4">
+        <div className={`${containerClass} flex flex-wrap items-center justify-between gap-6`}>
           <h2 className={headingClass}>Готовы выпустить трек?</h2>
           <div className="flex flex-wrap items-center gap-5">
             <UploadLink />

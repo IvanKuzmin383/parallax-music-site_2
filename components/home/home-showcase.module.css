@@ -26,8 +26,12 @@
 }
 
 @media (min-width: 80rem) {
-  .header > div:first-child {
+  .header > div:first-child,
+  .headerWidth {
     width: min(90%, 91rem);
+  }
+
+  .header > div:first-child {
     padding-block: clamp(1.1rem, 3.2vw, 2.8rem);
   }
 }
