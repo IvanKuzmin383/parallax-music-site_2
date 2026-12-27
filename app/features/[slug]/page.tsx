@@ -46,9 +46,9 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 }
 
 const headings = {
-  "online-mastering": ["Онлайн-мастеринг", "трека"],
+  "online-mastering": ["Мастеринг трека", "онлайн"],
   "ai-mastering": ["AI-мастеринг", "на заказ"],
-  snippets: ["Сниппет трека", "для Reels, Shorts и TikTok"],
+  snippets: ["Сниппет трека", "для\u00a0Reels, Shorts и\u00a0TikTok"],
   "music-generation": ["Создание песни", "с помощью нейросети"],
   "music-video": ["Дистрибуция", "видеоклипов"],
   "business-music": ["Ваш трек в плейлистах", "«Музыки для бизнеса»"],

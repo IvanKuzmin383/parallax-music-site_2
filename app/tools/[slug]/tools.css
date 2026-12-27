@@ -61,7 +61,12 @@
 .pm-audio-example svg { width: 100%; color: #ff637e; }
 .pm-pitch { display: flex; align-items: center; gap: 1rem; font-size: 1.3rem; font-weight: 600; }
 .pm-pitch b { color: #ff8598; }
+@media (min-width: 62.01rem) {
+  .pm-workbench .pm-video { grid-template-rows: auto 1fr; }
+  .pm-video > section { grid-area: 1 / 2 / 3 / 3; }
+}
 @media (max-width: 62rem) {
+  .pm-video > section { grid-row: 2; }
   .pm-video-empty > section.pm-stack { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
   .pm-video-empty canvas { grid-column: 2; grid-row: 1 / 3; width: 6rem; height: auto; }
   .pm-video-empty > section > :is(div, p:last-child) { grid-column: 1 / -1; }

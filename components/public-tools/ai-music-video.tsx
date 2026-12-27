@@ -111,9 +111,9 @@ export default function AiMusicVideo() {
     }
   }
 
-  return <div className={"pm-grid" + (!source ? " pm-video-empty" : "")}>
+  return <div className={"pm-grid pm-video" + (!source ? " pm-video-empty" : "")}>
     <fieldset className="pm-box pm-stack min-w-0" disabled={busy}>
-      <h2>Песня и оформление</h2>
+      <h2>Аудиофайл</h2>
       <label className="pm-drop" onDragOver={e => e.preventDefault()} onDrop={e => {
         e.preventDefault()
         void load(e.dataTransfer.files[0])
@@ -152,6 +152,9 @@ export default function AiMusicVideo() {
         </div>
         {!valid && <p className="pm-error" role="alert">Выберите от 1 до 300 секунд внутри трека.</p>}
       </>}
+    </fieldset>
+    <fieldset className="pm-box pm-stack pm-video-settings" disabled={busy}>
+      <h2>Оформление клипа</h2>
       <label className="pm-field">Формат
         <select value={ratio} onChange={e => setRatio(Number(e.target.value))}>
           {sizes.map((size, i) => <option key={i} value={i}>{size.title}</option>)}
