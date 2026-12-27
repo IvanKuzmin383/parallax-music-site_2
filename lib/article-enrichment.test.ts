@@ -1,0 +1,63 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { enrichArticle, publicArticleModified } from "./article-enrichment"
+
+test("CMS text and editorial links survive enrichment without duplicate sections", () => {
+  const slug = "kak-smenit-distribyutora-i-sohranit-proslushivaniya-i-isrc"
+  const input = "Свой текст и [ссылка](/pricing).\n\n## Резюме\n\nЗаключение редактора"
+  const body = enrichArticle(slug, input)
+  assert.ok(body.startsWith("Свой текст и [ссылка](/pricing)."))
+  assert.ok(body.endsWith("## Резюме\n\nЗаключение редактора"))
+  assert.ok(body.includes("/distribution#release-cost"))
+  assert.equal(enrichArticle(slug, body), body)
+  assert.equal(enrichArticle("другой-материал", input), input)
+})
+
+test("all six links to the analyzer appear before the recommended articles", () => {
+  for (const slug of ["kak-sdelat-mastering-treka", "skolko-lufs-dlya-striminga", "kak-opredelit-bpm-treka",
+    "kak-izmenit-tonalnost-pesni", "kak-sdelat-snippet-treka", "kak-skachat-pesnyu-iz-suno"]) {
+    const body = enrichArticle(slug, "Введение\n\n## Читайте также\n\nСсылки")
+    const index = body.indexOf("/tools/track-analysis")
+    assert.ok(index > 0 && index < body.indexOf("## Читайте также"), slug)
+    assert.equal(enrichArticle(slug, body), body)
+  }
+})
+
+test("lyrics links describe the supported platforms and lead artists to the VK profile tools", () => {
+  const yandex = enrichArticle("kak-vylozhit-pesnyu-v-yandeks-muzyku", "")
+  assert.match(yandex, /\/features\/lyrics-sync\) доступна только для VK Музыки и Apple Music/)
+  const overview = enrichArticle("kak-sozdat-kartochku-artista-v-yandeks-muzyke-i-drugih-servisah", "")
+  assert.ok(overview.includes("/blog/kak-zagruzit-pesnyu-v-vk"))
+  const slug = "kak-zagruzit-pesnyu-v-vk"
+  const vk = enrichArticle(slug, "Введение\n\n## Читайте также\n\nСсылки")
+  for (const path of ["https://vk.com/studio", "/tools/artist-photo", "/tools/lrc-editor", "/features/lyrics-sync"]) {
+    assert.ok(vk.includes(path) && vk.indexOf(path) < vk.indexOf("## Читайте также"), path)
+  }
+  assert.equal(enrichArticle(slug, vk), vk)
+  const updatedAt = "2026-12-29T01:00:00Z"
+  assert.equal(publicArticleModified({ slug, updatedAt }), updatedAt)
+})
+
+test("the Yandex playlists guide links the pitching template and a campaign report", () => {
+  const body = enrichArticle("kak-popast-v-pleylisty-yandex-muzyki", "")
+  assert.ok(body.includes("/blog/kak_popast_v_plejlisty"))
+  assert.ok(body.includes("/cases/where-mountains-dream"))
+})
+
+test("the release batch keeps 14 drafts private and gives every article its own cover", () => {
+  const sql = readFileSync("migrations/059_artist_guides_and_drafts.sql", "utf8")
+  const rows = [...sql.matchAll(/'\/blog\/artist-guides\/([\w-]+)\.webp',\s*'(\/blog\/artist-guides\/[\w-]+\.webp)',\s*(TRUE|FALSE),\s*([^,]+),[^$]+\$article\$([\s\S]*?)\$article\$/g)]
+  assert.equal(rows.length, 24)
+  assert.equal(rows.filter(row => row[3] === "TRUE").length, 10)
+  const drafts = rows.filter(row => row[3] === "FALSE")
+  assert.equal(new Set(rows.map(row => row[1])).size, 24)
+  for (const [, slug, cover, published, date, content] of rows) {
+    assert.equal(cover, "/blog/artist-guides/" + slug + ".webp")
+    assert.equal(readFileSync("public" + cover).toString("ascii", 8, 12), "WEBP")
+    assert.ok(content.includes("## ") && !/^# /m.test(content), slug)
+    if (published === "FALSE") assert.equal(date, "NULL")
+    else for (const draft of drafts) assert.ok(!content.includes("/blog/" + draft[1] + ")"), slug)
+  }
+  assert.ok(sql.trimEnd().endsWith("ON CONFLICT (slug) DO NOTHING;"))
+})

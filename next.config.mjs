@@ -100,6 +100,11 @@ const nextConfig = {
   async redirects() {
     return [
       {
+        source: '/terms-of-use',
+        destination: '/terms',
+        permanent: true,
+      },
+      {
         source: '/ai',
         destination: '/',
         permanent: true,

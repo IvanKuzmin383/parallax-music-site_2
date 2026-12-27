@@ -23,6 +23,7 @@ export function ArticleContent({ content, guide }: ArticleContentProps) {
             <ReleaseAction guide={guide} showPricing={node?.properties["data-pricing"] === "add"} />
           ) : null,
           h1: ({ children }) => <h2>{children}</h2>,
+          pre: ({ children }) => <pre className="max-w-full overflow-x-auto whitespace-pre-wrap break-words">{children}</pre>,
           a: ({ href, title, children }) => {
             const url = href && articleLink(href)
             const tool = freeTools.find(({ slug }) => url?.split(/[?#]/)[0] === "/tools/" + slug)

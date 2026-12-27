@@ -1,12 +1,15 @@
 import { MetadataRoute } from 'next'
 
 export default function robots(): MetadataRoute.Robots {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://parallaxmusic.ru'
+  const baseUrl = new URL(process.env.NEXT_PUBLIC_SITE_URL || 'https://parallaxmusic.ru')
+  if (['radioy.ru', 'www.radioy.ru'].includes(baseUrl.hostname)) {
+    return { rules: { userAgent: '*', disallow: '/' } }
+  }
   
   return {
     rules: {
       userAgent: '*',
-      allow: "/api/smartlink/",
+      allow: ["/api/smartlink/", "/api/blog-covers/"],
       disallow: [
         '/api/',
         '/admin26081993/',
@@ -19,7 +22,7 @@ export default function robots(): MetadataRoute.Robots {
         '/*&ybaip=',
       ],
     },
-    sitemap: `${baseUrl}/sitemap.xml`,
+    sitemap: `${baseUrl.origin}/sitemap.xml`,
   }
 }
 

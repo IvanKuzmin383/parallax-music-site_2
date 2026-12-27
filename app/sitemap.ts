@@ -1,5 +1,6 @@
 import { MetadataRoute } from 'next'
 import { getPublishedArticleIndex } from '@/lib/articles'
+import { publicArticleModified } from '@/lib/article-enrichment'
 import { getAllCaseStudies } from '@/data/cases'
 import { PROMOTION_SLUGS } from '@/lib/promotion-pages'
 import { PUBLIC_LANDINGS, SLOWED_REVERB_PUBLIC } from '@/lib/marketing/public-landings'
@@ -10,14 +11,14 @@ import { freeTools } from '@/lib/marketing/public-tools'
 export const dynamic = 'force-dynamic'
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://parallaxmusic.ru'
+  const baseUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'https://parallaxmusic.ru').replace(/\/+$/, '')
   
   const articles = await getPublishedArticleIndex()
   const cases = getAllCaseStudies()
   
   const articleUrls = articles.map((article) => ({
     url: `${baseUrl}/blog/${article.slug}`,
-    lastModified: new Date(article.updatedAt),
+    lastModified: new Date(publicArticleModified(article)),
     changeFrequency: 'weekly' as const,
     priority: 0.8,
   }))

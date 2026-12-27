@@ -1,14 +1,12 @@
 import path from "node:path"
 import { cache } from "react"
-import { getUploadsBasePath } from "@/lib/tracks"
-import { isBlogCoverPublicPath, parseBlogCoverFileName, readBlogCoverInfo, resolveBlogCoverAbsolutePath } from "@/lib/blog-covers"
+import { isBlogCoverPublicPath, locateBlogCover, parseBlogCoverFileName, readBlogCoverInfo } from "@/lib/blog-covers"
 
 // Кеш ограничен текущим рендером. Внешние адреса с сервера не запрашиваем.
 const uploadedCoverInfo = cache(async (src: string) => {
   const name = parseBlogCoverFileName(src)
   if (!name) return null
-  const file = resolveBlogCoverAbsolutePath(name, path.join(await getUploadsBasePath(), "blog-covers"))
-  return file ? readBlogCoverInfo(file).catch(() => null) : null
+  return locateBlogCover(name).catch(() => null)
 })
 
 export async function coverDimensions(src: string) {

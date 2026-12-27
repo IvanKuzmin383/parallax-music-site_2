@@ -26,7 +26,20 @@ export type CaseStudyMeta = {
   updatedAt?: string
 }
 
-export const caseStudies: CaseStudyMeta[] = []
+export const caseStudies: CaseStudyMeta[] = [
+  {
+    slug: "where-mountains-dream",
+    title: "Дмитрий Крюков - продвижение оркестрового релиза",
+    excerpt: "Архив за июнь 2026 года. Как слушатели откликнулись на разные объявления о записи Where the Mountains Dream в VK и Яндекс Директе.",
+    metaDescription: "Кейс Where the Mountains Dream. Расход и клики в VK Ads и Яндекс Директе, переходы через BandLink и 302 слушателя VK Музыки за неделю.",
+    coverImage: "/hero-studio.webp",
+    artistName: "Дмитрий Крюков",
+    genre: "Оркестровая музыка",
+    services: ["VK Ads", "Яндекс Директ", "BandLink"],
+    featured: false,
+    updatedAt: "2026-06-06",
+  },
+]
 
 export function getAllCaseStudies(): CaseStudyMeta[] {
   return [...caseStudies].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))

@@ -4,7 +4,7 @@ import type { CaseStudyMeta } from "@/data/cases"
 import { PARALLAX_MARK_SRC } from "@/lib/parallax-brand"
 
 function getSiteUrl() {
-  return process.env.NEXT_PUBLIC_SITE_URL || "https://parallaxmusic.ru"
+  return (process.env.NEXT_PUBLIC_SITE_URL || "https://parallaxmusic.ru").replace(/\/+$/, "")
 }
 
 export function resolveCaseOgImage(coverImage: string, siteUrl = getSiteUrl()): string {
@@ -35,7 +35,7 @@ export function buildCaseStudyMetadata(slug: string, caseMeta: CaseStudyMeta): M
       title: caseMeta.title,
       description,
       url: pageUrl,
-      images: [{ url: ogImage, width: 1200, height: 630, alt: caseMeta.title }],
+      images: [{ url: ogImage, alt: caseMeta.title }],
       type: "article",
       publishedTime: caseMeta.updatedAt,
       modifiedTime: caseMeta.updatedAt,

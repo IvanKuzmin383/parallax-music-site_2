@@ -17,7 +17,7 @@ export const metadata = casesListMetadata
 
 export default function CasesPage() {
   const cases = getAllCaseStudies()
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://parallaxmusic.ru"
+  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://parallaxmusic.ru").replace(/\/+$/, "")
 
   const breadcrumbLd = {
     "@context": "https://schema.org",
@@ -74,31 +74,33 @@ export default function CasesPage() {
             </div>
           </div>
 
-          {cases.length === 0 ? (
-            <section>
-              <h2 className="mb-6 text-2xl font-semibold">Примеры релизов на площадках</h2>
-              <div className="grid gap-6 md:grid-cols-3">
-                {proofExamples.map(({ title, detail, image, href, evidence, action }) => (
-                  <article key={title} className="flex flex-col">
-                    <a href={image} target="_blank" rel="noopener noreferrer" className="group relative block aspect-square overflow-hidden rounded-2xl bg-black/30">
-                      <Image unoptimized src={image} alt={title + " - " + detail} fill className="object-contain motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-105" />
-                    </a>
-                    <h3 className="mt-4 text-xl font-bold">{title}</h3>
-                    <p className="mb-4 mt-2 leading-relaxed text-muted-foreground">{evidence}</p>
-                    <Link href={href} className="mt-auto inline-flex items-center gap-2 font-semibold hover:underline">
-                      {action} <ArrowRight aria-hidden className="size-4" />
-                    </Link>
-                  </article>
-                ))}
-              </div>
-              <p className="mt-6 text-sm text-muted-foreground">Нажмите на снимок, чтобы открыть его целиком. Эти примеры показывают публикации и активность слушателей. По ним нельзя определить стоимость привлечения или вклад конкретной рекламы.</p>
-            </section>
-          ) : (
-            <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-              {cases.map((caseStudy) => (
-                <CaseCard key={caseStudy.slug} caseStudy={caseStudy} />
+          <section>
+            <h2 className="mb-6 text-2xl font-semibold">Примеры релизов на площадках</h2>
+            <div className="grid gap-6 md:grid-cols-3">
+              {proofExamples.map(({ title, detail, image, href, evidence, action }) => (
+                <article key={title} className="flex flex-col">
+                  <a href={image} target="_blank" rel="noopener noreferrer" className="group relative block aspect-square overflow-hidden rounded-2xl bg-black/30">
+                    <Image unoptimized src={image} alt={title + " - " + detail} fill className="object-contain motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-105" />
+                  </a>
+                  <h3 className="mt-4 text-xl font-bold">{title}</h3>
+                  <p className="mb-4 mt-2 leading-relaxed text-muted-foreground">{evidence}</p>
+                  <Link href={href} className="mt-auto inline-flex items-center gap-2 font-semibold hover:underline">
+                    {action} <ArrowRight aria-hidden className="size-4" />
+                  </Link>
+                </article>
               ))}
             </div>
+            <p className="mt-6 text-sm text-muted-foreground">Нажмите на снимок, чтобы открыть его целиком. Эти примеры показывают публикации и активность слушателей. По ним нельзя определить стоимость привлечения или вклад конкретной рекламы.</p>
+          </section>
+          {cases.length > 0 && (
+            <section className="mt-12">
+              <h2 className="mb-6 text-2xl font-semibold">Разборы рекламных кампаний</h2>
+              <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+                {cases.map((caseStudy) => (
+                  <CaseCard key={caseStudy.slug} caseStudy={caseStudy} />
+                ))}
+              </div>
+            </section>
           )}
         </div>
         <ServiceGuide slug="cases" />

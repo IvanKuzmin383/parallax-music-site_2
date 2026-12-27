@@ -2,6 +2,7 @@ import { coverDimensions, publicCover } from "../components/public-cover"
 import { getArticleBySlug, getPublishedArticleIndex, getDisplayDate } from "@/lib/articles"
 import { ArticleContent } from "../components/article-content"
 import { getReleaseGuide } from "@/lib/article-release-cost"
+import { enrichArticle, publicArticleModified } from "@/lib/article-enrichment"
 import { notFound } from "next/navigation"
 import { Metadata } from "next"
 import { format } from "date-fns"
@@ -82,7 +83,7 @@ export async function generateMetadata({ params }: BlogPostPageProps): Promise<M
       ],
       type: "article",
       publishedTime: getDisplayDate(article),
-      modifiedTime: article.updatedAt,
+      modifiedTime: publicArticleModified(article),
       authors: ["Parallax Music"],
       tags: article.tags,
     },
@@ -125,7 +126,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
     description: article.metaDescription || article.excerpt || article.title,
     image: ogImage,
     datePublished: getDisplayDate(article),
-    dateModified: article.updatedAt,
+    dateModified: publicArticleModified(article),
     author: {
       "@type": "Organization",
       name: "Parallax Music",
@@ -190,7 +191,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
 
 
         <div className="prose prose-lg dark:prose-invert max-w-none text-muted-foreground">
-          <ArticleContent content={article.content} guide={getReleaseGuide(article.slug)} />
+          <ArticleContent content={enrichArticle(article.slug, article.content)} guide={getReleaseGuide(article.slug)} />
         </div>
 
         {calculator && (
@@ -228,6 +229,10 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
 const checkAudio = { href: "/tools/release-check", label: "Проверить трек и обложку бесплатно" }
 const checkName = { href: "/tools/artist-name-check", label: "Проверить имя артиста на площадках" }
 const articleTools: Record<string, { href: string; label: string }> = {
+  "kak-pridumat-psevdonim": { href: "/tools/artist-name-generator", label: "Подобрать псевдоним артиста" },
+  "kak-pridumat-pripev": { href: "/tools/song-title-generator", label: "Придумать название по фразе из припева" },
+  "kak-napisat-tekst-pesni": { href: "/tools/lrc-editor", label: "Синхронизировать готовый текст с песней" },
+  "kak-napisat-prompt-dlya-suno": { href: "/tools/genre-finder", label: "Определить жанр референса для поля Style" },
   "udarenie-v-suno": { href: "/tools/word-stress", label: "Расставить ударения в тексте бесплатно" },
   "foto-artista-dlya-ploshchadok": { href: "/tools/artist-photo", label: "Подготовить фото для всех площадок" },
   "kak-vypustit-pervyy-trek-na-muzykalnyh-ploschadkah": checkAudio,
@@ -251,16 +256,16 @@ const readingPaths: Record<string, [string, string, string, string]> = {
   "kak-smenit-distribyutora-i-sohranit-proslushivaniya-i-isrc": [
     "Какие идентификаторы собрать",
     "ISRC относится к записи, UPC к релизу. Для альбома составьте список ISRC по порядку треков. Если меняли аудио, уточните у дистрибьютора, можно ли использовать прежний код для этой версии. Совпадение кодов само по себе не гарантирует перенос статистики.",
-    "/blog/kak-perenesti-reliz-k-drugomu-distribyutoru-i-sohranit-statistiku", "Порядок переноса каталога",
+    "/blog/kak-perenesti-reliz-k-drugomu-distribyutoru-i-sohranit-statistiku", "Что проверить, если после переноса появились два счётчика",
   ],
   "kak-perenesti-reliz-k-drugomu-distribyutoru-i-sohranit-statistiku": [
     "Как проверить результат переноса",
     "Сохраните ссылки на страницы релиза до переноса. Сравните их с новой поставкой по трекам, длительности и карточкам артистов. До снятия прежней версии согласуйте порядок действий с обеими командами.",
-    "/blog/kak-smenit-distribyutora-i-sohranit-proslushivaniya-i-isrc", "Как сверить ISRC и UPC",
+    "/blog/kak-smenit-distribyutora-i-sohranit-proslushivaniya-i-isrc", "Как спланировать перенос каталога к другому дистрибьютору",
   ],
   "kak_popast_v_plejlisty": [
-    "Что написать куратору",
-    "Укажите стиль, конкретную подборку и момент, с которого стоит слушать трек. Например, «Для вашей вечерней акустической подборки предлагаю балладу с двумя гитарами. На 0:32 вступает второй голос». Добавьте одну рабочую ссылку.",
+    "Шаблон письма куратору плейлиста",
+    "Здравствуйте! Я [имя] из проекта [название]. Предлагаю для подборки «[плейлист]» сингл «[трек]». Он подойдёт к соседним песням по [темпу, настроению или звучанию]. Послушайте с [минута и секунда], там [что меняется в песне]. Премьера [дата]. Ссылка на прослушивание [адрес]. Со мной можно связаться по [контакт].",
     "/blog/kak-popast-v-pleylisty-yandex-muzyki", "Виды подборок в Яндекс Музыке",
   ],
   "kak-popast-v-pleylisty-yandex-muzyki": [

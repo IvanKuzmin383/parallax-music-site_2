@@ -1,40 +1,25 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createReadStream } from "node:fs"
-import { stat } from "fs/promises"
 import { Readable } from "node:stream"
-import {
-  getBlogCoversDir,
-  readBlogCoverInfo,
-  resolveBlogCoverAbsolutePath,
-} from "@/lib/blog-covers"
+import { locateBlogCover } from "@/lib/blog-covers"
 
 export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ name: string }> }
 ) {
   const { name } = await params
-  const coversDir = await getBlogCoversDir()
-  const absPath = resolveBlogCoverAbsolutePath(name, coversDir)
-  if (!absPath) {
-    return NextResponse.json({ error: "Not found" }, { status: 404 })
-  }
-
   try {
-    const info = await stat(absPath)
-    if (!info.isFile()) {
-      return NextResponse.json({ error: "Not found" }, { status: 404 })
-    }
-    const image = await readBlogCoverInfo(absPath).catch(() => null)
+    const image = await locateBlogCover(name)
     if (!image) return NextResponse.json({ error: "Not found" }, { status: 404 })
-    const stream = createReadStream(absPath)
+    const stream = createReadStream(image.file)
     const body = Readable.toWeb(stream) as ReadableStream
 
     return new NextResponse(body, {
       status: 200,
       headers: {
         "Content-Type": image.contentType,
-        "Content-Length": String(info.size),
-        "Cache-Control": "public, max-age=31536000, immutable",
+        "Content-Length": String(image.size),
+        "Cache-Control": image.archived ? "public, max-age=300" : "public, max-age=31536000, immutable",
       },
     })
   } catch (error) {
