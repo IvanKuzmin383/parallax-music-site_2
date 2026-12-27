@@ -3,8 +3,10 @@
 import { useMemo } from "react"
 import { format } from "date-fns"
 import { ru } from "date-fns/locale"
-import { isReleaseDateWeekend, RELEASE_DATE_OCCUPIED_MESSAGE } from "@/lib/release-date-validation"
-import { type getReleaseDateTier, isReleaseDateSelectable, isShortReleaseDate, RELEASE_DATE_TIER_LABEL, RELEASE_DATE_TIER_PRICE_RUB } from "@/lib/release-date-tiers"
+import { RELEASE_DATE_OCCUPIED_MESSAGE } from "@/lib/release-date-validation"
+import { type ReleaseDateTier, RELEASE_DATE_TIER_LABEL } from "@/lib/release-date-tiers"
+import { MAX_AI_MASTERING_TRACKS } from "@/lib/ai-mastering-pricing"
+import { VERTICAL_VIDEO_MAX_COUNT } from "@/lib/vertical-video-pricing"
 import type { Release, ReleaseKind } from "@/lib/releases"
 import { COVER_AI_LEVEL_LABELS, type CoverAiLevel } from "@/lib/cover-ai-level"
 import type { Track } from "@/lib/tracks"
@@ -28,9 +30,11 @@ type WizardValidationInput = {
   title: string
   artistName: string
   releaseDate: Date | undefined
-  occupiedReleaseDates: ReadonlySet<string>
+  dateError: string | null
   releaseDateOccupied: boolean
-  selectedReleaseTier: ReturnType<typeof getReleaseDateTier> | null
+  selectedReleaseTier: ReleaseDateTier | null
+  dateRetained: boolean
+  dateRub: number
   showShortDateRisk: boolean
   acceptShortReleaseDate: boolean
   release: Release | null
@@ -51,7 +55,7 @@ type WizardValidationInput = {
   addonYandexVideoshotFileUrl: string
   addonYandexVideoshotCreation: boolean
   addonSpotifyVideoshot: boolean
-  paymentTotal: number
+  paymentTotal: number | null
 }
 
 const resolveAlbumMetaFieldFocus = (trackId: string, field: string) => {
@@ -71,9 +75,11 @@ export function useReleaseValidation({
   title,
   artistName,
   releaseDate,
-  occupiedReleaseDates,
+  dateError,
   releaseDateOccupied,
   selectedReleaseTier,
+  dateRetained,
+  dateRub,
   showShortDateRisk,
   acceptShortReleaseDate,
   release,
@@ -118,23 +124,9 @@ export function useReleaseValidation({
         step: 1,
       }
     }
-    if (isReleaseDateWeekend(releaseDate)) {
+    if (dateError || releaseDateOccupied) {
       return {
-        message: "Дата публикации не может приходиться на выходной",
-        fieldId: wizardFieldId("release-date"),
-        step: 1,
-      }
-    }
-    if (!isReleaseDateSelectable(releaseDate)) {
-      return {
-        message: "Дата публикации не может быть в прошлом",
-        fieldId: wizardFieldId("release-date"),
-        step: 1,
-      }
-    }
-    if (occupiedReleaseDates.has(format(releaseDate, "yyyy-MM-dd"))) {
-      return {
-        message: RELEASE_DATE_OCCUPIED_MESSAGE,
+        message: dateError ?? RELEASE_DATE_OCCUPIED_MESSAGE,
         fieldId: wizardFieldId("release-date"),
         step: 1,
       }
@@ -160,7 +152,7 @@ export function useReleaseValidation({
         step: 1,
       }
     }
-    if (isShortReleaseDate(releaseDate) && !acceptShortReleaseDate) {
+    if (showShortDateRisk && !acceptShortReleaseDate) {
       return {
         message: "Подтвердите согласие на короткий срок релиза",
         fieldId: wizardFieldId("accept-short-date"),
@@ -234,6 +226,20 @@ export function useReleaseValidation({
   }
 
   const validateStep5 = (): StepIssue | null => {
+    if (addonVerticalVideo && (!Number.isSafeInteger(addonVerticalVideoCount) || addonVerticalVideoCount < 1 || addonVerticalVideoCount > VERTICAL_VIDEO_MAX_COUNT)) {
+      return {
+        message: `Укажите целое количество видео от 1 до ${VERTICAL_VIDEO_MAX_COUNT}`,
+        fieldId: wizardFieldId("vertical-video-count"),
+        step: 5,
+      }
+    }
+    if (addonAiMastering && (!Number.isSafeInteger(addonAiMasteringCount) || addonAiMasteringCount < 1 || addonAiMasteringCount > MAX_AI_MASTERING_TRACKS)) {
+      return {
+        message: `Укажите целое количество треков от 1 до ${MAX_AI_MASTERING_TRACKS}`,
+        fieldId: wizardFieldId("ai-mastering-count"),
+        step: 5,
+      }
+    }
     if (requestAiCover && aiCoverComment.trim().length < 2) {
       return {
         message: "Укажите пожелания / комментарий для AI обложки",
@@ -286,13 +292,14 @@ export function useReleaseValidation({
         fieldId: wizardFieldId("release-title"),
       },
       {
-        ok: Boolean(releaseDate) && !releaseDateOccupied,
+        ok: Boolean(releaseDate && !dateError && !releaseDateOccupied),
         label: "Дата релиза",
         value: releaseDateOccupied
           ? "Дата занята - выберите другую"
-          : releaseDate
-            ? format(releaseDate, "dd.MM.yyyy", { locale: ru })
-            : undefined,
+          : dateError ?? (releaseDate
+            ? format(releaseDate, "dd.MM.yyyy", { locale: ru }) +
+              (dateRetained ? " - согласована, без доплаты" : "")
+            : undefined),
         step: 1,
         fieldId: wizardFieldId("release-date"),
       },
@@ -399,12 +406,12 @@ export function useReleaseValidation({
         fieldId: wizardFieldId("ai-cover-comment"),
       })
     }
-    if (selectedReleaseTier && RELEASE_DATE_TIER_PRICE_RUB[selectedReleaseTier] > 0) {
+    if (selectedReleaseTier && dateRub > 0 && paymentTotal !== null) {
       items.push({
         ok: true,
         label: "Услуга",
-        value: `${RELEASE_DATE_TIER_LABEL[selectedReleaseTier]}: ${RELEASE_DATE_TIER_PRICE_RUB[selectedReleaseTier]}₽`,
-        step: 5,
+        value: `${RELEASE_DATE_TIER_LABEL[selectedReleaseTier]}: ${dateRub.toLocaleString("ru-RU")} ₽`,
+        step: 1,
       })
     }
     if (addonVerticalVideo) {
@@ -447,7 +454,7 @@ export function useReleaseValidation({
     if (addonSpotifyVideoshot) {
       items.push({ ok: true, label: "Услуга", value: "Spotify видеошот", step: 5 })
     }
-    if (paymentTotal > 0) {
+    if (paymentTotal !== null) {
       items.push({
         ok: true,
         label: "К оплате",
@@ -461,6 +468,7 @@ export function useReleaseValidation({
     artistName,
     title,
     releaseDate,
+    dateError,
     releaseDateOccupied,
     kind,
     release?.coverPath,
@@ -474,6 +482,8 @@ export function useReleaseValidation({
     showShortDateRisk,
     acceptShortReleaseDate,
     selectedReleaseTier,
+    dateRetained,
+    dateRub,
     addonVerticalVideo,
     addonVerticalVideoCount,
     addonVerticalVideoComment,

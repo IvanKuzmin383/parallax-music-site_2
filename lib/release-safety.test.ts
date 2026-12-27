@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import type { PoolClient } from "pg"
 import { acceptsCurrentOffer, currentOffer, recordLicenseAcceptanceForTrack } from "./legal-acceptance"
-import { matchesReleaseBundle } from "./release-submit"
+import { quoteRelease, type ReleasePricingContext } from "./release-pricing"
 import { getUnownedTrackFileCandidates } from "./tracks"
 
 test("удаление WAV не затрагивает обложку альбома или релиза без albumId", () => {
@@ -48,9 +48,13 @@ test("историческое событие не поглощает явный
 
 test("при повторе нельзя заменить одну оплаченную услугу другой по той же цене", () => {
   const request = { requestAiCover: true, addons: {} }
-  assert.equal(matchesReleaseBundle(request, JSON.stringify(request)), true)
-  assert.equal(matchesReleaseBundle(request, JSON.stringify({
+  const context: ReleasePricingContext = {
+    today: "2027-01-08", prices: { track_cover: 500, ai_mastering: 500 },
+    coverage: { items: [{ type: "track_cover", quantity: 1 }], date: null, dateRub: 0, totalRub: 500 },
+  }
+  assert.equal(quoteRelease(request, context).amountRub, 0)
+  assert.equal(quoteRelease({
     addons: { aiMastering: { enabled: true, tracksCount: 1 } },
-  })), false)
-  assert.equal(matchesReleaseBundle(request, null), false)
+  }, context).amountRub, 500)
+  assert.equal(quoteRelease(request, { ...context, coverage: null }).amountRub, 500)
 })

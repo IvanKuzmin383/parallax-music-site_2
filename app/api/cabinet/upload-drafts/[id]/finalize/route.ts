@@ -31,7 +31,7 @@ export async function POST(
     userAgent: getUserAgent(request),
   })
   if (!result.ok) {
-    return NextResponse.json({ error: result.error }, { status: result.status })
+    return NextResponse.json(result, { status: result.status })
   }
 
   const { draft: updated, track, tracks, album, albumId } = result

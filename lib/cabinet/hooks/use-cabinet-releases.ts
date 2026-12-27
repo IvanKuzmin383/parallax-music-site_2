@@ -29,38 +29,49 @@ export function useCabinetReleaseLibrary(owner: string) {
   const current = useRef<AbortController | null>(null)
   const activeOwner = useRef<string | null>(null)
 
-  const reload = useCallback(async () => {
+  const load = useCallback(async (background: boolean) => {
     if (!owner || activeOwner.current !== owner) return
+    if (background && current.current) return
     current.current?.abort()
     const controller = new AbortController()
     current.current = controller
-    setLoading(true)
+    if (!background) setLoading(true)
     setError(null)
     try {
       const result = await loadReleaseLibrary(owner, controller.signal)
       if (!controller.signal.aborted) setLibrary(result)
     } catch {
       if (controller.signal.aborted) return
-      setLibrary(EMPTY_LIBRARY)
+      if (!background) setLibrary(EMPTY_LIBRARY)
       setError("Не удалось загрузить релизы и треки")
     } finally {
-      if (!controller.signal.aborted) setLoading(false)
+      if (current.current === controller) current.current = null
+      if (!controller.signal.aborted && !background) setLoading(false)
     }
   }, [owner])
+
+  const reload = useCallback(() => load(false), [load])
 
   useEffect(() => {
     activeOwner.current = owner
     let active = true
+    // Один обработчик на кабинет. Фоновая загрузка не размонтирует открытые формы.
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") void load(true)
+    }
+    document.addEventListener("visibilitychange", onVisibilityChange)
     // Не отправляем запросы от уже размонтированного дерева, в том числе в Strict Mode.
     queueMicrotask(() => {
       if (active) void reload()
     })
     return () => {
       active = false
+      document.removeEventListener("visibilitychange", onVisibilityChange)
       activeOwner.current = null
       current.current?.abort()
+      current.current = null
     }
-  }, [owner, reload])
+  }, [owner, reload, load])
 
   return useMemo(() => ({ ...library, loading, error, reload }), [library, loading, error, reload])
 }

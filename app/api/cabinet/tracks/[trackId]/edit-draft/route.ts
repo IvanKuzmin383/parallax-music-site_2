@@ -3,6 +3,7 @@ import path from "node:path"
 import { promises as fs } from "node:fs"
 import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
 import { getTrackById } from "@/lib/tracks"
+import { getReleaseById } from "@/lib/releases"
 import {
   createUploadDraft,
   deleteUploadDraft,
@@ -32,6 +33,20 @@ export async function POST(
         { error: "Редактирование доступно только для статуса 'Требуется доработка' или 'Отклонено'" },
         { status: 400 }
       )
+    }
+
+    if (track.releaseId) {
+      const release = await getReleaseById(track.releaseId)
+      if (!release || release.userId.toLowerCase() !== session.email.toLowerCase()) {
+        return NextResponse.json({ error: "Релиз не найден" }, { status: 404 })
+      }
+      if (release.status !== "upload_pending" && release.status !== "rejected") {
+        return NextResponse.json({ error: "Релиз уже изменился. Обновите страницу." }, { status: 409 })
+      }
+      return NextResponse.json({
+        releaseId: release.id,
+        continueHref: `/cabinet/upload/${encodeURIComponent(release.id)}?step=6`,
+      })
     }
 
     const payload: UploadDraftPayload = {

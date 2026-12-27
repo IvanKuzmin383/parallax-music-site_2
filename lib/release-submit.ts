@@ -1,26 +1,23 @@
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
 import { assertFixPackCreditsForTracks } from "@/lib/fix-pack-credits"
 import { shouldDeductFixPackCreditsOnUpload } from "@/lib/fix-pricing-legacy"
-import { countTracksNeedingFixPackCharge } from "@/lib/fix-pack-moderation-credits"
+import { chargeFixPackCreditsForTracks } from "@/lib/fix-pack-moderation-credits"
 import { checkUploadArtistSlots, getUploadArtistPolicyViolationWithSlots } from "@/lib/cabinet-upload-artist-policy"
-import {
-  addonBundleItemsFromUploadDraftPayload,
-  assertUploadDraftBundlePayment,
-  uploadDraftRequiredPaymentRub,
-} from "@/lib/cabinet-upload-draft-addons"
+import { checkSubscriptionTrackLimit, type TrackLimitFailure } from "@/lib/subscription-track-limit-server"
+import { getReleasePricing } from "@/lib/release-pricing-server"
 import { validateCabinetCoverImageFromFilePath } from "@/lib/cabinet-cover-validation"
 import { createAlbum } from "@/lib/albums"
+import { setAlbumDate } from "@/lib/album-release-date-sync"
 import { getEffectiveReleaseLabelName } from "@/lib/release-label"
 import { parseCoverAiLevel } from "@/lib/cover-ai-level"
-import { isShortReleaseDate } from "@/lib/release-date-tiers"
+import { releaseDateError } from "@/lib/release-pricing"
 import {
   getReleaseById,
   findUserReleaseOccupyingDate,
-  releasePayloadForPricing,
   isReleaseEditableStatus,
   type Release,
 } from "@/lib/releases"
-import { RELEASE_DATE_OCCUPIED_MESSAGE, parseLocalDateFromYyyyMmDd, validateReleaseDateYyyyMmDd } from "@/lib/release-date-validation"
+import { RELEASE_DATE_OCCUPIED_MESSAGE, parseLocalDateFromYyyyMmDd } from "@/lib/release-date-validation"
 import { validateTrackMetadata } from "@/lib/track-meta-validation"
 import { validateTrackAiLabeling } from "@/lib/track-ai-labeling"
 import {
@@ -34,18 +31,6 @@ import { validateWavFormatFromFilePath } from "@/lib/node-wav-validation"
 import { promises as fs } from "fs"
 import path from "path"
 
-/** Одинаковая сумма не означает одинаковый состав услуг. */
-export function matchesReleaseBundle(payload: ReturnType<typeof releasePayloadForPricing>, orderPayload: string | null) {
-  if (!orderPayload) return false
-  try {
-    const original = JSON.parse(orderPayload)
-    return Boolean(original) && JSON.stringify(addonBundleItemsFromUploadDraftPayload(original)) ===
-      JSON.stringify(addonBundleItemsFromUploadDraftPayload(payload))
-  } catch {
-    return false
-  }
-}
-
 export type SubmitReleaseContext = {
   consentOffer: boolean
   offerHash: string
@@ -56,7 +41,8 @@ export type SubmitReleaseContext = {
 }
 
 export type SubmitReleaseResult =
-  | { ok: true; release: Release; tracks: Track[] }
+  | { ok: true; release: Release; tracks: Track[]; amountRub?: number }
+  | TrackLimitFailure
   | { ok: false; error: string; status: number }
 
 export async function submitReleaseToModeration(
@@ -108,22 +94,13 @@ export async function submitReleaseToModeration(
     }
   }
 
-  const releaseDateObj = parseLocalDateFromYyyyMmDd(release.releaseDate)
-  if (!releaseDateObj) return { ok: false, error: "Неверная дата релиза", status: 400 }
-  if (!isResubmitAfterRevision) {
-    const dateError = validateReleaseDateYyyyMmDd(release.releaseDate)
-    if (dateError) return { ok: false, error: dateError, status: 400 }
-  }
-  if (
-    isShortReleaseDate(releaseDateObj) &&
-    !release.acceptShortReleaseDate
-  ) {
-    return {
-      ok: false,
-      error: "Подтвердите согласие на короткий срок релиза",
-      status: 400,
-    }
-  }
+  const user = await getCabinetUserByEmail(release.userId)
+  if (!user) return { ok: false, error: "Пользователь не найден", status: 404 }
+  const pricing = await getReleasePricing(release, user.id)
+  if (!pricing.ok) return pricing
+  const today = parseLocalDateFromYyyyMmDd(pricing.context.today)!
+  const dateError = releaseDateError(release.releaseDate, today, pricing.quote.dateRetained, Boolean(release.acceptShortReleaseDate))
+  if (dateError) return { ok: false, error: dateError, status: 400 }
 
   const hasCover = Boolean(release.coverPath)
   const hasAiCover = release.requestAiCover || Boolean(release.addons?.trackCover?.enabled)
@@ -181,38 +158,33 @@ export async function submitReleaseToModeration(
     if (wavError) return { ok: false, error: `"${track.trackName}": ${wavError}`, status: 400 }
   }
 
-  const pricingPayload = releasePayloadForPricing(release)
-  const requiredRub = await uploadDraftRequiredPaymentRub(pricingPayload)
-
-  if (!Number.isFinite(requiredRub) || requiredRub !== context.expectedAmountRub) {
+  const requiredRub = pricing.quote.amountRub
+  if (requiredRub !== context.expectedAmountRub) {
     return { ok: false, error: "Стоимость изменилась. Обновите страницу и проверьте итог.", status: 409 }
   }
-  if (requiredRub > 0 && !options?.preparePayment && !isResubmitAfterRevision) {
-    const paymentGate = await assertUploadDraftBundlePayment(pricingPayload, release.bundleOrderId)
-    if (!paymentGate.ok) {
-      return { ok: false, error: paymentGate.error, status: 400 }
-    }
+  if (requiredRub > 0 && !options?.preparePayment) {
+    return { ok: false, error: "Сначала оплатите выбранные услуги или изменение срока.", status: 400 }
   }
 
-  const user = await getCabinetUserByEmail(release.userId)
-  if (!user) return { ok: false, error: "Пользователь не найден", status: 404 }
+  // После отказа слот возвращён. При доработке оплаченные треки сохраняют отметку.
+  const creditsGate = assertFixPackCreditsForTracks(user, tracks)
+  if (!creditsGate.ok) return { ok: false, error: creditsGate.error, status: 403 }
 
-  const artistPolicyErr = await checkUploadArtistSlots(user, artistName)
-  if (artistPolicyErr) return { ok: false, error: artistPolicyErr, status: 400 }
-
-  if (!isResubmitAfterRevision) {
-    const creditsGate = assertFixPackCreditsForTracks(user, tracks)
-    if (!creditsGate.ok) return { ok: false, error: creditsGate.error, status: 403 }
+  if (options?.preparePayment) {
+    const artistPolicyErr = await checkUploadArtistSlots(user, artistName)
+    if (artistPolicyErr) return { ok: false, error: artistPolicyErr, status: 400 }
+    const limitError = await checkSubscriptionTrackLimit(user, {
+      artistName, tracksToAdd: tracks.length, excludeTrackIds: tracks.map(track => track.id),
+    })
+    if (limitError) return limitError
+    return { ok: true, release, tracks, amountRub: requiredRub }
   }
-
-  if (options?.preparePayment) return { ok: true, release, tracks }
 
   const releaseLabelName = getEffectiveReleaseLabelName(release.labelName, user.subscriptionName)
   const upc = release.upc?.trim() || undefined
   const needsAiCover = !hasCover && hasAiCover
 
-  const charge = !isResubmitAfterRevision && shouldDeductFixPackCreditsOnUpload(user)
-  const creditCount = charge ? countTracksNeedingFixPackCharge(tracks) : 0
+  const charge = shouldDeductFixPackCreditsOnUpload(user)
   const conflict = { ok: false, error: "Релиз изменился. Обновите страницу и проверьте данные.", status: 409 } as const
   const result = await withTransaction<SubmitReleaseResult>(async (client) => {
     // Одинаковый порядок блокировок для отправок разных релизов одного артиста.
@@ -222,6 +194,14 @@ export async function submitReleaseToModeration(
     if (!account || (account.subscription_name ?? undefined) !== user.subscriptionName) return conflict
     const saved = await getReleaseById(releaseId, client)
     if (!saved || saved.userId !== release.userId) return conflict
+    // Тот же порядок, что у модератора. Не переносим дату чужого или общего альбома.
+    if (saved.kind === "album" && saved.albumId && saved.status !== "on_moderation") {
+      const [album] = await clientQuery(client,
+        `SELECT id FROM albums WHERE id = ? AND LOWER(user_id) = LOWER(?)
+         AND NOT EXISTS (SELECT 1 FROM releases WHERE album_id = ? AND id <> ?) FOR UPDATE`,
+        [saved.albumId, saved.userId, saved.albumId, saved.id])
+      if (!album) return conflict
+    }
     const lockedTracks = await getTracksByReleaseId(releaseId, client)
     if (saved.status === "on_moderation") return { ok: true, release: saved, tracks: lockedTracks }
     if (
@@ -233,34 +213,23 @@ export async function submitReleaseToModeration(
     if (await findUserReleaseOccupyingDate(saved.userId, saved.releaseDate!, releaseId, artistName, client)) {
       return { ok: false, error: RELEASE_DATE_OCCUPIED_MESSAGE, status: 409 }
     }
-    if (requiredRub > 0 && !isResubmitAfterRevision) {
-      const [paid] = await clientQuery<{ upload_addon_bundle_payload_json: string | null }>(
-        client,
-        `SELECT upload_addon_bundle_payload_json FROM orders WHERE id = ? AND release_id = ? AND user_id = ?
-         AND status = 'paid' AND order_type = 'upload_addon_bundle'
-         AND total_amount::numeric >= ?
-         AND NOT EXISTS (SELECT 1 FROM wallet_order_fulfillments w
-                         WHERE w.order_id = orders.id AND w.state <> 'completed') FOR SHARE`,
-        [saved.bundleOrderId, releaseId, user.id, requiredRub]
-      )
-      if (!paid || !matchesReleaseBundle(pricingPayload, paid.upload_addon_bundle_payload_json)) {
-        return { ok: false, error: "Проверьте статус и состав оплаченных услуг в поддержке", status: 409 }
-      }
-    }
+    const checked = await getReleasePricing(saved, user.id, client, pricing.context.prices)
+    if (!checked.ok) return checked
+    if (checked.quote.amountRub !== 0 || checked.context.today !== pricing.context.today) return conflict
+
+    // Учитываем полный актуальный состав релиза один раз, включая доработку альбома.
+    const limitError = await checkSubscriptionTrackLimit(user, {
+      artistName, tracksToAdd: lockedTracks.length, excludeTrackIds: lockedTracks.map(track => track.id),
+    }, client)
+    if (limitError) return limitError
 
     // Слот закрепляется только при финальной отправке, после всех проверок.
     // На Fix эта проверка не меняет слоты и используется отдельный счётчик.
     const slotError = await getUploadArtistPolicyViolationWithSlots(user, artistName, client)
     if (slotError) return { ok: false, error: slotError, status: 409 }
 
-    if (creditCount > 0) {
-      const charged = await clientExecute(
-        client,
-        `UPDATE cabinet_users SET purchased_tracks_balance = purchased_tracks_balance - ?
-         WHERE id = ? AND purchased_tracks_balance >= ?`,
-        [creditCount, user.id, creditCount]
-      )
-      if (!charged) return { ok: false, error: "Недостаточно оплаченных треков Fix", status: 403 }
+    if (!(await chargeFixPackCreditsForTracks(client, user, lockedTracks))) {
+      return { ok: false, error: "Недостаточно оплаченных треков Fix", status: 403 }
     }
     // После первого изменения все ошибки должны приводить к откату.
     let albumId = release.albumId
@@ -270,6 +239,8 @@ export async function submitReleaseToModeration(
         coverPath: release.coverPath, releaseDate: release.releaseDate,
       }, client)
       albumId = album.id
+    } else if (saved.kind === "album" && saved.albumId) {
+      await setAlbumDate(client, saved.albumId, saved.userId, saved.releaseDate!)
     }
 
     const occurredAtIso = new Date().toISOString()
@@ -297,7 +268,8 @@ export async function submitReleaseToModeration(
     }
     const changed = await clientExecute(client,
       `UPDATE releases SET status = 'on_moderation', album_id = ?, label_name = ?,
-        updated_at = NOW() WHERE id = ?`, [albumId ?? null, releaseLabelName, releaseId]
+        pricing_snapshot = ?::jsonb, updated_at = NOW() WHERE id = ?`,
+      [albumId ?? null, releaseLabelName, JSON.stringify({ ...checked.snapshot, date: saved.releaseDate }), releaseId]
     )
     const updated = await getReleaseById(releaseId, client)
     if (changed !== 1 || !updated) throw new Error("Не удалось обновить релиз")

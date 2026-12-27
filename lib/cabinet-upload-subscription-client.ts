@@ -1,4 +1,4 @@
-/** Клиентские хелперы гейта загрузки - без DB/pg (можно импортировать в "use client"). */
+import { moscowCalendarDayStart } from "./moscow-time"
 
 /** Сообщение при попытке загрузки без активного artist-slot / Fix. */
 export const UPLOAD_ACTIVE_SUBSCRIPTION_REQUIRED =
@@ -18,9 +18,8 @@ export function isArtistSubscriptionSlotActive(
   now = new Date()
 ): boolean {
   if (!expiresAt) return false
-  const today = new Date(now)
-  today.setHours(0, 0, 0, 0)
-  return new Date(expiresAt) >= today
+  // Слот действует до конца оплаченного дня по Москве на сервере и в браузере.
+  return new Date(expiresAt) >= moscowCalendarDayStart(now)
 }
 
 /** Клиентская проверка по ответу GET /api/cabinet/user. */

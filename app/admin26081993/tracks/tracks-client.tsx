@@ -95,6 +95,7 @@ import { Calendar } from "@/components/ui/calendar"
 import { AI_COVER_REQUEST_PRICE_RUB } from "@/lib/track-constants"
 import { cn } from "@/lib/utils"
 import { DEFAULT_RELEASE_LABEL_NAME } from "@/lib/release-label"
+import { parseLocalDateFromYyyyMmDd, toReleaseDateYyyyMmDd } from "@/lib/release-date-validation"
 import { fetchAdminArtistsIndex, fetchAdminTracksAllMatching, fetchAdminTracksForArtist } from "@/lib/admin-tracks-fetch"
 import {
   type AdminArtistIndexItem,
@@ -104,6 +105,7 @@ import {
 import {
   type AdminAlbum,
   type TrackDraft,
+  buildTrackReleaseDatePatch,
   buildUploadDraftPayloadFromEditor,
   getReleaseLabelName,
   trackToDraft,
@@ -171,6 +173,10 @@ const UPLOAD_DRAFT_STATUS_OPTIONS: { value: UploadDraftStatus; label: string }[]
 ]
 /** Сколько строк показывать в "Простом списке" до нажатия "Еще". */
 const SIMPLE_LIST_PAGE_SIZE = 15
+function publicationDate(track: Track): Date {
+  const day = toReleaseDateYyyyMmDd(track.releaseDate)
+  return (day && parseLocalDateFromYyyyMmDd(day)) || new Date(track.createdAt)
+}
 /** Порядок загрузки: раньше создан - выше в списке. */
 function sortTracksByUploadOrder(tracks: Track[]): Track[] {
   return [...tracks].sort(
@@ -416,8 +422,7 @@ export default function TracksPageClient() {
     }
     const getTrackDate = (track: Track) => {
       if (trackListSortField === "createdAt") return new Date(track.createdAt).getTime()
-      const publicationDate = track.releaseDate || track.createdAt
-      return new Date(publicationDate).getTime()
+      return publicationDate(track).getTime()
     }
     list.sort((a, b) => {
       const aDate = getTrackDate(a)
@@ -465,9 +470,7 @@ export default function TracksPageClient() {
   const selectedArtistTracks = useMemo(() => {
     if (!selectedGroupedArtist || !groupedArtistTracks) return null
     return [...groupedArtistTracks].sort((a, b) => {
-      const aDate = a.releaseDate || a.createdAt
-      const bDate = b.releaseDate || b.createdAt
-      return new Date(aDate).getTime() - new Date(bDate).getTime()
+      return publicationDate(a).getTime() - publicationDate(b).getTime()
     })
   }, [selectedGroupedArtist, groupedArtistTracks])
   const refreshArtistsIndex = useCallback(async () => {
@@ -902,7 +905,7 @@ export default function TracksPageClient() {
         performanceRights: trackDraft.performanceRights,
         isInstrumental: trackDraft.isInstrumental,
         status: trackDraft.status,
-        releaseDate: trackDraft.releaseDate.trim() === "" ? null : trackDraft.releaseDate.trim(),
+        ...buildTrackReleaseDatePatch(selectedTrack.releaseDate, trackDraft.releaseDate),
         streamingScope: trackDraft.streamingScope,
         catalogNumber: trackDraft.catalogNumber.trim() || null,
         upc: trackDraft.upc.trim() || null,
@@ -1574,13 +1577,7 @@ export default function TracksPageClient() {
                                         {track.upc ? <p>UPC: {track.upc}</p> : null}
                                         <p>
                                           Дата публикации:{" "}
-                                          {track.releaseDate
-                                            ? format(new Date(track.releaseDate), "d MMM yyyy", {
-                                                locale: ru,
-                                              })
-                                            : format(new Date(track.createdAt), "d MMM yyyy", {
-                                                locale: ru,
-                                              })}
+                                          {format(publicationDate(track), "d MMM yyyy", { locale: ru })}
                                         </p>
                                       </div>
                                     </div>
@@ -2272,7 +2269,7 @@ export default function TracksPageClient() {
                                     Публикация:{" "}
                                   </span>
                                   {track.releaseDate
-                                    ? format(new Date(track.releaseDate), "d MMM yyyy", {
+                                    ? format(publicationDate(track), "d MMM yyyy", {
                                         locale: ru,
                                       })
                                     : "-"}
@@ -2771,7 +2768,7 @@ export default function TracksPageClient() {
                       <AlertTitle>Заказанные доп. услуги при загрузке</AlertTitle>
                       <AlertDescription>
                         <ul className="list-disc space-y-0.5 pl-5 text-foreground">
-                          {selectedTrack.needsAiCover ? (
+                          {selectedTrack.needsAiCover && !trackEditBundleAddons.some(item => item.type === "track_cover") ? (
                             <li key="ai-cover-order">{ruMessages.cabinet.promotion.aiCover.title}</li>
                           ) : null}
                           {trackEditBundleAddons.map((line, idx) => (

@@ -4,14 +4,17 @@ import crypto from "crypto"
 import { nanoid } from "nanoid"
 import type { TrackGenre, TrackMood, TrackStreamingScope } from "./track-constants"
 import { normalizeStreamingScope } from "./track-constants"
-import type { PlatformLinks } from "./smartlink-platforms"
+import { mergePartialPlatformLinks, type PlatformLinks } from "./smartlink-platforms"
 import {
   parseSmartlinkThemeJson,
   serializeSmartlinkTheme,
   type SmartlinkTheme,
 } from "./smartlink-theme"
 import type { PoolClient } from "pg"
-import { clientQuery, query, queryOne, execute, normalizePgTimestamptz } from "./database"
+import { clientExecute, clientQuery, query, queryOne, execute, normalizePgTimestamptz, withTransaction } from "./database"
+import { getCabinetUserByEmail, type CabinetUser } from "./cabinet-users"
+import { returnFixPackCredits } from "./fix-pack-moderation-credits"
+import { shouldDeductFixPackCreditsOnUpload } from "./fix-pricing-legacy"
 import {
   parseTrackAiLabeling,
   type TrackAiLabeling,
@@ -163,15 +166,18 @@ export interface TrackRow {
   updated_at: string
 }
 
-export function rowToTrack(row: TrackRow): Track {
-  let platformLinks: PlatformLinks | undefined
-  if (row.platform_links && row.platform_links.trim()) {
+export function parsePlatformLinks(value: string | null): PlatformLinks | undefined {
+  if (value?.trim()) {
     try {
-      platformLinks = JSON.parse(row.platform_links) as PlatformLinks
+      return JSON.parse(value) as PlatformLinks
     } catch {
-      platformLinks = undefined
+      return undefined
     }
   }
+}
+
+export function rowToTrack(row: TrackRow): Track {
+  const platformLinks = parsePlatformLinks(row.platform_links)
   return {
     id: row.id,
     userId: row.user_id,
@@ -287,8 +293,10 @@ export async function getTracksByUserId(userId: string): Promise<Track[]> {
   return rows.map(rowToTrack)
 }
 
-export async function getTrackById(id: string): Promise<Track | null> {
-  const row = await queryOne<TrackRow>("SELECT * FROM tracks WHERE id = ?", [id])
+export async function getTrackById(id: string, lockIn?: PoolClient): Promise<Track | null> {
+  const row = await queryOne<TrackRow>(
+    "SELECT * FROM tracks WHERE id = ?" + (lockIn ? " FOR UPDATE" : ""), [id], lockIn
+  )
   return row ? rowToTrack(row) : null
 }
 
@@ -297,8 +305,11 @@ export async function getTrackBySmartlinkSlug(slug: string): Promise<Track | nul
   return row ? rowToTrack(row) : null
 }
 
-export async function getTracksByAlbumId(albumId: string): Promise<Track[]> {
-  const rows = await query<TrackRow>("SELECT * FROM tracks WHERE album_id = ?", [albumId])
+export async function getTracksByAlbumId(albumId: string, lockIn?: PoolClient): Promise<Track[]> {
+  const sql = "SELECT * FROM tracks WHERE album_id = ?"
+  const rows = lockIn
+    ? await clientQuery<TrackRow>(lockIn, sql + " ORDER BY track_order, created_at, id FOR UPDATE", [albumId])
+    : await query<TrackRow>(sql, [albumId])
   return rows.map(rowToTrack)
 }
 
@@ -332,13 +343,25 @@ export async function updateTracksByAlbumId(
     moderationNote?: string | null
   }
 ): Promise<Track[]> {
-  const trackIds = (await getTracksByAlbumId(albumId)).map((t) => t.id)
-  const updated: Track[] = []
-  for (const id of trackIds) {
-    const t = await updateTrack(id, partial)
-    if (t) updated.push(t)
-  }
-  return updated
+  return withTransaction(async client => {
+    const album = await queryOne<{ user_id: string }>("SELECT user_id FROM albums WHERE id = ?", [albumId], client)
+    if (!album) return []
+    const refundOwner = partial.status === "rejected"
+      ? await getCabinetUserByEmail(album.user_id, { includeDisabled: true, lockIn: client })
+      : null
+    const tracks = await getTracksByAlbumId(albumId, client)
+    const updated: Track[] = []
+    for (const track of tracks) {
+      if (track.userId.toLowerCase() !== album.user_id.toLowerCase()) throw new Error("Владелец трека изменился")
+      const patch = partial.platformLinks === undefined ? partial : {
+        ...partial, platformLinks: mergePartialPlatformLinks(track.platformLinks, partial.platformLinks),
+      }
+      const next = await updateLockedTrack(client, track, patch, { refundOwner })
+      if (!next) throw new Error("Не удалось обновить весь альбом")
+      updated.push(next)
+    }
+    return updated
+  })
 }
 
 function hasAnyPlatformLink(links?: PlatformLinks): boolean {
@@ -347,10 +370,11 @@ function hasAnyPlatformLink(links?: PlatformLinks): boolean {
   return values.some((v) => typeof v === "string" && v.trim().length > 0)
 }
 
-export async function generateUniqueSmartlinkSlug(): Promise<string> {
-  const existing = await query<{ smartlink_slug: string }>(
-    "SELECT smartlink_slug FROM tracks WHERE smartlink_slug IS NOT NULL"
-  )
+export async function generateUniqueSmartlinkSlug(client?: PoolClient): Promise<string> {
+  const sql = "SELECT smartlink_slug FROM tracks WHERE smartlink_slug IS NOT NULL"
+  const existing = client
+    ? await clientQuery<{ smartlink_slug: string }>(client, sql)
+    : await query<{ smartlink_slug: string }>(sql)
   const set = new Set(existing.map((r) => r.smartlink_slug))
   for (let i = 0; i < 100; i++) {
     const slug = nanoid(10)
@@ -405,16 +429,7 @@ export type CreateTrackInput = Omit<
   trackVersion?: string
 }
 
-export async function setTrackFixPackCreditsCharged(id: string, charged: boolean): Promise<void> {
-  const now = new Date().toISOString()
-  await execute("UPDATE tracks SET fix_pack_credits_charged = ?, updated_at = ? WHERE id = ?", [
-    charged,
-    now,
-    id,
-  ])
-}
-
-export async function createTrack(data: CreateTrackInput): Promise<Track> {
+export async function createTrack(data: CreateTrackInput, client?: PoolClient): Promise<Track> {
   const now = new Date().toISOString()
   const track: Track = {
     ...data,
@@ -432,7 +447,8 @@ export async function createTrack(data: CreateTrackInput): Promise<Track> {
     updatedAt: now,
   }
 
-  await execute(
+  const insert = client ? clientExecute.bind(null, client) : execute
+  const inserted = await insert(
     `
     INSERT INTO tracks (id, user_id, album_id, release_id, track_order, track_name, track_version, artist_name, label_name, genre, mood, short_description, lyrics_text, lyrics_language, lyrics_match_confirmed, music_author, lyrics_author, music_rights, music_ai_service, lyrics_rights, performance_rights, is_instrumental, has_explicit_language, backing_author, tiktok_sound_start_sec, cover_path, audio_path, status, release_date, moderation_note, moderation_notes_json, catalog_number, upc, isrc, transfer_from_other_distributor, previous_distributor, original_release_date, streaming_scope, smartlink_slug, platform_links, needs_ai_cover, fix_pack_credits_charged, ai_labeling_json, created_at, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -485,6 +501,7 @@ export async function createTrack(data: CreateTrackInput): Promise<Track> {
       track.updatedAt,
     ]
   )
+  if (inserted !== 1) throw new Error("Не удалось создать трек")
 
   if (process.env.NODE_ENV === "development") {
     console.log("[tracks] Created track", { id: track.id, userId: track.userId, trackName: track.trackName })
@@ -495,20 +512,37 @@ export async function createTrack(data: CreateTrackInput): Promise<Track> {
 
 export async function updateTrack(
   id: string,
-  partial: Partial<Omit<Track, "id" | "createdAt">>,
+  partial: Partial<Omit<Track, "id" | "createdAt" | "fixPackCreditsCharged">>,
   expectedUpdatedAt?: string,
 ): Promise<Track | null> {
-  const current = await getTrackById(id)
-  if (!current) return null
-
-  if (partial.status !== undefined && partial.status !== current.status) {
-    const { handleFixPackCreditsOnTrackStatusChange } = await import(
-      "@/lib/fix-pack-moderation-credits"
-    )
-    await handleFixPackCreditsOnTrackStatusChange(current, partial.status)
-    if (partial.status === "rejected" && current.fixPackCreditsCharged) {
-      partial = { ...partial, fixPackCreditsCharged: false }
+  return withTransaction(async client => {
+    // Как при отправке релиза, сначала блокируем владельца, затем трек.
+    let refundOwner: CabinetUser | null = null
+    if (partial.status === "rejected") {
+      const owner = await queryOne<{ user_id: string }>("SELECT user_id FROM tracks WHERE id = ?", [id], client)
+      if (!owner) return null
+      refundOwner = await getCabinetUserByEmail(owner.user_id, { includeDisabled: true, lockIn: client })
     }
+    const current = await getTrackById(id, client)
+    if (!current) return null
+    return updateLockedTrack(client, current, partial, { expectedUpdatedAt, refundOwner })
+  })
+}
+
+/** current прочитан в этой же транзакции с FOR UPDATE. */
+export async function updateLockedTrack(
+  client: PoolClient,
+  current: Track,
+  partial: Partial<Omit<Track, "id" | "createdAt">>,
+  { expectedUpdatedAt, refundOwner }: { expectedUpdatedAt?: string; refundOwner?: CabinetUser | null } = {}
+): Promise<Track | null> {
+  const id = current.id
+  const rejected = partial.status === "rejected" && current.status !== "rejected"
+  if (rejected && current.fixPackCreditsCharged) {
+    if (!refundOwner || refundOwner.email.toLowerCase() !== current.userId.toLowerCase()) {
+      throw new Error("Не удалось определить владельца слота Fix")
+    }
+    partial = { ...partial, fixPackCreditsCharged: false }
   }
 
   const hasIncomingSmartlinkSlug = Object.prototype.hasOwnProperty.call(partial, "smartlinkSlug")
@@ -530,7 +564,7 @@ export async function updateTrack(
       ((partial.status ?? current.status) === "released" && hasAnyPlatformLink(current.platformLinks)))
 
   if (shouldAutoGenerateSmartlink) {
-    smartlinkSlug = await generateUniqueSmartlinkSlug()
+    smartlinkSlug = await generateUniqueSmartlinkSlug(client)
   }
 
   const lyricsChanged =
@@ -551,10 +585,11 @@ export async function updateTrack(
     updatedAt: new Date().toISOString(),
   }
 
-  const changed = await execute(
+  const row = await queryOne<TrackRow>(
     `
     UPDATE tracks SET user_id = ?, album_id = ?, release_id = ?, track_order = ?, track_name = ?, track_version = ?, artist_name = ?, label_name = ?, genre = ?, mood = ?, short_description = ?, lyrics_text = ?, lyrics_language = ?, lyrics_match_confirmed = ?, music_author = ?, lyrics_author = ?, music_rights = ?, music_ai_service = ?, lyrics_rights = ?, performance_rights = ?, is_instrumental = ?, has_explicit_language = ?, backing_author = ?, tiktok_sound_start_sec = ?, cover_path = ?, audio_path = ?, status = ?, release_date = ?, moderation_note = ?, moderation_notes_json = ?, catalog_number = ?, upc = ?, isrc = ?, transfer_from_other_distributor = ?, previous_distributor = ?, original_release_date = ?, streaming_scope = ?, smartlink_slug = ?, platform_links = ?, smartlink_theme = ?, needs_ai_cover = ?, fix_pack_credits_charged = ?, ai_labeling_json = ?, ai_analysis_text = ?, updated_at = ?
     WHERE id = ?${expectedUpdatedAt ? " AND date_trunc('milliseconds', updated_at) = ?::timestamptz" : ""}
+    RETURNING *
   `,
     [
       updated.userId,
@@ -604,15 +639,18 @@ export async function updateTrack(
       updated.updatedAt,
       id,
       ...(expectedUpdatedAt ? [expectedUpdatedAt] : []),
-    ]
+    ], client
   )
-  if (!changed) return null
+  if (!row) return null
+  if (rejected && current.fixPackCreditsCharged && refundOwner && shouldDeductFixPackCreditsOnUpload(refundOwner)) {
+    await returnFixPackCredits(client, refundOwner.id, 1)
+  }
 
   if (process.env.NODE_ENV === "development") {
     console.log("[tracks] Updated track", { id: updated.id, status: updated.status })
   }
 
-  return getTrackById(id)
+  return rowToTrack(row)
 }
 
 type DeletedTrackFiles = Pick<TrackRow, "audio_path" | "cover_path" | "release_id" | "album_id">
@@ -623,14 +661,41 @@ export function getUnownedTrackFileCandidates(deleted: DeletedTrackFiles): strin
   return paths.filter(Boolean)
 }
 
+/** Владелец и редактируемый релиз заблокированы. При удалении всего черновика
+ * возвращаем только занятые слоты, включая треки после отзыва с модерации. */
+export async function deleteLockedReleaseTracks(
+  client: PoolClient, releaseId: string, owner: CabinetUser, trackId?: string
+) {
+  const deleted = await clientQuery<DeletedTrackFiles & { fix_pack_credits_charged: boolean }>(client,
+    `DELETE FROM tracks WHERE release_id = ? AND LOWER(user_id) = LOWER(?)
+     AND status IN ('draft', 'upload_pending', 'rejected')${trackId === undefined ? "" : " AND id = ?"}
+     RETURNING audio_path, cover_path, release_id, album_id, fix_pack_credits_charged`,
+    trackId === undefined ? [releaseId, owner.email] : [releaseId, owner.email, trackId])
+  const charged = deleted.filter(track => track.fix_pack_credits_charged).length
+  if (charged && shouldDeductFixPackCreditsOnUpload(owner)) await returnFixPackCredits(client, owner.id, charged)
+  return deleted
+}
+
+async function deleteEditableTrack(id: string, releaseId: string) {
+  return withTransaction(async client => {
+    const release = await queryOne<{ user_id: string }>("SELECT user_id FROM releases WHERE id = ?", [releaseId], client)
+    if (!release) return
+    const owner = await getCabinetUserByEmail(release.user_id, { includeDisabled: true, lockIn: client })
+    const editable = await queryOne(
+      `SELECT id FROM releases WHERE id = ? AND user_id = ?
+       AND status IN ('draft', 'awaiting_payment', 'upload_pending', 'rejected') FOR UPDATE`,
+      [releaseId, release.user_id], client)
+    if (!editable || !owner) return
+    return (await deleteLockedReleaseTracks(client, releaseId, owner, id))[0]
+  })
+}
+
 export async function deleteTrack(id: string, editableReleaseId?: string): Promise<boolean> {
-  const guard = editableReleaseId
-    ? " AND release_id = ? AND status IN ('draft', 'upload_pending', 'rejected')"
-    : ""
-  const deleted = await queryOne<DeletedTrackFiles>(
-    `DELETE FROM tracks WHERE id = ?${guard} RETURNING audio_path, cover_path, release_id, album_id`,
-    editableReleaseId ? [id, editableReleaseId] : [id]
-  )
+  const deleted = editableReleaseId
+    ? await deleteEditableTrack(id, editableReleaseId)
+    : await queryOne<DeletedTrackFiles>(
+        "DELETE FROM tracks WHERE id = ? RETURNING audio_path, cover_path, release_id, album_id", [id]
+      )
   if (!deleted) return false
 
   // Файлы чистим только после успешного DELETE. Обложкой релиза или альбома

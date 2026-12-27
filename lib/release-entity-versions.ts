@@ -152,6 +152,10 @@ export async function buildReleaseEntitySnapshot(
   const release = await getReleaseById(releaseId)
   if (!release) return null
   const tracks = await getTracksByReleaseId(releaseId)
+  return releaseEntitySnapshot(release, tracks)
+}
+
+export function releaseEntitySnapshot(release: Release, tracks: Track[]): ReleaseEntitySnapshot {
   return {
     release: {
       id: release.id,

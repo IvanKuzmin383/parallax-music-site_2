@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
+import { getCabinetReleaseDetail } from "@/lib/cabinet/release-detail"
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
+import { getReleasePricing } from "@/lib/release-pricing-server"
 import { checkUploadArtistSlots } from "@/lib/cabinet-upload-artist-policy"
 import { getReleaseById, isReleaseEditableStatus, updateRelease, deleteRelease } from "@/lib/releases"
 import { getTracksByReleaseId, updateTrack } from "@/lib/tracks"
@@ -16,13 +18,22 @@ export async function GET(
   if (!session) return NextResponse.json({ error: "Необходима авторизация" }, { status: 401 })
 
   const { id } = await params
-  const release = await getReleaseById(id)
-  if (!release || release.userId.toLowerCase() !== session.email.toLowerCase()) {
+  const pricingRequested = _request.nextUrl.searchParams.get("pricing") === "1"
+  const includeLegacy = !pricingRequested && _request.nextUrl.searchParams.get("detail") === "1"
+  const detail = await getCabinetReleaseDetail(session.email, id, includeLegacy)
+  if (!detail) {
     return NextResponse.json({ error: "Релиз не найден" }, { status: 404 })
   }
 
-  const tracks = await getTracksByReleaseId(id)
-  return NextResponse.json({ release, tracks })
+  const { release, tracks } = detail
+  if (release && pricingRequested) {
+    const user = await getCabinetUserByEmail(session.email)
+    if (!user) return NextResponse.json({ error: "Пользователь не найден" }, { status: 404 })
+    const pricing = await getReleasePricing(release, user.id)
+    return NextResponse.json({ release, tracks, pricing: pricing.ok ? pricing.context : null,
+      pricingError: pricing.ok ? undefined : pricing.error }, { headers: { "Cache-Control": "private, no-store" } })
+  }
+  return NextResponse.json(detail, { headers: { "Cache-Control": "private, no-store" } })
 }
 
 export async function DELETE(
@@ -44,7 +55,7 @@ export async function DELETE(
   }
 
   try {
-    const ok = await deleteRelease(id)
+    const ok = await deleteRelease(id, session.email)
     if (!ok) {
       return NextResponse.json({ error: "Не удалось удалить релиз" }, { status: 500 })
     }

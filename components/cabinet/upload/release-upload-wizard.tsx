@@ -38,7 +38,6 @@ import {
 import {
   getReleaseDateCalendarTier,
   getReleaseDateTier,
-  getReleaseDateTierPriceRub,
   isReleaseDateSelectable,
   isShortReleaseDate,
   RELEASE_DATE_TIER_LABEL,
@@ -54,10 +53,10 @@ import {
   parseCabinetApiJson,
   validateCoverFileClient,
 } from "@/lib/cabinet-upload-client"
-import {
-  CabinetUploadAdditionalServicesSection,
-  computeSelectedUploadAddonsTotalRub,
-} from "@/components/cabinet-upload-additional-services-section"
+import { CabinetUploadAdditionalServicesSection } from "@/components/cabinet-upload-additional-services-section"
+import { quoteRelease, releaseDateError, type ReleasePricingContext } from "@/lib/release-pricing"
+import { calculateUploadAddonBundleAmount } from "@/lib/upload-addon-pricing"
+import { formatMoscowDateString } from "@/lib/moscow-time"
 import { CabinetUploadAiCoverInfoDialog } from "@/components/cabinet-upload-ai-cover-info-dialog"
 import type { Release, ReleaseKind } from "@/lib/releases"
 import {
@@ -67,7 +66,6 @@ import {
 } from "@/lib/cover-ai-level"
 import type { Track } from "@/lib/tracks"
 import {
-  AI_COVER_REQUEST_PRICE_RUB,
   normalizeStreamingScope,
   type TrackStreamingScope,
 } from "@/lib/track-constants"
@@ -102,10 +100,23 @@ import {
 } from "@/lib/cabinet-upload-subscription-client"
 import { checkWavFileIsStereo } from "@/lib/wav-parse-stereo"
 import { ReleaseFilesStep, type AudioUploadItem } from "./release-files-step"
+import { ReleaseTrackLimitNotice, type ReleaseTrackLimitNoticeProps } from "./release-track-limit-notice"
 import { useReleaseValidation, type StepIssue } from "./use-release-validation"
+
+type SubmitResponse = {
+  error?: string
+  code?: string
+  upgradePlan?: string
+  multipleArtistSlots?: boolean
+  amountRub?: number
+  requiresPayment?: boolean
+  paid?: boolean
+  release?: Release
+}
 
 type WizardProps = {
   releaseId?: string
+  initialPrices?: ReleasePricingContext["prices"]
 }
 
 function TrackAccordionTrigger({ index, title, album }: { index: number; title: string; album: boolean }) {
@@ -123,7 +134,11 @@ function TrackAccordionTrigger({ index, title, album }: { index: number; title: 
   )
 }
 
-export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps) {
+export function ReleaseUploadWizard(props: WizardProps) {
+  return <ReleaseUploadForm key={props.releaseId ?? "new"} {...props} />
+}
+
+function ReleaseUploadForm({ releaseId: initialReleaseId, initialPrices }: WizardProps) {
   const router = useRouter()
   const { handleUploadBlock } = useCabinetSubscription()
   const searchParams = useSearchParams()
@@ -136,6 +151,7 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
   const [loading, setLoading] = useState(Boolean(initialReleaseId))
   const [saving, setSaving] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [trackLimit, setTrackLimit] = useState<ReleaseTrackLimitNoticeProps | null>(null)
   const { user } = useCabinetSession()
   const profileCompleteForUpload = user?.profileCompleteForUpload === true
   const [uploadQueue, setUploadQueue] = useState<AudioUploadItem[]>([])
@@ -152,7 +168,15 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
   const [streamingScope, setStreamingScope] = useState<TrackStreamingScope>("all")
   const [coverPreview, setCoverPreview] = useState<string | null>(null)
   const [consentOffer, setConsentOffer] = useState(false)
-  const [offer, setOffer] = useState<{ hash: string; revision: string } | null>(null)
+  const [savedPricing, setPricing] = useState<ReleasePricingContext | null>(null)
+  const pricing = savedPricing ?? (initialPrices
+    ? { prices: initialPrices, coverage: null, today: formatMoscowDateString(new Date()) }
+    : null)
+  const [offer, setOffer] = useState<{ hash: string; revision: string; loadedOn: string } | null>(null)
+  const [offerAttempt, setOfferAttempt] = useState(0)
+  const [pricingError, setPricingError] = useState<string | null>(null)
+  const [offerError, setOfferError] = useState<string | null>(null)
+  const submitInProgress = useRef(false)
   /** Подтверждение совпадения текста песни - по trackId. */
   const [requestAiCover, setRequestAiCover] = useState(false)
   const [aiCoverComment, setAiCoverComment] = useState("")
@@ -160,8 +184,6 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
   const [coverCreatedWithAi, setCoverCreatedWithAi] = useState<CoverAiLevel | null>(null)
   const [acceptShortReleaseDate, setAcceptShortReleaseDate] = useState(false)
 
-  const selectedReleaseTier = releaseDate ? getReleaseDateTier(releaseDate) : null
-  const showShortDateRisk = Boolean(releaseDate && isShortReleaseDate(releaseDate))
   const { releases: existingReleases, reload: reloadReleases } = useCabinetReleases()
 
   const occupiedReleaseDates = useMemo(() => {
@@ -218,34 +240,7 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
     streamingScopeRef.current = streamingScope
   }, [streamingScope])
 
-  const paymentTotal = useMemo(() => {
-    const addonsRub = computeSelectedUploadAddonsTotalRub({
-      requestAiCover,
-      addonVerticalVideo,
-      addonVerticalVideoCount,
-      addonAiMastering,
-      addonAiMasteringCount,
-      addonYandexVideoshot,
-      addonYandexVideoshotCreation,
-      addonSpotifyVideoshot,
-      addonLyricsSync,
-      addonLyricsSyncCount: Math.max(1, tracks.length || 1),
-    })
-    const releaseDateRub = releaseDate ? getReleaseDateTierPriceRub(releaseDate) : 0
-    return addonsRub + releaseDateRub
-  }, [
-    requestAiCover,
-    addonVerticalVideo,
-    addonVerticalVideoCount,
-    addonAiMastering,
-    addonAiMasteringCount,
-    addonYandexVideoshot,
-    addonYandexVideoshotCreation,
-    addonSpotifyVideoshot,
-    addonLyricsSync,
-    tracks.length,
-    releaseDate,
-  ])
+  const today = parseLocalDateFromYyyyMmDd(pricing?.today ?? formatMoscowDateString(new Date()))!
 
   const isUploadingAudio = uploadQueue.some((item) => item.status === "pending" || item.status === "uploading")
   const formDisabled = saving || submitting || isUploadingAudio || profileCompleteForUpload === false
@@ -270,7 +265,7 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
     if (!artistName && handoff.artistName) setArtistName(handoff.artistName)
     if (!coverCreatedWithAi && handoff.coverCreatedWithAi) setCoverCreatedWithAi(handoff.coverCreatedWithAi)
     const date = parseLocalDateFromYyyyMmDd(handoff.releaseDate ?? "")
-    if (!releaseDate && date && isReleaseDateSelectable(date)) {
+    if (!releaseDate && date && isReleaseDateSelectable(date, today)) {
       setReleaseDate(date)
     }
     setUseCheckedFiles(true)
@@ -375,14 +370,22 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
   const loadRelease = useCallback(async (id: string) => {
     setLoading(true)
     try {
-      const res = await fetch(`/api/cabinet/releases/${id}`, { credentials: "include" })
-      const data = await parseCabinetApiJson<{ release?: Release; tracks?: Track[] }>(res)
-      if (!res.ok || !data.release) {
+      const res = await fetch(`/api/cabinet/releases/${id}?pricing=1`, { credentials: "include", cache: "no-store" })
+      const data = await parseCabinetApiJson<{
+        release?: Release; tracks?: Track[]; pricing?: ReleasePricingContext | null; pricingError?: string
+      }>(res)
+      if (!res.ok || data.release?.id !== id) {
         toast.error(data.error ?? "Релиз не найден")
         router.push("/cabinet/upload")
         return
       }
+      const context = data.pricing && parseLocalDateFromYyyyMmDd(data.pricing.today) ? data.pricing : null
+      setPricing(context)
+      setPricingError(context ? null : data.pricingError ?? "Стоимость услуг пока недоступна.")
       syncFromRelease(data.release, data.tracks ?? [])
+    } catch {
+      toast.error("Не удалось загрузить релиз и стоимость услуг. Попробуйте снова.")
+      router.push("/cabinet/distribution/music")
     } finally {
       setLoading(false)
     }
@@ -407,7 +410,8 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
     const raw = searchParams.get("date")?.trim()
     const parsed = parseLocalDateFromYyyyMmDd(raw ?? "")
     if (!parsed) return
-    if (isReleaseDateWeekend(parsed) || !isReleaseDateSelectable(parsed)) {
+    const moscowToday = parseLocalDateFromYyyyMmDd(formatMoscowDateString(new Date()))!
+    if (isReleaseDateWeekend(parsed) || !isReleaseDateSelectable(parsed, moscowToday)) {
       toast.error(
         isReleaseDateWeekend(parsed)
           ? "Дата публикации не может приходиться на выходной"
@@ -421,22 +425,37 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
   useEffect(() => {
     setConsentOffer(false)
     setOffer(null)
-    if (step !== WIZARD_STEP_COUNT || !releaseId) return
+    setOfferError(null)
+    if (step !== WIZARD_STEP_COUNT) setTrackLimit(null)
+    if (step !== WIZARD_STEP_COUNT || !releaseId || loading || release?.id !== releaseId) return
     const controller = new AbortController()
     void (async () => {
       try {
+        const loadedOn = formatMoscowDateString(new Date())
         const res = await fetch(`/api/cabinet/releases/${releaseId}/submit`, {
           credentials: "include", cache: "no-store", signal: controller.signal,
         })
-        const data = await parseCabinetApiJson<{ hash?: string; revision?: string }>(res)
-        if (!res.ok || !data.hash || !data.revision) throw new Error("Offer unavailable")
-        if (!controller.signal.aborted) setOffer({ hash: data.hash, revision: data.revision })
+        const data = await parseCabinetApiJson<{ hash?: string; revision?: string; pricing?: ReleasePricingContext }>(res)
+        if (controller.signal.aborted) return
+        if (!res.ok || !data.hash || !data.revision || !data.pricing || !parseLocalDateFromYyyyMmDd(data.pricing.today)) {
+          setOfferError(data.error ?? "Не удалось проверить стоимость и редакцию оферты.")
+          return
+        }
+        setPricing(data.pricing)
+        setPricingError(null)
+        setOffer({ hash: data.hash, revision: data.revision, loadedOn })
       } catch {
-        if (!controller.signal.aborted) toast.error("Не удалось загрузить оферту. Сохраните черновик и обновите страницу.")
+        if (!controller.signal.aborted) setOfferError("Не удалось проверить стоимость и редакцию оферты.")
       }
     })()
     return () => controller.abort()
-  }, [releaseId, step])
+  }, [releaseId, release?.id, loading, step, offerAttempt])
+
+  const refreshOffer = () => {
+    setConsentOffer(false)
+    setOffer(null)
+    setOfferAttempt((n) => n + 1)
+  }
 
   useEffect(() => {
     const s = Math.min(WIZARD_STEP_COUNT, Math.max(1, stepFromUrl))
@@ -457,16 +476,9 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
     router.replace(`${base}?step=${clamped}`, { scroll: false })
   }
 
-  const buildReleasePatch = () => ({
-    kind,
-    title,
-    artistName,
+  const pricingPayload = {
     releaseDate: releaseDate ? format(releaseDate, "yyyy-MM-dd") : null,
-    upc: upc || null,
-    wizardStep: step,
     requestAiCover,
-    coverCreatedWithAi,
-    acceptShortReleaseDate: showShortDateRisk ? acceptShortReleaseDate : false,
     addons: {
       trackCover: requestAiCover
         ? {
@@ -499,6 +511,31 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
         ? { enabled: true, tracksCount: Math.max(1, tracks.length || 1) }
         : undefined,
     },
+  }
+  const quote = quoteRelease(pricingPayload, pricing)
+  const selectedReleaseTier = releaseDate && !quote.dateRetained ? getReleaseDateTier(releaseDate, today) : null
+  const showShortDateRisk = Boolean(releaseDate && !quote.dateRetained && isShortReleaseDate(releaseDate, today))
+  const dateError = releaseDate && !(showShortDateRisk && !acceptShortReleaseDate)
+    ? releaseDateError(pricingPayload.releaseDate, today, quote.dateRetained, acceptShortReleaseDate)
+    : null
+  const paymentTotal = !pricingError && quote.valid && (step !== WIZARD_STEP_COUNT || offer) ? quote.amountRub : null
+  const isAgreedDate = (date: Date) => date >= today && pricing?.coverage?.date === format(date, "yyyy-MM-dd")
+  const calendarTier = (date: Date) => isAgreedDate(date) ? null : getReleaseDateCalendarTier(date, today)
+  const calendarPrice = (tier: keyof typeof RELEASE_DATE_TIER_PRICE_RUB) =>
+    Math.max(0, RELEASE_DATE_TIER_PRICE_RUB[tier] - (pricing?.coverage?.dateRub ?? 0))
+  const coverPriceLabel = !pricing || pricingError ? "Стоимость уточняется" : pricing.coverage?.items.some((item) => item.type === "track_cover")
+    ? "Уже оплачено"
+    : `${calculateUploadAddonBundleAmount([{ type: "track_cover", quantity: 1 }], pricing?.prices).totalRub} руб. / шт.`
+
+  const buildReleasePatch = () => ({
+    ...pricingPayload,
+    kind,
+    title,
+    artistName,
+    upc: upc || null,
+    wizardStep: step,
+    coverCreatedWithAi,
+    acceptShortReleaseDate: (showShortDateRisk || quote.dateRetained) && acceptShortReleaseDate,
   })
 
   const buildTrackMetadataPatch = (track: Track): TrackDraftPatch => ({
@@ -971,9 +1008,11 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
     title,
     artistName,
     releaseDate,
-    occupiedReleaseDates,
     releaseDateOccupied,
     selectedReleaseTier,
+    dateError,
+    dateRetained: quote.dateRetained,
+    dateRub: quote.dateRub,
     showShortDateRisk,
     acceptShortReleaseDate,
     release,
@@ -1110,20 +1149,31 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
     goToStep(step + 1)
   }
 
+  const showSubmitError = (data: SubmitResponse, fallback: string, servicesPaid = false) => {
+    if (data.code === "TRACK_LIMIT_EXCEEDED" && (data.upgradePlan === "medium" || data.upgradePlan === "pro")) {
+      setTrackLimit({
+        message: data.error || "Превышен лимит треков для артиста",
+        upgradePlan: data.upgradePlan,
+        multipleArtistSlots: data.multipleArtistSlots !== false,
+        servicesPaid,
+      })
+      return
+    }
+    toast.error(data.error ?? fallback)
+  }
+
   const handleSubmit = async () => {
-    if (!consentOffer || !offer) {
+    if (submitInProgress.current || formDisabled || step !== WIZARD_STEP_COUNT) return
+    if (!offer || offer.loadedOn !== formatMoscowDateString(new Date())) {
+      refreshOffer()
+      toast.error("Проверьте обновлённую сумму и подтвердите оферту.")
+      return
+    }
+    if (!consentOffer) {
       focusStepIssue({
         message: "Подтвердите согласие с публичной офертой",
         fieldId: wizardFieldId("consent-offer"),
         step: 6,
-      })
-      return
-    }
-    if (releaseDate && occupiedReleaseDates.has(format(releaseDate, "yyyy-MM-dd"))) {
-      focusStepIssue({
-        message: RELEASE_DATE_OCCUPIED_MESSAGE,
-        fieldId: wizardFieldId("release-date"),
-        step: 1,
       })
       return
     }
@@ -1152,9 +1202,11 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
       focusStepIssue(servicesErr)
       return
     }
-    if (!releaseId) return
-    if (submitting) return
+    if (!releaseId || paymentTotal === null) return
+    submitInProgress.current = true
+    setTrackLimit(null)
     setSubmitting(true)
+    let submitted = false
     try {
       const saved = await saveDraft(true)
       if (!saved) return
@@ -1171,9 +1223,9 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ ...confirmation, action: "prepare_payment" }),
         })
-        const prepData = await parseCabinetApiJson<{ amountRub?: number; requiresPayment?: boolean }>(prep)
+        const prepData = await parseCabinetApiJson<SubmitResponse>(prep)
         if (!prep.ok) {
-          toast.error(prepData.error ?? "Ошибка подготовки оплаты")
+          showSubmitError(prepData, "Ошибка подготовки оплаты")
           return
         }
         if (prepData.requiresPayment !== true || prepData.amountRub !== paymentTotal) {
@@ -1186,17 +1238,9 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(confirmation),
         })
-        const payData = await parseCabinetApiJson<{ paymentUrl?: string; paid?: boolean; error?: string }>(
-          payRes
-        )
-        if (payRes.ok && payData.paid) {
-          toast.success("Оплата с баланса прошла успешно")
-          // продолжаем submit после оплаты допов
-        } else if (payRes.ok && payData.paymentUrl) {
-          toast.error("Оплата картой отключена. Пополните баланс и повторите.")
-          return
-        } else {
-          toast.error(payData.error ?? "Не удалось оплатить с баланса")
+        const payData = await parseCabinetApiJson<SubmitResponse>(payRes)
+        if (!payRes.ok || !payData.paid) {
+          showSubmitError(payData, "Не удалось подтвердить оплату. Проверьте баланс и статус заказа.")
           return
         }
       }
@@ -1205,19 +1249,25 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(confirmation),
+        body: JSON.stringify({ ...confirmation, expectedAmountRub: 0 }),
       })
-      const data = await parseCabinetApiJson<{ release?: Release }>(res)
+      const data = await parseCabinetApiJson<SubmitResponse>(res)
       if (!res.ok || data.release?.status !== "on_moderation") {
-        toast.error(data.error ?? "Не удалось отправить")
+        showSubmitError(data, "Не удалось отправить", paymentTotal > 0)
         return
       }
+      submitted = true
       toast.success("Релиз отправлен на модерацию")
       router.push("/cabinet/distribution/music")
     } catch {
       toast.error("Не удалось подтвердить отправку. Проверьте статус релиза и оплаты перед повтором.")
     } finally {
-      setSubmitting(false)
+      if (!submitted) {
+        // Списание могло пройти даже при потере ответа. До повторной попытки сверяем оплату с сервером.
+        refreshOffer()
+        submitInProgress.current = false
+        setSubmitting(false)
+      }
     }
   }
 
@@ -1256,6 +1306,9 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
       </div>
 
       {profileCompleteForUpload === false ? <CabinetUploadProfileGateBanner /> : null}
+      {pricingError && step !== WIZARD_STEP_COUNT ? (
+        <p role="alert" className="text-sm text-destructive">{pricingError}</p>
+      ) : null}
 
       {handoff && !tracks.length && ((!releaseId && step === 1) || (releaseId && handoff.releaseId === releaseId && step === 2)) ? (
         <div className="space-y-3 rounded-xl border border-primary/30 bg-primary/5 p-4 text-sm">
@@ -1386,7 +1439,7 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
                       <Calendar
                         mode="single"
                         required
-                        {...getReleaseCalendarView(releaseDate, occupiedReleaseDates)}
+                        {...getReleaseCalendarView(releaseDate, occupiedReleaseDates, today)}
                         onSelect={(date) => {
                           if (occupiedReleaseDates.has(format(date, "yyyy-MM-dd"))) {
                             toast.error(RELEASE_DATE_OCCUPIED_MESSAGE)
@@ -1400,10 +1453,11 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
                         }}
                         autoFocus
                         showOutsideDays={false}
-                        startMonth={startOfMonth(new Date())}
+                        today={today}
+                        startMonth={startOfMonth(today)}
                         disabled={(date) =>
                           formDisabled ||
-                          !isReleaseDateSelectable(date) ||
+                          (!isAgreedDate(date) && !isReleaseDateSelectable(date, today)) ||
                           occupiedReleaseDates.has(format(date, "yyyy-MM-dd"))
                         }
                         modifiers={{
@@ -1412,15 +1466,15 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
                           tierAccelerated: (date) =>
                             !formDisabled &&
                             !occupiedReleaseDates.has(format(date, "yyyy-MM-dd")) &&
-                            getReleaseDateCalendarTier(date) === "accelerated",
+                            calendarTier(date) === "accelerated",
                           tierFast: (date) =>
                             !formDisabled &&
                             !occupiedReleaseDates.has(format(date, "yyyy-MM-dd")) &&
-                            getReleaseDateCalendarTier(date) === "fast",
+                            calendarTier(date) === "fast",
                           tierStandard: (date) =>
                             !formDisabled &&
                             !occupiedReleaseDates.has(format(date, "yyyy-MM-dd")) &&
-                            getReleaseDateCalendarTier(date) === "standard",
+                            calendarTier(date) === "standard",
                         }}
                         modifiersClassNames={{
                           occupied:
@@ -1444,19 +1498,19 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
                         <div className="flex items-center gap-2">
                           <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-500" />
                           <span>
-                            {RELEASE_DATE_TIER_LABEL.accelerated}: {RELEASE_DATE_TIER_PRICE_RUB.accelerated}₽
+                            {RELEASE_DATE_TIER_LABEL.accelerated}: {calendarPrice("accelerated")} ₽
                           </span>
                         </div>
                         <div className="flex items-center gap-2">
                           <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-sky-500" />
                           <span>
-                            {RELEASE_DATE_TIER_LABEL.fast}: {RELEASE_DATE_TIER_PRICE_RUB.fast}₽
+                            {RELEASE_DATE_TIER_LABEL.fast}: {calendarPrice("fast")} ₽
                           </span>
                         </div>
                         <div className="flex items-center gap-2">
                           <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-orange-500" />
                           <span>
-                            {RELEASE_DATE_TIER_LABEL.standard}: {RELEASE_DATE_TIER_PRICE_RUB.standard}₽
+                            {RELEASE_DATE_TIER_LABEL.standard}: {calendarPrice("standard")} ₽
                           </span>
                         </div>
                         <div className="flex items-center gap-2">
@@ -1471,7 +1525,11 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
                       {RELEASE_DATE_OCCUPIED_MESSAGE}
                     </div>
                   ) : null}
-                  {selectedReleaseTier ? (
+                  {dateError ? (
+                    <p className="mt-1 text-xs text-destructive">{dateError}</p>
+                  ) : pricingError ? null : quote.dateRetained ? (
+                    <p className="mt-0.5 text-xs text-muted-foreground">Дата согласована. Доплата за срок не требуется.</p>
+                  ) : selectedReleaseTier ? (
                     <p
                       className={cn(
                         "mt-0.5 text-xs",
@@ -1481,7 +1539,7 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
                       )}
                     >
                       {RELEASE_DATE_TIER_LABEL[selectedReleaseTier]}:{" "}
-                      {RELEASE_DATE_TIER_PRICE_RUB[selectedReleaseTier]}₽
+                      {quote.dateRub.toLocaleString("ru-RU")} ₽
                     </p>
                   ) : null}
                   {showShortDateRisk ? (
@@ -1531,7 +1589,7 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
                 </label>
                 <div className="flex shrink-0 items-center justify-end gap-3 sm:ml-auto">
                   <span className="min-w-[7.5rem] text-right text-sm font-medium tabular-nums text-foreground">
-                    {AI_COVER_REQUEST_PRICE_RUB} руб. / шт.
+                    {coverPriceLabel}
                   </span>
                   <Button
                     type="button"
@@ -1735,6 +1793,9 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
 
       {step === 5 ? (
         <CabinetUploadAdditionalServicesSection
+          pricingUnavailable={!pricing || Boolean(pricingError)}
+          pricing={pricing}
+          quote={quote}
           formDisabled={formDisabled}
           layout="plain"
           requestAiCover={requestAiCover}
@@ -1752,7 +1813,7 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
                 <span>AI обложка для трека</span>
               </label>
               <div className="flex shrink-0 items-center justify-end gap-3 sm:ml-auto">
-                <span className="min-w-[7.5rem] text-right text-sm font-medium tabular-nums text-foreground">500 руб. / шт.</span>
+                <span className="min-w-[7.5rem] text-right text-sm font-medium tabular-nums text-foreground">{coverPriceLabel}</span>
                 <Button type="button" variant="outline" size="sm" onClick={() => openAddonInfo("aiCover")} disabled={formDisabled}>
                   Подробнее
                 </Button>
@@ -1779,8 +1840,6 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
           setAddonSpotifyVideoshot={setAddonSpotifyVideoshot}
           addonLyricsSync={addonLyricsSync}
           setAddonLyricsSync={setAddonLyricsSync}
-          addonLyricsSyncCount={Math.max(1, tracks.length || 1)}
-          afterPaymentSubject={kind === "album" ? "альбом" : "трек"}
           sectionClassName=""
         />
       ) : null}
@@ -1861,13 +1920,22 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
               })}
             </div>
           </div>
+          {trackLimit ? <ReleaseTrackLimitNotice {...trackLimit} /> : null}
+          {offerError ? (
+            <div className="flex flex-wrap items-center gap-3 text-sm" role="alert">
+              {offerError}
+              <Button type="button" variant="outline" onClick={refreshOffer}>Повторить проверку</Button>
+            </div>
+          ) : offer && !quote.valid ? (
+            <Button type="button" variant="outline" onClick={() => goToStep(5)}>Проверить количество услуг</Button>
+          ) : null}
           <div
             className="flex flex-row items-start gap-3 rounded-md p-4"
             data-wizard-field={wizardFieldId("consent-offer")}
           >
             <Checkbox
               id="consent-offer"
-              disabled={!offer || formDisabled}
+              disabled={!offer || paymentTotal === null || formDisabled}
               checked={consentOffer}
               onCheckedChange={(c) => setConsentOffer(c === true)}
             />
@@ -1901,19 +1969,25 @@ export function ReleaseUploadWizard({ releaseId: initialReleaseId }: WizardProps
               Далее
             </Button>
           ) : (
-            <Button type="button" onClick={() => void handleSubmit()} disabled={submitting || !offer || !consentOffer || formDisabled || releaseDateOccupied}>
+            <Button type="button" onClick={() => void handleSubmit()} disabled={paymentTotal === null || !offer || !consentOffer || formDisabled || releaseDateOccupied}>
               {submitting ? (
                 <Spinner className="h-4 w-4 mr-1" />
-              ) : paymentTotal > 0 ? (
+              ) : paymentTotal !== null && paymentTotal > 0 ? (
                 <CreditCard className="h-4 w-4 mr-1" />
               ) : null}
-              {paymentTotal > 0 ? `Оплатить ${paymentTotal.toLocaleString("ru-RU")} ₽` : "Отправить на модерацию"}
+              {paymentTotal === null
+                ? (offerError || offer ? "Стоимость недоступна" : "Проверяем стоимость…")
+                : paymentTotal > 0 ? `Оплатить ${paymentTotal.toLocaleString("ru-RU")} ₽` : "Отправить на модерацию"}
             </Button>
           )}
         </div>
       </div>
 
-      <CabinetUploadAiCoverInfoDialog open={aiCoverInfoOpen} onOpenChange={setAiCoverInfoOpen} />
+      <CabinetUploadAiCoverInfoDialog
+        open={aiCoverInfoOpen}
+        onOpenChange={setAiCoverInfoOpen}
+        priceLabel={coverPriceLabel}
+      />
     </div>
   )
 }

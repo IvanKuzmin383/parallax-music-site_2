@@ -11,10 +11,12 @@ import { ArrowLeft, ArrowRight, Music, Pencil } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { StatusBadge } from "@/components/cabinet/shared/status-badge"
-import { useCabinetReleases } from "@/lib/cabinet/hooks/use-cabinet-releases"
+import { useCabinetSession } from "@/lib/cabinet/hooks/use-cabinet-session"
+import type { getCabinetReleaseDetail } from "@/lib/cabinet/release-detail"
 import {
   releaseContinueHref,
   releaseContinueLabel,
+  mapAlbumTracksToRelease,
   mapReleaseEntityToView,
   mapTrackToRelease,
 } from "@/lib/cabinet/adapters/map-track-to-release"
@@ -37,9 +39,6 @@ import {
   ReleaseSmartlinkAction,
   ReleaseTechnicalMetadata,
 } from "@/components/cabinet/releases/release-platform-meta"
-import type { Release } from "@/lib/releases"
-import type { Track } from "@/lib/tracks"
-import { shouldShowModerationNoteToArtist } from "@/lib/moderation-note-history"
 import { streamingScopeShortLabel } from "@/components/streaming-services-field"
 import type { PlatformLinks } from "@/lib/smartlink-platforms"
 import { PLATFORM_LINK_KEYS } from "@/lib/smartlink-platforms"
@@ -82,16 +81,18 @@ function ReleasePromotionLinks({ limit }: { limit?: number }) {
 
 export default function ReleaseDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
+  return <ReleaseDetail key={id} id={id} />
+}
+
+type Detail = NonNullable<Awaited<ReturnType<typeof getCabinetReleaseDetail>>>
+
+function ReleaseDetail({ id }: { id: string }) {
   const searchParams = useSearchParams()
   const autoOpenAi = searchParams.get("ai") === "1"
-  const { releases, tracks: allTracks, loading: listLoading, error: listError } = useCabinetReleases()
-  const releaseView = releases.find((r) => r.id === id)
-
-  const [entityRelease, setEntityRelease] = useState<Release | null>(null)
-  const [detailTracks, setDetailTracks] = useState<Track[] | null>(null)
-  const tracks = useMemo(() => detailTracks ?? allTracks
-    .filter((track) => track.id === id || track.albumId === id || track.releaseId === id)
-    .sort((a, b) => (a.trackOrder ?? 0) - (b.trackOrder ?? 0)), [detailTracks, allTracks, id])
+  const { user } = useCabinetSession()
+  const owner = user?.email.trim().toLowerCase()
+  const [detail, setDetail] = useState<Detail | null>(null)
+  const [detailError, setDetailError] = useState(false)
   const [detailLoading, setDetailLoading] = useState(true)
   const [aiOpen, setAiOpen] = useState(false)
   const [recallOpen, setRecallOpen] = useState(false)
@@ -104,60 +105,65 @@ export default function ReleaseDetailPage({ params }: { params: Promise<{ id: st
   }
 
   useEffect(() => {
-    let cancelled = false
-    void (async () => {
-      setDetailLoading(true)
-      setEntityRelease(null)
-      setDetailTracks(null)
+    if (!owner) return
+    const controller = new AbortController()
+    const { signal } = controller
+    let pending = false
+    const loadDetail = async () => {
+      if (pending || signal.aborted) return
+      pending = true
       try {
-        const res = await fetch(`/api/cabinet/releases/${id}`, { credentials: "include" })
-        if (res.ok) {
-          const data = (await res.json()) as { release?: Release; tracks?: Track[] }
-          if (!cancelled) {
-            setEntityRelease(data.release ?? null)
-            setDetailTracks(data.tracks ?? [])
-          }
+        const res = await fetch(`/api/cabinet/releases/${encodeURIComponent(id)}?detail=1`, {
+          credentials: "include", cache: "no-store", signal,
+        })
+        if (signal.aborted) return
+        if (res.status === 404) {
+          setDetail(null)
+          setDetailError(false)
+          return
         }
+        if (!res.ok) throw new Error("Не удалось загрузить релиз")
+        const data = (await res.json()) as Detail
+        if (signal.aborted) return
+        const account = data.release?.userId ?? data.tracks[0]?.userId
+        if (account?.trim().toLowerCase() !== owner) throw new Error("Сессия кабинета изменилась")
+        setDetail(data)
+        setDetailError(false)
       } catch {
-        // Старые загрузки доступны через общий каталог и без отдельной карточки релиза.
+        if (signal.aborted) return
+        setDetail(null)
+        setDetailError(true)
       } finally {
-        if (!cancelled) setDetailLoading(false)
+        pending = false
+        if (!signal.aborted) setDetailLoading(false)
       }
-    })()
+    }
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") void loadDetail()
+    }
+    document.addEventListener("visibilitychange", onVisibilityChange)
+    queueMicrotask(() => void loadDetail())
     return () => {
-      cancelled = true
+      controller.abort()
+      document.removeEventListener("visibilitychange", onVisibilityChange)
     }
-  }, [id])
+  }, [id, owner])
 
-  const moderationNote = useMemo(() => {
-    const status = entityRelease?.status ?? tracks[0]?.status
-    if (!shouldShowModerationNoteToArtist(status)) return null
-    for (const t of tracks) {
-      const note = t.moderationNote?.trim()
-      if (note) return note
-    }
-    return null
-  }, [entityRelease?.status, tracks])
-
-  const aiAnalysisText = useMemo(() => {
-    const fromRelease = entityRelease?.aiAnalysisText?.trim()
-    if (fromRelease) return fromRelease
-    const fromView = releaseView?.aiAnalysisText?.trim()
-    if (fromView) return fromView
-    for (const t of tracks) {
-      const text = t.aiAnalysisText?.trim()
-      if (text) return text
-    }
-    return null
-  }, [entityRelease?.aiAnalysisText, releaseView?.aiAnalysisText, tracks])
+  const releaseView = useMemo(() => {
+    if (!detail) return null
+    if (detail.release) return mapReleaseEntityToView(detail.release, detail.tracks)
+    const first = detail.tracks[0]
+    return first.albumId
+      ? mapAlbumTracksToRelease(id, detail.tracks, detail.album)
+      : mapTrackToRelease(first)
+  }, [detail, id])
+  const aiAnalysisText = releaseView?.aiAnalysisText || detail?.tracks.find(t => t.aiAnalysisText?.trim())?.aiAnalysisText
 
   useEffect(() => {
     if (autoOpenAi && hasAiAnalysisText(aiAnalysisText)) setAiOpen(true)
   }, [autoOpenAi, aiAnalysisText])
 
-  const loading = listLoading || detailLoading
-
-  if (loading) {
+  if (detailLoading) {
     return (
       <div className="flex justify-center py-20">
         <Spinner className="h-8 w-8" />
@@ -165,11 +171,10 @@ export default function ReleaseDetailPage({ params }: { params: Promise<{ id: st
     )
   }
 
-  if (!releaseView && !entityRelease && tracks.length === 0) {
-    if (listError) return null
+  if (!detail || !releaseView) {
     return (
       <div className="max-w-lg mx-auto text-center space-y-4 py-16">
-        <p className="text-muted-foreground">Релиз не найден</p>
+        <p className="text-muted-foreground">{detailError ? "Не удалось загрузить релиз" : "Релиз не найден"}</p>
         <Button asChild variant="outline">
           <Link href="/cabinet/distribution/music">К списку релизов</Link>
         </Button>
@@ -177,7 +182,7 @@ export default function ReleaseDetailPage({ params }: { params: Promise<{ id: st
     )
   }
 
-  if (releaseView?.kind === "draft") {
+  if (releaseView.kind === "draft") {
     return (
       <div className="max-w-lg mx-auto text-center space-y-4 py-16">
         <p className="text-muted-foreground">Это черновик - продолжите загрузку в мастере</p>
@@ -188,20 +193,14 @@ export default function ReleaseDetailPage({ params }: { params: Promise<{ id: st
     )
   }
 
-  const title = releaseView?.title ?? entityRelease?.title ?? tracks[0]?.trackName ?? "Релиз"
-  const artist = releaseView?.artist ?? entityRelease?.artistName ?? tracks[0]?.artistName ?? "-"
-  const statusLabel =
-    releaseView?.status ??
-    (entityRelease ? mapReleaseEntityToView(entityRelease, tracks).status : null) ??
-    (tracks[0] ? mapTrackToRelease(tracks[0]).status : "Статус неизвестен")
-  const releaseDate = releaseView?.releaseDate ?? entityRelease?.releaseDate ?? tracks[0]?.releaseDate
+  const { release: entityRelease, tracks } = detail
+  const { title, artist, status: statusLabel, moderationNote, releaseDate } = releaseView
   const parsedDate = releaseDate
     ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(releaseDate) ? `${releaseDate}T12:00:00` : releaseDate)
     : null
   const dateLabel = parsedDate && isValid(parsedDate) ? format(parsedDate, "d MMMM yyyy", { locale: ru }) : null
   const coverUrl =
-    releaseView?.coverUrl ??
-    (entityRelease?.coverPath ? `/api/cabinet/releases/${entityRelease.id}/cover` : undefined) ??
+    releaseView.coverUrl ??
     (tracks[0]?.coverPath
       ? tracks[0].releaseId
         ? `/api/cabinet/releases/${tracks[0].releaseId}/cover`
@@ -213,14 +212,11 @@ export default function ReleaseDetailPage({ params }: { params: Promise<{ id: st
     Boolean(tracks[0]?.albumId) ||
     tracks.length > 1
   const kindLabel = isAlbum ? "Альбом" : "Сингл"
-  const trackCountLabel = formatTrackCount(tracks.length || releaseView?.trackCount || 0)
-  const audioReleaseId = entityRelease?.id ?? tracks[0]?.releaseId ?? null
-  const pipelineStatus = entityRelease?.status ?? releaseView?.releaseStatus ?? tracks[0]?.status
+  const trackCountLabel = formatTrackCount(tracks.length)
+  const audioReleaseId = entityRelease?.id ?? null
+  const pipelineStatus = releaseView.releaseStatus
 
-  const upc =
-    entityRelease?.upc?.trim() ||
-    tracks.map((t) => t.upc?.trim()).find(Boolean) ||
-    null
+  const upc = releaseView.upc ?? null
   const isrc = (() => {
     const values = tracks.map((t) => t.isrc?.trim()).filter(Boolean) as string[]
     if (values.length === 0) return null

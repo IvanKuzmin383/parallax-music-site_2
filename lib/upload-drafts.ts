@@ -1,4 +1,5 @@
 import crypto from "crypto"
+import type { PoolClient } from "pg"
 import { promises as fs } from "fs"
 import path from "path"
 import { query, queryOne, execute, clientQuery, withTransaction } from "./database"
@@ -190,8 +191,10 @@ export async function createUploadDraft(input: {
   return rowToDraft((await queryOne<UploadDraftRow>("SELECT * FROM upload_drafts WHERE id = ?", [id])) as UploadDraftRow)
 }
 
-export async function getUploadDraftById(id: string): Promise<UploadDraft | null> {
-  const row = await queryOne<UploadDraftRow>("SELECT * FROM upload_drafts WHERE id = ?", [id])
+export async function getUploadDraftById(id: string, lockIn?: PoolClient): Promise<UploadDraft | null> {
+  const row = await queryOne<UploadDraftRow>(
+    "SELECT * FROM upload_drafts WHERE id = ?" + (lockIn ? " FOR UPDATE" : ""), [id], lockIn
+  )
   return row ? rowToDraft(row) : null
 }
 
@@ -296,8 +299,12 @@ export async function markUploadDraftPaid(id: string, orderId: string): Promise<
   return updateUploadDraft(id, { status: "paid", bundleOrderId: orderId })
 }
 
-export async function markUploadDraftFinalized(id: string): Promise<UploadDraft | null> {
-  return updateUploadDraft(id, { status: "finalized" })
+export async function markUploadDraftFinalized(id: string, client?: PoolClient, albumId?: string): Promise<UploadDraft | null> {
+  const row = await queryOne<UploadDraftRow>(
+    `UPDATE upload_drafts SET status = 'finalized', album_id = COALESCE(?, album_id), updated_at = NOW()
+     WHERE id = ? RETURNING *`, [albumId ?? null, id], client
+  )
+  return row ? rowToDraft(row) : null
 }
 
 /** У каждого временного черновика одно напоминание на назначенный срок.

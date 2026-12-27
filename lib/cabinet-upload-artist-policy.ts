@@ -98,8 +98,9 @@ type UploadAccount = Pick<CabinetUser, "id" | "subscriptionName">
 export async function checkUploadArtistSlots(
   user: UploadAccount,
   incomingArtistName: string,
+  lockIn?: PoolClient,
 ): Promise<string | null> {
-  return evaluateArtistSlots(user, incomingArtistName)
+  return evaluateArtistSlots(user, incomingArtistName, undefined, lockIn)
 }
 
 /** Для отправки на модерацию участвует в транзакции вызывающего кода. */
@@ -117,6 +118,7 @@ async function evaluateArtistSlots(
   user: UploadAccount,
   incomingArtistName: string,
   claimIn?: PoolClient,
+  lockIn = claimIn,
 ): Promise<string | null> {
   const incomingNorm = normalizeArtistForPolicy(incomingArtistName)
   if (!incomingNorm) return "Укажите исполнителя"
@@ -126,7 +128,7 @@ async function evaluateArtistSlots(
   if (user.subscriptionName === "Fix") {
     return null
   }
-  const activeSlots = await listActiveCabinetArtistSubscriptionsByUserId(user.id, claimIn)
+  const activeSlots = await listActiveCabinetArtistSubscriptionsByUserId(user.id, lockIn)
   if (activeSlots.length === 0) {
     return UPLOAD_ACTIVE_SUBSCRIPTION_REQUIRED
   }

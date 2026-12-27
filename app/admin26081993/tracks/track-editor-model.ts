@@ -4,6 +4,7 @@ import type { UploadDraft, UploadDraftPayload } from "@/lib/upload-drafts"
 import { type PlatformLinks } from "@/lib/smartlink-platforms"
 import { GENRES, normalizeStreamingScope, type TrackStreamingScope } from "@/lib/track-constants"
 import { DEFAULT_RELEASE_LABEL_NAME } from "@/lib/release-label"
+import { toReleaseDateYyyyMmDd } from "@/lib/release-date-validation"
 
 export type AdminAlbum = {
   id: string
@@ -51,16 +52,13 @@ export type TrackDraft = {
   smartlinkSlug: string
 }
 
+export function buildTrackReleaseDatePatch(previous: string | null | undefined, next: string) {
+  const expectedReleaseDate = toReleaseDateYyyyMmDd(previous)
+  const releaseDate = next.trim() || null
+  return releaseDate === expectedReleaseDate ? {} : { releaseDate, expectedReleaseDate }
+}
+
 export function trackToDraft(t: Track): TrackDraft {
-  let releaseDateStr = ""
-  if (t.releaseDate) {
-    const d = new Date(t.releaseDate)
-    if (!Number.isNaN(d.getTime())) {
-      releaseDateStr = format(d, "yyyy-MM-dd")
-    } else if (/^\d{4}-\d{2}-\d{2}/.test(t.releaseDate)) {
-      releaseDateStr = t.releaseDate.slice(0, 10)
-    }
-  }
   return {
     trackName: t.trackName,
     artistName: t.artistName,
@@ -83,7 +81,7 @@ export function trackToDraft(t: Track): TrackDraft {
     performanceRights: t.performanceRights ?? "",
     isInstrumental: t.isInstrumental,
     status: t.status,
-    releaseDate: releaseDateStr,
+    releaseDate: toReleaseDateYyyyMmDd(t.releaseDate) ?? "",
     streamingScope: t.streamingScope,
     transferFromOtherDistributor: Boolean(t.transferFromOtherDistributor),
     catalogNumber: t.catalogNumber ?? "",

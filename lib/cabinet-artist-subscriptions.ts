@@ -1,4 +1,5 @@
 import crypto from "crypto"
+import { isArtistSubscriptionSlotActive as isSlotActive } from "./cabinet-upload-subscription-client"
 import type { PoolClient } from "pg"
 import { clientQuery, query, queryOne, execute, normalizePgTimestamptz, compareTimestampsDesc } from "./database"
 
@@ -41,26 +42,19 @@ function normalizeArtist(name: string): string {
   return name.trim().toLowerCase().replace(/\s+/g, " ")
 }
 
-function isSlotActive(expiresAt: string | null | undefined, now = new Date()): boolean {
-  if (!expiresAt) return false
-  const today = new Date(now)
-  today.setHours(0, 0, 0, 0)
-  return new Date(expiresAt) >= today
-}
-
 export async function createCabinetArtistSubscriptionSlot(params: {
   userId: string
   subscriptionName: string
   subscriptionExpiresAt: string | null
   subscriptionTrackLimit?: number | null
   artistName?: string | null
-}): Promise<CabinetArtistSubscription> {
+}, client?: PoolClient): Promise<CabinetArtistSubscription> {
   const now = new Date().toISOString()
   const id = crypto.randomUUID()
-  await execute(
+  const row = await queryOne<CabinetArtistSubscriptionRow>(
     `INSERT INTO cabinet_user_artist_subscriptions
       (id, user_id, artist_name, subscription_name, subscription_expires_at, subscription_track_limit, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
     [
       id,
       params.userId,
@@ -70,11 +64,8 @@ export async function createCabinetArtistSubscriptionSlot(params: {
       params.subscriptionTrackLimit ?? null,
       now,
       now,
-    ]
-  )
-  const row = await queryOne<CabinetArtistSubscriptionRow>(
-    "SELECT * FROM cabinet_user_artist_subscriptions WHERE id = ?",
-    [id]
+    ],
+    client
   )
   return rowToModel(row!)
 }
@@ -122,11 +113,12 @@ export async function updateCabinetArtistSubscriptionSlot(
     subscriptionName?: string
     subscriptionExpiresAt?: string | null
     subscriptionTrackLimit?: number | null
-  }
+  },
+  client?: PoolClient
 ): Promise<CabinetArtistSubscription | null> {
   const existing = await queryOne<CabinetArtistSubscriptionRow>(
     "SELECT * FROM cabinet_user_artist_subscriptions WHERE id = ?",
-    [id]
+    [id], client
   )
   if (!existing) return null
 
@@ -138,16 +130,11 @@ export async function updateCabinetArtistSubscriptionSlot(
   const nextTrackLimit =
     params.subscriptionTrackLimit !== undefined ? (params.subscriptionTrackLimit ?? null) : existing.subscription_track_limit
 
-  await execute(
+  const row = await queryOne<CabinetArtistSubscriptionRow>(
     `UPDATE cabinet_user_artist_subscriptions
      SET artist_name = ?, subscription_name = ?, subscription_expires_at = ?, subscription_track_limit = ?, updated_at = ?
-     WHERE id = ?`,
-    [nextArtistName, nextSubscriptionName, nextExpiresAt, nextTrackLimit, new Date().toISOString(), id]
-  )
-
-  const row = await queryOne<CabinetArtistSubscriptionRow>(
-    "SELECT * FROM cabinet_user_artist_subscriptions WHERE id = ?",
-    [id]
+     WHERE id = ? RETURNING *`,
+    [nextArtistName, nextSubscriptionName, nextExpiresAt, nextTrackLimit, new Date().toISOString(), id], client
   )
   return row ? rowToModel(row) : null
 }
@@ -247,7 +234,7 @@ export async function applyPaidSubscriptionToArtistSlots(params: {
   subscriptionTrackLimit?: number | null
   preferredArtistNames?: Array<string | null | undefined>
   forceNewSlot?: boolean
-}): Promise<CabinetArtistSubscription> {
+}, client?: PoolClient): Promise<CabinetArtistSubscription> {
   if (params.forceNewSlot) {
     return createCabinetArtistSubscriptionSlot({
       userId: params.userId,
@@ -255,10 +242,10 @@ export async function applyPaidSubscriptionToArtistSlots(params: {
       subscriptionName: params.subscriptionName,
       subscriptionExpiresAt: params.subscriptionExpiresAt,
       subscriptionTrackLimit: params.subscriptionTrackLimit ?? null,
-    })
+    }, client)
   }
 
-  const slots = await listCabinetArtistSubscriptionsByUserId(params.userId)
+  const slots = await listCabinetArtistSubscriptionsByUserId(params.userId, client)
   const artistName = pickInferredArtistName(slots, params.preferredArtistNames)
   const renew = pickSlotToRenewForPayment(slots, artistName, params.subscriptionName)
 
@@ -268,7 +255,7 @@ export async function applyPaidSubscriptionToArtistSlots(params: {
       subscriptionName: params.subscriptionName,
       subscriptionExpiresAt: params.subscriptionExpiresAt,
       subscriptionTrackLimit: params.subscriptionTrackLimit ?? null,
-    })
+    }, client)
     if (updated) return updated
   }
 
@@ -278,5 +265,5 @@ export async function applyPaidSubscriptionToArtistSlots(params: {
     subscriptionName: params.subscriptionName,
     subscriptionExpiresAt: params.subscriptionExpiresAt,
     subscriptionTrackLimit: params.subscriptionTrackLimit ?? null,
-  })
+  }, client)
 }

@@ -14,17 +14,16 @@ import {
 import { CABINET_UPLOAD_ADDON_INFO } from "@/components/cabinet-upload-additional-services-section"
 import {
   AddonPriceBanner,
-  AddonPriceLabel,
   AddonPriceValue,
 } from "@/components/cabinet/shared/addon-price-banner"
-import { AI_COVER_REQUEST_PRICE_RUB } from "@/lib/track-constants"
 
 type CabinetUploadAiCoverInfoDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
+  priceLabel: string
 }
 
-export function CabinetUploadAiCoverInfoDialog({ open, onOpenChange }: CabinetUploadAiCoverInfoDialogProps) {
+export function CabinetUploadAiCoverInfoDialog({ open, onOpenChange, priceLabel }: CabinetUploadAiCoverInfoDialogProps) {
   const info = CABINET_UPLOAD_ADDON_INFO.aiCover
   const images = info.exampleImages ?? []
   const [imageIndex, setImageIndex] = useState(0)
@@ -85,8 +84,7 @@ export function CabinetUploadAiCoverInfoDialog({ open, onOpenChange }: CabinetUp
           ) : null}
           <AddonPriceBanner>
             <p className="text-lg font-semibold">
-              <AddonPriceLabel>Стоимость: </AddonPriceLabel>
-              <AddonPriceValue>{AI_COVER_REQUEST_PRICE_RUB} руб. / шт.</AddonPriceValue>
+              <AddonPriceValue>{priceLabel}</AddonPriceValue>
             </p>
           </AddonPriceBanner>
         </div>

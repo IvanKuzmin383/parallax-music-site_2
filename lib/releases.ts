@@ -2,8 +2,9 @@ import crypto from "crypto"
 import { promises as fs } from "fs"
 import path from "path"
 import type { PoolClient } from "pg"
-import { clientQuery, normalizePgTimestamptz, query, queryOne, execute } from "./database"
-import { getUploadsBasePath } from "./tracks"
+import { clientExecute, clientQuery, normalizePgTimestamptz, query, queryOne, execute, withTransaction } from "./database"
+import { getCabinetUserByEmail } from "./cabinet-users"
+import { deleteLockedReleaseTracks, getUploadsBasePath, removeUnreferencedMedia } from "./tracks"
 import type { UploadDraftPayload } from "./upload-drafts"
 import { parseCoverAiLevel, type CoverAiLevel } from "./cover-ai-level"
 import { normalizeArtistForPolicy } from "./artist-name-normalize"
@@ -65,7 +66,7 @@ export interface Release {
   updatedAt: string
 }
 
-interface ReleaseRow {
+export interface ReleaseRow {
   id: string
   user_id: string
   kind: ReleaseKind
@@ -149,6 +150,22 @@ export async function getReleaseById(id: string, lockIn?: PoolClient): Promise<R
     ? (await clientQuery<ReleaseRow>(lockIn, sql + " FOR UPDATE", [id]))[0]
     : await queryOne<ReleaseRow>(sql, [id])
   return row ? rowToRelease(row) : null
+}
+
+export async function setLockedReleaseStatus(
+  client: PoolClient, id: string, status: ReleaseStatus, releaseDate?: string | null
+): Promise<Release> {
+  const row = await queryOne<ReleaseRow>(
+    `UPDATE releases SET status = ?, release_date = CASE WHEN ?::boolean THEN ? ELSE release_date END,
+     pricing_snapshot = CASE
+       WHEN ?::boolean AND (pricing_snapshot IS NOT NULL OR status NOT IN ('draft', 'awaiting_payment'))
+       THEN COALESCE(pricing_snapshot, '{}'::jsonb) || jsonb_build_object('date', ?::text)
+       ELSE pricing_snapshot END,
+     updated_at = GREATEST(NOW(), updated_at + INTERVAL '1 millisecond') WHERE id = ? RETURNING *`,
+    [status, releaseDate !== undefined, releaseDate ?? null, releaseDate !== undefined, releaseDate ?? null, id], client
+  )
+  if (!row) throw new Error("Не удалось обновить статус релиза")
+  return rowToRelease(row)
 }
 
 export async function getReleaseByAlbumId(albumId: string): Promise<Release | null> {
@@ -334,7 +351,7 @@ export async function updateRelease(
   const updatedRow = await queryOne<ReleaseRow>(
     `UPDATE releases SET
       kind = ?, title = ?, artist_name = ?, label_name = ?, cover_path = ?,
-      release_date = ?, upc = ?, status = ?, wizard_step = ?, addons_json = ?,
+      release_date = CASE WHEN ?::boolean THEN ? ELSE release_date END, upc = ?, status = ?, wizard_step = ?, addons_json = ?,
       request_ai_cover = ?, cover_created_with_ai = ?, accept_short_release_date = ?,
       bundle_order_id = ?, album_id = ?, ai_analysis_text = ?, updated_at = ?
     WHERE id = ?${guard} RETURNING *`,
@@ -344,6 +361,7 @@ export async function updateRelease(
       updated.artistName,
       updated.labelName,
       updated.coverPath,
+      partial.releaseDate !== undefined,
       updated.releaseDate ?? null,
       updated.upc ?? null,
       updated.status,
@@ -364,20 +382,6 @@ export async function updateRelease(
   return updatedRow ? rowToRelease(updatedRow) : null
 }
 
-/** Атомарно привязать заказ до списания. Смена заказа не изменяет версию формы. */
-export async function markReleaseAwaitingPayment(release: Release, orderId: string): Promise<boolean> {
-  const changes = await execute(
-    `UPDATE releases SET status = 'awaiting_payment', bundle_order_id = ?
-     WHERE id = ? AND date_trunc('milliseconds', updated_at) = ?::timestamptz
-     AND status = ? AND bundle_order_id IS NOT DISTINCT FROM ?::text
-     AND (bundle_order_id IS NULL OR EXISTS (
-       SELECT 1 FROM orders o WHERE o.id = releases.bundle_order_id AND o.status = 'failed'
-     ))`,
-    [orderId, release.id, release.updatedAt, release.status, release.bundleOrderId ?? null]
-  )
-  return changes === 1
-}
-
 export async function markReleasePaid(id: string, orderId: string): Promise<Release | null> {
   // Не перезаписывать изменения формы или привязку другого заказа при позднем уведомлении.
   const row = await queryOne<ReleaseRow>(
@@ -388,49 +392,43 @@ export async function markReleasePaid(id: string, orderId: string): Promise<Rele
   return row ? rowToRelease(row) : null
 }
 
-export async function deleteRelease(id: string): Promise<boolean> {
-  const release = await getReleaseById(id)
-  if (!release) return false
-  if (release.status !== "draft") return false
+export async function deleteRelease(id: string, userEmail: string): Promise<boolean> {
+  const media = await withTransaction(async client => {
+    const owner = await getCabinetUserByEmail(userEmail, { lockIn: client })
+    const release = await getReleaseById(id, client)
+    if (!owner || !release || release.userId.toLowerCase() !== owner.email.toLowerCase() ||
+        release.status !== "draft") return null
 
-  const { getTracksByReleaseId, getTracksByAlbumId, deleteTrack } = await import("./tracks")
-  const { deleteAlbum } = await import("./albums")
+    const tracks = await deleteLockedReleaseTracks(client, id, owner)
+    const removed = await clientExecute(client,
+      `DELETE FROM releases WHERE id = ? AND status = 'draft'
+       AND NOT EXISTS (SELECT 1 FROM tracks WHERE release_id = ?)`, [id, id])
+    if (removed !== 1) throw new Error("Не удалось удалить черновик целиком")
 
-  const tracks = await getTracksByReleaseId(id)
-  for (const track of tracks) {
-    await deleteTrack(track.id)
-  }
-
-  try {
-    const mediaDir = path.join(await getReleasesDir(), id)
-    await fs.rm(mediaDir, { recursive: true, force: true })
-  } catch {
-    // ignore
-  }
-
-  if (release.coverPath?.trim()) {
-    try {
-      await fs.unlink(release.coverPath)
-    } catch {
-      // ignore
+    const paths = new Set([release.coverPath, ...tracks.flatMap(track => [track.audio_path, track.cover_path])])
+    if (release.albumId) {
+      const album = await queryOne<{ cover_path: string }>(
+        `DELETE FROM albums WHERE id = ? AND LOWER(user_id) = LOWER(?)
+         AND NOT EXISTS (SELECT 1 FROM tracks WHERE album_id = ?)
+         AND NOT EXISTS (SELECT 1 FROM releases WHERE album_id = ?) RETURNING cover_path`,
+        [release.albumId, owner.email, release.albumId, release.albumId], client)
+      if (album) paths.add(album.cover_path)
     }
-  }
+    return paths
+  })
+  if (!media) return false
 
-  const changes = await execute("DELETE FROM releases WHERE id = ?", [id])
-  if (changes <= 0) return false
+  // После COMMIT сохраняем общие файлы, на которые ещё ссылаются другие записи.
+  for (const file of media) await removeUnreferencedMedia(file, id)
+  if (/^[0-9a-f-]{36}$/i.test(id)) {
+    await fs.rmdir(path.join(await getUploadsBasePath(), "releases", id)).catch(() => {})
+  }
 
   try {
     const { deleteReleaseEntityVersions } = await import("./release-entity-versions")
     await deleteReleaseEntityVersions(id)
   } catch {
     // ignore
-  }
-
-  if (release.albumId) {
-    const remaining = await getTracksByAlbumId(release.albumId)
-    if (remaining.length === 0) {
-      await deleteAlbum(release.albumId)
-    }
   }
 
   return true

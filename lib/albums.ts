@@ -17,7 +17,7 @@ export interface Album {
   updatedAt: string
 }
 
-interface AlbumRow {
+export interface AlbumRow {
   id: string
   user_id: string
   title: string
@@ -29,7 +29,7 @@ interface AlbumRow {
   updated_at: string
 }
 
-function rowToAlbum(row: AlbumRow): Album {
+export function rowToAlbum(row: AlbumRow): Album {
   return {
     id: row.id,
     userId: row.user_id,
@@ -111,7 +111,8 @@ export async function updateAlbum(
 
   await execute(
     `
-    UPDATE albums SET title = ?, artist_name = ?, label_name = ?, cover_path = ?, release_date = ?, updated_at = ?
+    UPDATE albums SET title = ?, artist_name = ?, label_name = ?, cover_path = ?,
+      release_date = CASE WHEN ?::boolean THEN ? ELSE release_date END, updated_at = ?
     WHERE id = ?
   `,
     [
@@ -119,6 +120,7 @@ export async function updateAlbum(
       updated.artistName,
       updated.labelName,
       updated.coverPath,
+      partial.releaseDate !== undefined,
       updated.releaseDate ?? null,
       updated.updatedAt,
       id,

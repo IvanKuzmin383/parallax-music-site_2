@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server"
 import { z } from "zod"
 import { getAdminToken, verifySession } from "@/lib/auth"
-import { getTracksByAlbumId, updateTrack, type TrackStatus } from "@/lib/tracks"
+import { getTracksByAlbumId, updateTracksByAlbumId, type TrackStatus } from "@/lib/tracks"
 import { getReleaseByAlbumId } from "@/lib/releases"
 import { applyReleaseModerationStatus } from "@/lib/admin-release-moderation"
-import { mergePartialPlatformLinks, PLATFORM_LINK_KEYS, type PlatformLinks } from "@/lib/smartlink-platforms"
+import { PLATFORM_LINK_KEYS, type PlatformLinks } from "@/lib/smartlink-platforms"
 
 const optionalUrl = z.union([z.string().url(), z.literal("")]).optional()
 
@@ -96,22 +96,10 @@ export async function PATCH(
     )
   }
 
-  const updated = []
-  for (const track of tracksInAlbum) {
-    const trackPartial = { ...partial }
-    if (incomingPlatformLinks !== undefined) {
-      trackPartial.platformLinks = mergePartialPlatformLinks(
-        track.platformLinks,
-        incomingPlatformLinks
-      )
-    }
-    if (Object.keys(trackPartial).length === 0) {
-      updated.push(track)
-      continue
-    }
-    const next = await updateTrack(track.id, trackPartial)
-    if (next) updated.push(next)
-  }
+  if (incomingPlatformLinks !== undefined) partial.platformLinks = incomingPlatformLinks
+  const updated = Object.keys(partial).length
+    ? await updateTracksByAlbumId(albumId, partial)
+    : tracksInAlbum
 
   if (syncReleaseModeration && releaseForAlbum) {
     const sample = tracksInAlbum[0]

@@ -3,12 +3,12 @@ import type { PlanId } from "@/lib/plan-pricing"
 import { planIdToSubscriptionName } from "@/lib/plan-pricing"
 import { getTrackLimit } from "@/lib/subscription-plans"
 
-/** Трек учитывается в лимитах тарифа (не отклонён и не отложен). */
+/** Доработка сохраняет занятое место. До отправки черновик его не занимает. */
 export function isTrackCountedForPlanEligibility(track: {
   status?: string | null
 }): boolean {
   const status = (track.status || "").trim()
-  return status !== "rejected" && status !== "postponed"
+  return status !== "draft" && status !== "awaiting_payment" && status !== "rejected" && status !== "postponed"
 }
 
 export function countTracksForPlanEligibility(
@@ -50,7 +50,7 @@ export function getSubscriptionPlanPurchaseBlockReason(
     if (trackCount > trackLimit) {
       return (
         `Тариф ${planName} - до ${trackLimit} треков. Сейчас в кабинете ${trackCount}` +
-        ` (отклонённые и отложенные не считаются). Выберите тариф с большим лимитом, Label или Fix.`
+        ` (черновики, отклонённые и отложенные не считаются). Выберите тариф с большим лимитом, Label или Fix.`
       )
     }
     return null

@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useRef, useState, type ReactNode } from "react"
+import { useRef, useState, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -15,21 +15,18 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { cn } from "@/lib/utils"
-import {
-  AI_COVER_REQUEST_PRICE_RUB,
-} from "@/lib/track-constants"
+import type { quoteRelease, ReleasePricingContext } from "@/lib/release-pricing"
+import { calculateUploadAddonBundleAmount, type UploadAddonBundleItem } from "@/lib/upload-addon-pricing"
 
 const ADDON_CHECKBOX_CLASS =
   "mt-0.5 shrink-0 border-red-600 data-[state=checked]:border-red-600 data-[state=checked]:bg-red-600 data-[state=checked]:text-white dark:data-[state=checked]:border-red-600 dark:data-[state=checked]:bg-red-600"
 import {
   getVerticalVideoUnitPrice,
+  VERTICAL_VIDEO_MAX_COUNT,
   VERTICAL_VIDEO_PRICE_TIER_3_RUB,
 } from "@/lib/vertical-video-pricing"
-import { AI_MASTERING_PRICE_RUB } from "@/lib/ai-mastering-pricing"
-import { YANDEX_VIDEOSHOT_PRICE_RUB } from "@/lib/yandex-videoshot-pricing"
-import { YANDEX_VIDEOSHOT_CREATION_PRICE_RUB } from "@/lib/yandex-videoshot-creation-pricing"
-import { SPOTIFY_VIDEOSHOT_PRICE_RUB } from "@/lib/spotify-videoshot-pricing"
-import { LYRICS_SYNC_PLATFORMS_SHORT, LYRICS_SYNC_PRICE_RUB } from "@/lib/lyrics-sync-pricing"
+import { MAX_AI_MASTERING_TRACKS } from "@/lib/ai-mastering-pricing"
+import { LYRICS_SYNC_PLATFORMS_SHORT } from "@/lib/lyrics-sync-pricing"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import Link from "next/link"
 import { CabinetAudioPlayer } from "@/components/cabinet/shared/cabinet-audio-player"
@@ -195,43 +192,10 @@ export const CABINET_UPLOAD_ADDON_INFO: Record<CabinetUploadAddonInfoKey, AddonI
   },
 }
 
-export type CabinetUploadAddonSelectionState = {
-  requestAiCover: boolean
-  addonVerticalVideo: boolean
-  addonVerticalVideoCount: number
-  addonAiMastering: boolean
-  addonAiMasteringCount: number
-  addonYandexVideoshot: boolean
-  addonYandexVideoshotCreation: boolean
-  addonSpotifyVideoshot: boolean
-  addonLyricsSync: boolean
-  /** Число треков для тарифа синхронизации (по умолчанию 1). */
-  addonLyricsSyncCount?: number
-}
-
-/** Сумма доп. услуг для UI и проверки "нужна ли оплата" (совпадает с расчётом на странице одного трека). */
-export function computeSelectedUploadAddonsTotalRub(s: CabinetUploadAddonSelectionState): number {
-  const aiCoverAddonTotal = s.requestAiCover ? AI_COVER_REQUEST_PRICE_RUB : 0
-  const verticalVideoUnitPrice = getVerticalVideoUnitPrice(s.addonVerticalVideoCount)
-  const verticalVideoAddonTotal = s.addonVerticalVideo ? verticalVideoUnitPrice * s.addonVerticalVideoCount : 0
-  const aiMasteringAddonTotal = s.addonAiMastering ? AI_MASTERING_PRICE_RUB * s.addonAiMasteringCount : 0
-  const yandexVideoshotAddonTotal = s.addonYandexVideoshot ? YANDEX_VIDEOSHOT_PRICE_RUB : 0
-  const yandexVideoshotCreationAddonTotal = s.addonYandexVideoshotCreation ? YANDEX_VIDEOSHOT_CREATION_PRICE_RUB : 0
-  const spotifyVideoshotAddonTotal = s.addonSpotifyVideoshot ? SPOTIFY_VIDEOSHOT_PRICE_RUB : 0
-  const lyricsSyncCount = Math.max(1, Number(s.addonLyricsSyncCount ?? 1))
-  const lyricsSyncAddonTotal = s.addonLyricsSync ? LYRICS_SYNC_PRICE_RUB * lyricsSyncCount : 0
-  return (
-    aiCoverAddonTotal +
-    verticalVideoAddonTotal +
-    aiMasteringAddonTotal +
-    yandexVideoshotAddonTotal +
-    yandexVideoshotCreationAddonTotal +
-    spotifyVideoshotAddonTotal +
-    lyricsSyncAddonTotal
-  )
-}
-
 export type CabinetUploadAdditionalServicesSectionProps = {
+  pricing: ReleasePricingContext | null
+  pricingUnavailable: boolean
+  quote: ReturnType<typeof quoteRelease>
   formDisabled: boolean
   /** Строка AI обложки; получает `openAddonInfo` для кнопки "Подробнее" */
   renderAiCoverRow: (openAddonInfo: (key: CabinetUploadAddonInfoKey) => void) => ReactNode
@@ -258,16 +222,15 @@ export type CabinetUploadAdditionalServicesSectionProps = {
   setAddonSpotifyVideoshot: (v: boolean) => void
   addonLyricsSync: boolean
   setAddonLyricsSync: (v: boolean) => void
-  /** Число треков для тарифа (сингл - 1, альбом - число треков). */
-  addonLyricsSyncCount?: number
-  /** Подсказка под итогом: "трек" или "альбом" */
-  afterPaymentSubject: "трек" | "альбом"
   sectionClassName?: string
   /** plain - без рамки и заголовка, всегда развёрнуто (wizard) */
   layout?: "card" | "plain"
 }
 
 export function CabinetUploadAdditionalServicesSection({
+  pricing,
+  pricingUnavailable,
+  quote,
   formDisabled,
   renderAiCoverRow,
   requestAiCover,
@@ -293,8 +256,6 @@ export function CabinetUploadAdditionalServicesSection({
   setAddonSpotifyVideoshot,
   addonLyricsSync,
   setAddonLyricsSync,
-  addonLyricsSyncCount = 1,
-  afterPaymentSubject,
   sectionClassName,
   layout = "card",
 }: CabinetUploadAdditionalServicesSectionProps) {
@@ -305,28 +266,19 @@ export function CabinetUploadAdditionalServicesSection({
   const [addonInfoImageIndex, setAddonInfoImageIndex] = useState(0)
   const masteringAudioRefs = useRef<Record<string, HTMLAudioElement | null>>({})
 
-  const verticalVideoUnitPrice = useMemo(
-    () => getVerticalVideoUnitPrice(addonVerticalVideoCount),
-    [addonVerticalVideoCount]
-  )
-  const verticalVideoAddonTotal = addonVerticalVideo ? verticalVideoUnitPrice * addonVerticalVideoCount : 0
-  const aiMasteringAddonTotal = addonAiMastering ? AI_MASTERING_PRICE_RUB * addonAiMasteringCount : 0
-
-  const selectedAddonsTotal = computeSelectedUploadAddonsTotalRub({
-    requestAiCover,
-    addonVerticalVideo,
-    addonVerticalVideoCount,
-    addonAiMastering,
-    addonAiMasteringCount,
-    addonYandexVideoshot,
-    addonYandexVideoshotCreation,
-    addonSpotifyVideoshot,
-    addonLyricsSync,
-    addonLyricsSyncCount,
-  })
-
-  const lyricsSyncTracks = Math.max(1, Number(addonLyricsSyncCount || 1))
-  const lyricsSyncAddonTotal = addonLyricsSync ? LYRICS_SYNC_PRICE_RUB * lyricsSyncTracks : 0
+  type ItemType = UploadAddonBundleItem["type"]
+  const unitPrice = (type: ItemType) => calculateUploadAddonBundleAmount([{ type, quantity: 1 }], pricing?.prices).totalRub
+  const singlePrice = (type: ItemType) => pricing?.coverage?.items.some((item) => item.type === type)
+    ? "Уже оплачено"
+    : `${unitPrice(type)} руб. / шт.`
+  const quantityPrice = (type: ItemType) => {
+    if (pricingUnavailable) return "Стоимость уточняется"
+    if (!quote.valid) return "Проверьте количество услуг"
+    const item = quote.extraItems.find((extra) => extra.type === type)
+    if (!item) return "Уже оплачено. Доплата не требуется"
+    const total = calculateUploadAddonBundleAmount([item], pricing?.prices).totalRub
+    return `К оплате: ${item.quantity} × ${total / item.quantity} ₽ = ${total.toLocaleString("ru-RU")} ₽`
+  }
 
   const openAddonInfo = (key: CabinetUploadAddonInfoKey) => {
     setAddonInfoKey(key)
@@ -404,14 +356,16 @@ export function CabinetUploadAdditionalServicesSection({
                   <Input
                     type="number"
                     min={1}
+                    max={VERTICAL_VIDEO_MAX_COUNT}
+                    aria-label="Количество видео"
+                    data-wizard-field="vertical-video-count"
                     value={addonVerticalVideoCount}
                     onChange={(e) => setAddonVerticalVideoCount(Math.max(1, Number(e.target.value || 1)))}
                     className="max-w-48"
                     disabled={formDisabled}
                   />
                   <p className="text-xs text-muted-foreground sm:text-sm">
-                    Стоимость: {verticalVideoUnitPrice} руб. / шт. × {addonVerticalVideoCount} ={" "}
-                    {verticalVideoAddonTotal} руб.
+                    {quantityPrice("vertical_video")}
                   </p>
                 </div>
                 {setAddonVerticalVideoComment ? (
@@ -443,7 +397,7 @@ export function CabinetUploadAdditionalServicesSection({
               </label>
               <div className="flex shrink-0 items-center justify-end gap-3 sm:ml-auto">
                 <span className="min-w-[7.5rem] text-right text-sm font-medium tabular-nums text-foreground">
-                  {AI_MASTERING_PRICE_RUB} руб. / трек
+                  {unitPrice("ai_mastering")} руб. / трек
                 </span>
                 <Button type="button" variant="outline" size="sm" onClick={() => openAddonInfo("aiMastering")}>
                   Подробнее
@@ -455,14 +409,16 @@ export function CabinetUploadAdditionalServicesSection({
                 <Input
                   type="number"
                   min={1}
+                  max={MAX_AI_MASTERING_TRACKS}
+                  aria-label="Количество треков для мастеринга"
+                  data-wizard-field="ai-mastering-count"
                   value={addonAiMasteringCount}
                   onChange={(e) => setAddonAiMasteringCount(Math.max(1, Number(e.target.value || 1)))}
                   className="max-w-48"
                   disabled={formDisabled}
                 />
                 <p className="text-xs text-muted-foreground sm:text-sm">
-                  Стоимость: {AI_MASTERING_PRICE_RUB} руб. / трек × {addonAiMasteringCount} = {aiMasteringAddonTotal}{" "}
-                  руб.
+                  {quantityPrice("ai_mastering")}
                 </p>
               </div>
             ) : null}
@@ -479,7 +435,7 @@ export function CabinetUploadAdditionalServicesSection({
                 </label>
                 <div className="flex shrink-0 items-center justify-end gap-3 sm:ml-auto">
                   <span className="min-w-[7.5rem] text-right text-sm font-medium tabular-nums text-foreground">
-                    900 руб. / шт.
+                    {singlePrice("yandex_videoshot")}
                   </span>
                   <Button type="button" variant="outline" size="sm" onClick={() => openAddonInfo("yandexVideoshot")}>
                     Подробнее
@@ -522,7 +478,7 @@ export function CabinetUploadAdditionalServicesSection({
               </label>
               <div className="flex shrink-0 items-center justify-end gap-3 sm:ml-auto">
                 <span className="min-w-[7.5rem] text-right text-sm font-medium tabular-nums text-foreground">
-                  3000 руб. / шт.
+                  {singlePrice("yandex_videoshot_creation")}
                 </span>
                 <Button
                   type="button"
@@ -546,7 +502,7 @@ export function CabinetUploadAdditionalServicesSection({
               </label>
               <div className="flex shrink-0 items-center justify-end gap-3 sm:ml-auto">
                 <span className="min-w-[7.5rem] text-right text-sm font-medium tabular-nums text-foreground">
-                  3000 руб. / шт.
+                  {singlePrice("spotify_videoshot")}
                 </span>
                 <Button type="button" variant="outline" size="sm" onClick={() => openAddonInfo("spotifyVideoshot")}>
                   Подробнее
@@ -570,7 +526,7 @@ export function CabinetUploadAdditionalServicesSection({
               </label>
               <div className="flex shrink-0 items-center justify-end gap-3 sm:ml-auto">
                 <span className="min-w-[7.5rem] text-right text-sm font-medium tabular-nums text-foreground">
-                  {LYRICS_SYNC_PRICE_RUB.toLocaleString("ru-RU")} руб. / трек
+                  {unitPrice("lyrics_sync")} руб. / трек
                 </span>
                 <Button type="button" variant="outline" size="sm" asChild>
                   <Link href="/cabinet/design/lyrics-sync" target="_blank" rel="noopener noreferrer">
@@ -581,31 +537,20 @@ export function CabinetUploadAdditionalServicesSection({
             </div>
             {addonLyricsSync ? (
               <p className="text-xs text-muted-foreground">
-                Стоимость: {LYRICS_SYNC_PRICE_RUB.toLocaleString("ru-RU")} руб. / трек
-                {lyricsSyncTracks > 1
-                  ? ` × ${lyricsSyncTracks} = ${lyricsSyncAddonTotal.toLocaleString("ru-RU")} руб.`
-                  : null}
-                . Текст берётся из карточки трека. {LYRICS_SYNC_PLATFORMS_SHORT}.
+                {quantityPrice("lyrics_sync")}. Текст берётся из карточки трека. {LYRICS_SYNC_PLATFORMS_SHORT}.
               </p>
             ) : null}
             <AddonPriceBanner className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-              <p className="text-base font-semibold md:text-lg">Итоговая стоимость выбранных доп услуг:</p>
+              <p className="text-base font-semibold md:text-lg">К оплате за дополнительные услуги</p>
               <AddonPriceValue>
                 <span className="text-base font-semibold tabular-nums sm:text-right md:text-lg">
-                  {selectedAddonsTotal} руб.
+                  {pricingUnavailable ? "Стоимость уточняется" : quote.valid ? `${quote.addonsRub.toLocaleString("ru-RU")} ₽` : "Проверьте количество услуг"}
                 </span>
               </AddonPriceValue>
             </AddonPriceBanner>
-            {requestAiCover ||
-            addonVerticalVideo ||
-            addonAiMastering ||
-            addonYandexVideoshot ||
-            addonYandexVideoshotCreation ||
-            addonSpotifyVideoshot ||
-            addonLyricsSync ? (
+            {pricing?.coverage?.items.length ? (
               <p className="text-xs text-muted-foreground">
-                После отправки формы откроется оплата выбранных услуг. После оплаты {afterPaymentSubject} будет отправлен
-                на модерацию.
+                Мы учли предыдущую оплату. Доплата нужна только за новые услуги или увеличение количества.
               </p>
             ) : null}
           </>
@@ -806,7 +751,7 @@ export function CabinetUploadAdditionalServicesSection({
               <AddonPriceBanner>
                 <p className="text-lg font-semibold">
                   <AddonPriceLabel>Стоимость: </AddonPriceLabel>
-                  <AddonPriceValue>{AI_COVER_REQUEST_PRICE_RUB} руб. / шт.</AddonPriceValue>
+                  <AddonPriceValue>{singlePrice("track_cover")}</AddonPriceValue>
                 </p>
               </AddonPriceBanner>
             ) : null}
@@ -814,7 +759,7 @@ export function CabinetUploadAdditionalServicesSection({
               <AddonPriceBanner>
                 <p className="text-lg font-semibold">
                   <AddonPriceLabel>Стоимость: </AddonPriceLabel>
-                  <AddonPriceValue>{AI_MASTERING_PRICE_RUB} руб. / трек</AddonPriceValue>
+                  <AddonPriceValue>{unitPrice("ai_mastering")} руб. / трек</AddonPriceValue>
                 </p>
               </AddonPriceBanner>
             ) : null}
@@ -825,15 +770,15 @@ export function CabinetUploadAdditionalServicesSection({
                 </p>
                 <p className="font-medium">
                   <AddonPriceLabel>до 10 видео - </AddonPriceLabel>
-                  <AddonPriceValue>199 руб. / шт.</AddonPriceValue>
+                  <AddonPriceValue>{getVerticalVideoUnitPrice(1)} руб. / шт.</AddonPriceValue>
                 </p>
                 <p className="font-medium">
                   <AddonPriceLabel>до 50 видео - </AddonPriceLabel>
-                  <AddonPriceValue>149 руб. / шт.</AddonPriceValue>
+                  <AddonPriceValue>{getVerticalVideoUnitPrice(11)} руб. / шт.</AddonPriceValue>
                 </p>
                 <p className="font-medium">
                   <AddonPriceLabel>свыше 50 видео - </AddonPriceLabel>
-                  <AddonPriceValue>99 руб. / шт.</AddonPriceValue>
+                  <AddonPriceValue>{getVerticalVideoUnitPrice(51)} руб. / шт.</AddonPriceValue>
                 </p>
               </AddonPriceBanner>
             ) : null}
@@ -841,7 +786,7 @@ export function CabinetUploadAdditionalServicesSection({
               <AddonPriceBanner>
                 <p className="text-lg font-semibold">
                   <AddonPriceLabel>Стоимость: </AddonPriceLabel>
-                  <AddonPriceValue>{YANDEX_VIDEOSHOT_PRICE_RUB} руб. / шт.</AddonPriceValue>
+                  <AddonPriceValue>{singlePrice("yandex_videoshot")}</AddonPriceValue>
                 </p>
               </AddonPriceBanner>
             ) : null}
@@ -849,7 +794,7 @@ export function CabinetUploadAdditionalServicesSection({
               <AddonPriceBanner>
                 <p className="text-lg font-semibold">
                   <AddonPriceLabel>Стоимость: </AddonPriceLabel>
-                  <AddonPriceValue>3000 руб. / шт.</AddonPriceValue>
+                  <AddonPriceValue>{singlePrice("yandex_videoshot_creation")}</AddonPriceValue>
                   <AddonPriceLabel> + Загрузка на Яндекс Музыка (</AddonPriceLabel>
                   <AddonPriceValue>бесплатно</AddonPriceValue>
                   <AddonPriceLabel>.)</AddonPriceLabel>
@@ -860,7 +805,7 @@ export function CabinetUploadAdditionalServicesSection({
               <AddonPriceBanner>
                 <p className="text-lg font-semibold">
                   <AddonPriceLabel>Стоимость: </AddonPriceLabel>
-                  <AddonPriceValue>{SPOTIFY_VIDEOSHOT_PRICE_RUB} руб. / шт.</AddonPriceValue>
+                  <AddonPriceValue>{singlePrice("spotify_videoshot")}</AddonPriceValue>
                 </p>
               </AddonPriceBanner>
             ) : null}

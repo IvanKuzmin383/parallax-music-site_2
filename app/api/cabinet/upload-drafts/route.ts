@@ -5,9 +5,9 @@ import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
 import { checkProfileCompleteForUpload } from "@/lib/cabinet-upload-profile-gate"
 import { checkKycVerifiedForDistribution } from "@/lib/cabinet-kyc-gate"
-import { getUploadArtistPolicyViolationWithSlots } from "@/lib/cabinet-upload-artist-policy"
+import { checkUploadArtistSlots } from "@/lib/cabinet-upload-artist-policy"
 import { getUploadDraftsDir, createUploadDraft, listUploadDrafts, type UploadDraftPayload } from "@/lib/upload-drafts"
-import { uploadDraftRequiredPaymentRub } from "@/lib/cabinet-upload-draft-addons"
+import { quoteNewUploadDraft } from "@/lib/cabinet-upload-draft-addons"
 import {
   MAX_CABINET_COVER_BYTES,
   validateCabinetCoverImageFromFilePath,
@@ -63,6 +63,15 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: "Некорректный payload JSON" }, { status: 400 })
       }
 
+      if (payload?.sourceTrackId != null) {
+        return NextResponse.json({ error: "Для доработки откройте исходный трек." }, { status: 400 })
+      }
+      if (!payload || typeof payload !== "object" || (payload.releaseDate != null && typeof payload.releaseDate !== "string")) {
+        return NextResponse.json({ error: "Некорректные данные черновика" }, { status: 400 })
+      }
+      const { amountRub: totalRub, valid } = await quoteNewUploadDraft(payload)
+      if (!valid) return NextResponse.json({ error: "Проверьте количество выбранных услуг." }, { status: 400 })
+
       const audio = multipart.getFile("audio")
       if (audio && audio.size === 0) {
         return NextResponse.json({ error: "Аудиофайл пустой. Загрузите WAV повторно" }, { status: 400 })
@@ -84,7 +93,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Укажите исполнителя" }, { status: 400 })
     }
     if (artistName) {
-      const artistPolicyError = await getUploadArtistPolicyViolationWithSlots(user, artistName)
+      const artistPolicyError = await checkUploadArtistSlots(user, artistName)
       if (artistPolicyError) return NextResponse.json({ error: artistPolicyError }, { status: 400 })
     }
   }
@@ -120,8 +129,6 @@ export async function POST(request: NextRequest) {
         coverRelPath = `${crypto.randomUUID()}.${coverExt}`
         await copyFileToPathAtomic(cover.tempFilePath, path.join(await ensureDraftsDir(), coverRelPath))
       }
-
-      const totalRub = await uploadDraftRequiredPaymentRub(payload)
 
       const draft = await createUploadDraft({
         userId: session.email,

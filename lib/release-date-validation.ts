@@ -81,7 +81,7 @@ export function isYyyyMmDdReleaseWeekend(yyyyMmDd: string): boolean {
  */
 export function validateReleaseDateYyyyMmDd(
   yyyyMmDd: string | undefined | null,
-  options?: { minWorkingDaysAhead?: number; minDaysAhead?: number; required?: boolean },
+  options?: { minWorkingDaysAhead?: number; minDaysAhead?: number; required?: boolean; today?: Date },
 ): string | null {
   const required = options?.required !== false
   const trimmed = yyyyMmDd?.trim()
@@ -95,7 +95,7 @@ export function validateReleaseDateYyyyMmDd(
   if (isReleaseDateWeekend(date)) {
     return "Дата публикации не может приходиться на выходной день (суббота или воскресенье)"
   }
-  const today = startOfLocalDay()
+  const today = startOfLocalDay(options?.today)
   if (startOfLocalDay(date) < today) {
     return "Дата публикации не может быть в прошлом"
   }

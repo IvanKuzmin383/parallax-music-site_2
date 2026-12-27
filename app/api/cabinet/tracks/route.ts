@@ -6,14 +6,9 @@ import { getCabinetUserByEmail } from "@/lib/cabinet-users"
 import { checkProfileCompleteForUpload } from "@/lib/cabinet-upload-profile-gate"
 import { checkKycVerifiedForDistribution } from "@/lib/cabinet-kyc-gate"
 import { getEffectiveTrackLimit } from "@/lib/subscription-plans"
-import { listActiveCabinetArtistSubscriptionsByUserId } from "@/lib/cabinet-artist-subscriptions"
-import { getUploadArtistPolicyViolationWithSlots } from "@/lib/cabinet-upload-artist-policy"
-import {
-  isTrackUploadWithinLimit,
-  subscriptionTrackLimitError,
-} from "@/lib/subscription-track-limits"
+import { checkDirectTrackUpload, saveDirectTracks } from "@/lib/direct-track-limit"
 import { getTracksByUserId } from "@/lib/tracks"
-import { createTrack, getAudioDir, getCoversDir, GENRES, TRACK_MOODS } from "@/lib/tracks"
+import { getAudioDir, getCoversDir, GENRES, TRACK_MOODS } from "@/lib/tracks"
 import { normalizeStreamingScope, STREAMING_SCOPES } from "@/lib/track-constants"
 import { musicRightsRequiresAiService } from "@/lib/track-constants"
 import { withTransaction } from "@/lib/database"
@@ -172,30 +167,8 @@ export async function POST(request: NextRequest) {
           { status: 400 }
         )
       }
-      const artistPolicyError = await getUploadArtistPolicyViolationWithSlots(user, artistName)
-      if (artistPolicyError) {
-        return NextResponse.json({ error: artistPolicyError }, { status: 400 })
-      }
-
-      const existingTracks = await getTracksByUserId(session.email)
-      const activeSlots = await listActiveCabinetArtistSubscriptionsByUserId(user.id)
-      const trackLimitCheck = isTrackUploadWithinLimit(
-        user,
-        artistName,
-        existingTracks,
-        activeSlots
-      )
-      if (!trackLimitCheck.allowed) {
-        return NextResponse.json(
-          {
-            error:
-              trackLimitCheck.limit != null
-                ? subscriptionTrackLimitError(trackLimitCheck.limit)
-                : "Для загрузки треков необходима активная подписка. Обратитесь к администратору для подключения тарифа.",
-          },
-          { status: 403 }
-        )
-      }
+      const gate = await checkDirectTrackUpload(user, artistName, 1)
+      if (gate) return NextResponse.json(gate, { status: gate.status })
       if (!TRACK_MOODS.includes(mood as (typeof TRACK_MOODS)[number])) {
         return NextResponse.json(
           { error: "Поле \"Настроение трека\" обязательно для заполнения" },
@@ -362,7 +335,7 @@ export async function POST(request: NextRequest) {
         await copyFileToPathAtomic(coverFile.tempFilePath, coverPath)
       }
 
-      const track = await createTrack({
+      const result = await saveDirectTracks(user, [{
         userId: session.email,
         trackName,
         artistName,
@@ -386,7 +359,9 @@ export async function POST(request: NextRequest) {
         status: "on_moderation",
         releaseDate,
         streamingScope,
-      })
+      }])
+      if (!result.ok) return NextResponse.json(result, { status: result.status })
+      const [track] = result.tracks
 
       try {
         await withTransaction(async (client) => {

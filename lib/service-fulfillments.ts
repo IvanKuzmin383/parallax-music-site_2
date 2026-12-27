@@ -191,7 +191,7 @@ async function uploadAddonBundleDataForRow(
   }
   const draft = draftId ? await getUploadDraftById(draftId) : null
   const resolvedDraft = draft ?? (await getUploadDraftByBundleOrderId(orderId))
-  const payload = resolvedDraft?.payload ?? parseUploadAddonPayloadJson(payloadSnapshotJson)
+  const payload = parseUploadAddonPayloadJson(payloadSnapshotJson) ?? resolvedDraft?.payload
 
   let draftTrackName: string | null =
     payload?.trackName?.trim() || payload?.albumTitle?.trim() || null

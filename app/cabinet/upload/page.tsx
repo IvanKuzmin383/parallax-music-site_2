@@ -3,9 +3,12 @@
 import { Suspense } from "react"
 import { Spinner } from "@/components/ui/spinner"
 import { ReleaseUploadWizard } from "@/components/cabinet/upload/release-upload-wizard"
+import { useServicePrices } from "@/lib/cabinet/hooks/use-service-prices"
 
 function UploadPageContent() {
-  return <ReleaseUploadWizard />
+  const { items } = useServicePrices()
+  const prices = items?.length ? Object.fromEntries(items.map(item => [item.key, item.priceRub])) : undefined
+  return <ReleaseUploadWizard initialPrices={prices} />
 }
 
 export default function CabinetUploadPage() {

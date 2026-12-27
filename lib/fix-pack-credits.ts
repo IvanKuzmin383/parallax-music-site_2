@@ -1,9 +1,6 @@
 import type { CabinetUser } from "@/lib/cabinet-users"
-import {
-  getCabinetUserByEmail,
-  getCabinetUserById,
-  updateCabinetUserPurchasedTracks,
-} from "@/lib/cabinet-users"
+import { getCabinetUserByEmail, updateCabinetUserPurchasedTracks } from "@/lib/cabinet-users"
+import { countTracksNeedingFixPackCharge } from "@/lib/fix-pack-moderation-credits"
 import { shouldDeductFixPackCreditsOnUpload } from "@/lib/fix-pricing-legacy"
 import type { Track } from "@/lib/tracks"
 
@@ -34,17 +31,7 @@ export function assertFixPackCreditsForTracks(
   user: Pick<CabinetUser, "subscriptionName" | "createdAt" | "purchasedTracksBalance" | "subscriptionTrackLimit">,
   tracks: Pick<Track, "fixPackCreditsCharged">[]
 ): { ok: true } | { ok: false; error: string } {
-  const needed = tracks.filter((t) => !t.fixPackCreditsCharged).length
-  return assertFixPackCreditsAvailable(user, needed)
-}
-
-export async function deductFixPackCreditsOnUpload(
-  user: Pick<CabinetUser, "id" | "subscriptionName" | "createdAt">,
-  tracksToAdd: number
-): Promise<void> {
-  if (!shouldDeductFixPackCreditsOnUpload(user)) return
-  if (!Number.isInteger(tracksToAdd) || tracksToAdd < 1) return
-  await updateCabinetUserPurchasedTracks(user.id, -tracksToAdd)
+  return assertFixPackCreditsAvailable(user, countTracksNeedingFixPackCharge(tracks))
 }
 
 export async function addFixPackCredits(userId: string, tracksCount: number): Promise<CabinetUser | null> {

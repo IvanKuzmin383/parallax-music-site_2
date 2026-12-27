@@ -4,19 +4,14 @@ import { getCabinetUserByEmail } from "@/lib/cabinet-users"
 import {
   assertFixPackCreditsForTracks,
 } from "@/lib/fix-pack-credits"
-import { deductAndMarkFixPackCreditsForTracks } from "@/lib/fix-pack-moderation-credits"
+import { checkLegacyAlbumArtists, isPendingLegacyTrack, resubmitLegacyTracks } from "@/lib/legacy-track-submission"
+import { listActiveCabinetArtistSubscriptionsByUserId } from "@/lib/cabinet-artist-subscriptions"
 import { checkProfileCompleteForUpload } from "@/lib/cabinet-upload-profile-gate"
 import { checkKycVerifiedForDistribution } from "@/lib/cabinet-kyc-gate"
-import { getTracksByAlbumId } from "@/lib/tracks"
-import { updateTrack } from "@/lib/tracks"
-import { getAlbumById } from "@/lib/albums"
-import { getUploadDraftByAlbumId, markUploadDraftFinalized, removeUploadDraftFiles } from "@/lib/upload-drafts"
-import { assertUploadDraftBundlePayment } from "@/lib/cabinet-upload-draft-addons"
+import { getUploadDraftByAlbumId, removeUploadDraftFiles } from "@/lib/upload-drafts"
+import { getLegacyAlbumContext, getLegacyDraftPricing, legacyDateError } from "@/lib/legacy-draft-pricing"
+import { quoteRelease } from "@/lib/release-pricing"
 import { validateWavFormatFromFilePath } from "@/lib/node-wav-validation"
-import {
-  resolveAlbumReleaseDateYyyyMmDd,
-  validateReleaseDateYyyyMmDd,
-} from "@/lib/release-date-validation"
 import { applySharedAlbumReleaseDate } from "@/lib/album-release-date-sync"
 import { toCabinetTracks } from "@/lib/cabinet-track-view"
 
@@ -38,13 +33,7 @@ export async function POST(
 
   try {
     const user = await getCabinetUserByEmail(session.email)
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
-    const isFixPlan = user?.subscriptionName === "Fix"
-    const hasActiveSubscription =
-      isFixPlan ||
-      (user?.subscriptionExpiresAt && new Date(user.subscriptionExpiresAt) >= today)
-    if (!hasActiveSubscription || !user) {
+    if (!user || (user.subscriptionName !== "Fix" && !(await listActiveCabinetArtistSubscriptionsByUserId(user.id)).length)) {
       return NextResponse.json(
         {
           error:
@@ -63,51 +52,35 @@ export async function POST(
       return NextResponse.json(kycGate.body, { status: kycGate.status })
     }
 
-    const album = await getAlbumById(albumId)
-    if (!album || album.userId.toLowerCase() !== session.email.toLowerCase()) {
+    const albumDraft = await getUploadDraftByAlbumId(albumId)
+    if (albumDraft && (albumDraft.kind !== "album" || albumDraft.userId.toLowerCase() !== session.email.toLowerCase())) {
       return NextResponse.json({ error: "Альбом не найден" }, { status: 404 })
     }
-
-    const tracks = (await getTracksByAlbumId(albumId)).sort(
-      (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
-    )
-    const albumDraft = await getUploadDraftByAlbumId(albumId)
-    if (albumDraft) {
-      const paymentGate = await assertUploadDraftBundlePayment(
-        albumDraft.payload,
-        albumDraft.bundleOrderId
-      )
-      if (!paymentGate.ok) {
-        return NextResponse.json({ error: paymentGate.error }, { status: 400 })
-      }
+    const pricing = albumDraft ? await getLegacyDraftPricing(albumDraft, user.id, true) : null
+    if (pricing && !pricing.ok) return NextResponse.json({ error: pricing.error }, { status: pricing.status })
+    const context = pricing?.album ?? await getLegacyAlbumContext(albumId, session.email)
+    if (!context.ok) return NextResponse.json({ error: context.error }, { status: context.status })
+    const { album, tracks } = context
+    tracks.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+    const pendingTracks = tracks.filter(isPendingLegacyTrack)
+    // albums/init создаёт треки до оформления заказа. Срок первой отправки всё равно платный по тарифу.
+    const amountRub = pricing?.quote.amountRub ?? (pendingTracks.length && !context.confirmed
+      ? quoteRelease({ releaseDate: context.date, addons: {} }).amountRub : 0)
+    if (amountRub > 0) {
+      return NextResponse.json({ error: "Сначала оплатите выбранные услуги или изменение срока." }, { status: 400 })
     }
-
-    if (tracks.length === 0) {
-      return NextResponse.json({ error: "У альбома нет треков" }, { status: 400 })
-    }
-
-    const pendingTracks = tracks.filter((t) => t.status === "upload_pending")
-    const creditsGate = assertFixPackCreditsForTracks(user, pendingTracks)
-    if (!creditsGate.ok) {
-      return NextResponse.json({ error: creditsGate.error }, { status: 403 })
-    }
-
     if (pendingTracks.length > 0) {
-      const payloadReleaseDate =
-        albumDraft &&
-        typeof albumDraft.payload.releaseDate === "string" &&
-        albumDraft.payload.releaseDate.trim().length > 0
-          ? albumDraft.payload.releaseDate.trim()
-          : undefined
-      const releaseDateToValidate = resolveAlbumReleaseDateYyyyMmDd({
-        payloadReleaseDate,
-        albumReleaseDate: album.releaseDate,
-        trackReleaseDates: tracks.map((t) => t.releaseDate),
-      })
-      const releaseDateError = validateReleaseDateYyyyMmDd(releaseDateToValidate)
+      const releaseDateToValidate = pricing?.releaseDate ?? context.date
+      const releaseDateError = legacyDateError(releaseDateToValidate, pricing?.quote.dateRetained ?? context.confirmed)
       if (releaseDateError) {
         return NextResponse.json({ error: releaseDateError }, { status: 400 })
       }
+      const creditsGate = assertFixPackCreditsForTracks(user, pendingTracks)
+      if (!creditsGate.ok) {
+        return NextResponse.json({ error: creditsGate.error }, { status: 403 })
+      }
+      const blocked = await checkLegacyAlbumArtists(user, pendingTracks)
+      if (blocked) return NextResponse.json(blocked, { status: blocked.status })
 
       if (releaseDateToValidate) {
         try {
@@ -144,24 +117,15 @@ export async function POST(
       }
     }
 
-    for (const t of tracks) {
-      if (t.status === "upload_pending") {
-        await updateTrack(t.id, { status: "on_moderation" })
-      }
+    const submitted = await resubmitLegacyTracks(user, { albumId, tracks, draft: albumDraft })
+    if (!submitted.ok) {
+      return NextResponse.json(submitted, { status: submitted.status })
     }
-    if (albumDraft) {
-      await removeUploadDraftFiles(albumDraft)
-      await markUploadDraftFinalized(albumDraft.id)
-    }
-
-    const toCharge = pendingTracks.filter((t) => !t.fixPackCreditsCharged)
-    if (toCharge.length > 0) {
-      await deductAndMarkFixPackCreditsForTracks(user, toCharge)
-    }
+    if (albumDraft && albumDraft.status !== "finalized") await removeUploadDraftFiles(albumDraft)
 
     return NextResponse.json({
       album,
-      tracks: toCabinetTracks(tracks),
+      tracks: toCabinetTracks(submitted.tracks),
     })
   } catch (error) {
     console.error("Error finalizing album upload:", error)

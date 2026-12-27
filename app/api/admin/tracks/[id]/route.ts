@@ -14,13 +14,15 @@ import {
 } from "@/lib/admin-release-moderation"
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
 import { getAlbumById } from "@/lib/albums"
-import { applySharedAlbumReleaseDate } from "@/lib/album-release-date-sync"
+import { ReleaseDateConflict, updateLegacyTrackDate } from "@/lib/album-release-date-sync"
+import { parseLocalDateFromYyyyMmDd } from "@/lib/release-date-validation"
 import { GENRES, TRACK_MOODS, STREAMING_SCOPES } from "@/lib/track-constants"
 import { DEFAULT_RELEASE_LABEL_NAME } from "@/lib/release-label"
 import { mergePartialPlatformLinks } from "@/lib/smartlink-platforms"
 import { archiveModerationNote } from "@/lib/moderation-note-history"
 
 const optionalUrl = z.union([z.string().url(), z.literal("")]).optional()
+const calendarDay = z.string().refine(value => parseLocalDateFromYyyyMmDd(value) !== null)
 
 const patchBodySchema = z.object({
   trackName: z.string().min(1).max(200).optional(),
@@ -52,13 +54,8 @@ const patchBodySchema = z.object({
       "postponed",
     ])
     .optional(),
-  releaseDate: z
-    .union([
-      z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-      z.literal(""),
-      z.null(),
-    ])
-    .optional(),
+  releaseDate: z.union([calendarDay, z.literal(""), z.null()]).optional(),
+  expectedReleaseDate: calendarDay.nullable().optional(),
   moderationNote: z.string().max(1000).optional().nullable(),
   aiAnalysisText: z.string().max(20000).optional().nullable(),
   catalogNumber: z.string().max(32).optional().nullable(),
@@ -145,7 +142,7 @@ export async function PATCH(
   }
 
   const data = parsed.data
-  if (Object.keys(data).length === 0) {
+  if (Object.keys(data).length === 0 || (data.expectedReleaseDate !== undefined && data.releaseDate === undefined)) {
     return NextResponse.json({ error: "Нет полей для обновления" }, { status: 400 })
   }
 
@@ -234,13 +231,6 @@ export async function PATCH(
   if (data.status !== undefined && !syncReleaseModeration) {
     updatePayload.status = data.status
   }
-  if (data.releaseDate !== undefined) {
-    if (data.releaseDate === null || data.releaseDate === "") {
-      updatePayload.releaseDate = undefined
-    } else {
-      updatePayload.releaseDate = data.releaseDate
-    }
-  }
   if (data.moderationNote !== undefined && !syncReleaseModeration) {
     const nextNote =
       data.moderationNote && data.moderationNote.trim().length > 0
@@ -297,28 +287,39 @@ export async function PATCH(
     updatePayload.userId = effectiveUserId
   }
 
-  if (
-    effectiveAlbumId &&
-    typeof updatePayload.releaseDate === "string" &&
-    updatePayload.releaseDate.trim().length > 0
-  ) {
-    try {
-      await applySharedAlbumReleaseDate({
-        albumId: effectiveAlbumId,
-        releaseDate: updatePayload.releaseDate.trim(),
-      })
-    } catch (error) {
-      console.error("Error syncing album release date:", error)
-      return NextResponse.json(
-        { error: "Не удалось обновить дату релиза альбома у всех треков" },
-        { status: 500 }
-      )
-    }
-  }
-
   let updated = current
-  const hadMetaEdit = Object.keys(updatePayload).length > 0
-  if (hadMetaEdit) {
+  let savedModeration: Awaited<ReturnType<typeof applyReleaseModerationStatus>> | undefined
+  const hadMetaEdit = data.releaseDate !== undefined || Object.keys(updatePayload).length > 0
+  if (data.releaseDate !== undefined) {
+    const dateEdit = {
+      track: current,
+      patch: updatePayload,
+      date: data.releaseDate || null,
+      expectedDate: data.expectedReleaseDate,
+    }
+    try {
+      if (releaseIdForModeration) {
+        savedModeration = await applyReleaseModerationStatus({
+          releaseId: releaseIdForModeration,
+          status: data.status,
+          moderationNote: data.moderationNote,
+          actor: "admin",
+          dateEdit,
+        })
+      }
+      const next = savedModeration
+        ? savedModeration.tracks.find(track => track.id === id)
+        : await updateLegacyTrackDate(dateEdit)
+      if (!next) throw new ReleaseDateConflict()
+      updated = next
+    } catch (error) {
+      if (error instanceof ReleaseDateConflict) {
+        return NextResponse.json({ error: error.message }, { status: 409 })
+      }
+      console.error("[admin/tracks] release date", error)
+      return NextResponse.json({ error: "Не удалось обновить дату релиза" }, { status: 500 })
+    }
+  } else if (hadMetaEdit) {
     const next = await updateTrack(id, updatePayload)
     if (!next) {
       return NextResponse.json({ error: "Трек не найден" }, { status: 404 })
@@ -357,7 +358,7 @@ export async function PATCH(
     const statusChanged = data.status !== undefined && data.status !== prevStatus
     const noteChanged = nextNote !== undefined && nextNote !== prevNote
 
-    const synced = await applyReleaseModerationStatus({
+    const synced = savedModeration ?? await applyReleaseModerationStatus({
       releaseId: releaseIdForModeration,
       status: data.status,
       moderationNote: data.moderationNote,
@@ -397,7 +398,7 @@ export async function PATCH(
 
   return NextResponse.json({
     track: updated,
-    ...(releaseFromAi ? { release: releaseFromAi } : {}),
+    ...(releaseFromAi || savedModeration ? { release: releaseFromAi ?? savedModeration?.release } : {}),
   })
 }
 
