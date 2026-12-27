@@ -74,18 +74,21 @@ export default async function RootLayout({
   const topMailRuCounterId = "3752795"
 
   const headerList = await headers()
+  const showCounters = headerList.get("x-parallax-admin-page") !== "1"
   const host = headerList.get("x-forwarded-host") || headerList.get("host")
   const bareShell = isSmartlinkPublicHost(host)
 
   return (
     <html lang="ru" className={fontClassNames}>
-      <head>
-        <link rel="preconnect" href="https://top-fwz1.mail.ru" crossOrigin="anonymous" />
-        <link rel="dns-prefetch" href="https://top-fwz1.mail.ru" />
-      </head>
+      {showCounters && (
+        <head>
+          <link rel="preconnect" href="https://top-fwz1.mail.ru" crossOrigin="anonymous" />
+          <link rel="dns-prefetch" href="https://top-fwz1.mail.ru" />
+        </head>
+      )}
       <body className="font-sans antialiased">
         <I18nProvider>
-          {metrikaId && scriptUrl && (
+          {showCounters && metrikaId && scriptUrl && (
             <>
               <Script
                 id="yandex-metrika-queue"
@@ -106,7 +109,7 @@ export default async function RootLayout({
               <Script id="yandex-metrika-loader" src={scriptUrl} strategy="lazyOnload" />
             </>
           )}
-          <Script
+          {showCounters && <Script
             id="top-mail-ru-counter"
             strategy="lazyOnload"
             dangerouslySetInnerHTML={{
@@ -122,11 +125,11 @@ export default async function RootLayout({
               })(document, window, "tmr-code");
             `,
             }}
-          />
+          />}
           <SiteShell bareShell={bareShell}>{children}</SiteShell>
           <ScrollToTop />
           <SonnerToaster />
-          {metrikaId && (
+          {showCounters && metrikaId && (
             <noscript>
               <div>
                 <img
@@ -137,7 +140,7 @@ export default async function RootLayout({
               </div>
             </noscript>
           )}
-          <noscript>
+          {showCounters && <noscript>
             <div>
               <img
                 src={`https://top-fwz1.mail.ru/counter?id=${topMailRuCounterId};js=na`}
@@ -145,7 +148,7 @@ export default async function RootLayout({
                 alt="Top.Mail.Ru"
               />
             </div>
-          </noscript>
+          </noscript>}
         </I18nProvider>
       </body>
     </html>

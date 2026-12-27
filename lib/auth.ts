@@ -1,8 +1,6 @@
 import crypto from 'crypto'
 import type { NextRequest } from 'next/server'
 
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? ''
-
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000 // 24 hours
 const sessions = new Map<string, { createdAt: number }>()
 const MAX_SESSIONS = 10_000
@@ -20,9 +18,10 @@ export const ADMIN_SESSION_COOKIE = 'admin_session'
  * timing attacks. Pads inputs to same length before comparing.
  */
 export function verifyAdminPassword(password: string): boolean {
-  if (!ADMIN_PASSWORD || !password) return false
+  const configured = process.env.ADMIN_PASSWORD
+  if (!configured || !password) return false
   const a = Buffer.from(password, 'utf8')
-  const b = Buffer.from(ADMIN_PASSWORD, 'utf8')
+  const b = Buffer.from(configured, 'utf8')
   if (a.length !== b.length) {
     // Still do a dummy comparison to avoid leaking length
     const len = Math.max(a.length, b.length)
@@ -30,7 +29,8 @@ export function verifyAdminPassword(password: string): boolean {
     const pb = Buffer.alloc(len)
     a.copy(pa)
     b.copy(pb)
-    return crypto.timingSafeEqual(pa, pb)
+    crypto.timingSafeEqual(pa, pb)
+    return false
   }
   return crypto.timingSafeEqual(a, b)
 }

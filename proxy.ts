@@ -87,6 +87,14 @@ function isPublicMediaPath(pathname: string): boolean {
   return /\.(?:mp4|webm|mp3|wav|ogg|m4a|aac)(?:$|\?)/i.test(pathname)
 }
 
+function nextPage(request: NextRequest): NextResponse {
+  if (!/^\/admin(?:26081993)?(?:\/|$)/.test(request.nextUrl.pathname)) return NextResponse.next()
+  // Включая прямую загрузку формы 2FA при активном режиме обслуживания.
+  const headers = new Headers(request.headers)
+  headers.set("x-parallax-admin-page", "1")
+  return NextResponse.next({ request: { headers } })
+}
+
 function handleMaintenance(request: NextRequest): NextResponse | null {
   if (!isMaintenanceModeEnabled()) return null
 
@@ -110,7 +118,7 @@ function handleMaintenance(request: NextRequest): NextResponse | null {
     }
 
     if (request.cookies.get(MAINTENANCE_BYPASS_COOKIE)?.value === bypassSecret) {
-      return NextResponse.next()
+      return nextPage(request)
     }
   }
 
@@ -152,7 +160,7 @@ export function proxy(request: NextRequest) {
   const maintenance = handleMaintenance(request)
   if (maintenance) return maintenance
 
-  return NextResponse.next()
+  return nextPage(request)
 }
 
 export const config = {

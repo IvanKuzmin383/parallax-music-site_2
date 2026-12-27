@@ -29,20 +29,29 @@ export function verifyTotpCode(
   code: string,
   window = 1
 ): boolean {
+  return matchTotpStep(secretBase32, code, window) !== null
+}
+
+/** Номер подтверждённого интервала для серверной защиты от повторного входа. */
+export function matchTotpStep(
+  secretBase32: string,
+  code: string,
+  window = 1
+): number | null {
   const normalized = code.replace(/\s+/g, "").trim()
-  if (!/^\d{6}$/.test(normalized)) return false
+  if (!/^\d{6}$/.test(normalized)) return null
   let secret: Buffer
   try {
     secret = base32Decode(secretBase32)
   } catch {
-    return false
+    return null
   }
   const now = Math.floor(Date.now() / 1000 / 30)
   for (let w = -window; w <= window; w++) {
     const expected = hotp(secret, now + w)
-    if (timingSafeEqual(expected, normalized)) return true
+    if (timingSafeEqual(expected, normalized)) return now + w
   }
-  return false
+  return null
 }
 
 function hotp(secret: Buffer, counter: number): string {
