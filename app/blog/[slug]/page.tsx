@@ -1,6 +1,7 @@
-import { publicCover } from "../components/public-cover"
-import { getArticleBySlug, getPublishedArticles, getDisplayDate } from "@/lib/articles"
+import { coverDimensions, publicCover } from "../components/public-cover"
+import { getArticleBySlug, getPublishedArticleIndex, getDisplayDate } from "@/lib/articles"
 import { ArticleContent } from "../components/article-content"
+import { getReleaseGuide } from "@/lib/article-release-cost"
 import { notFound } from "next/navigation"
 import { Metadata } from "next"
 import { format } from "date-fns"
@@ -34,7 +35,7 @@ function resolveOgImageUrl(ogImage: string | undefined, siteUrl: string, fallbac
 // Но с dynamic = 'force-dynamic' это не обязательно
 export async function generateStaticParams() {
   try {
-    const articles = await getPublishedArticles()
+    const articles = await getPublishedArticleIndex()
     return articles.map((article) => ({
       slug: article.slug,
     }))
@@ -75,8 +76,7 @@ export async function generateMetadata({ params }: BlogPostPageProps): Promise<M
       images: [
         {
           url: ogImage,
-          width: 1200,
-          height: 630,
+          ...await coverDimensions(cover),
           alt: article.title,
         },
       ],
@@ -186,13 +186,13 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
         {showAdviceFirst && <ArticleNextStep slug={slug} />}
         {cover && (
           <div className="mb-8 overflow-hidden rounded-2xl bg-muted/30">
-            <img src={cover} alt="" className="aspect-video w-full object-cover" />
+            <img src={cover} alt="" className="aspect-video w-full bg-black object-contain" />
           </div>
         )}
 
 
         <div className="prose prose-lg dark:prose-invert max-w-none text-muted-foreground">
-          <ArticleContent content={article.content} />
+          <ArticleContent content={article.content} guide={getReleaseGuide(article.slug)} />
         </div>
 
         {calculator && (

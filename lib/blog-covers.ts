@@ -1,5 +1,6 @@
 import { promises as fs } from "fs"
 import path from "path"
+import sharp from "sharp"
 import { getUploadsBasePath } from "@/lib/tracks"
 
 export const BLOG_COVER_PUBLIC_PREFIX = "/api/blog-covers"
@@ -42,6 +43,13 @@ export async function getBlogCoversDir(): Promise<string> {
   const dir = path.join(base, "blog-covers")
   await fs.mkdir(dir, { recursive: true })
   return dir
+}
+
+// В старых загрузках встречаются PNG с расширением .jpg. Сохраняем исходный URL.
+export async function readBlogCoverInfo(file: string) {
+  const { format, width, height } = await sharp(file).metadata()
+  if (!width || !height || !["jpeg", "png", "webp"].includes(format)) return null
+  return { width, height, contentType: `image/${format}` }
 }
 
 export function resolveBlogCoverAbsolutePath(fileName: string, coversDir: string): string | null {

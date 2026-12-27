@@ -3,18 +3,25 @@
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import { articleLink } from "@/lib/article-link"
+import { insertReleaseAction, type ReleaseGuide } from "@/lib/article-release-cost"
 import { trackGoal } from "@/lib/analytics"
 import { freeTools } from "@/lib/marketing/public-tools"
+import { ReleaseAction } from "./release-action"
 
 interface ArticleContentProps {
   content: string
+  guide?: ReleaseGuide
 }
 
-export function ArticleContent({ content }: ArticleContentProps) {
+export function ArticleContent({ content, guide }: ArticleContentProps) {
   return (
     <div>
       <ReactMarkdown
+        rehypePlugins={guide ? [[insertReleaseAction, guide]] : []}
         components={{
+          aside: ({ node }) => guide ? (
+            <ReleaseAction guide={guide} showPricing={node?.properties["data-pricing"] === "add"} />
+          ) : null,
           h1: ({ children }) => <h2>{children}</h2>,
           a: ({ href, title, children }) => {
             const url = href && articleLink(href)

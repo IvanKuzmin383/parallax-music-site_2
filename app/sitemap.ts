@@ -1,5 +1,5 @@
 import { MetadataRoute } from 'next'
-import { getPublishedArticles } from '@/lib/articles'
+import { getPublishedArticleIndex } from '@/lib/articles'
 import { getAllCaseStudies } from '@/data/cases'
 import { PROMOTION_SLUGS } from '@/lib/promotion-pages'
 import { PUBLIC_LANDINGS, SLOWED_REVERB_PUBLIC } from '@/lib/marketing/public-landings'
@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic'
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://parallaxmusic.ru'
   
-  const articles = await getPublishedArticles()
+  const articles = await getPublishedArticleIndex()
   const cases = getAllCaseStudies()
   
   const articleUrls = articles.map((article) => ({

@@ -1,7 +1,7 @@
 import Link from "next/link"
 import Image from "next/image"
 import { getHeroBackgroundOgUrl } from "@/lib/hero-background"
-import { getPublishedArticles } from "@/lib/articles"
+import { getPublishedArticlePreviews } from "@/lib/articles"
 import { ArticleCard } from "./components/article-card"
 import type { Metadata } from "next"
 import { ErrorBoundary } from "@/components/error-boundary"
@@ -27,7 +27,7 @@ export const dynamic = "force-dynamic"
 export const revalidate = 0
 
 export default async function BlogPage() {
-  const articles = await getPublishedArticles()
+  const articles = await getPublishedArticlePreviews()
   const publishedGuides = guides.filter((guide) => articles.some(({ slug }) => slug === guide.slug))
 
   const breadcrumbLd = {

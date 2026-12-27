@@ -2,9 +2,9 @@ import { NextRequest, NextResponse } from "next/server"
 import { createReadStream } from "node:fs"
 import { stat } from "fs/promises"
 import { Readable } from "node:stream"
-import path from "path"
 import {
   getBlogCoversDir,
+  readBlogCoverInfo,
   resolveBlogCoverAbsolutePath,
 } from "@/lib/blog-covers"
 
@@ -24,16 +24,15 @@ export async function GET(
     if (!info.isFile()) {
       return NextResponse.json({ error: "Not found" }, { status: 404 })
     }
+    const image = await readBlogCoverInfo(absPath).catch(() => null)
+    if (!image) return NextResponse.json({ error: "Not found" }, { status: 404 })
     const stream = createReadStream(absPath)
     const body = Readable.toWeb(stream) as ReadableStream
-    const ext = path.extname(absPath).toLowerCase()
-    const contentType =
-      ext === ".png" ? "image/png" : ext === ".jpg" || ext === ".jpeg" ? "image/jpeg" : "application/octet-stream"
 
     return new NextResponse(body, {
       status: 200,
       headers: {
-        "Content-Type": contentType,
+        "Content-Type": image.contentType,
         "Content-Length": String(info.size),
         "Cache-Control": "public, max-age=31536000, immutable",
       },

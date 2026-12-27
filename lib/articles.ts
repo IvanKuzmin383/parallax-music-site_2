@@ -1,5 +1,5 @@
 import crypto from "crypto"
-import { query, queryOne, execute, withTransaction, clientExecute } from "./database"
+import { query, queryOne, execute, withTransaction, clientExecute, normalizePgTimestamptz } from "./database"
 
 export interface Article {
   id: string
@@ -40,23 +40,39 @@ interface ArticleRow {
   updated_at: string
 }
 
-function rowToArticle(row: ArticleRow): Article {
+export type ArticlePreview = Pick<Article,
+  "id" | "slug" | "title" | "excerpt" | "ogImage" | "heroImage" | "category" |
+  "tags" | "publishedAt" | "createdAt"
+>
+
+type ArticlePreviewRow = Pick<ArticleRow,
+  "id" | "slug" | "title" | "excerpt" | "og_image" | "hero_image" | "category" |
+  "tags" | "published_at" | "created_at"
+>
+
+function rowToArticlePreview(row: ArticlePreviewRow): ArticlePreview {
   return {
     id: row.id,
     slug: row.slug,
     title: row.title,
-    content: row.content ?? "",
     excerpt: row.excerpt ?? "",
-    metaDescription: row.meta_description ?? "",
-    keywords: parseJsonArray(row.keywords),
     ogImage: row.og_image ?? undefined,
     heroImage: row.hero_image ?? undefined,
     category: row.category ?? "",
     tags: parseJsonArray(row.tags),
+    publishedAt: normalizePgTimestamptz(row.published_at) || undefined,
+    createdAt: normalizePgTimestamptz(row.created_at),
+  }
+}
+
+function rowToArticle(row: ArticleRow): Article {
+  return {
+    ...rowToArticlePreview(row),
+    content: row.content ?? "",
+    metaDescription: row.meta_description ?? "",
+    keywords: parseJsonArray(row.keywords),
     published: Boolean(row.published),
-    publishedAt: row.published_at ?? undefined,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
+    updatedAt: normalizePgTimestamptz(row.updated_at),
   }
 }
 
@@ -86,21 +102,36 @@ export async function getArticleBySlug(slug: string): Promise<Article | null> {
 }
 
 /** Дата для отображения и сортировки: publishedAt при наличии, иначе createdAt. */
-export function getDisplayDate(article: Article): string {
+export function getDisplayDate(article: Pick<Article, "publishedAt" | "createdAt">): string {
   return article.publishedAt ?? article.createdAt
 }
 
+// При одной дате публикации порядок должен совпадать у блога и главной.
+const PUBLISHED_ARTICLES_SQL = `FROM articles WHERE published = TRUE
+  ORDER BY COALESCE(published_at, created_at) DESC, id ASC`
+
+export async function getLatestArticleLinks(): Promise<Pick<Article, "slug" | "title">[]> {
+  return query(`SELECT slug, title ${PUBLISHED_ARTICLES_SQL} LIMIT 3`)
+}
+
+export async function getPublishedArticleIndex(): Promise<Pick<Article, "slug" | "updatedAt">[]> {
+  const rows = await query<Pick<ArticleRow, "slug" | "updated_at">>(
+    `SELECT slug, updated_at ${PUBLISHED_ARTICLES_SQL}`
+  )
+  return rows.map(({ slug, updated_at }) => ({ slug, updatedAt: normalizePgTimestamptz(updated_at) }))
+}
+
+export async function getPublishedArticlePreviews(): Promise<ArticlePreview[]> {
+  const rows = await query<ArticlePreviewRow>(
+    `SELECT id, slug, title, excerpt, og_image, hero_image, category, tags, published_at, created_at
+     ${PUBLISHED_ARTICLES_SQL}`
+  )
+  return rows.map(rowToArticlePreview)
+}
+
 export async function getPublishedArticles(): Promise<Article[]> {
-  const articles = await getAllArticles()
-  const published = articles
-    .filter((article) => article.published === true)
-    .sort((a, b) => new Date(getDisplayDate(b)).getTime() - new Date(getDisplayDate(a)).getTime())
-
-  if (process.env.NODE_ENV === "development") {
-    console.log(`[getPublishedArticles] Total articles: ${articles.length}, Published: ${published.length}`)
-  }
-
-  return published
+  const rows = await query<ArticleRow>(`SELECT * ${PUBLISHED_ARTICLES_SQL}`)
+  return rows.map(rowToArticle)
 }
 
 const INSERT_ARTICLE_SQL = `

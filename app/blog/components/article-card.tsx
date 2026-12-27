@@ -1,9 +1,10 @@
 import { publicCover } from "./public-cover"
+import { isBlogCoverPublicPath } from "@/lib/blog-covers"
 import Link from "next/link"
 import { format } from "date-fns"
 import { ru } from "date-fns/locale"
 import { ArrowUpRight } from "lucide-react"
-import { Article, getDisplayDate } from "@/lib/articles"
+import { type ArticlePreview, getDisplayDate } from "@/lib/articles"
 import {
   marketingGlassHoverClass,
   marketingGlassPanelClass,
@@ -11,7 +12,7 @@ import {
 import { cn } from "@/lib/utils"
 
 interface ArticleCardProps {
-  article: Article
+  article: ArticlePreview
 }
 
 export async function ArticleCard({ article }: ArticleCardProps) {
@@ -31,9 +32,14 @@ export async function ArticleCard({ article }: ArticleCardProps) {
           <img
             src={cover}
             loading="lazy"
+            decoding="async"
             alt=""
-            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-            sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+            className={cn(
+              "h-full w-full",
+              isBlogCoverPublicPath(cover)
+                ? "bg-black object-contain"
+                : "object-cover transition-transform duration-500 group-hover:scale-[1.03]",
+            )}
           />
         </div>
       ) : null}
