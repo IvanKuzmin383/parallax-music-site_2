@@ -152,12 +152,17 @@ export default function AdminKycPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       })
-      const data = (await res.json().catch(() => ({}))) as { error?: string }
+      const data = (await res.json().catch(() => ({}))) as { error?: string; application?: KycApp }
       if (!res.ok) {
         toast.error(data.error || "Ошибка обработки заявки")
+        if (res.status === 409) {
+          setRejectOpenId(null)
+          await load(statusFilter)
+        }
         return
       }
-      toast.success(action === "approve" ? "Заявка принята, документ удалён" : "Заявка отклонена")
+      const decision = action === "approve" ? "Заявка принята" : "Заявка отклонена"
+      toast.success(data.application?.documentCleanupPending ? decision + ". Документ ожидает удаления." : decision)
       setRejectOpenId(null)
       await load(statusFilter)
     } catch {

@@ -1,4 +1,5 @@
 import crypto from "crypto"
+import type { PoolClient } from "pg"
 import fs from "fs/promises"
 import path from "path"
 import { getKycBasePath } from "./kyc-storage"
@@ -54,7 +55,7 @@ type KycApplicationRow = {
   passport_series: string | null
   passport_number: string | null
   passport_masked: string | null
-  birth_date: string | Date
+  birth_date: string
   document_storage_key: string | null
   document_mime: string | null
   document_size: number | null
@@ -79,26 +80,11 @@ function asApplicationStatus(value: string): KycApplicationStatus {
   return "pending"
 }
 
-/** node-pg отдаёт DATE как Date; String(date).slice(0,10) даёт "Sat Aug 17" - нельзя. */
-function toDateOnly(value: string | Date | null | undefined): string {
-  if (!value) return ""
-  if (value instanceof Date) {
-    const y = value.getUTCFullYear()
-    const m = String(value.getUTCMonth() + 1).padStart(2, "0")
-    const d = String(value.getUTCDate()).padStart(2, "0")
-    return `${y}-${m}-${d}`
-  }
-  const s = String(value).trim()
-  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10)
-  const parsed = new Date(s)
-  if (!Number.isNaN(parsed.getTime())) {
-    const y = parsed.getUTCFullYear()
-    const m = String(parsed.getUTCMonth() + 1).padStart(2, "0")
-    const d = String(parsed.getUTCDate()).padStart(2, "0")
-    return `${y}-${m}-${d}`
-  }
-  return s.slice(0, 10)
-}
+const APPLICATION_COLUMNS = `
+  id, user_id, status, last_name, first_name, patronymic, phone,
+  passport_series, passport_number, passport_masked, to_char(birth_date, 'YYYY-MM-DD') AS birth_date,
+  document_storage_key, document_mime, document_size, document_sha256, consent_kyc_at, submitted_at,
+  reviewed_at, reviewed_by_admin, rejection_reason, document_deleted_at, created_at, updated_at`
 
 function rowToApplication(row: KycApplicationRow): CabinetKycApplication {
   return {
@@ -112,7 +98,7 @@ function rowToApplication(row: KycApplicationRow): CabinetKycApplication {
     passportSeries: row.passport_series,
     passportNumber: row.passport_number,
     passportMasked: row.passport_masked,
-    birthDate: toDateOnly(row.birth_date),
+    birthDate: row.birth_date,
     documentStorageKey: row.document_storage_key,
     documentMime: row.document_mime,
     documentSize: row.document_size,
@@ -241,7 +227,7 @@ export async function deleteKycDocumentFile(storageKey: string): Promise<boolean
 
 export async function getKycApplicationById(id: string): Promise<CabinetKycApplication | null> {
   const row = await queryOne<KycApplicationRow>(
-    `SELECT * FROM cabinet_kyc_applications WHERE id = ?`,
+    `SELECT ${APPLICATION_COLUMNS} FROM cabinet_kyc_applications WHERE id = ?`,
     [id]
   )
   return row ? rowToApplication(row) : null
@@ -252,7 +238,7 @@ export async function getPendingKycApplicationForUser(
 ): Promise<CabinetKycApplication | null> {
   const row = await queryOne<KycApplicationRow>(
     `
-    SELECT * FROM cabinet_kyc_applications
+    SELECT ${APPLICATION_COLUMNS} FROM cabinet_kyc_applications
     WHERE user_id = ? AND status = 'pending'
     ORDER BY submitted_at DESC
     LIMIT 1
@@ -267,7 +253,7 @@ export async function getLatestKycApplicationForUser(
 ): Promise<CabinetKycApplication | null> {
   const row = await queryOne<KycApplicationRow>(
     `
-    SELECT * FROM cabinet_kyc_applications
+    SELECT ${APPLICATION_COLUMNS} FROM cabinet_kyc_applications
     WHERE user_id = ?
     ORDER BY submitted_at DESC
     LIMIT 1
@@ -286,7 +272,7 @@ export async function listKycApplications(options?: {
   const rows = status
     ? await query<KycApplicationRow>(
         `
-        SELECT * FROM cabinet_kyc_applications
+        SELECT ${APPLICATION_COLUMNS} FROM cabinet_kyc_applications
         WHERE status = ?
         ORDER BY submitted_at DESC
         LIMIT ?
@@ -295,7 +281,7 @@ export async function listKycApplications(options?: {
       )
     : await query<KycApplicationRow>(
         `
-        SELECT * FROM cabinet_kyc_applications
+        SELECT ${APPLICATION_COLUMNS} FROM cabinet_kyc_applications
         ORDER BY submitted_at DESC
         LIMIT ?
         `,
@@ -400,11 +386,16 @@ export async function submitKycApplication(params: {
       "INSERT INTO cabinet_kyc_document_cleanup (storage_key, retry_at) VALUES (?, NOW() + INTERVAL '1 hour')",
       [storageKey]
     )
-    await withTransaction(async (client) => {
+    const submitted = await withTransaction(async (client) => {
       const reserved = await clientExecute(client, "DELETE FROM cabinet_kyc_document_cleanup WHERE storage_key = ?", [storageKey])
       if (!reserved) throw new Error("KYC upload reservation missing")
+      // Две вкладки могут одновременно пройти предварительную проверку.
+      const owner = await queryOne<{ kyc_status: string }>(
+        "SELECT kyc_status FROM cabinet_users WHERE id = ? FOR UPDATE", [params.user.id], client
+      )
+      if (!owner || owner.kyc_status !== status) return false
       await writeKycDocumentFile(storageKey, params.documentBuffer)
-      await clientExecute(
+      const inserted = await clientExecute(
         client,
         `
         INSERT INTO cabinet_kyc_applications (
@@ -436,7 +427,8 @@ export async function submitKycApplication(params: {
           now,
         ]
       )
-      await clientExecute(
+      if (inserted !== 1) throw new Error("KYC application was not created")
+      const updated = await clientExecute(
         client,
         `
         UPDATE cabinet_users
@@ -451,7 +443,10 @@ export async function submitKycApplication(params: {
         `,
         [lastName, firstName, patronymic, phone, params.user.id]
       )
+      if (updated !== 1) throw new Error("KYC profile was not updated")
+      return true
     })
+    if (!submitted) return { ok: false, status: 409, error: "Статус верификации изменился. Обновите страницу." }
   } catch {
     console.error("[cabinet-kyc] submit failed")
     return { ok: false, status: 500, error: "Не удалось создать заявку" }
@@ -483,14 +478,15 @@ async function writeKycAudit(params: {
   applicationId: string
   adminLabel: string
   action: string
-}): Promise<void> {
-  await execute(
+}, client?: PoolClient): Promise<void> {
+  const saved = await queryOne<{ id: string }>(
     `
     INSERT INTO cabinet_kyc_audit_log (id, application_id, admin_label, action, created_at)
-    VALUES (?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, NOW()) RETURNING id
     `,
-    [crypto.randomUUID(), params.applicationId, params.adminLabel, params.action, new Date().toISOString()]
+    [crypto.randomUUID(), params.applicationId, params.adminLabel, params.action], client
   )
+  if (!saved) throw new Error("KYC audit was not saved")
 }
 
 export async function logKycDocumentView(params: {
@@ -523,137 +519,80 @@ async function clearDocumentFieldsAndDelete(id: string, storageKey: string): Pro
   return removed ? "cleaned" : "failed"
 }
 
-export async function approveKycApplication(params: {
-  applicationId: string
-  adminLabel: string
-}): Promise<{ ok: true; application: CabinetKycApplication } | { ok: false; error: string; status: number }> {
-  const app = await getKycApplicationById(params.applicationId)
-  if (!app) return { ok: false, status: 404, error: "Заявка не найдена" }
-  if (app.status !== "pending") {
-    return { ok: false, status: 409, error: "Заявка уже обработана" }
-  }
+type ReviewParams = { applicationId: string; adminLabel: string }
+type ReviewResult = { ok: true; application: CabinetKycApplication } | { ok: false; error: string; status: number }
 
-  const now = new Date().toISOString()
-  await withTransaction(async (client) => {
-    await clientExecute(
-      client,
-      `
-      UPDATE cabinet_kyc_applications
-      SET status = 'approved',
-          passport_series = NULL,
-          passport_number = NULL,
-          reviewed_at = ?,
-          reviewed_by_admin = ?,
-          updated_at = ?
-      WHERE id = ? AND status = 'pending'
-      `,
-      [now, params.adminLabel, now, app.id]
-    )
-    await clientExecute(
-      client,
-      `
-      UPDATE cabinet_users
-      SET kyc_status = 'verified',
-          kyc_verified_at = ?,
-          kyc_rejected_at = NULL,
-          kyc_rejection_reason = NULL,
-          kyc_birth_date = ?,
-          last_name = ?,
-          first_name = ?,
-          patronymic = COALESCE(?, patronymic),
-          phone = COALESCE(?, phone)
-      WHERE id = ?
-      `,
-      [now, app.birthDate, app.lastName, app.firstName, app.patronymic, app.phone, app.userId]
-    )
-  })
-
-  await writeKycAudit({
-    applicationId: app.id,
-    adminLabel: params.adminLabel,
-    action: "approve",
-  })
-  if (app.documentStorageKey) await clearDocumentFieldsAndDelete(app.id, app.documentStorageKey)
-
-  await tryCreateCabinetNotification({
-    userId: app.userId,
-    type: "kyc_status",
-    title: "Верификация пройдена",
-    body: "Аккаунт подтверждён. Можно загружать релизы и клипы, а также выводить роялти.",
-    href: "/cabinet/settings?tab=profile",
-    entityType: "kyc",
-    entityId: app.id,
-  })
-
-  const updated = await getKycApplicationById(app.id)
-  return { ok: true, application: updated! }
+export async function approveKycApplication(params: ReviewParams): Promise<ReviewResult> {
+  return reviewKycApplication(params, null)
 }
 
-export async function rejectKycApplication(params: {
-  applicationId: string
-  adminLabel: string
-  reason: string
-}): Promise<{ ok: true; application: CabinetKycApplication } | { ok: false; error: string; status: number }> {
+export async function rejectKycApplication(params: ReviewParams & { reason: string }): Promise<ReviewResult> {
   const reason = params.reason.trim()
-  if (reason.length < 3) {
-    return { ok: false, status: 400, error: "Укажите причину отклонения" }
-  }
+  if (reason.length < 3) return { ok: false, status: 400, error: "Укажите причину отклонения" }
+  return reviewKycApplication(params, reason)
+}
 
-  const app = await getKycApplicationById(params.applicationId)
-  if (!app) return { ok: false, status: 404, error: "Заявка не найдена" }
-  if (app.status !== "pending") {
-    return { ok: false, status: 409, error: "Заявка уже обработана" }
-  }
-
-  const now = new Date().toISOString()
-  await withTransaction(async (client) => {
-    await clientExecute(
-      client,
-      `
-      UPDATE cabinet_kyc_applications
-      SET status = 'rejected',
-          passport_series = NULL,
-          passport_number = NULL,
-          reviewed_at = ?,
-          reviewed_by_admin = ?,
-          rejection_reason = ?,
-          updated_at = ?
-      WHERE id = ? AND status = 'pending'
-      `,
-      [now, params.adminLabel, reason, now, app.id]
+async function reviewKycApplication(params: ReviewParams, rejection: string | null): Promise<ReviewResult> {
+  const approved = rejection === null
+  const conflict = { ok: false, status: 409, error: "Заявка уже обработана или её статус изменился" } as const
+  const result = await withTransaction<ReviewResult>(async client => {
+    const owner = await queryOne<{ id: string; kyc_status: string }>(
+      `SELECT u.id, u.kyc_status FROM cabinet_users u
+       JOIN cabinet_kyc_applications a ON a.user_id = u.id WHERE a.id = ? FOR UPDATE OF u`,
+      [params.applicationId], client
     )
-    await clientExecute(
-      client,
-      `
-      UPDATE cabinet_users
-      SET kyc_status = 'rejected',
-          kyc_rejected_at = ?,
-          kyc_rejection_reason = ?
-      WHERE id = ?
-      `,
-      [now, reason, app.userId]
+    if (!owner) return { ok: false, status: 404, error: "Заявка не найдена" }
+    if (owner.kyc_status !== "pending") return conflict
+
+    const row = await queryOne<KycApplicationRow>(
+      `UPDATE cabinet_kyc_applications
+       SET status = ?, passport_series = NULL, passport_number = NULL, reviewed_at = NOW(),
+           reviewed_by_admin = ?, rejection_reason = ?, updated_at = NOW()
+       WHERE id = ? AND user_id = ? AND status = 'pending'
+       RETURNING ${APPLICATION_COLUMNS}`,
+      [approved ? "approved" : "rejected", params.adminLabel, rejection, params.applicationId, owner.id], client
     )
-  })
+    if (!row) return conflict
 
-  await writeKycAudit({
-    applicationId: app.id,
-    adminLabel: params.adminLabel,
-    action: "reject",
-  })
-  if (app.documentStorageKey) await clearDocumentFieldsAndDelete(app.id, app.documentStorageKey)
+    const changed = approved
+      ? await clientExecute(client,
+          `UPDATE cabinet_users
+           SET kyc_status = 'verified', kyc_verified_at = NOW(), kyc_rejected_at = NULL,
+               kyc_rejection_reason = NULL, kyc_birth_date = ?::date, last_name = ?, first_name = ?,
+               patronymic = COALESCE(?, patronymic), phone = COALESCE(?, phone)
+           WHERE id = ? AND kyc_status = 'pending'`,
+          [row.birth_date, row.last_name, row.first_name, row.patronymic, row.phone, owner.id])
+      : await clientExecute(client,
+          `UPDATE cabinet_users SET kyc_status = 'rejected', kyc_rejected_at = NOW(), kyc_rejection_reason = ?
+           WHERE id = ? AND kyc_status = 'pending'`,
+          [rejection, owner.id])
+    if (changed !== 1) throw new Error("KYC profile was not updated")
 
+    await writeKycAudit({ ...params, action: approved ? "approve" : "reject" }, client)
+    return { ok: true, application: rowToApplication(row) }
+  })
+  if (!result.ok) return result
+
+  const app = result.application
   await tryCreateCabinetNotification({
     userId: app.userId,
     type: "kyc_status",
-    title: "Верификация отклонена",
-    body: reason,
+    title: approved ? "Верификация пройдена" : "Верификация отклонена",
+    body: rejection ?? "Аккаунт подтверждён. Можно загружать релизы и клипы, а также выводить роялти.",
     href: "/cabinet/settings?tab=profile",
     entityType: "kyc",
     entityId: app.id,
   })
-
-  const updated = await getKycApplicationById(app.id)
-  return { ok: true, application: updated! }
+  if (app.documentStorageKey) {
+    try {
+      await clearDocumentFieldsAndDelete(app.id, app.documentStorageKey)
+      return { ok: true, application: await getKycApplicationById(app.id) ?? app }
+    } catch {
+      // Решение уже зафиксировано. Повторную очистку выполнит фоновое задание.
+      console.error("[cabinet-kyc] document cleanup deferred")
+    }
+  }
+  return result
 }
 
 /** Удаляет сканы решённых заявок, удалённых кабинетов и незавершённых загрузок. */
