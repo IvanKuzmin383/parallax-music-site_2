@@ -1,5 +1,6 @@
 "use client"
 
+import { useCabinetTrackOptions } from "@/lib/cabinet/hooks/use-cabinet-releases"
 import {
   Suspense,
   useCallback,
@@ -11,7 +12,7 @@ import {
   type ReactNode,
 } from "react"
 import Link from "next/link"
-import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import { usePathname } from "next/navigation"
 import { toast } from "sonner"
 import {
   ArrowLeft,
@@ -28,14 +29,6 @@ import {
 } from "lucide-react"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
@@ -416,17 +409,13 @@ function PhonesComposition({
 }
 
 function VerticalVideoLandingInner() {
-  const router = useRouter()
-  const searchParams = useSearchParams()
   const pathname = usePathname()
   const backHref = getCabinetServiceHubHref(pathname)
   const backLabel = getCabinetServiceHubBackLabel(backHref, "Назад к услугам")
   const totalLiveId = useId()
 
   const [platform, setPlatform] = useState<PlatformId>("instagram")
-  const [tracks, setTracks] = useState<Array<{ id: string; trackName: string }>>([])
-  const [tracksLoading, setTracksLoading] = useState(true)
-  const [paymentSuccessOpen, setPaymentSuccessOpen] = useState(false)
+  const { tracks, tracksLoading } = useCabinetTrackOptions()
   const [videosCount, setVideosCount] = useState(1)
   const [countInput, setCountInput] = useState("1")
   const [trackTitle, setTrackTitle] = useState("")
@@ -444,60 +433,14 @@ function VerticalVideoLandingInner() {
     []
   )
   const [error, setError] = useState<string | null>(null)
-  const paymentSuccessHandledRef = useRef(false)
   const initialTrackPickedRef = useRef(false)
   const isPublic = useIsPublicLanding()
 
   useEffect(() => {
-    if (isPublic) return
-    fetch("/api/cabinet/tracks", { credentials: "include" })
-      .then(async (res) => {
-        if (res.status === 401) {
-          router.replace("/cabinet")
-          return
-        }
-        const data = (await res.json().catch(() => ({}))) as {
-          tracks?: Array<{ id: string; trackName?: string }>
-        }
-        const nextTracks = Array.isArray(data.tracks)
-          ? data.tracks
-              .map((track) => ({
-                id: String(track.id),
-                trackName: String(track.trackName ?? "").trim(),
-              }))
-              .filter((track) => track.trackName.length > 0)
-          : []
-        setTracks(nextTracks)
-        if (!initialTrackPickedRef.current && nextTracks.length > 0) {
-          initialTrackPickedRef.current = true
-          setTrackTitle(nextTracks[0].trackName)
-        }
-      })
-      .finally(() => setTracksLoading(false))
-  }, [isPublic, router])
-
-  useEffect(() => {
-    const paymentState = searchParams.get("payment")
-    const orderId = searchParams.get("orderId")
-    if (paymentState !== "return" || !orderId || paymentSuccessHandledRef.current) return
-    paymentSuccessHandledRef.current = true
-    void (async () => {
-      try {
-        const res = await fetch(
-          `/api/cabinet/payments/order-status?orderId=${encodeURIComponent(orderId)}`,
-          { credentials: "include" },
-        )
-        const data = (await res.json().catch(() => ({}))) as { paid?: boolean }
-        if (res.ok && data.paid) {
-          setPaymentSuccessOpen(true)
-        } else {
-          toast.error("Оплата не завершена, заказ не оформлен")
-        }
-      } finally {
-        router.replace("/cabinet/promotion/vertical-video", { scroll: false })
-      }
-    })()
-  }, [searchParams, router])
+    if (isPublic || initialTrackPickedRef.current || !tracks.length) return
+    initialTrackPickedRef.current = true
+    setTrackTitle(tracks[0].trackName)
+  }, [isPublic, tracks])
 
   const unitPrice = useMemo(() => getVerticalVideoUnitPrice(videosCount || 0), [videosCount])
   const total = videosCount * unitPrice
@@ -968,32 +911,6 @@ function VerticalVideoLandingInner() {
           ))}
         </Accordion>
       </section>
-
-      <Dialog
-        open={paymentSuccessOpen}
-        onOpenChange={(open) => {
-          if (open) setPaymentSuccessOpen(true)
-        }}
-      >
-        <DialogContent
-          className="sm:max-w-md"
-          onPointerDownOutside={(e) => e.preventDefault()}
-          onEscapeKeyDown={(e) => e.preventDefault()}
-          showCloseButton={false}
-        >
-          <DialogHeader className="text-center sm:text-center">
-            <DialogTitle>Заказ оформлен</DialogTitle>
-            <DialogDescription className="pt-2 text-base text-foreground">
-              Ваш заказ оформлен, ожидайте, в ближайшее время с вами свяжется наш менеджер
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="sm:justify-center">
-            <Button type="button" className="min-w-[120px]" onClick={() => setPaymentSuccessOpen(false)}>
-              ОК
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   )
 }

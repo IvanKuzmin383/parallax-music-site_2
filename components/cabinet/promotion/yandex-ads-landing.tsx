@@ -420,7 +420,7 @@ export function YandexAdsLanding({ service }: { service: ServiceCatalogEntry }) 
               className="h-11 min-h-11 bg-[#F3264D] px-5 text-white hover:bg-[#F3264D]/90"
               onClick={openOrderForm}
             >
-              Заказать продвижение
+              Оставить заявку
             </Button>
             <Button
               size="lg"

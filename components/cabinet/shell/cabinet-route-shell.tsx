@@ -19,7 +19,7 @@ interface CabinetRouteShellProps {
 export function CabinetRouteShell({ children }: CabinetRouteShellProps) {
   const pathname = usePathname() ?? ""
   const router = useRouter()
-  const { loading, authenticated } = useCabinetSession()
+  const { loading, authenticated, user } = useCabinetSession()
   const isAuthPath = isCabinetAuthPath(pathname)
   const isGuestCabinetHome = pathname === "/cabinet"
 
@@ -43,7 +43,7 @@ export function CabinetRouteShell({ children }: CabinetRouteShellProps) {
 
   if (isGuestCabinetHome) {
     if (authenticated) {
-      return <CabinetAppShell>{children}</CabinetAppShell>
+      return <CabinetAppShell key={user?.email}>{children}</CabinetAppShell>
     }
     return <>{children}</>
   }
@@ -56,5 +56,5 @@ export function CabinetRouteShell({ children }: CabinetRouteShellProps) {
     )
   }
 
-  return <CabinetAppShell>{children}</CabinetAppShell>
+  return <CabinetAppShell key={user?.email}>{children}</CabinetAppShell>
 }

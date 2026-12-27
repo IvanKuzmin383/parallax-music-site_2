@@ -1,3 +1,4 @@
+import { wakeNotifications } from "./notification-outbox"
 import crypto from "crypto"
 import { execute, query, queryOne } from "./database"
 
@@ -100,16 +101,7 @@ export async function createCabinetAnnouncement(title: string, body: string): Pr
     [id, cleanTitle, cleanBody, createdAt]
   )
 
-  try {
-    const { tryBroadcastNewsToTelegram } = await import("@/lib/cabinet-telegram")
-    await tryBroadcastNewsToTelegram({
-      title: cleanTitle,
-      body: cleanBody,
-      href: "/cabinet/news",
-    })
-  } catch (error) {
-    console.error("[cabinet-announcements] telegram fan-out failed:", error)
-  }
+  wakeNotifications()
 
   return { id, title: cleanTitle, body: cleanBody, active: true, createdAt }
 }

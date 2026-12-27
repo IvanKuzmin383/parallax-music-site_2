@@ -475,7 +475,7 @@ export function TiktokLanding({ service }: { service: ServiceCatalogEntry }) {
               className="h-11 min-h-11 bg-[#F51B40] px-5 text-white hover:bg-[#F51B40]/90"
               onClick={openOrderForm}
             >
-              Продвинуть трек
+              Оставить заявку
             </Button>
             <Button
               size="lg"
@@ -651,10 +651,10 @@ export function TiktokLanding({ service }: { service: ServiceCatalogEntry }) {
               aria-controls={formPanelId}
               onClick={openOrderForm}
             >
-              Оформить продвижение
+              Оставить заявку
             </Button>
             <p className="text-xs leading-relaxed text-muted-foreground">
-              Итоговая стоимость и сроки определяются по выбранному размещению и вашему бюджету
+              При отправке деньги не списываются. Стоимость и сроки согласуем с вами до оплаты.
             </p>
           </div>
 

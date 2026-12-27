@@ -19,8 +19,8 @@ export default function CabinetLayout({
   children: React.ReactNode
 }) {
   return (
-    <CabinetSubscriptionExpiredGuard>
-      <CabinetSessionProvider>
+    <CabinetSessionProvider>
+      <CabinetSubscriptionExpiredGuard>
         <CabinetKycProvider>
           <CabinetSubscriptionProvider>
             <script
@@ -33,7 +33,7 @@ export default function CabinetLayout({
             </CabinetThemeRoot>
           </CabinetSubscriptionProvider>
         </CabinetKycProvider>
-      </CabinetSessionProvider>
-    </CabinetSubscriptionExpiredGuard>
+      </CabinetSubscriptionExpiredGuard>
+    </CabinetSessionProvider>
   )
 }

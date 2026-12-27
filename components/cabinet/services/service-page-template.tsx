@@ -1,7 +1,7 @@
 "use client"
 
-import { Suspense, useCallback, useEffect, useRef, useState } from "react"
-import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import { Suspense, useCallback, useState } from "react"
+import { usePathname, useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { Button } from "@/components/ui/button"
@@ -55,9 +55,7 @@ interface ServicePageTemplateProps {
 function ServicePageTemplateInner({ service }: ServicePageTemplateProps) {
   const router = useRouter()
   const pathname = usePathname()
-  const searchParams = useSearchParams()
   const backHref = getCabinetServiceHubHref(pathname)
-  const paymentHandledRef = useRef(false)
   const [projectName, setProjectName] = useState("")
   const [trackLink, setTrackLink] = useState("")
   const [comment, setComment] = useState("")
@@ -80,29 +78,6 @@ function ServicePageTemplateInner({ service }: ServicePageTemplateProps) {
     applyCoupon && couponPreview && couponAmountRub != null
       ? couponPreview.finalAmountRub
       : couponAmountRub
-
-  useEffect(() => {
-    const paymentState = searchParams.get("payment")
-    const orderId = searchParams.get("orderId")
-    if (paymentState !== "return" || !orderId || paymentHandledRef.current) return
-    paymentHandledRef.current = true
-    void (async () => {
-      try {
-        const res = await fetch(`/api/cabinet/payments/order-status?orderId=${encodeURIComponent(orderId)}`, {
-          credentials: "include",
-        })
-        const data = await res.json().catch(() => ({}))
-        if (data.status === "paid") {
-          toast.success("Оплата прошла успешно. Заказ принят в работу.")
-          router.replace(service.href)
-        } else if (data.status === "failed") {
-          toast.error("Оплата не завершена")
-        }
-      } catch {
-        toast.error("Не удалось проверить статус оплаты")
-      }
-    })()
-  }, [searchParams, router, service.href])
 
   const handleMockOrder = () => {
     if (!projectName.trim()) {

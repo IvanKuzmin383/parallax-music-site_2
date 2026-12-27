@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState, type MouseEvent } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { formatDistanceToNow } from "date-fns"
@@ -22,6 +22,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { SidebarTrigger } from "@/components/ui/sidebar"
+import { CabinetAnnouncementsHost, usePendingNews } from "@/components/cabinet-announcements-host"
 import { CabinetGlobalSearch } from "@/components/cabinet/shell/cabinet-global-search"
 import { CabinetProjectFilter } from "@/components/cabinet/shell/cabinet-project-filter"
 import { CabinetThemeToggle } from "@/components/cabinet/shell/cabinet-theme-toggle"
@@ -50,13 +51,6 @@ type CabinetNotificationItem = {
   createdAt: string
 }
 
-type PendingNewsItem = {
-  id: string
-  title: string
-  body?: string | null
-  createdAt?: string
-}
-
 function userInitial(displayName?: string, email?: string): string {
   const source = displayName?.trim() || email?.trim() || "?"
   return source.charAt(0).toUpperCase()
@@ -75,15 +69,13 @@ export function CabinetTopbar() {
   const { user, logout } = useCabinetSession()
   const [items, setItems] = useState<CabinetNotificationItem[]>([])
   const [unreadEvents, setUnreadEvents] = useState(0)
-  const [news, setNews] = useState<PendingNewsItem[]>([])
+  const [inboxOpen, setInboxOpen] = useState(false)
+  const openChatOnClose = useRef(false)
+  const { news, loadPending, dismissNews, current } = usePendingNews()
 
-  const loadInbox = useCallback(async () => {
+  const loadEvents = useCallback(async () => {
     try {
-      const [eventsRes, newsRes] = await Promise.all([
-        fetch("/api/cabinet/notifications?limit=15&unread=1", { credentials: "include" }),
-        fetch("/api/cabinet/announcements", { credentials: "include" }),
-      ])
-
+      const eventsRes = await fetch("/api/cabinet/notifications?limit=15&unread=1", { credentials: "include" })
       if (eventsRes.ok) {
         const data = (await eventsRes.json()) as {
           notifications?: CabinetNotificationItem[]
@@ -95,19 +87,13 @@ export function CabinetTopbar() {
         setItems([])
         setUnreadEvents(0)
       }
-
-      if (newsRes.ok) {
-        const data = (await newsRes.json()) as { announcements?: PendingNewsItem[] }
-        setNews(data.announcements ?? [])
-      } else {
-        setNews([])
-      }
     } catch {
       setItems([])
       setUnreadEvents(0)
-      setNews([])
     }
   }, [])
+
+  const loadInbox = useCallback(() => Promise.all([loadEvents(), loadPending()]), [loadEvents, loadPending])
 
   useEffect(() => {
     void loadInbox()
@@ -127,26 +113,9 @@ export function CabinetTopbar() {
       } catch {
         // ignore
       }
-      await loadInbox()
+      await loadEvents()
     },
-    [loadInbox],
-  )
-
-  const dismissNews = useCallback(
-    async (announcementId: string) => {
-      try {
-        await fetch("/api/cabinet/announcements/dismiss", {
-          method: "POST",
-          credentials: "include",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ announcementId }),
-        })
-      } catch {
-        // ignore
-      }
-      await loadInbox()
-    },
-    [loadInbox],
+    [loadEvents],
   )
 
   const name = user?.displayName?.trim() || "Аккаунт"
@@ -212,37 +181,31 @@ export function CabinetTopbar() {
           })
         )
       }
-      for (const item of news) {
-        tasks.push(
-          fetch("/api/cabinet/announcements/dismiss", {
-            method: "POST",
-            credentials: "include",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ announcementId: item.id }),
-          })
-        )
-      }
+      for (const item of news) tasks.push(dismissNews(item.id))
       await Promise.all(tasks)
     } catch {
       // ignore
     }
     await loadInbox()
-  }, [loadInbox, news, unreadEvents])
+  }, [loadInbox, news, unreadEvents, dismissNews])
 
   return (
-    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 bg-sidebar px-3 sm:px-4 md:px-6">
+    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-1 bg-sidebar px-3 sm:gap-2 sm:px-4 md:px-6">
       <div className="flex shrink-0 items-center md:hidden">
-        <SidebarTrigger />
+        <SidebarTrigger className="size-9" aria-label="Открыть меню кабинета" />
       </div>
 
-      <div className="flex min-w-0 flex-1 items-center gap-2 max-w-2xl md:max-w-3xl">
+      <div className="flex min-w-0 flex-1 items-center gap-1 sm:gap-2 max-w-2xl md:max-w-3xl">
         <CabinetProjectFilter />
         <CabinetGlobalSearch className="min-w-0 flex-1" />
       </div>
 
-      <div className="ml-auto flex shrink-0 items-center gap-2">
+      <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
         <CabinetThemeToggle />
-        <DropdownMenu onOpenChange={(open) => open && void loadInbox()}>
+        <DropdownMenu open={inboxOpen} onOpenChange={(open) => {
+          setInboxOpen(open)
+          if (open) void loadInbox()
+        }}>
           <DropdownMenuTrigger asChild>
             <Button
               type="button"
@@ -266,6 +229,12 @@ export function CabinetTopbar() {
           <DropdownMenuContent
             align="end"
             className="w-[min(20rem,calc(100vw-1.25rem))] overflow-hidden p-0"
+            onCloseAutoFocus={() => {
+              if (!openChatOnClose.current) return
+              openChatOnClose.current = false
+              // Сначала меню возвращает фокус на колокольчик, затем его принимает чат.
+              requestAnimationFrame(openCabinetSupportChat)
+            }}
           >
             <div className="cabinet-sidebar-scroll max-h-[min(22rem,70vh)] min-w-0 overflow-y-auto overscroll-contain">
               <div className="flex items-center justify-between gap-2 px-3 pt-2.5 pb-1">
@@ -337,7 +306,10 @@ export function CabinetTopbar() {
                       if (item.kind === "news") {
                         void dismissNews(item.id)
                       }
-                      if (opensSupport) openCabinetSupportChat()
+                      if (opensSupport) {
+                        openChatOnClose.current = true
+                        setInboxOpen(false)
+                      }
                     }
 
                     const onRowClick = async (e: MouseEvent) => {
@@ -395,7 +367,7 @@ export function CabinetTopbar() {
               type="button"
               variant="ghost"
               className={cn(
-                "h-9 gap-2 rounded-full border-0 pl-1 pr-2.5 sm:pr-3",
+                "size-9 rounded-full border-0 p-0 sm:w-auto sm:max-w-40 sm:pl-1 sm:pr-3 [&>span]:min-w-0",
                 "bg-muted/25 text-foreground hover:bg-muted/40",
               )}
               aria-label={`Меню аккаунта, баланс ${formatRub(walletBalance)}`}
@@ -408,7 +380,7 @@ export function CabinetTopbar() {
               >
                 {initial}
               </span>
-              <span className="text-sm font-medium tabular-nums whitespace-nowrap">
+              <span className="hidden truncate text-sm font-medium tabular-nums sm:block">
                 {formatRub(walletBalance)}
               </span>
             </Button>
@@ -427,7 +399,7 @@ export function CabinetTopbar() {
             <DropdownMenuItem asChild>
               <Link href="/cabinet/finance/balance" className="cursor-pointer gap-2">
                 <Wallet className="h-4 w-4" />
-                Баланс · {formatRub(walletBalance)}
+                <span className="min-w-0 [overflow-wrap:anywhere]">Баланс · {formatRub(walletBalance)}</span>
               </Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
@@ -453,6 +425,7 @@ export function CabinetTopbar() {
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      <CabinetAnnouncementsHost current={current} dismissNews={dismissNews} />
     </header>
   )
 }

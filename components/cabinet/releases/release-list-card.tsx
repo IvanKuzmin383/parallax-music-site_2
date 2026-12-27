@@ -373,10 +373,10 @@ export function ReleaseListCard({
       </div>
 
       <div className="min-w-0">
-        <p className="truncate text-sm font-semibold leading-tight" title={title}>
+        <p className={cn("text-sm font-semibold leading-tight [overflow-wrap:anywhere]", tile && "line-clamp-2")} title={title}>
           {title}
         </p>
-        <p className={cn("mt-1 truncate text-xs text-foreground/75", groupedByArtist && "@min-[980px]:hidden")} title={artist}>
+        <p className={cn("mt-1 text-xs text-foreground/75 [overflow-wrap:anywhere]", tile && "line-clamp-2", groupedByArtist && "@min-[980px]:hidden")} title={artist}>
           {artist}
         </p>
         {!tile && kindMeta ? (
@@ -441,7 +441,7 @@ export function ReleaseListCard({
           <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogTitle>Удалить черновик?</AlertDialogTitle>
-              <AlertDialogDescription>
+              <AlertDialogDescription className="[overflow-wrap:anywhere]">
                 Релиз "{release.title || "Без названия"}" будет удалён полностью вместе с обложкой и
                 аудиофайлами. Это действие нельзя отменить.
               </AlertDialogDescription>
@@ -486,7 +486,7 @@ export function ReleaseListCard({
           <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
             <DialogHeader>
               <DialogTitle>Комментарий модерации</DialogTitle>
-              <DialogDescription className="text-left">
+              <DialogDescription className="text-left [overflow-wrap:anywhere]">
                 {release.title ? `По релизу "${release.title}"` : "Комментарий по релизу"}
               </DialogDescription>
             </DialogHeader>

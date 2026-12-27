@@ -417,7 +417,7 @@ export function VkAdsLanding({ service }: { service: ServiceCatalogEntry }) {
                 className="h-11 min-h-11 bg-[#F3264D] px-5 text-white hover:bg-[#F3264D]/90"
                 onClick={openOrderForm}
               >
-                Заказать рекламу
+                Оставить заявку
               </Button>
               <Button
                 size="lg"

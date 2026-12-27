@@ -1,7 +1,8 @@
 "use client"
 
+import { useCabinetTrackOptions } from "@/lib/cabinet/hooks/use-cabinet-releases"
 import { Suspense, useCallback, useEffect, useRef, useState } from "react"
-import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import { usePathname } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
@@ -32,8 +33,6 @@ import {
 } from "@/components/cabinet/shared/cabinet-apply-coupon"
 
 function TrackCoverPageInner() {
-  const router = useRouter()
-  const searchParams = useSearchParams()
   const pathname = usePathname()
   const backHref = getCabinetServiceHubHref(pathname)
   const { t } = useI18n()
@@ -41,8 +40,7 @@ function TrackCoverPageInner() {
   const tc = t.cabinet.promotion.trackCover
 
   const [orderOpen, setOrderOpen] = useState(false)
-  const [tracks, setTracks] = useState<Array<{ id: string; trackName: string }>>([])
-  const [tracksLoading, setTracksLoading] = useState(true)
+  const { tracks, tracksLoading } = useCabinetTrackOptions()
   const [trackTitle, setTrackTitle] = useState("")
   const [orderWithoutTrackSelection, setOrderWithoutTrackSelection] = useState(false)
   const [comment, setComment] = useState("")
@@ -59,58 +57,13 @@ function TrackCoverPageInner() {
     },
     []
   )
-  const [paymentSuccessOpen, setPaymentSuccessOpen] = useState(false)
-  const paymentSuccessHandledRef = useRef(false)
   const initialTrackPickedRef = useRef(false)
 
   useEffect(() => {
-    fetch("/api/cabinet/tracks", { credentials: "include" })
-      .then(async (res) => {
-        if (res.status === 401) {
-          router.replace("/cabinet")
-          return
-        }
-        const data = (await res.json().catch(() => ({}))) as {
-          tracks?: Array<{ id: string; trackName?: string }>
-        }
-        const nextTracks = Array.isArray(data.tracks)
-          ? data.tracks
-              .map((track) => ({
-                id: String(track.id),
-                trackName: String(track.trackName ?? "").trim(),
-              }))
-              .filter((track) => track.trackName.length > 0)
-          : []
-        setTracks(nextTracks)
-        if (!initialTrackPickedRef.current && nextTracks.length > 0) {
-          initialTrackPickedRef.current = true
-          setTrackTitle(nextTracks[0].trackName)
-        }
-      })
-      .finally(() => setTracksLoading(false))
-  }, [router])
-
-  useEffect(() => {
-    const paymentState = searchParams.get("payment")
-    const orderId = searchParams.get("orderId")
-    if (paymentState !== "return" || !orderId || paymentSuccessHandledRef.current) return
-    paymentSuccessHandledRef.current = true
-    void (async () => {
-      try {
-        const res = await fetch(`/api/cabinet/payments/order-status?orderId=${encodeURIComponent(orderId)}`, {
-          credentials: "include",
-        })
-        const data = (await res.json().catch(() => ({}))) as { paid?: boolean }
-        if (res.ok && data.paid) {
-          setPaymentSuccessOpen(true)
-        } else {
-          toast.error("Оплата не завершена, заказ не оформлен")
-        }
-      } finally {
-        router.replace("/cabinet/promotion/track-cover", { scroll: false })
-      }
-    })()
-  }, [searchParams, router])
+    if (initialTrackPickedRef.current || !tracks.length) return
+    initialTrackPickedRef.current = true
+    setTrackTitle(tracks[0].trackName)
+  }, [tracks])
 
   useEffect(() => {
     if (!orderOpen) setError(null)
@@ -355,32 +308,6 @@ function TrackCoverPageInner() {
               </Button>
             </DialogFooter>
           </form>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog
-        open={paymentSuccessOpen}
-        onOpenChange={(open) => {
-          if (open) setPaymentSuccessOpen(true)
-        }}
-      >
-        <DialogContent
-          className="sm:max-w-md"
-          onPointerDownOutside={(e) => e.preventDefault()}
-          onEscapeKeyDown={(e) => e.preventDefault()}
-          showCloseButton={false}
-        >
-          <DialogHeader className="text-center sm:text-center">
-            <DialogTitle>{tc.paymentSuccessTitle}</DialogTitle>
-            <DialogDescription className="text-base text-foreground pt-2">
-              {tc.paymentSuccessToast}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="sm:justify-center">
-            <Button type="button" className="min-w-[120px]" onClick={() => setPaymentSuccessOpen(false)}>
-              {tc.paymentSuccessOk}
-            </Button>
-          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

@@ -1,10 +1,8 @@
 "use client"
 
 import { cabinetPageTitleClass } from "@/components/cabinet/shared/page-header"
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
-import { useRouter, useSearchParams } from "next/navigation"
-import { toast } from "sonner"
 import { Building2, BarChart3 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -27,9 +25,6 @@ const STATUS_TONE: Record<string, string> = {
 }
 
 function CabinetPublickaPageInner() {
-  const router = useRouter()
-  const searchParams = useSearchParams()
-  const paymentHandledRef = useRef(false)
   const [placements, setPlacements] = useState<PublickaPlacementView[]>([])
   const [stats, setStats] = useState<PublickaStatsResponse | null>(null)
   const [loading, setLoading] = useState(true)
@@ -55,32 +50,6 @@ function CabinetPublickaPageInner() {
   useEffect(() => {
     void loadData()
   }, [loadData])
-
-  useEffect(() => {
-    const paymentState = searchParams.get("payment")
-    const orderId = searchParams.get("orderId")
-    if (paymentState !== "return" || !orderId || paymentHandledRef.current) return
-    paymentHandledRef.current = true
-    void (async () => {
-      try {
-        const res = await fetch(
-          `/api/cabinet/payments/order-status?orderId=${encodeURIComponent(orderId)}`,
-          { credentials: "include" }
-        )
-        const data = await res.json().catch(() => ({}))
-        if (data.status === "paid") {
-          toast.success("Оплата прошла успешно. Заказ принят в работу.")
-          await loadData()
-        } else if (data.status === "failed") {
-          toast.error("Оплата не завершена")
-        }
-      } catch {
-        toast.error("Не удалось проверить статус оплаты")
-      } finally {
-        router.replace("/cabinet/publicka")
-      }
-    })()
-  }, [searchParams, router, loadData])
 
   const summary = useMemo(
     () => ({

@@ -1,9 +1,9 @@
 "use client"
 
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { Suspense, useCallback, useMemo, useState } from "react"
 import Image from "next/image"
 import Link from "next/link"
-import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import { toast } from "sonner"
 import {
   BarChart3,
@@ -233,10 +233,8 @@ function BusinessMusicCatalogSample() {
 function BusinessMusicLandingInner({ service }: { service: ServiceCatalogEntry }) {
   const router = useRouter()
   const pathname = usePathname()
-  const searchParams = useSearchParams()
   const backHref = getCabinetServiceHubHref(pathname)
   const backLabel = getCabinetServiceHubBackLabel(backHref, "Назад к услугам")
-  const paymentHandledRef = useRef(false)
 
   const [releaseId, setReleaseId] = useState("")
   const [comment, setComment] = useState("")
@@ -272,35 +270,6 @@ function BusinessMusicLandingInner({ service }: { service: ServiceCatalogEntry }
   const dueDisplay = `${formatRub(dueRub)} ₽`
   const earnings = playsToEarningsRub(playsPreset)
   const rateLabel = PUBLICKA_RATE_RUB.toLocaleString("ru-RU")
-
-  useEffect(() => {
-    const paymentState = searchParams.get("payment")
-    const orderId = searchParams.get("orderId")
-    if (paymentState === "fail") {
-      toast.error("Оплата не завершена")
-      router.replace(service.href)
-      return
-    }
-    if (paymentState !== "return" || !orderId || paymentHandledRef.current) return
-    paymentHandledRef.current = true
-    void (async () => {
-      try {
-        const res = await fetch(
-          `/api/cabinet/payments/order-status?orderId=${encodeURIComponent(orderId)}`,
-          { credentials: "include" }
-        )
-        const data = await res.json().catch(() => ({}))
-        if (data.status === "paid") {
-          toast.success("Оплата прошла успешно. Заказ принят в работу.")
-          router.replace(service.href)
-        } else if (data.status === "failed") {
-          toast.error("Оплата не завершена")
-        }
-      } catch {
-        toast.error("Не удалось проверить статус оплаты")
-      }
-    })()
-  }, [searchParams, router, service.href])
 
   const openOrderForm = useCallback(() => {
     requestAnimationFrame(() => {

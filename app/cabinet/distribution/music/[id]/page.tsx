@@ -84,11 +84,14 @@ export default function ReleaseDetailPage({ params }: { params: Promise<{ id: st
   const { id } = use(params)
   const searchParams = useSearchParams()
   const autoOpenAi = searchParams.get("ai") === "1"
-  const { releases, loading: listLoading } = useCabinetReleases()
+  const { releases, tracks: allTracks, loading: listLoading, error: listError } = useCabinetReleases()
   const releaseView = releases.find((r) => r.id === id)
 
   const [entityRelease, setEntityRelease] = useState<Release | null>(null)
-  const [tracks, setTracks] = useState<Track[]>([])
+  const [detailTracks, setDetailTracks] = useState<Track[] | null>(null)
+  const tracks = useMemo(() => detailTracks ?? allTracks
+    .filter((track) => track.id === id || track.albumId === id || track.releaseId === id)
+    .sort((a, b) => (a.trackOrder ?? 0) - (b.trackOrder ?? 0)), [detailTracks, allTracks, id])
   const [detailLoading, setDetailLoading] = useState(true)
   const [aiOpen, setAiOpen] = useState(false)
   const [recallOpen, setRecallOpen] = useState(false)
@@ -104,35 +107,19 @@ export default function ReleaseDetailPage({ params }: { params: Promise<{ id: st
     let cancelled = false
     void (async () => {
       setDetailLoading(true)
+      setEntityRelease(null)
+      setDetailTracks(null)
       try {
         const res = await fetch(`/api/cabinet/releases/${id}`, { credentials: "include" })
         if (res.ok) {
           const data = (await res.json()) as { release?: Release; tracks?: Track[] }
           if (!cancelled) {
             setEntityRelease(data.release ?? null)
-            setTracks(data.tracks ?? [])
+            setDetailTracks(data.tracks ?? [])
           }
-          return
         }
-
-        const tracksRes = await fetch("/api/cabinet/tracks", { credentials: "include" })
-        if (!tracksRes.ok) {
-          if (!cancelled) {
-            setEntityRelease(null)
-            setTracks([])
-          }
-          return
-        }
-        const all = (((await tracksRes.json()) as { tracks?: Track[] }).tracks ?? [])
-        const matched = all.filter(
-          (t) => t.id === id || t.albumId === id || t.releaseId === id,
-        )
-        if (!cancelled) {
-          setEntityRelease(null)
-          setTracks(
-            matched.sort((a, b) => (a.trackOrder ?? 0) - (b.trackOrder ?? 0)),
-          )
-        }
+      } catch {
+        // Старые загрузки доступны через общий каталог и без отдельной карточки релиза.
       } finally {
         if (!cancelled) setDetailLoading(false)
       }
@@ -179,6 +166,7 @@ export default function ReleaseDetailPage({ params }: { params: Promise<{ id: st
   }
 
   if (!releaseView && !entityRelease && tracks.length === 0) {
+    if (listError) return null
     return (
       <div className="max-w-lg mx-auto text-center space-y-4 py-16">
         <p className="text-muted-foreground">Релиз не найден</p>

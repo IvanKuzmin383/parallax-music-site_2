@@ -1,5 +1,6 @@
 "use client"
 
+import { useCabinetReleases } from "@/lib/cabinet/hooks/use-cabinet-releases"
 import { cabinetPageTitleClass } from "@/components/cabinet/shared/page-header"
 import { Suspense, useEffect, useMemo, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
@@ -44,7 +45,6 @@ import {
   type MusicStatsPeriodPreset,
 } from "@/lib/music-stats-period-presets"
 import { MUSIC_PLATFORM_LABELS } from "@/lib/music-platform"
-import type { Track } from "@/lib/tracks"
 import {
   buildArtistCounts,
   useArtistProjectFilter,
@@ -286,8 +286,7 @@ function CabinetMusicStatsPageContent() {
 
   const [selectedTrackIds, setSelectedTrackIds] = useState<string[]>([])
 
-  const [tracksMeta, setTracksMeta] = useState<Track[]>([])
-  const [loadingMeta, setLoadingMeta] = useState(true)
+  const { tracks: tracksMeta, loading: loadingMeta } = useCabinetReleases()
 
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -592,33 +591,6 @@ function CabinetMusicStatsPageContent() {
     topTracksPeriod.dateTo,
     router,
   ])
-
-  useEffect(() => {
-    const loadMeta = async () => {
-      setLoadingMeta(true)
-      try {
-        const response = await fetch("/api/cabinet/tracks", { credentials: "include" })
-
-        if (response.status === 401) {
-          router.replace("/cabinet")
-          return
-        }
-
-        if (!response.ok) {
-          throw new Error("Не удалось загрузить справочники релизов/трека")
-        }
-
-        const data = (await response.json().catch(() => null)) as { tracks?: Track[] } | null
-        setTracksMeta(data?.tracks ?? [])
-      } catch {
-        // Meta-select options are non-critical for charts; ignore errors.
-      } finally {
-        setLoadingMeta(false)
-      }
-    }
-
-    void loadMeta()
-  }, [router])
 
   const platformTriggerLabel = (() => {
     if (isAllPlatformsSelected) return "Все платформы"

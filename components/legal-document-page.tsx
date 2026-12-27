@@ -2,6 +2,7 @@ import Link from "next/link"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import { CopyProtected } from "@/components/copy-protected"
+import styles from "@/components/marketing/public-site.module.css"
 
 type LegalDocumentPageProps = {
   content: string
@@ -10,7 +11,7 @@ type LegalDocumentPageProps = {
 export function LegalDocumentPage({ content }: LegalDocumentPageProps) {
   return (
     <main className="min-h-screen bg-background pt-20">
-      <article className="container mx-auto px-4 py-12">
+      <article className={`container mx-auto px-4 py-12 ${styles.legalDocument}`}>
         <div className="max-w-4xl mx-auto">
           <div className="mb-6">
             <Link

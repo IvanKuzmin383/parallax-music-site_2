@@ -1,7 +1,7 @@
 "use client"
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react"
-import { useRouter } from "next/navigation"
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
+import { usePathname, useRouter } from "next/navigation"
 import type { CabinetUserView } from "../types"
 
 interface CabinetUserResponse {
@@ -11,6 +11,9 @@ interface CabinetUserResponse {
     artistName?: string
     streamingBalance?: number
     walletBalance?: number
+    profileCompleteForUpload?: boolean
+    canUploadRelease?: boolean
+    uploadBlockReason?: string | null
     subscriptionName?: string
     subscriptionExpiresAt?: string
     kycStatus?: CabinetUserView["kycStatus"]
@@ -32,28 +35,31 @@ const CabinetSessionContext = createContext<CabinetSessionContextValue | null>(n
 export function CabinetSessionProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter()
   const [user, setUser] = useState<CabinetUserView | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [authenticated, setAuthenticated] = useState(false)
+  const pathname = usePathname()
+  const [checkedPath, setCheckedPath] = useState<string | null>(null)
+  const [refreshing, setRefreshing] = useState(true)
+  const loading = refreshing || checkedPath !== pathname
+  const authenticated = user !== null
+  const current = useRef<AbortController | null>(null)
+  const loggingOut = useRef(false)
 
   const refresh = useCallback(async (options?: { silent?: boolean }) => {
-    if (!options?.silent) setLoading(true)
+    if (loggingOut.current) return null
+    current.current?.abort()
+    const controller = new AbortController()
+    current.current = controller
+    if (!options?.silent) setRefreshing(true)
     try {
-      const res = await fetch("/api/cabinet/user", { credentials: "include" })
-      if (res.status === 401) {
-        setUser(null)
-        setAuthenticated(false)
-        return null
-      }
-      if (!res.ok) {
-        setUser(null)
-        setAuthenticated(false)
-        return null
-      }
-      const data = (await res.json()) as CabinetUserResponse
-      const u = data.user
+      const res = await fetch("/api/cabinet/user", {
+        credentials: "include",
+        cache: "no-store",
+        signal: controller.signal,
+      })
+      const data: CabinetUserResponse | null = res.ok ? await res.json() : null
+      if (controller.signal.aborted) return null
+      const u = data?.user
       if (!u?.email) {
         setUser(null)
-        setAuthenticated(false)
         return null
       }
       const view: CabinetUserView = {
@@ -61,26 +67,37 @@ export function CabinetSessionProvider({ children }: { children: React.ReactNode
         displayName: u.displayName || u.artistName,
         streamingBalance: u.streamingBalance ?? 0,
         walletBalance: u.walletBalance ?? 0,
+        profileCompleteForUpload: u.profileCompleteForUpload,
+        canUploadRelease: u.canUploadRelease,
+        uploadBlockReason: u.uploadBlockReason,
         subscriptionName: u.subscriptionName,
         subscriptionExpiresAt: u.subscriptionExpiresAt,
         kycStatus: u.kycStatus ?? "unverified",
         kycRejectionReason: u.kycRejectionReason ?? null,
       }
       setUser(view)
-      setAuthenticated(true)
       return view
     } catch {
-      setUser(null)
-      setAuthenticated(false)
+      if (!controller.signal.aborted) setUser(null)
       return null
     } finally {
-      setLoading(false)
+      if (!controller.signal.aborted) setRefreshing(false)
     }
   }, [])
 
   useEffect(() => {
-    void refresh()
-  }, [refresh])
+    let active = true
+    queueMicrotask(() => {
+      if (!active) return
+      void refresh().finally(() => {
+        if (active) setCheckedPath(pathname)
+      })
+    })
+    return () => {
+      active = false
+      current.current?.abort()
+    }
+  }, [pathname, refresh])
 
   const requireAuth = useCallback(() => {
     if (!loading && !authenticated) {
@@ -89,6 +106,10 @@ export function CabinetSessionProvider({ children }: { children: React.ReactNode
   }, [loading, authenticated, router])
 
   const logout = useCallback(async () => {
+    loggingOut.current = true
+    current.current?.abort()
+    setUser(null)
+    setRefreshing(true)
     try {
       await fetch("/api/cabinet/auth", { method: "DELETE", credentials: "include" })
     } catch {
@@ -102,7 +123,7 @@ export function CabinetSessionProvider({ children }: { children: React.ReactNode
     [user, loading, authenticated, refresh, requireAuth, logout]
   )
 
-  return <CabinetSessionContext.Provider value={value}>{children}</CabinetSessionContext.Provider>
+  return <CabinetSessionContext.Provider key={user?.email ?? "guest"} value={value}>{children}</CabinetSessionContext.Provider>
 }
 
 export function useCabinetSession(): CabinetSessionContextValue {

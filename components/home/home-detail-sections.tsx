@@ -5,7 +5,7 @@ import { Suspense } from "react"
 import {
   ArrowRight, Check, ChevronRight, FileText, Plus,
 } from "lucide-react"
-import { getPublishedArticles } from "@/lib/articles"
+import { getLatestArticleLinks } from "@/lib/articles"
 import { getFeaturedCaseStudies } from "@/data/cases"
 import { HomeStartLink } from "./home-hero"
 import styles from "./home-showcase.module.css"
@@ -55,7 +55,12 @@ export function HomeExamples() {
           <div className={styles.examplesGrid}>
             {examples.map(({ title, detail, image, href }) => (
               <Link key={title} href={href} className={styles.exampleCard} data-home-reveal="up">
-                <Image src={image} alt="" fill sizes="(min-width: 760px) 30vw, 94vw" />
+                <Image
+                  src={image}
+                  alt=""
+                  fill
+                  sizes="(max-width: 38rem) calc(100vw - 2rem), (max-width: 48rem) 36rem, (min-width: 102rem) 29.25rem, 29vw"
+                />
                 <div className={styles.exampleCopy}>
                   <div><h4>{title}</h4><p>{detail}</p></div>
                   <ArrowRight className={styles.arrow} aria-hidden />
@@ -126,11 +131,11 @@ const questions = [
 ]
 
 async function BlogArticles() {
-  const articles = await getPublishedArticles().catch(() => [])
+  const articles = await getLatestArticleLinks().catch(() => [])
 
   return articles.length > 0 ? (
     <ul className={styles.articleList}>
-      {articles.slice(0, 3).map((article) => (
+      {articles.map((article) => (
         <li key={article.slug}>
           <Link href={`/blog/${article.slug}`}>
             <span className={styles.serviceIcon}><FileText aria-hidden strokeWidth={1.6} /></span>

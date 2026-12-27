@@ -1,115 +1,77 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
-import type { ReleaseView } from "../types"
-import {
-  mapAlbumTracksToRelease,
-  mapReleaseEntityToView,
-  mapTrackToRelease,
-} from "../adapters/map-track-to-release"
-import type { Track } from "@/lib/tracks"
-import type { Release } from "@/lib/releases"
-import type { Album } from "@/lib/albums"
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
+import { EMPTY_LIBRARY, loadReleaseLibrary, type ReleaseLibrary } from "../release-library"
+
+type CabinetLibraryState = ReleaseLibrary & {
+  loading: boolean
+  error: string | null
+  reload: () => Promise<void>
+}
+
+// На публичных страницах услуг нет сессии кабинета. Там каталог не запрашиваем.
+export const CabinetReleasesContext = createContext<CabinetLibraryState>({
+  ...EMPTY_LIBRARY,
+  loading: false,
+  error: null,
+  reload: async () => {},
+})
 
 export function useCabinetReleases() {
-  const [releases, setReleases] = useState<ReleaseView[]>([])
+  return useContext(CabinetReleasesContext)
+}
+
+/** Вызывается один раз в оболочке авторизованного кабинета. */
+export function useCabinetReleaseLibrary(owner: string) {
+  const [library, setLibrary] = useState<ReleaseLibrary>(EMPTY_LIBRARY)
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const current = useRef<AbortController | null>(null)
+  const activeOwner = useRef<string | null>(null)
 
-  const load = useCallback(async () => {
+  const reload = useCallback(async () => {
+    if (!owner || activeOwner.current !== owner) return
+    current.current?.abort()
+    const controller = new AbortController()
+    current.current = controller
     setLoading(true)
+    setError(null)
     try {
-      const [tracksRes, releasesRes, albumsRes] = await Promise.all([
-        fetch("/api/cabinet/tracks", { credentials: "include" }),
-        fetch("/api/cabinet/releases", { credentials: "include" }),
-        fetch("/api/cabinet/albums", { credentials: "include" }),
-      ])
-
-      const allTracks: Track[] = tracksRes.ok
-        ? (((await tracksRes.json()) as { tracks?: Track[] }).tracks ?? [])
-        : []
-
-      const allReleases: Release[] = releasesRes.ok
-        ? (((await releasesRes.json()) as { releases?: Release[] }).releases ?? [])
-        : []
-
-      const albumsById = new Map<string, Album>()
-      if (albumsRes.ok) {
-        const data = (await albumsRes.json()) as { albums?: Album[] }
-        for (const album of data.albums ?? []) {
-          albumsById.set(album.id, album)
-        }
-      }
-
-      const tracksByReleaseId = new Map<string, Track[]>()
-      const tracksByAlbumId = new Map<string, Track[]>()
-      for (const track of allTracks) {
-        if (track.releaseId) {
-          const list = tracksByReleaseId.get(track.releaseId) ?? []
-          list.push(track)
-          tracksByReleaseId.set(track.releaseId, list)
-        }
-        if (track.albumId) {
-          const list = tracksByAlbumId.get(track.albumId) ?? []
-          list.push(track)
-          tracksByAlbumId.set(track.albumId, list)
-        }
-      }
-
-      /** Одна карточка на сущность релиза (сингл или альбом). */
-      const releaseViews: ReleaseView[] = allReleases.map((r) =>
-        mapReleaseEntityToView(r, tracksByReleaseId.get(r.id) ?? [])
-      )
-
-      const coveredReleaseIds = new Set(releaseViews.map((r) => r.id))
-      const coveredAlbumIds = new Set(
-        allReleases.map((r) => r.albumId).filter((id): id is string => Boolean(id))
-      )
-
-      /** Альбомы без строки в releases (старые загрузки). */
-      const albumViews: ReleaseView[] = []
-      for (const [albumId, albumTracks] of tracksByAlbumId) {
-        if (coveredAlbumIds.has(albumId)) continue
-        const visible = albumTracks.filter(
-          (t) => !(t.releaseId && coveredReleaseIds.has(t.releaseId)) && t.status !== "draft"
-        )
-        if (visible.length === 0) continue
-        coveredAlbumIds.add(albumId)
-        albumViews.push(mapAlbumTracksToRelease(albumId, visible, albumsById.get(albumId)))
-      }
-
-      /** Синглы-треки без release/album - legacy. */
-      const singleViews: ReleaseView[] = []
-      for (const track of allTracks) {
-        if (track.status === "draft") continue
-        if (track.releaseId && coveredReleaseIds.has(track.releaseId)) continue
-        if (track.albumId && coveredAlbumIds.has(track.albumId)) continue
-        singleViews.push(mapTrackToRelease(track, 1))
-      }
-
-      const merged = [...releaseViews, ...albumViews, ...singleViews].sort((a, b) => {
-        const da = a.releaseDate ?? a.title
-        const db = b.releaseDate ?? b.title
-        return db.localeCompare(da)
-      })
-      setReleases(merged)
+      const result = await loadReleaseLibrary(owner, controller.signal)
+      if (!controller.signal.aborted) setLibrary(result)
     } catch {
-      setReleases([])
+      if (controller.signal.aborted) return
+      setLibrary(EMPTY_LIBRARY)
+      setError("Не удалось загрузить релизы и треки")
     } finally {
-      setLoading(false)
+      if (!controller.signal.aborted) setLoading(false)
     }
-  }, [])
+  }, [owner])
 
   useEffect(() => {
-    void load()
-  }, [load])
+    activeOwner.current = owner
+    let active = true
+    // Не отправляем запросы от уже размонтированного дерева, в том числе в Strict Mode.
+    queueMicrotask(() => {
+      if (active) void reload()
+    })
+    return () => {
+      active = false
+      activeOwner.current = null
+      current.current?.abort()
+    }
+  }, [owner, reload])
 
-  const inProgressCount = releases.filter(
-    (r) =>
-      r.kind === "draft" ||
-      r.status.includes("модерац") ||
-      r.status.includes("Ожидает") ||
-      r.status.includes("Черновик")
-  ).length
+  return useMemo(() => ({ ...library, loading, error, reload }), [library, loading, error, reload])
+}
 
-  return { releases, loading, inProgressCount, reload: load }
+export function useCabinetTrackOptions() {
+  const { tracks, loading } = useCabinetReleases()
+  const options = useMemo(
+    () => tracks
+      .map((track) => ({ id: track.id, trackName: (track.trackName ?? "").trim() }))
+      .filter((track) => track.trackName.length > 0),
+    [tracks]
+  )
+  return { tracks: options, tracksLoading: loading }
 }

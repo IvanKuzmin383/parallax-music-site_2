@@ -95,7 +95,15 @@ function VideoClipCard({ clip }: { clip: VideoClipView }) {
         <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-muted">
           {clip.coverUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={clip.coverUrl} alt="" className="h-12 w-12 rounded-lg object-cover" />
+            <img
+              src={clip.coverUrl}
+              alt=""
+              width={48}
+              height={48}
+              loading="lazy"
+              decoding="async"
+              className="h-12 w-12 rounded-lg object-cover"
+            />
           ) : (
             <Film className="h-5 w-5 text-muted-foreground" />
           )}

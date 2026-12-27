@@ -127,15 +127,9 @@ function UploadReleaseButton({
   const router = useRouter()
   const { isVerified, openRequired, loading: kycLoading, ready: kycReady } = useCabinetKyc()
   const { handleUploadBlock } = useCabinetSubscription()
-  const [gateReady, setGateReady] = useState(false)
   const [clickBusy, setClickBusy] = useState(false)
 
-  useEffect(() => {
-    // Прогрев /api/cabinet/user; готовность кнопки не ждёт полный ответ подписки
-    void fetch("/api/cabinet/user", { credentials: "include" }).finally(() => setGateReady(true))
-  }, [])
-
-  const busy = !gateReady || kycLoading || !kycReady || clickBusy
+  const busy = kycLoading || !kycReady || clickBusy
   const uploadHref = artist
     ? `/cabinet/upload?artist=${encodeURIComponent(artist)}`
     : "/cabinet/upload"
@@ -168,7 +162,7 @@ function UploadReleaseButton({
 }
 
 export function MusicReleasesPageContent() {
-  const { releases, loading, reload } = useCabinetReleases()
+  const { releases, loading, reload, error } = useCabinetReleases()
   const [filter, setFilter] = useState<ReleaseFilterKey>("all")
   const [query, setQuery] = useState("")
   const [sort, setSort] = useState<SortKey>("newest")
@@ -349,7 +343,7 @@ export function MusicReleasesPageContent() {
         <div className="flex justify-center py-16">
           <Spinner className="h-8 w-8" />
         </div>
-      ) : releases.length === 0 ? (
+      ) : error ? null : releases.length === 0 ? (
         <EmptyState
           title="Релизов пока нет"
           description="Загрузите первый релиз"
@@ -386,7 +380,7 @@ export function MusicReleasesPageContent() {
                 <section key={group.artist} className="space-y-2.5">
                   <ReleaseListColumnHeader groupTitle={
                     <h2 className="flex flex-wrap items-baseline gap-x-2 text-base font-semibold tracking-tight text-foreground">
-                      <span>{group.artist}</span>
+                      <span className="min-w-0 max-w-full [overflow-wrap:anywhere]">{group.artist}</span>
                       <span aria-hidden="true" className="text-sm text-muted-foreground">·</span>
                       <span className="text-sm font-normal tabular-nums text-foreground/65">
                         {group.items.length}{" "}

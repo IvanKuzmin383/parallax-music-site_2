@@ -2,7 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useId, useRef, useState } from "react"
 import Link from "next/link"
-import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import { usePathname } from "next/navigation"
 import { toast } from "sonner"
 import { ArrowRight, Check, Sparkles } from "lucide-react"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
@@ -12,7 +12,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
@@ -159,6 +158,8 @@ function MoodboardCell({
       <img
         src={src}
         alt={alt}
+        loading="lazy"
+        decoding="async"
         className="pointer-events-none absolute left-0 top-0 h-[300%] w-[300%] max-w-none object-cover"
         style={{
           transform: `translate(-${(col * 100) / 3}%, -${(row * 100) / 3}%)`,
@@ -239,6 +240,10 @@ function CoverProcessExample() {
           <img
             src={PROCESS_MOODBOARD_SRC}
             alt="Мудборд вариантов обложки"
+            width={1024}
+            height={1024}
+            loading="lazy"
+            decoding="async"
             className="block h-auto w-full"
             draggable={false}
           />
@@ -370,8 +375,6 @@ function HeroCovers() {
 }
 
 function AiCoverLandingInner() {
-  const router = useRouter()
-  const searchParams = useSearchParams()
   const pathname = usePathname()
   const backHref = getCabinetServiceHubHref(pathname)
   const backLabel = getCabinetServiceHubBackLabel(backHref, "Назад к услугам")
@@ -398,10 +401,8 @@ function AiCoverLandingInner() {
     },
     []
   )
-  const [paymentSuccessOpen, setPaymentSuccessOpen] = useState(false)
   const [galleryExpanded, setGalleryExpanded] = useState(false)
   const [previewIndex, setPreviewIndex] = useState<number | null>(null)
-  const paymentSuccessHandledRef = useRef(false)
   const triggerRefs = useRef<Array<HTMLButtonElement | null>>([])
   const closePreviewRef = useRef<HTMLButtonElement | null>(null)
 
@@ -414,29 +415,6 @@ function AiCoverLandingInner() {
   const extraCount = Math.max(0, PORTFOLIO.length - GALLERY_INITIAL)
   const visibleItems = galleryExpanded ? PORTFOLIO : PORTFOLIO.slice(0, GALLERY_INITIAL)
   const previewItem = previewIndex !== null ? PORTFOLIO[previewIndex] : null
-
-  useEffect(() => {
-    const paymentState = searchParams.get("payment")
-    const orderId = searchParams.get("orderId")
-    if (paymentState !== "return" || !orderId || paymentSuccessHandledRef.current) return
-    paymentSuccessHandledRef.current = true
-    void (async () => {
-      try {
-        const res = await fetch(
-          `/api/cabinet/payments/order-status?orderId=${encodeURIComponent(orderId)}`,
-          { credentials: "include" },
-        )
-        const data = (await res.json().catch(() => ({}))) as { paid?: boolean }
-        if (res.ok && data.paid) {
-          setPaymentSuccessOpen(true)
-        } else {
-          toast.error("Оплата не завершена, заказ не оформлен")
-        }
-      } finally {
-        router.replace("/cabinet/promotion/ai-cover", { scroll: false })
-      }
-    })()
-  }, [searchParams, router])
 
   useEffect(() => {
     if (previewIndex === null) return
@@ -1022,36 +1000,6 @@ function AiCoverLandingInner() {
               />
             </div>
           ) : null}
-        </DialogContent>
-      </Dialog>
-
-      <Dialog
-        open={paymentSuccessOpen}
-        onOpenChange={(open) => {
-          if (open) setPaymentSuccessOpen(true)
-        }}
-      >
-        <DialogContent
-          className="sm:max-w-md"
-          onPointerDownOutside={(e) => e.preventDefault()}
-          onEscapeKeyDown={(e) => e.preventDefault()}
-          showCloseButton={false}
-        >
-          <DialogHeader className="text-center sm:text-center">
-            <DialogTitle>Заказ оформлен</DialogTitle>
-            <DialogDescription className="pt-2 text-base text-foreground">
-              Ваш заказ оформлен, ожидайте, в ближайшее время с вами свяжется наш менеджер.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="sm:justify-center">
-            <Button
-              type="button"
-              className="min-w-[120px]"
-              onClick={() => setPaymentSuccessOpen(false)}
-            >
-              ОК
-            </Button>
-          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

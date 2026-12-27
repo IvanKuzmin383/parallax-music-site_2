@@ -473,6 +473,7 @@ function DashboardTaskRow({
   const { handleUploadBlock } = useCabinetSubscription()
   const href = taskHref(release)
   const action = taskActionLabel(release)
+  const taskTitle = release.title || "Без названия"
   const primary = action === "Оплатить" || action === "Доработать" || action === "Продолжить"
   const wizard = usesWizardAction(release)
   const detailHref = releaseDetailHref(release)
@@ -508,12 +509,13 @@ function DashboardTaskRow({
   }
 
   return (
-    <li className="flex flex-col gap-3 rounded-xl bg-muted/20 p-3 sm:flex-row sm:items-center">
+    <li className="flex min-w-0 flex-col gap-3 rounded-xl bg-muted/20 p-3 sm:flex-row sm:items-center">
       <div className="flex min-w-0 flex-1 items-center gap-3">
         {wizard ? (
           <button
             type="button"
             onClick={goTask}
+            aria-label={`${action} «${taskTitle}»`}
             className="relative h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-muted text-left"
           >
             {release.coverUrl ? (
@@ -532,7 +534,7 @@ function DashboardTaskRow({
             )}
           </button>
         ) : (
-          <Link href={href} className="relative h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-muted">
+          <Link href={href} aria-label={`Открыть релиз «${taskTitle}»`} className="relative h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-muted">
             {release.coverUrl ? (
               <Image
                 src={release.coverUrl}
@@ -555,13 +557,13 @@ function DashboardTaskRow({
               <button
                 type="button"
                 onClick={goTask}
-                className="font-medium truncate hover:underline text-left"
+                className="min-w-0 max-w-full text-left font-medium [overflow-wrap:anywhere] hover:underline"
               >
-                {release.title || "Без названия"}
+                {taskTitle}
               </button>
             ) : (
-              <Link href={href} className="font-medium truncate hover:underline">
-                {release.title || "Без названия"}
+              <Link href={href} className="min-w-0 max-w-full font-medium [overflow-wrap:anywhere] hover:underline">
+                {taskTitle}
               </Link>
             )}
             <span className="text-xs text-foreground/75">{kindShort(release)}</span>
@@ -593,7 +595,7 @@ function DashboardTaskRow({
                 disabled={deleting}
               >
                 <MoreVertical className="h-4 w-4" />
-                <span className="sr-only">Меню</span>
+                <span className="sr-only">Меню релиза «{taskTitle}»</span>
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
@@ -622,8 +624,8 @@ function DashboardTaskRow({
             <AlertDialogContent>
               <AlertDialogHeader>
                 <AlertDialogTitle>Удалить черновик?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  Релиз "{release.title || "Без названия"}" будет удалён полностью вместе с обложкой и
+                <AlertDialogDescription className="[overflow-wrap:anywhere]">
+                  Релиз "{taskTitle}" будет удалён полностью вместе с обложкой и
                   аудиофайлами. Это действие нельзя отменить.
                 </AlertDialogDescription>
               </AlertDialogHeader>
@@ -659,8 +661,8 @@ export function DashboardTasks({
   const tasks = releases.filter(isDashboardTask).slice(0, 5)
 
   return (
-    <section className={cn(dashboardGlassPanelClass, "flex h-full flex-col p-5")}>
-      <div className="flex items-center justify-between gap-3">
+    <section className={cn(dashboardGlassPanelClass, "flex h-full min-w-0 flex-col p-5")}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold">Задачи</h2>
         <Button variant="ghost" size="sm" asChild className="text-muted-foreground">
           <Link href={allTasksHref}>
@@ -739,8 +741,8 @@ export function DashboardReleaseCalendar({ releases }: { releases: ReleaseView[]
   }
 
   return (
-    <section className={cn(dashboardGlassPanelClass, "flex h-full flex-col p-5")}>
-      <div className="flex items-center justify-between gap-2">
+    <section className={cn(dashboardGlassPanelClass, "flex h-full min-w-0 flex-col p-5")}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">Релизный календарь</h2>
         <div className="flex items-center gap-1">
           <Button
@@ -748,6 +750,7 @@ export function DashboardReleaseCalendar({ releases }: { releases: ReleaseView[]
             size="icon"
             variant="ghost"
             className="h-8 w-8"
+            aria-label="Предыдущий месяц"
             onClick={() => setMonth((m) => startOfMonth(addMonths(m, -1)))}
           >
             <ChevronLeft className="h-4 w-4" />
@@ -760,6 +763,7 @@ export function DashboardReleaseCalendar({ releases }: { releases: ReleaseView[]
             size="icon"
             variant="ghost"
             className="h-8 w-8"
+            aria-label="Следующий месяц"
             onClick={() => setMonth((m) => startOfMonth(addMonths(m, 1)))}
           >
             <ChevronRight className="h-4 w-4" />

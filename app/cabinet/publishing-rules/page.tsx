@@ -1,7 +1,5 @@
 "use client"
 
-import { useEffect } from "react"
-import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { ArrowLeft, FileText } from "lucide-react"
@@ -9,15 +7,6 @@ import Link from "next/link"
 import { RELEASE_DATE_ACCELERATED_WORKING_DAYS, RELEASE_DATE_STANDARD_FROM_CALENDAR_DAYS } from "@/lib/release-date-tiers"
 
 export default function PublishingRulesPage() {
-  const router = useRouter()
-
-  useEffect(() => {
-    fetch("/api/cabinet/tracks", { credentials: "include" }).then((res) => {
-      if (res.status === 401) {
-        router.replace("/cabinet")
-      }
-    })
-  }, [router])
 
   return (
     <div className="min-h-screen bg-background p-4">

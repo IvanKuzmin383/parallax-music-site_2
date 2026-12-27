@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation"
 import { ArrowRight } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
+import { getServiceByHref } from "@/lib/cabinet/services-catalog"
 
 type ServiceLandingMode = { mode: "cabinet" } | { mode: "public"; cabinetPath: string }
 
@@ -58,6 +59,7 @@ export function CabinetOnly({ children }: { children: ReactNode }) {
 export function PublicOrderGate({ className }: { className?: string }) {
   const ctx = useContext(ServiceLandingModeContext)
   if (ctx.mode !== "public") return null
+  const isInquiry = getServiceByHref(ctx.cabinetPath)?.paymentStub === true
   return (
     <div
       className={cn(
@@ -67,17 +69,18 @@ export function PublicOrderGate({ className }: { className?: string }) {
     >
       <div className="space-y-2">
         <h3 className="text-lg font-semibold tracking-tight text-foreground">
-          Заказ оформляется в личном кабинете
+          {isInquiry ? "Оставьте заявку в личном кабинете" : "Заказ оформляется в личном кабинете"}
         </h3>
         <p className="text-sm leading-relaxed text-muted-foreground">
-          Войдите или создайте кабинет - откроем эту услугу сразу, без поиска по меню. Оплата с
-          баланса кабинета, статус заказа виден в разделе «Заказы».
+          {isInquiry
+            ? "После входа откроется форма заявки. Менеджер свяжется с вами, чтобы согласовать условия и стоимость. При отправке деньги не списываются."
+            : "После входа откроется страница услуги. Оплатите заказ с баланса кабинета и следите за его статусом в разделе «Заказы»."}
         </p>
       </div>
       <div className="flex flex-wrap gap-2.5">
         <Button asChild className="h-11 min-h-11 flex-auto px-4">
           <Link href={cabinetAuthHref(ctx.cabinetPath)}>
-            Заказать
+            {isInquiry ? "Оставить заявку" : "Заказать"}
             <ArrowRight className="h-4 w-4" />
           </Link>
         </Button>

@@ -1,5 +1,6 @@
 "use client"
 
+import { useCabinetReleases } from "@/lib/cabinet/hooks/use-cabinet-releases"
 import {
   useCallback,
   useEffect,
@@ -89,14 +90,6 @@ import {
   type StoryVideoTextLayout,
 } from "@/lib/story-video-theme"
 import { cn } from "@/lib/utils"
-
-type CabinetTrackOption = {
-  id: string
-  trackName: string
-  artistName: string
-  coverPath?: string | null
-  tiktokSoundStartSec?: number | null
-}
 
 type DraftSaveStatus = "idle" | "saving" | "saved" | "error"
 
@@ -250,8 +243,7 @@ export function StoryVideoClient({ draftId }: { draftId: string }) {
   const walletBalance = user?.walletBalance ?? 0
 
   const [project, setProject] = useState<StoryVideoProject>(DEFAULT_STORY_VIDEO_PROJECT)
-  const [tracks, setTracks] = useState<CabinetTrackOption[]>([])
-  const [tracksLoading, setTracksLoading] = useState(true)
+  const { tracks, loading: tracksLoading } = useCabinetReleases()
   const [selectedTrackId, setSelectedTrackId] = useState("")
 
   const [coverUrl, setCoverUrl] = useState<string | null>(null)
@@ -343,26 +335,6 @@ export function StoryVideoClient({ draftId }: { draftId: string }) {
   const localAudioFileRef = useRef<File | null>(null)
   const audioArrayBufferRef = useRef<ArrayBuffer | null>(null)
   const abortRef = useRef<AbortController | null>(null)
-
-  useEffect(() => {
-    let cancelled = false
-    ;(async () => {
-      setTracksLoading(true)
-      try {
-        const res = await fetch("/api/cabinet/tracks", { credentials: "include" })
-        if (!res.ok) return
-        const json = (await res.json()) as { tracks?: CabinetTrackOption[] }
-        if (!cancelled) setTracks(json.tracks ?? [])
-      } catch {
-        if (!cancelled) setTracks([])
-      } finally {
-        if (!cancelled) setTracksLoading(false)
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [])
 
   useEffect(() => {
     return () => {

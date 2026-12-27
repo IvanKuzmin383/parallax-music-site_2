@@ -70,6 +70,41 @@
   outline: 2px solid var(--home-accent);
   outline-offset: 4px;
 }
+.legalDocument {
+  overflow-wrap: anywhere;
+}
+.legalDocument :is(h1, h2, h3, h4, h5, h6) {
+  hyphens: auto;
+  text-wrap: balance;
+}
+@media (max-width: 28rem) {
+  .legalDocument :global(.prose) h1 {
+    font-size: clamp(1.625rem, 8vw, 2.25rem);
+    line-height: 1.15;
+  }
+  .legalDocument :global(.prose) h2 {
+    font-size: clamp(1.5rem, 7.5vw, 1.875rem);
+    line-height: 1.2;
+  }
+  .legalDocument :global(.prose) h3 {
+    font-size: clamp(1.25rem, 6.25vw, 1.5rem);
+    line-height: 1.25;
+  }
+}
+@media (max-width: 24rem) {
+  .site[data-service="yandex-playlists"] main a[data-slot="button"][target="_blank"] {
+    max-width: 100%;
+    height: auto;
+    padding-block: 0.625rem;
+    white-space: normal;
+    text-align: center;
+    text-wrap: balance;
+    line-height: 1.35;
+  }
+  .site[data-service="yandex-playlists"] main a[data-slot="button"] > svg {
+    margin-inline-start: 0;
+  }
+}
 @media (min-width: 80rem) {
   .site main { padding-top: 2.5rem; }
 }

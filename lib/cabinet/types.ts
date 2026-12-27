@@ -118,6 +118,9 @@ export type CabinetKycStatusView = "unverified" | "pending" | "verified" | "reje
 
 export interface CabinetUserView {
   email: string
+  profileCompleteForUpload?: boolean
+  canUploadRelease?: boolean
+  uploadBlockReason?: string | null
   displayName?: string
   streamingBalance: number
   walletBalance: number

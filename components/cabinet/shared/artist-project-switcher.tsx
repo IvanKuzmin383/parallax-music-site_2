@@ -1,6 +1,6 @@
 "use client"
 
-import { ChevronsUpDown } from "lucide-react"
+import { ChevronsUpDown, Layers } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -63,17 +63,21 @@ export function ArtistProjectSwitcher({
           variant="ghost"
           className={cn(
             "h-9 min-w-0 justify-between gap-2 border-0 bg-muted/25 px-3 font-normal shadow-none hover:bg-muted/40",
-            compact ? "max-w-[11rem] sm:max-w-[14rem]" : "max-w-full sm:max-w-xs",
+            "[&>span]:min-w-0",
+            compact ? "size-9 justify-center p-0 lg:w-auto lg:max-w-56 lg:px-3" : "max-w-full sm:max-w-xs",
+            compact && !isAll && "max-lg:bg-accent max-lg:ring-1 max-lg:ring-inset max-lg:ring-primary",
             className,
           )}
           aria-label="Выбор проекта"
+          title={triggerLabel}
         >
-          <span className="min-w-0 truncate text-sm">
+          {compact && <Layers className="size-4 lg:hidden" aria-hidden />}
+          <span className={cn("min-w-0 truncate text-sm", compact && "hidden lg:block")}>
             <span className="text-muted-foreground">Проект · </span>
             {triggerLabel}
             <span className="ml-1.5 tabular-nums text-muted-foreground">{triggerCount}</span>
           </span>
-          <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+          <ChevronsUpDown className={cn("h-3.5 w-3.5 shrink-0 text-muted-foreground", compact && "hidden lg:block")} />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-[min(18rem,calc(100vw-1.5rem))]">
@@ -111,7 +115,7 @@ export function ArtistProjectSwitcher({
                 onChange(nextValue)
               }}
             >
-              <span className="min-w-0 flex-1 truncate">{name}</span>
+              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{name}</span>
               <span className="ml-auto pl-3 tabular-nums text-muted-foreground">{count}</span>
             </DropdownMenuCheckboxItem>
           )

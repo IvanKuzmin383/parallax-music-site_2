@@ -560,7 +560,19 @@
         "popular": false
       }
     ],
-    "billingLabel": "Billing type"
+    "billingLabel": "Billing type",
+    "examples": {
+      "title": "How to choose between a subscription and Fix",
+      "singleTitle": "One track with a one-time payment",
+      "single": "Releasing one track without a subscription costs {fix} ₽ on Fix. The price per track depends on the number of tracks in your order.",
+      "fixLink": "See Fix prices",
+      "monthlyTitle": "Three tracks in one month",
+      "monthly": "Start costs {start} ₽ per month and covers up to three active tracks. The same three tracks cost {fix} ₽ in one Fix order. Keep your subscription active to upload more tracks under your plan.",
+      "subscriptionLink": "Compare subscriptions",
+      "separateTitle": "Two singles released several months apart",
+      "separate": "Paying for each single separately on Fix costs {fix} ₽ in total. Two separate months of Start cost {twoMonths} ₽. Add {start} ₽ for each extra month you keep your subscription active between uploads. Check auto-renewal in your profile settings. These prices exclude any rush fee.",
+      "calculatorLink": "Calculate the cost for your release date"
+    }
   },
   "payFix": {
     "title": "Fix plan - pay per track",
@@ -593,7 +605,7 @@
     "total": "Total amount",
     "enableAutopay": "Enable auto-renewal",
     "enableAutopayHintOn": "Your subscription will renew automatically: once per selected period (month or year) the plan price is charged to your card. You can turn this off in the cabinet (Subscription) at any time, no later than 3 business days before the charge. If the subscription is not renewed, released tracks stay in distribution under the offer (clauses 4.13 and 11.3). Auto-renewal terms are in section 5 of the offer. SberPay and other wallets may be unavailable on the payment form. Payments are processed by T-Bank.",
-    "enableAutopayHintOff": "You pay only for the selected period. Auto-renewal will not be set up, and all payment methods including SberPay will be available.",
+    "enableAutopayHintOff": "You pay only for the selected period. Existing auto-renewal settings will stay in effect.",
     "agreeOffer": "I agree with the",
     "offerLink": "public offer and license terms",
     "agreeTerms": "I agree with the",
@@ -1472,15 +1484,15 @@
         "videosTitle": "Video examples",
         "exampleVideos": [
           {
-            "src": "/videoshot/example1.MOV",
+            "src": "/videoshot/example1.mp4",
             "title": "Clip frames"
           },
           {
-            "src": "/videoshot/example2.MOV",
+            "src": "/videoshot/example2.mp4",
             "title": "Atmospheric visual"
           },
           {
-            "src": "/videoshot/example3.MOV",
+            "src": "/videoshot/example3.mp4",
             "title": "Live performance footage"
           }
         ],
@@ -1504,15 +1516,15 @@
         "videosTitle": "Video examples",
         "exampleVideos": [
           {
-            "src": "/videoshot/example1.MOV",
+            "src": "/videoshot/example1.mp4",
             "title": "Videoshot example 1"
           },
           {
-            "src": "/videoshot/example2.MOV",
+            "src": "/videoshot/example2.mp4",
             "title": "Videoshot example 2"
           },
           {
-            "src": "/videoshot/example3.MOV",
+            "src": "/videoshot/example3.mp4",
             "title": "Videoshot example 3"
           }
         ],
@@ -1555,15 +1567,15 @@
         "videosTitle": "Video examples",
         "exampleVideos": [
           {
-            "src": "/videoshot/example1.MOV",
+            "src": "/videoshot/example1.mp4",
             "title": "Spotify videoshot example 1"
           },
           {
-            "src": "/videoshot/example2.MOV",
+            "src": "/videoshot/example2.mp4",
             "title": "Spotify videoshot example 2"
           },
           {
-            "src": "/videoshot/example3.MOV",
+            "src": "/videoshot/example3.mp4",
             "title": "Spotify videoshot example 3"
           }
         ],

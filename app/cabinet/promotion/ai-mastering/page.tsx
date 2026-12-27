@@ -1,16 +1,8 @@
 "use client"
 
 import { Suspense, useCallback, useEffect, useRef, useState } from "react"
-import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import { usePathname } from "next/navigation"
 import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -40,8 +32,6 @@ const TRACKS_MIN = 1
 const MAX_WAV_BYTES = MAX_CABINET_WAV_BYTES
 
 function AiMasteringPageInner() {
-  const router = useRouter()
-  const searchParams = useSearchParams()
   const pathname = usePathname()
   const backHref = getCabinetServiceHubHref(pathname)
   const { t } = useI18n()
@@ -66,8 +56,6 @@ function AiMasteringPageInner() {
     },
     []
   )
-  const [paymentSuccessOpen, setPaymentSuccessOpen] = useState(false)
-  const paymentSuccessHandledRef = useRef(false)
   const masteringAudioRefs = useRef<Record<string, HTMLAudioElement | null>>({})
 
   useEffect(() => {
@@ -82,28 +70,6 @@ function AiMasteringPageInner() {
       return next
     })
   }, [tracksCount])
-
-  useEffect(() => {
-    const paymentState = searchParams.get("payment")
-    const orderId = searchParams.get("orderId")
-    if (paymentState !== "return" || !orderId || paymentSuccessHandledRef.current) return
-    paymentSuccessHandledRef.current = true
-    void (async () => {
-      try {
-        const res = await fetch(`/api/cabinet/payments/order-status?orderId=${encodeURIComponent(orderId)}`, {
-          credentials: "include",
-        })
-        const data = (await res.json().catch(() => ({}))) as { paid?: boolean }
-        if (res.ok && data.paid) {
-          setPaymentSuccessOpen(true)
-        } else {
-          toast.error("Оплата не завершена, заказ не оформлен")
-        }
-      } finally {
-        router.replace("/cabinet/promotion/ai-mastering", { scroll: false })
-      }
-    })()
-  }, [searchParams, router])
 
   const validCount =
     Number.isInteger(tracksCount) && tracksCount >= TRACKS_MIN && tracksCount <= MAX_AI_MASTERING_TRACKS
@@ -427,32 +393,6 @@ function AiMasteringPageInner() {
           </Button>
         </div>
       </CabinetOnly>
-
-      <Dialog
-        open={paymentSuccessOpen}
-        onOpenChange={(open) => {
-          if (open) setPaymentSuccessOpen(true)
-        }}
-      >
-        <DialogContent
-          className="sm:max-w-md"
-          onPointerDownOutside={(e) => e.preventDefault()}
-          onEscapeKeyDown={(e) => e.preventDefault()}
-          showCloseButton={false}
-        >
-          <DialogHeader className="text-center sm:text-center">
-            <DialogTitle>{am.paymentSuccessTitle}</DialogTitle>
-            <DialogDescription className="pt-2 text-base text-foreground">
-              {am.paymentSuccessToast}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="sm:justify-center">
-            <Button type="button" className="min-w-[120px]" onClick={() => setPaymentSuccessOpen(false)}>
-              {am.paymentSuccessOk}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   )
 }

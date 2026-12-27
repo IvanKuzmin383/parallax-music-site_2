@@ -1,7 +1,6 @@
 "use client"
 
-import { useEffect, useMemo } from "react"
-import { useRouter } from "next/navigation"
+import { useMemo } from "react"
 import Link from "next/link"
 import { Megaphone } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -19,15 +18,6 @@ const PROMOTION_ICONS: Partial<Record<string, string>> = {
 }
 
 export default function PromotionPage() {
-  const router = useRouter()
-
-  useEffect(() => {
-    fetch("/api/cabinet/tracks", { credentials: "include" }).then((res) => {
-      if (res.status === 401) {
-        router.replace("/cabinet")
-      }
-    })
-  }, [router])
 
   const services = useMemo(
     () => SERVICES_CATALOG.filter((s) => s.category === "promotion"),

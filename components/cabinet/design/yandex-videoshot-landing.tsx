@@ -7,14 +7,6 @@ import { toast } from "sonner"
 import { ArrowLeft, Check } from "lucide-react"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
@@ -291,8 +283,6 @@ function YandexVideoshotLandingInner() {
     },
     []
   )
-  const [paymentSuccessOpen, setPaymentSuccessOpen] = useState(false)
-  const paymentSuccessHandledRef = useRef(false)
 
   const trackUrlRef = useRef<HTMLInputElement>(null)
   const demoUrlRef = useRef<HTMLInputElement>(null)
@@ -311,54 +301,6 @@ function YandexVideoshotLandingInner() {
     setApplyCoupon(false)
     setCouponPreview(null)
   }, [pathname, searchParams])
-
-  useEffect(() => {
-    if (isPublic) return
-    fetch("/api/cabinet/tracks", { credentials: "include" }).then(async (res) => {
-      if (res.status === 401) {
-        router.replace("/cabinet")
-      }
-    })
-  }, [isPublic, router])
-
-  useEffect(() => {
-    const paymentState = searchParams.get("payment")
-    const orderId = searchParams.get("orderId")
-    if (paymentState === "fail") {
-      toast.error("Оплата не завершена, заказ не оформлен")
-      const params = new URLSearchParams(searchParams.toString())
-      params.delete("payment")
-      params.delete("orderId")
-      const qs = params.toString()
-      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
-      return
-    }
-    if (paymentState !== "return" || !orderId || paymentSuccessHandledRef.current) return
-    paymentSuccessHandledRef.current = true
-    void (async () => {
-      try {
-        const res = await fetch(
-          `/api/cabinet/payments/order-status?orderId=${encodeURIComponent(orderId)}`,
-          { credentials: "include" },
-        )
-        const data = (await res.json().catch(() => ({}))) as { paid?: boolean }
-        if (res.ok && data.paid) {
-          setPaymentSuccessOpen(true)
-        } else {
-          toast.error("Оплата не завершена, заказ не оформлен")
-        }
-      } finally {
-        const params = new URLSearchParams(searchParams.toString())
-        params.delete("payment")
-        params.delete("orderId")
-        if (!params.get("mode")) {
-          params.set("mode", resolveYandexVideoshotMode(pathname, null))
-        }
-        const qs = params.toString()
-        router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
-      }
-    })()
-  }, [searchParams, router, pathname])
 
   const applyMode = (next: YandexVideoshotMode) => {
     if (loading || next === mode) return
@@ -1263,37 +1205,6 @@ function YandexVideoshotLandingInner() {
           ))}
         </Accordion>
       </section>
-
-      <Dialog
-        open={paymentSuccessOpen}
-        onOpenChange={(open) => {
-          if (open) setPaymentSuccessOpen(true)
-        }}
-      >
-        <DialogContent
-          className="sm:max-w-md"
-          onPointerDownOutside={(e) => e.preventDefault()}
-          onEscapeKeyDown={(e) => e.preventDefault()}
-          showCloseButton={false}
-        >
-          <DialogHeader className="text-center sm:text-center">
-            <DialogTitle>Оплата прошла</DialogTitle>
-            <DialogDescription className="pt-2 text-base text-foreground">
-              Заказ принят. Мы обработаем материал по выбранному варианту. Публикация на площадке -
-              отдельный этап после проверки.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="sm:justify-center">
-            <Button
-              type="button"
-              className="min-w-[120px] bg-[#F21D43] hover:bg-[#F21D43]/90"
-              onClick={() => setPaymentSuccessOpen(false)}
-            >
-              Понятно
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   )
 }

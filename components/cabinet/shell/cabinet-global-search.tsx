@@ -104,7 +104,7 @@ export function CabinetGlobalSearch({ className }: { className?: string }) {
   const [open, setOpen] = useState(false)
   const [activeIndex, setActiveIndex] = useState(0)
   const rootRef = useRef<HTMLDivElement>(null)
-  const inputRef = useRef<HTMLInputElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
 
   const catalog = useMemo(() => {
     const pages: SearchHit[] = [
@@ -199,6 +199,10 @@ export function CabinetGlobalSearch({ className }: { className?: string }) {
   }, [query, open])
 
   useEffect(() => {
+    if (open) listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" })
+  }, [open, activeIndex, query])
+
+  useEffect(() => {
     const onDoc = (e: MouseEvent) => {
       if (!rootRef.current?.contains(e.target as Node)) setOpen(false)
     }
@@ -222,7 +226,9 @@ export function CabinetGlobalSearch({ className }: { className?: string }) {
   }
 
   const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.nativeEvent.isComposing) return
     if (!open && (e.key === "ArrowDown" || e.key === "Enter")) {
+      e.preventDefault()
       setOpen(true)
       return
     }
@@ -247,23 +253,30 @@ export function CabinetGlobalSearch({ className }: { className?: string }) {
   let flatIndex = -1
 
   return (
-    <div ref={rootRef} className={cn("relative min-w-0", className)}>
+    <div ref={rootRef} className={cn("min-w-0 sm:relative", className)}>
       <div className="relative">
         <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <Input
-          ref={inputRef}
           value={query}
           onChange={(e) => {
             setQuery(e.target.value)
             setOpen(true)
           }}
-          onFocus={() => setOpen(true)}
+          onFocus={(event) => {
+            if (event.relatedTarget instanceof Element && event.relatedTarget.closest('[role="dialog"]')) return
+            setOpen(true)
+          }}
+          onClick={() => setOpen(true)}
+          onBlur={() => setOpen(false)}
           onKeyDown={onKeyDown}
-          placeholder="Поиск по кабинету…"
-          className="h-9 border-0 bg-muted/25 pl-9 pr-3 text-sm shadow-none focus-visible:ring-0"
+          placeholder="Поиск"
+          className="h-9 border-0 bg-muted/25 pl-8 pr-1 text-sm shadow-none focus-visible:ring-2 sm:pl-9 sm:pr-3"
+          role="combobox"
+          aria-autocomplete="list"
           aria-label="Поиск по кабинету"
           aria-expanded={open}
-          aria-controls="cabinet-global-search-list"
+          aria-controls={open ? "cabinet-global-search-list" : undefined}
+          aria-activedescendant={open && hits[activeIndex] ? `cabinet-search-option-${activeIndex}` : undefined}
           autoComplete="off"
         />
       </div>
@@ -271,8 +284,11 @@ export function CabinetGlobalSearch({ className }: { className?: string }) {
       {open ? (
         <div
           id="cabinet-global-search-list"
-          className="absolute left-0 top-[calc(100%+0.35rem)] z-50 w-[min(24rem,calc(100vw-1.5rem))] overflow-hidden rounded-xl border border-border/70 bg-popover shadow-lg"
+          ref={listRef}
+          className="absolute inset-x-3 top-full z-50 overflow-hidden rounded-xl border border-border/70 bg-popover shadow-lg sm:inset-x-auto sm:left-0 sm:top-[calc(100%+0.35rem)] sm:w-96"
           role="listbox"
+          aria-label="Результаты поиска"
+          onMouseDown={(e) => e.preventDefault()}
         >
           <div className="cabinet-sidebar-scroll max-h-[min(22rem,70vh)] overflow-y-auto overscroll-contain p-1.5">
             {hits.length === 0 ? (
@@ -298,6 +314,8 @@ export function CabinetGlobalSearch({ className }: { className?: string }) {
                         <li key={hit.id}>
                           <Link
                             href={hit.href}
+                            id={`cabinet-search-option-${idx}`}
+                            tabIndex={-1}
                             role="option"
                             aria-selected={active}
                             className={cn(

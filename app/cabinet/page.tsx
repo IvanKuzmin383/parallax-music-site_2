@@ -8,6 +8,7 @@ import { CabinetAuthPage } from "@/components/cabinet/auth/cabinet-auth-page"
 import { CabinetDashboardPage } from "@/components/cabinet/dashboard/cabinet-dashboard-page"
 import { sanitizeCabinetNextPath } from "@/lib/cabinet-next-path"
 import { PaymentReturnStatus } from "@/components/payments/payment-return-status"
+import { readPaymentReturn } from "@/lib/payment-return"
 
 function CabinetHomeContent() {
   const router = useRouter()
@@ -16,10 +17,8 @@ function CabinetHomeContent() {
   const { loading, authenticated, refresh } = useCabinetSession()
 
   // Возврат из банка по старым ссылкам /cabinet?payment=return&orderId=...: статус проверяет сервер.
-  const paymentParam = searchParams.get("payment")
-  const paymentOrderId = searchParams.get("orderId")
-  const hasPaymentReturn = Boolean(paymentParam && paymentOrderId)
-  const paymentHubPath = hasPaymentReturn
+  const paymentReturn = readPaymentReturn(searchParams)
+  const paymentHubPath = paymentReturn
     ? `/cabinet/subscription?${searchParams.toString()}`
     : null
 
@@ -43,13 +42,9 @@ function CabinetHomeContent() {
   if (!authenticated) {
     return (
       <>
-        {hasPaymentReturn && paymentOrderId ? (
+        {paymentReturn ? (
           <div className="mx-auto w-full max-w-md px-4 pt-6">
-            <PaymentReturnStatus
-              orderId={paymentOrderId}
-              hint={paymentParam === "fail" ? "fail" : "return"}
-              guest
-            />
+            <PaymentReturnStatus orderId={paymentReturn.orderId} guest />
           </div>
         ) : null}
         <CabinetAuthPage
