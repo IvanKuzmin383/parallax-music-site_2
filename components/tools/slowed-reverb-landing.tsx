@@ -68,7 +68,7 @@ const FAQ = [
 
 export function SlowedReverbLanding() {
   return (
-    <div className="pm-tools-page">
+    <div data-page-width data-page-start="nav" className="pm-tools-page">
       <ToolIntro title="Slowed / Reverb / Nightcore онлайн"
         description="Загрузите песню, выберите пресет и настройте скорость, бас и реверберацию. Скачайте готовую версию в WAV. Аудио остаётся на вашем устройстве." />
       <section id="editor" className={cn(dashboardGlassPanelClass, "p-4 sm:p-6")}>

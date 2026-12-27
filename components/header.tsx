@@ -81,7 +81,7 @@ export function Header() {
         isScrolled ? "bg-background/90 backdrop-blur-md border-b border-border/60" : "bg-transparent"
       } ${homeStyles.header}`}
     >
-      <div className="container mx-auto flex items-center justify-between px-4 py-4 xl:grid xl:grid-cols-[auto_minmax(0,1fr)_auto] xl:items-center xl:gap-4 2xl:gap-6">
+      <div className={`${homeStyles.width} flex items-center justify-between py-4 xl:grid xl:grid-cols-[auto_minmax(0,1fr)_auto] xl:items-center xl:gap-4 2xl:gap-6`}>
         <Link href="/" className="shrink-0" aria-label="Parallax Music">
           <ParallaxLogo alt="" className="h-7 xl:h-8" />
         </Link>
@@ -154,7 +154,7 @@ export function Header() {
             }}
           >
             <MobileMenu.Title className="sr-only">{locale === "ru" ? "Меню сайта" : "Site menu"}</MobileMenu.Title>
-            <nav className="container mx-auto flex flex-col gap-4 px-4 py-6">
+            <nav className={`${homeStyles.width} flex flex-col gap-4 py-6`}>
               {nav.map((item) => (
                 <Link
                   key={item.href}

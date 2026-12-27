@@ -148,7 +148,7 @@ export default async function ToolPage({ params }: Props) {
 
   return <main className="min-h-screen" id="main-content">
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema).replace(/</g, "\\u003c") }} />
-    <div className="pm-tools-page">
+    <div data-page-width data-page-start="nav" className="pm-tools-page">
       <ToolIntro title={page.title} description={page.description} />
       <div className="pm-workbench ym-hide-content">
         <ErrorBoundary>

@@ -55,10 +55,10 @@ export function PromotionHubLanding() {
 
   return (
     <>
-      <section className="relative overflow-hidden pt-28 pb-14 md:pt-32 md:pb-16">
-        <div className="mx-auto w-full max-w-[1180px] px-4 sm:px-6 lg:px-8">
-          <div className="max-w-3xl space-y-5">
-            <h1 className="text-[2.15rem] font-bold leading-[1.1] tracking-tight sm:text-[2.75rem] md:text-[3.25rem]">
+      <section data-page-start className="relative overflow-hidden pb-14 md:pb-16">
+        <div data-page-width>
+          <div className="max-w-3xl space-y-4">
+            <h1>
               <span className="text-foreground">{hub.title}</span>{" "}
               <span className="text-primary">{hub.titleHighlight}</span>
             </h1>
@@ -91,7 +91,7 @@ export function PromotionHubLanding() {
       </section>
 
       <section id="promotion-services" className="border-t border-border/40 pb-20 pt-12 md:pb-24 md:pt-16">
-        <div className="mx-auto w-full max-w-[1180px] space-y-8 px-4 sm:px-6 lg:px-8">
+        <div data-page-width className="space-y-8">
           <div className="max-w-3xl space-y-3">
             <h2 className="text-2xl font-semibold tracking-tight md:text-3xl">
               {hub.servicesTitle}

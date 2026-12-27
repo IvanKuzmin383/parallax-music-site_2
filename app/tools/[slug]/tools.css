@@ -9,9 +9,7 @@
   --pm-gap: .75rem;
   --pm-inset: clamp(.875rem, 1.25vw, 1rem);
   --pm-radius: var(--radius-md, calc(var(--radius) - 2px));
-  width: min(calc(100% - 3rem), 78rem);
-  margin-inline: auto;
-  padding: clamp(5rem, 6.5vw, 5.5rem) 0 4rem;
+  padding-bottom: 4rem;
   color: var(--home-ink, white);
 }
 
@@ -37,15 +35,8 @@
   line-height: 1.5;
 }
 
-.pm-tool-intro { margin: 1.35rem 0 1.75rem; }
-.pm-tools-page h1 {
-  font-size: clamp(2rem, 3.5vw, 2.75rem);
-  line-height: 1.1;
-  font-weight: 700;
-  letter-spacing: -.025em;
-  text-wrap: balance;
-  max-width: 24em;
-}
+.pm-tool-intro { margin: var(--page-nav-gap) 0 1.75rem; }
+.pm-tool-nav .pm-back { min-height: var(--page-nav-height); }
 
 .pm-tool-intro p { text-wrap: pretty; margin-top: .75rem; max-width: 48rem; font-size: 1rem; }
 .pm-more { display: grid; grid-template-columns: 2fr 1fr; gap: 2rem; margin-top: 2rem; font-size: var(--pm-text); }
@@ -198,10 +189,8 @@
   .pm-tool-intro p { font-size: .9375rem; }
 }
 @media (max-width: 40rem) {
-  .pm-tools-page { width: calc(100% - 2rem); }
   .pm-tool-nav { --pm-text: .8rem; --pm-label: .72rem; gap: .35rem; }
-  .pm-tool-intro { margin: .875rem 0 1.25rem; }
-  .pm-tools-page h1 { font-size: clamp(1.75rem, 8vw, 2rem); }
+  .pm-tool-intro { margin-bottom: 1.25rem; }
   .pm-more { gap: 1.5rem; }
   .pm-table, .pm-workbench .pm-table .pm-btn { font-size: clamp(.68rem, 3.2vw, .87rem); }
   .pm-table th:first-child { width: 11%; }

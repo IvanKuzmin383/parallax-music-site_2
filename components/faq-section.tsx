@@ -55,7 +55,7 @@ export function FaqSection() {
 
   return (
     <section className="py-20">
-      <div className="container mx-auto max-w-5xl px-4">
+      <div data-page-width>
         <h2 className="mb-6 text-3xl font-bold text-foreground md:text-5xl">{title}</h2>
         <p className="mb-8 max-w-3xl text-lg text-muted-foreground">{description}</p>
         {groups && groups.length > 0 ? (

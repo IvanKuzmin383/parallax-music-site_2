@@ -44,7 +44,7 @@ const platforms = [
 ] as const
 
 const linkClass = "font-medium text-foreground underline decoration-muted-foreground/60 underline-offset-4 hover:decoration-primary"
-const containerClass = `container mx-auto px-4 ${home.headerWidth}`
+const containerClass = home.width
 const heroLinkClass = "inline-flex min-h-10 items-center gap-2 text-sm font-medium transition-colors hover:text-[var(--home-accent)]"
 const sectionClass = "scroll-mt-24 border-t border-border/40 py-12 md:py-16"
 const headingClass = "text-balance text-2xl font-semibold tracking-tight md:text-3xl"
@@ -60,11 +60,11 @@ function UploadLink() {
 export default function DistributionPage() {
   return (
     <main id="main-content" className="min-h-screen">
-      <section className="relative isolate overflow-hidden pb-12 pt-24 md:pb-16 md:pt-36">
+      <section data-page-start className="relative isolate overflow-hidden pb-12 md:pb-16">
         <div className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_10%_35%,var(--primary),transparent_65%)] opacity-10" />
-        <div className={`${containerClass} grid items-center gap-7 lg:grid-cols-[1.25fr_1fr] lg:gap-12 xl:gap-16`}>
+        <div className={`${containerClass} grid items-start gap-7 lg:grid-cols-[1.25fr_1fr] lg:gap-12 xl:gap-16`}>
           <div className="min-w-0 space-y-4 sm:space-y-6">
-            <h1 className="text-balance text-4xl font-bold leading-[1.07] tracking-tight sm:text-5xl xl:text-[min(4.15vw,3.75rem)]">
+            <h1>
               Дистрибуция музыки <span className="block text-primary">на 50+ площадок</span>
             </h1>
             <p className="max-w-xl text-pretty leading-relaxed text-muted-foreground sm:text-lg">

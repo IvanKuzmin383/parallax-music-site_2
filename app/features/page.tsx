@@ -22,9 +22,9 @@ export default function FeaturesPage() {
   return (
     <ErrorBoundary>
       <main id="main-content" className="min-h-screen">
-        <div className="mx-auto w-full max-w-[1296px] space-y-10 px-4 pb-20 pt-24 sm:px-6">
+        <div data-page-width data-page-start className="space-y-10 pb-20">
           <header className="max-w-3xl space-y-4">
-            <h1 className="text-[2.15rem] font-bold leading-[1.1] tracking-tight sm:text-[2.75rem] md:text-[3.25rem]">
+            <h1>
               Инструменты <span className="text-primary">для музыкантов</span>
             </h1>
             <p className="text-[15px] leading-relaxed text-muted-foreground md:text-base">

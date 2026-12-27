@@ -79,7 +79,7 @@ async function FeatureContent({ slug }: { slug: string }) {
       ". Сохранённый мастер можно повторно скачать в разделе «Заказы» в течение " + TOOLS_MASTERING_FILE_TTL_DAYS + " дней."
 
   return (
-    <div className={styles.wrap}>
+    <div data-page-width data-page-start="nav" className={styles.wrap}>
       <Link href="/features" className={styles.back}><ArrowLeft size={16} />Все инструменты</Link>
       <div className={styles.hero}>
         <header>

@@ -15,7 +15,7 @@ export function PricingExamples() {
   return (
     <>
       <section className="border-t border-border/40 py-14">
-        <div className="container mx-auto max-w-5xl px-4">
+        <div data-page-width>
           <h2 className="mb-6 text-3xl font-semibold tracking-tight">{copy.title}</h2>
           <div className="grid gap-6 md:grid-cols-2">
             <div className="space-y-2">
@@ -37,9 +37,9 @@ export function PricingExamples() {
           </div>
         </div>
       </section>
-      <section className="mx-auto max-w-4xl px-6 pb-12">
+      <section data-page-width className="pb-12">
         <h2 className="mb-4 text-2xl font-bold">{copy.separateTitle}</h2>
-        <p className="leading-relaxed text-muted-foreground">
+        <p className="max-w-4xl leading-relaxed text-muted-foreground">
           {copy.separate
             .replace("{fix}", amount(2 * single))
             .replace("{twoMonths}", amount(2 * month))

@@ -27,7 +27,7 @@ export function PublicServiceLanding({
 }) {
   return (
     <ServiceLandingModeContext.Provider value={{ mode: "public", cabinetPath }}>
-      <div data-cabinet-theme="dark" className="mx-auto w-full max-w-[1296px] px-4 pb-16 pt-24 sm:px-6">
+      <div data-cabinet-theme="dark" data-page-width data-page-start className="pb-16">
         {children}
       </div>
     </ServiceLandingModeContext.Provider>

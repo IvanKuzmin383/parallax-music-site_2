@@ -80,17 +80,17 @@ export function PromotionServiceLanding({ slug }: { slug: PromotionSlug }) {
 
   return (
     <>
-      <section className="relative min-h-screen flex items-center overflow-hidden">
+      <section data-page-start className="relative">
         <div className="absolute inset-0 z-0">
           <HeroBackgroundImage alt={shared.hero.imageAlt} />
           <div className="absolute inset-0 bg-gradient-to-b from-background/90 via-background/70 to-background" />
         </div>
 
-        <div className="container mx-auto px-4 z-10 py-28 md:py-32">
-          <div className="grid lg:grid-cols-2 gap-12 lg:gap-16 items-center">
+        <div data-page-width className="relative z-10 pb-16">
+          <div className="grid items-start gap-8 lg:grid-cols-2 lg:gap-12">
             <div className="space-y-8">
               <div className="relative">
-                <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight leading-tight">
+                <h1>
                   <span className="text-foreground">{page.title}</span>
                   {page.titleHighlight ? (
                     <>
@@ -163,7 +163,7 @@ export function PromotionServiceLanding({ slug }: { slug: PromotionSlug }) {
       </section>
 
       <section className="py-24 bg-background border-t border-border">
-        <div className="container mx-auto px-4">
+        <div data-page-width>
           <div className="max-w-3xl mb-16">
             <h2 className="text-4xl md:text-6xl font-bold mb-6 text-foreground">{page.steps.title}</h2>
             <p className="text-lg text-muted-foreground text-pretty">{page.steps.description}</p>
@@ -182,7 +182,7 @@ export function PromotionServiceLanding({ slug }: { slug: PromotionSlug }) {
 
 
       <section className="py-20 bg-background border-t border-border">
-        <div className="container mx-auto px-4 max-w-5xl">
+        <div data-page-width>
           <h2 className="text-3xl md:text-5xl font-bold mb-6 text-foreground">{page.faq.title}</h2>
           <p className="text-lg text-muted-foreground mb-8 max-w-3xl">{page.faq.description}</p>
           <AccordionPrimitive.Root type="single" collapsible className="space-y-3">
@@ -211,7 +211,7 @@ export function PromotionServiceLanding({ slug }: { slug: PromotionSlug }) {
       </section>
 
       <section className="py-24 bg-background border-t border-border">
-        <div className="container mx-auto px-4">
+        <div data-page-width>
           <div className="max-w-2xl mx-auto text-center space-y-6">
             <h2 className="text-4xl md:text-5xl font-bold text-foreground">{page.finalCta.title}</h2>
             <p className="text-lg text-muted-foreground">{page.finalCta.description}</p>

@@ -59,16 +59,16 @@ export function StihiLanding({ variantKey }: { variantKey?: string }) {
 
   return (
     <>
-      <section id="about-stihi" className="relative min-h-screen flex items-center justify-center overflow-hidden">
-        <div className="container mx-auto px-4 z-10 text-center">
-          <div className="max-w-4xl mx-auto space-y-8">
-            <h1 className="text-balance whitespace-pre-line text-4xl font-bold leading-tight tracking-tight sm:text-5xl lg:text-6xl">
+      <section id="about-stihi" data-page-start className="relative pb-16">
+        <div data-page-width>
+          <div className="max-w-4xl space-y-4">
+            <h1 className="whitespace-pre-line">
               {hero.title}
             </h1>
-            <p className="text-lg md:text-xl text-muted-foreground max-w-2xl mx-auto text-pretty whitespace-pre-line">
+            <p className="text-lg text-muted-foreground max-w-2xl text-pretty whitespace-pre-line">
               {hero.subtitle}
             </p>
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-4">
               <Button
                 size="lg"
                 className="uppercase tracking-wider bg-primary text-primary-foreground hover:bg-primary/90 px-8"
@@ -92,7 +92,7 @@ export function StihiLanding({ variantKey }: { variantKey?: string }) {
       </section>
 
       <section className="py-24 bg-background">
-        <div className="container mx-auto px-4">
+        <div data-page-width>
           <div className="max-w-3xl mb-16">
             <h2 className="text-4xl md:text-6xl font-bold mb-6 text-foreground">{t.stihiLanding.benefits.title}</h2>
             <p className="text-lg text-muted-foreground text-pretty">{t.stihiLanding.benefits.description}</p>
@@ -139,7 +139,7 @@ export function StihiLanding({ variantKey }: { variantKey?: string }) {
       </section>
 
       <section className="py-24 bg-background/60 border-t border-border">
-        <div className="container mx-auto px-4">
+        <div data-page-width>
           <div className="max-w-3xl mb-12 mx-auto text-center">
             <h2 className="text-4xl md:text-5xl font-bold mb-6 text-foreground">{t.stihiLanding.expertise.title}</h2>
             <p className="text-lg text-muted-foreground text-pretty">{t.stihiLanding.expertise.description}</p>
@@ -160,7 +160,7 @@ export function StihiLanding({ variantKey }: { variantKey?: string }) {
       </section>
 
       <section className="py-24 bg-background border-t border-border">
-        <div className="container mx-auto px-4">
+        <div data-page-width>
           <div className="max-w-3xl mb-16">
             <h2 className="text-4xl md:text-6xl font-bold mb-6 text-foreground">{t.stihiLanding.steps.title}</h2>
             <p className="text-lg text-muted-foreground text-pretty">{t.stihiLanding.steps.description}</p>
@@ -179,7 +179,7 @@ export function StihiLanding({ variantKey }: { variantKey?: string }) {
       </section>
 
       <section id="stihi-pricing" className="py-24 bg-background border-t border-border">
-        <div className="container mx-auto px-4">
+        <div data-page-width>
           <div className="max-w-3xl mb-16 mx-auto text-center">
             <h2 className="text-4xl md:text-6xl font-bold mb-6 text-foreground">{t.stihiLanding.pricing.title}</h2>
             <p className="text-lg text-muted-foreground text-pretty">{t.stihiLanding.pricing.description}</p>
@@ -249,7 +249,7 @@ export function StihiLanding({ variantKey }: { variantKey?: string }) {
       </section>
 
       <section className="py-20 bg-background border-t border-border">
-        <div className="container mx-auto px-4 max-w-5xl">
+        <div data-page-width>
           <h2 className="text-3xl md:text-5xl font-bold mb-6 text-foreground">{t.stihiLanding.faq.title}</h2>
           <p className="text-lg text-muted-foreground mb-8 max-w-3xl">{t.stihiLanding.faq.description}</p>
           <AccordionPrimitive.Root type="single" collapsible className="space-y-3">
@@ -278,7 +278,7 @@ export function StihiLanding({ variantKey }: { variantKey?: string }) {
       </section>
 
       <section className="py-24 bg-background border-t border-border">
-        <div className="container mx-auto px-4 text-center">
+        <div data-page-width className="text-center">
           <div className="max-w-2xl mx-auto space-y-6">
             <h2 className="text-4xl md:text-5xl font-bold text-foreground">{t.stihiLanding.finalCta.title}</h2>
             <p className="text-lg text-muted-foreground">{t.stihiLanding.finalCta.description}</p>

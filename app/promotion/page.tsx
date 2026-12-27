@@ -39,7 +39,7 @@ export default async function PromotionHubPage() {
       />
       <main id="main-content" className="min-h-screen">
         <PromotionHubLanding />
-        <section data-guide id="budget" className="mx-auto max-w-6xl px-5 pt-14">
+        <section data-guide data-page-width id="budget" className="pt-14">
           <h2 className="text-3xl font-bold tracking-tight">Сколько стоит продвижение трека</h2>
           <p className="mt-4 max-w-3xl leading-relaxed text-muted-foreground">
             Выберите, где слушатель впервые услышит песню. У каждого канала своя единица оплаты.
@@ -61,7 +61,7 @@ export default async function PromotionHubPage() {
             ))}
           </dl>
         </section>
-        <section data-guide id="calendar" className="mx-auto max-w-6xl px-5 py-16">
+        <section data-guide data-page-width id="calendar" className="py-16">
           <div>
             <h2 className="text-3xl font-bold tracking-tight">План продвижения релиза на 30 дней</h2>
             <p className="mt-4 max-w-3xl leading-relaxed text-muted-foreground">

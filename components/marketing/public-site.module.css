@@ -1,4 +1,8 @@
 .site {
+  --page-title-top: clamp(8.5rem, 9vw, 9rem);
+  --page-nav-height: 2.25rem;
+  --page-nav-gap: 1rem;
+  --page-nav-space: calc(var(--page-nav-height) + var(--page-nav-gap));
   --primary: var(--home-action);
   --muted-foreground: var(--home-muted);
   --foreground: var(--home-ink);
@@ -30,8 +34,6 @@
 .site:is([data-service="release-check"], [data-service="suno-prompts"], [data-service="word-stress"]) {
   --studio: url("/marketing/home-atmospheric/02-distribution-vinyl-mic.webp");
 }
-.site[data-section="tools"][data-illustrated] main h1::before { display: none; }
-.site[data-section="tools"] main { padding-top: 0; }
 .site[data-section="tools"]::before { opacity: .78; }
 
 .site::before {
@@ -49,6 +51,33 @@
   background-color: transparent;
   overflow-wrap: anywhere;
 }
+
+/* The back link or service label occupies the space between the fixed header and H1. */
+.site [data-page-start] { padding-block-start: var(--page-title-top); }
+.site [data-page-start="nav"] { padding-block-start: calc(var(--page-title-top) - var(--page-nav-space)); }
+.site main h1 {
+  font-size: clamp(2.25rem, 4vw, 3.25rem);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -.035em;
+  text-wrap: balance;
+}
+@media (max-width: 40rem) {
+  .site main h1 { font-size: clamp(1.625rem, 8.5vw, 2rem); }
+}
+
+/* The shared service templates keep their own layout inside the cabinet. */
+.site [data-cabinet-theme][data-page-start] > div { max-width: none; }
+.site [data-cabinet-theme] section:has(> div > h1) {
+  align-items: start;
+  gap: clamp(2rem, 3vw, 3rem);
+}
+.site [data-cabinet-theme] p:has(+ h1) {
+  display: flex;
+  align-items: center;
+  min-height: var(--page-nav-height);
+  margin-block: calc(-1 * var(--page-nav-space)) var(--page-nav-gap);
+}
 .site main :is([id], :focus-visible) { scroll-margin-top: 7rem; }
 .site main :global(.text-primary) { color: #ff526d; }
 .site main [class~="bg-card/60"] {
@@ -56,24 +85,15 @@
   border-color: var(--home-line);
   border-radius: var(--home-radius);
 }
-.site[data-illustrated] main h1::before {
-  content: "";
-  display: block;
-  width: clamp(3.5rem, 5vw, 5rem);
-  aspect-ratio: 1;
-  background: var(--service-icon) center / contain no-repeat;
-  margin-bottom: 0.75rem;
-}
-.site main :global(.text-center) h1::before,
-.site main h1:global(.text-center)::before { margin-inline: auto; }
-
 /* Align the artwork with the first line and keep wrapped lines under the title. */
-.site[data-illustrated]:is([data-section="promotion"], [data-service="business-music"]) main h1 {
+.site[data-illustrated]:not([data-section="tools"]) main h1 {
   position: relative;
   padding-inline-start: 1.35em;
-  text-wrap: balance;
 }
-.site[data-illustrated]:is([data-section="promotion"], [data-service="business-music"]) main h1::before {
+.site[data-illustrated]:not([data-section="tools"]) main h1::before {
+  content: "";
+  aspect-ratio: 1;
+  background: var(--service-icon) center / contain no-repeat;
   position: absolute;
   inset-inline-start: 0;
   inset-block-start: calc((1lh - 1.15em) / 2);
@@ -83,14 +103,6 @@
 .site[data-section="promotion"][data-service="vk-ads"] main h1 br { display: none; }
 .site[data-section="promotion"]:is([data-service="yandex-direct"], [data-service="radio"], [data-service="tiktok-shorts"]) main h1 > span:last-child {
   display: block;
-}
-@media (min-width: 64rem) {
-  .site[data-section="promotion"][data-illustrated] main h1 { font-size: min(4vw, 3.25rem); }
-}
-@media (max-width: 23.5rem) {
-  .site[data-illustrated]:is([data-section="promotion"], [data-service="business-music"]) main h1 {
-    font-size: clamp(1.625rem, 8.5vw, 2rem);
-  }
 }
 
 .site main :is(a, button, summary):focus-visible {
@@ -131,9 +143,6 @@
   .site[data-service="yandex-playlists"] main a[data-slot="button"] > svg {
     margin-inline-start: 0;
   }
-}
-@media (min-width: 80rem) {
-  .site main { padding-top: 2.5rem; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .site main h1::before, .site main h1 {

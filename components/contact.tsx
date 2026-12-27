@@ -131,7 +131,7 @@ export function Contact() {
 
   return (
     <section id="contact" className="py-24 bg-card/30 backdrop-blur-sm">
-      <div className="container mx-auto px-4">
+      <div data-page-width>
         <div className="max-w-4xl mx-auto">
           <div className="text-center mb-12">
             <h2 className="text-4xl md:text-6xl font-bold mb-4">

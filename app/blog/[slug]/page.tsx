@@ -147,12 +147,12 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
   }
 
   return (
-    <main id="main-content" className="min-h-screen">
-      <article className="mx-auto w-full max-w-[860px] px-4 pb-20 pt-28 sm:px-6 md:pt-32 lg:px-8">
-        <div className="mb-8 space-y-2">
+    <main id="main-content" data-page-width data-page-start="nav" className="min-h-screen">
+      <article className="max-w-[860px] pb-20">
+        <div className="mb-(--page-nav-gap) flex min-h-(--page-nav-height) items-center">
           <Link
             href="/blog"
-            className="inline-flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-primary"
+            className="inline-flex min-h-(--page-nav-height) items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-primary"
           >
             <span aria-hidden="true">←</span>
             <span>Назад к списку статей</span>
@@ -160,6 +160,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
         </div>
 
         <header className="mb-7 space-y-4">
+          <h1>{article.title}</h1>
           <div className="flex flex-wrap items-center gap-3">
             <span className="rounded-full border border-border/60 px-3 py-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
               {article.category}
@@ -168,9 +169,6 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
               {format(new Date(getDisplayDate(article)), "d MMMM yyyy", { locale: ru })}
             </time>
           </div>
-          <h1 className="text-[2rem] font-bold leading-[1.1] tracking-tight sm:text-4xl md:text-5xl">
-            {article.title}
-          </h1>
           {article.excerpt ? (
             <p className="text-base leading-relaxed text-muted-foreground md:text-lg">
               {article.excerpt}

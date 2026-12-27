@@ -143,7 +143,7 @@ export function ServiceGuide({ slug }: { slug: string }) {
   if (!guide) return null
   const [heading, preparation, check, href, action] = guide
   return (
-    <section data-guide className="mx-auto max-w-5xl px-5 pb-20 pt-10 sm:px-8">
+    <section data-guide data-page-width className="pb-20 pt-10">
       <div className="border-t border-white/15 pt-9">
         <h2 className="max-w-3xl text-balance text-2xl font-bold tracking-tight sm:text-3xl">{heading}</h2>
         <div className="mt-5 grid gap-5 leading-relaxed text-muted-foreground md:grid-cols-2 md:gap-10">

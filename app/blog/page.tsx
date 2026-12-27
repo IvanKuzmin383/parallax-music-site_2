@@ -56,12 +56,9 @@ export default async function BlogPage() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }}
       />
       <main id="main-content" className="min-h-screen">
-        <div className="mx-auto w-full max-w-[1180px] space-y-10 px-4 pb-20 pt-28 sm:px-6 md:pt-32 lg:px-8">
+        <div data-page-width data-page-start className="space-y-10 pb-20">
           <header className="max-w-3xl space-y-4">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-              Блог
-            </p>
-            <h1 className="text-[2.15rem] font-bold leading-[1.1] tracking-tight sm:text-[2.75rem] md:text-[3.25rem]">
+            <h1>
               Блог для артистов <span className="text-primary">и лейблов</span>
             </h1>
             <p className="text-[15px] leading-relaxed text-muted-foreground md:text-base">

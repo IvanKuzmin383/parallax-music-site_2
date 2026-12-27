@@ -1,6 +1,7 @@
 .page,
 .footer,
 .header {
+  --page-width: min(calc(100% - 2 * clamp(1rem, 8vw - 1.5rem, 5.5%)), 91rem);
   --home-accent: #ff3155;
   --home-action: #d60831;
   --home-ink: #f7f5f6;
@@ -26,11 +27,6 @@
 }
 
 @media (min-width: 80rem) {
-  .header > div:first-child,
-  .headerWidth {
-    width: min(90%, 91rem);
-  }
-
   .header > div:first-child {
     /* Keep the transparent fixed header clear of the links below it. */
     padding-block: clamp(1.1rem, 3.2vw, 2.8rem) 0;
@@ -45,8 +41,9 @@
   padding-block: 0.75rem;
 }
 
-.width {
-  width: min(89%, 91rem);
+.width,
+.page [data-page-width] {
+  width: var(--page-width);
   margin-inline: auto;
   min-width: 0;
 }
@@ -949,10 +946,6 @@
 }
 
 @media (max-width: 48rem) {
-  .width {
-    width: min(calc(100% - 2rem), 36rem);
-  }
-
   .hero {
     padding-top: 6rem;
     --scene-position: 89% center;
