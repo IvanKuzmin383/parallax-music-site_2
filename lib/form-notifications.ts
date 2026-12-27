@@ -1,68 +1,8 @@
-import {
-  getNotifyEmails,
-  isEmailConfigured,
-  sendStaffNotificationEmail,
-} from "@/lib/email"
-import { isTelegramConfigured, sendTelegramMessage } from "@/lib/telegram"
-
-const STAFF_NOTIFY_TIMEOUT_MS = Math.min(
-  Math.max(Number(process.env.STAFF_NOTIFY_TIMEOUT_MS) || 5000, 1000),
-  30_000
-)
-
-async function tryTelegram(message: string): Promise<boolean> {
-  if (!isTelegramConfigured()) return false
-
-  let telegramRes: Response | null = null
-  try {
-    telegramRes = await sendTelegramMessage(message)
-    if (!telegramRes.ok && telegramRes.status >= 500) {
-      telegramRes = await sendTelegramMessage(message)
-    }
-  } catch (err) {
-    console.error("Telegram send error (network):", err)
-    return false
-  }
-
-  if (!telegramRes?.ok) {
-    let detail: unknown
-    try {
-      detail = await telegramRes.json()
-    } catch {
-      detail = null
-    }
-    console.error("Telegram send failed", {
-      status: telegramRes?.status,
-      statusText: telegramRes?.statusText,
-      detail,
-    })
-    return false
-  }
-
-  return true
-}
-
-async function tryEmail(subject: string, html: string): Promise<boolean> {
-  if (!isEmailConfigured()) return false
-
-  const recipients = getNotifyEmails()
-  if (recipients.length === 0) {
-    console.error("[staff-notify] RESEND_NOTIFY_EMAIL is not set")
-    return false
-  }
-
-  const result = await sendStaffNotificationEmail({
-    to: recipients,
-    subject,
-    html,
-  })
-
-  if (!result.ok) {
-    console.error("[staff-notify] Email send failed:", result.error)
-  }
-
-  return result.ok
-}
+import { randomUUID } from "node:crypto"
+import { query } from "./database"
+import { getNotifyEmails, isEmailConfigured } from "@/lib/email"
+import { isTelegramConfigured } from "@/lib/telegram"
+import { drainNotifications, enqueueNotifications, wakeNotifications, type OutgoingNotification } from "@/lib/notification-outbox"
 
 /** Convert Telegram HTML (<b>, newlines) to simple email HTML. */
 export function telegramHtmlToEmailHtml(message: string): string {
@@ -83,84 +23,56 @@ export function isStaffNotificationConfigured(): boolean {
 /** @deprecated Use isStaffNotificationConfigured */
 export const isFormNotificationConfigured = isStaffNotificationConfigured
 
-type DeliverResult = { ok: boolean; telegram: boolean; email: boolean; timedOut?: boolean }
-
-async function deliverStaffNotification(params: {
+type StaffMessage = {
   telegramMessage: string
   emailSubject: string
-  emailHtml: string
-}): Promise<DeliverResult> {
-  const work = Promise.all([
-    tryTelegram(params.telegramMessage),
-    tryEmail(params.emailSubject, params.emailHtml),
-  ]).then(([telegram, email]) => ({
-    ok: telegram || email,
-    telegram,
-    email,
-  }))
+  emailHtml?: string
+  logContext?: string
+}
 
-  let timeoutId: ReturnType<typeof setTimeout> | undefined
-  const timeout = new Promise<DeliverResult>((resolve) => {
-    timeoutId = setTimeout(
-      () => resolve({ ok: false, telegram: false, email: false, timedOut: true }),
-      STAFF_NOTIFY_TIMEOUT_MS
-    )
-  })
+function channels(params: StaffMessage): OutgoingNotification[] {
+  const messages: OutgoingNotification[] = []
+  if (isTelegramConfigured()) messages.push({ channel: "staff_telegram", message: params.telegramMessage })
+  const to = getNotifyEmails()
+  if (isEmailConfigured() && to.length) {
+    messages.push({
+      channel: "email", to, subject: params.emailSubject,
+      html: params.emailHtml ?? telegramHtmlToEmailHtml(params.telegramMessage),
+    })
+  }
+  return messages
+}
 
+export async function notifyStaff(params: StaffMessage) {
+  const messages = channels(params)
+  const ids = await enqueueNotifications(messages)
+  await drainNotifications({ ids })
+  // Одновременно эти записи мог забрать планировщик.
+  const states = ids.length ? await query<{channel: string; status: string}>(
+    "SELECT channel, status FROM notification_outbox WHERE id = ANY(?::text[])", [ids]
+  ) : []
+  const sent = (channel: OutgoingNotification["channel"]) =>
+    states.some(row => row.channel === channel && row.status === "sent")
+  return {
+    ok: states.some(row => row.status === "sent"),
+    queued: states.some(row => row.status === "pending"),
+    telegram: sent("staff_telegram"),
+    email: sent("email"),
+  }
+}
+
+/** Для форм достаточно принять заявку в постоянную очередь. Сбой канала не требует нового обращения. */
+export async function deliverFormNotification(params: StaffMessage) {
+  const ids = await enqueueNotifications(channels(params), randomUUID())
+  wakeNotifications(ids)
+  return { ok: ids.length > 0, queued: ids.length > 0 }
+}
+
+/** Дожидаемся записи в БД, сеть остаётся в фоне. Сбой оповещения не отменяет оплату. */
+export async function notifyStaffInBackground(params: StaffMessage): Promise<void> {
   try {
-    return await Promise.race([work, timeout])
-  } finally {
-    if (timeoutId) clearTimeout(timeoutId)
+    wakeNotifications(await enqueueNotifications(channels(params)))
+  } catch {
+    console.error("[staff-notify] queue unavailable", params.logContext ?? "staff")
   }
-}
-
-/** Telegram first, then Resend email; success if at least one channel delivers. */
-export async function deliverFormNotification(params: {
-  telegramMessage: string
-  emailSubject: string
-  emailHtml: string
-}): Promise<DeliverResult> {
-  return deliverStaffNotification(params)
-}
-
-/**
- * Staff alert (payments, subscriptions, registration, etc.).
- * Email HTML defaults from telegramMessage when omitted.
- */
-export async function notifyStaff(params: {
-  telegramMessage: string
-  emailSubject: string
-  emailHtml?: string
-  logContext?: string
-}): Promise<DeliverResult> {
-  const emailHtml = params.emailHtml ?? telegramHtmlToEmailHtml(params.telegramMessage)
-  const result = await deliverStaffNotification({
-    telegramMessage: params.telegramMessage,
-    emailSubject: params.emailSubject,
-    emailHtml,
-  })
-
-  if (!result.ok && params.logContext) {
-    if (result.timedOut) {
-      console.error(`[${params.logContext}] Staff notification timed out after ${STAFF_NOTIFY_TIMEOUT_MS}ms`)
-    } else {
-      console.error(`[${params.logContext}] Staff notification failed (Telegram and email)`)
-    }
-  }
-
-  return result
-}
-
-/**
- * Не блокирует HTTP-ответ: уведомление в фоне с общим таймаутом.
- */
-export function notifyStaffInBackground(params: {
-  telegramMessage: string
-  emailSubject: string
-  emailHtml?: string
-  logContext?: string
-}): void {
-  void notifyStaff(params).catch((err) => {
-    console.error(`[${params.logContext ?? "staff-notify"}] Background notify error`, err)
-  })
 }

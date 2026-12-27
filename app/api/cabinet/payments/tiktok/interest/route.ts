@@ -1,9 +1,8 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
-import { notifyStaffInBackground } from "@/lib/form-notifications"
+import { respondWithServiceInterest } from "@/lib/cabinet-service-interest"
 import { formatServicePriceCardLabel, getResolvedServicePrice } from "@/lib/service-prices"
-import { escapeHtml } from "@/lib/telegram"
 
 /**
  * Заявка на "TikTok / Блогеры": деньги не списываются.
@@ -28,6 +27,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Неверный JSON" }, { status: 400 })
   }
 
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({ error: "Неверная форма заявки" }, { status: 400 })
+  }
   const raw = body as Record<string, unknown>
   const trackTitle = typeof raw.trackTitle === "string" ? raw.trackTitle.trim() : ""
   const trackLink = typeof raw.trackLink === "string" ? raw.trackLink.trim() : ""
@@ -42,34 +44,13 @@ export async function POST(request: NextRequest) {
   }
 
   const fromPrice = formatServicePriceCardLabel(await getResolvedServicePrice("tiktok"))
-  const message = [
-    "<b>Заявка на услугу: TikTok / Блогеры</b>",
-    "",
-    "<b>Деньги не списаны</b> - заявка с бюджетом для подбора размещения.",
-    "",
-    `<b>Аккаунт:</b> ${escapeHtml(user.email)}`,
-    `<b>User ID:</b> ${escapeHtml(user.id)}`,
-    `<b>Название:</b> ${escapeHtml(trackTitle)}`,
-    trackLink ? `<b>Ссылка:</b> ${escapeHtml(trackLink)}` : null,
-    `<b>Бюджет:</b> ${escapeHtml(budget)}`,
-    `<b>Ориентир цены:</b> ${escapeHtml(fromPrice)}`,
-    comment ? `<b>Комментарий:</b> ${escapeHtml(comment)}` : null,
-    "",
-    "#tiktok #блогеры #заявка #спрос",
-  ]
-    .filter(Boolean)
-    .join("\n")
-
-  notifyStaffInBackground({
-    telegramMessage: message,
-    emailSubject: `[Parallax] Заявка TikTok / Блогеры: ${user.email}`,
-    logContext: "payments/tiktok/interest",
-  })
-
-  return NextResponse.json({
-    ok: true,
-    stub: true,
-    message:
-      "Заявку получили. В ближайшее время менеджер свяжется с вами, чтобы уточнить детали.",
+  return respondWithServiceInterest({
+    userId: user.id,
+    service: "tiktok",
+    trackTitle,
+    trackLink,
+    comment,
+    budget,
+    price: fromPrice,
   })
 }

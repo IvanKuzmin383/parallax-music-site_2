@@ -70,6 +70,10 @@ function CabinetSupportChatInner() {
   const [sending, setSending] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
+  const chatRef = useRef<HTMLDivElement>(null)
+  const launcherRef = useRef<HTMLButtonElement>(null)
+  const messageRef = useRef<HTMLTextAreaElement>(null)
+  const returnFocusRef = useRef<HTMLElement | null>(null)
   const lastCreatedAtRef = useRef<string | null>(null)
   const openRef = useRef(open)
   openRef.current = open
@@ -121,11 +125,43 @@ function CabinetSupportChatInner() {
     [],
   )
 
-  useEffect(() => {
-    const onOpen = () => setOpen(true)
-    window.addEventListener(CABINET_OPEN_SUPPORT_CHAT, onOpen)
-    return () => window.removeEventListener(CABINET_OPEN_SUPPORT_CHAT, onOpen)
+  const openChat = useCallback(() => {
+    const active = document.activeElement
+    returnFocusRef.current = active instanceof HTMLElement && active !== document.body ? active : null
+    setOpen(true)
+    if (openRef.current) messageRef.current?.focus({ preventScroll: true })
   }, [])
+
+  const closeChat = useCallback(() => {
+    setOpen(false)
+    const target = returnFocusRef.current
+    if (target?.isConnected && target.getClientRects().length && !target.matches(":disabled")) {
+      target.focus({ preventScroll: true })
+    } else {
+      launcherRef.current?.focus({ preventScroll: true })
+    }
+    returnFocusRef.current = null
+  }, [])
+
+  useEffect(() => {
+    window.addEventListener(CABINET_OPEN_SUPPORT_CHAT, openChat)
+    return () => window.removeEventListener(CABINET_OPEN_SUPPORT_CHAT, openChat)
+  }, [openChat])
+
+  useEffect(() => {
+    if (!open) return
+    messageRef.current?.focus({ preventScroll: true })
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return
+      // Клик по тексту переписки может перевести фокус на body.
+      // Оставляем Escape другим окнам и полям, пока пользователь работает с ними.
+      if (event.target !== document.body && !chatRef.current?.contains(event.target as Node)) return
+      event.preventDefault()
+      closeChat()
+    }
+    document.addEventListener("keydown", handleEscape)
+    return () => document.removeEventListener("keydown", handleEscape)
+  }, [open, closeChat])
 
   useEffect(() => {
     if (searchParams.get("support") === "1") {
@@ -232,17 +268,23 @@ function CabinetSupportChatInner() {
   }, [draft, sending])
 
   return (
-    <div className="pointer-events-none fixed bottom-5 right-5 z-50 flex flex-col items-end gap-3">
+    <div
+      ref={chatRef}
+      className="pointer-events-none fixed bottom-5 right-5 z-50 flex flex-col items-end gap-3"
+    >
       {open ? (
         <div
+          id="cabinet-support-chat"
+          role="dialog"
+          aria-labelledby="cabinet-support-title"
           className={cn(
-            "pointer-events-auto flex h-[min(28rem,70vh)] w-[min(22rem,calc(100vw-2.5rem))] flex-col overflow-hidden",
+            "pointer-events-auto flex h-[min(28rem,70dvh,calc(100dvh-6.75rem))] w-[min(22rem,calc(100vw-2.5rem))] flex-col overflow-hidden",
             "rounded-2xl border border-border bg-card shadow-2xl shadow-black/40",
           )}
         >
           <div className="flex items-center justify-between gap-2 border-b border-border bg-muted/40 px-3 py-2.5">
             <div className="min-w-0">
-              <p className="text-sm font-semibold truncate">Поддержка</p>
+              <p id="cabinet-support-title" className="text-sm font-semibold truncate">Поддержка</p>
               <p className="text-[11px] text-muted-foreground">
                 пн-пт с 09:00 - 19:00
               </p>
@@ -252,7 +294,7 @@ function CabinetSupportChatInner() {
               size="icon"
               variant="ghost"
               className="h-8 w-8 shrink-0"
-              onClick={() => setOpen(false)}
+              onClick={closeChat}
               aria-label="Закрыть чат"
             >
               <X className="h-4 w-4" />
@@ -270,7 +312,7 @@ function CabinetSupportChatInner() {
               <div
                 key={msg.id}
                 className={cn(
-                  "max-w-[85%] rounded-2xl px-3 py-2 text-sm leading-snug",
+                  "max-w-[85%] rounded-2xl px-3 py-2 text-sm leading-snug [overflow-wrap:anywhere]",
                   msg.author === "user"
                     ? "ml-auto rounded-br-md bg-primary text-primary-foreground"
                     : "mr-auto rounded-bl-md bg-muted text-foreground",
@@ -284,14 +326,16 @@ function CabinetSupportChatInner() {
           <div className="border-t border-border p-2.5">
             <div className="flex items-end gap-2">
               <Textarea
+                ref={messageRef}
+                aria-label="Сообщение в поддержку"
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 placeholder="Ваш вопрос…"
                 rows={2}
                 maxLength={4000}
-                className="field-sizing-fixed min-h-[2.75rem] max-h-24 flex-1 resize-none py-2 text-sm"
+                className="field-sizing-fixed min-h-[2.75rem] min-w-0 max-h-24 flex-1 resize-none py-2 text-sm"
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                     e.preventDefault()
                     void send()
                   }
@@ -319,7 +363,11 @@ function CabinetSupportChatInner() {
           "pointer-events-auto relative h-14 w-14 rounded-full shadow-lg shadow-primary/30",
           open && "bg-muted text-foreground hover:bg-muted/80",
         )}
-        onClick={() => setOpen((v) => !v)}
+        ref={launcherRef}
+        onClick={open ? closeChat : openChat}
+        aria-expanded={open}
+        aria-controls={open ? "cabinet-support-chat" : undefined}
+        aria-haspopup="dialog"
         aria-label={open ? "Закрыть чат поддержки" : "Открыть чат поддержки"}
       >
         {open ? <X className="h-6 w-6" /> : <MessageCircle className="h-6 w-6" />}

@@ -1,25 +1,23 @@
 import { NextRequest, NextResponse } from "next/server"
-import { expireOverdueUploadDrafts, listDraftsForExpiryWindow } from "@/lib/upload-drafts"
+import { expireOverdueUploadDrafts, remindExpiringUploadDrafts } from "@/lib/upload-drafts"
+import { wakeNotifications } from "@/lib/notification-outbox"
+import { verifyCronSecret } from "@/lib/cron-auth"
+import { monitorCron } from "@/lib/monitoring/cron"
 
 export async function GET(request: NextRequest) {
-  const secret = process.env.CRON_SECRET
-  const token = request.nextUrl.searchParams.get("secret")
-  if (secret && token !== secret) {
+  if (!verifyCronSecret(request, true)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 })
   }
 
-  const now = Date.now()
-  const remindStart = new Date(now + 23 * 60 * 60 * 1000).toISOString()
-  const remindEnd = new Date(now + 25 * 60 * 60 * 1000).toISOString()
-  const expiringSoon = await listDraftsForExpiryWindow(remindStart, remindEnd)
-  for (const d of expiringSoon) {
-    console.log("[upload-drafts-cleanup] reminder_24h", { draftId: d.id, userId: d.userId, expiresAt: d.expiresAt })
-  }
-
-  const expired = await expireOverdueUploadDrafts(new Date(now).toISOString())
-  return NextResponse.json({
-    ok: true,
-    reminders24h: expiringSoon.length,
-    expired: expired.length,
+  return monitorCron("upload-drafts-cleanup", async () => {
+    const now = new Date()
+    const reminders = await remindExpiringUploadDrafts(now)
+    if (reminders.length) wakeNotifications(reminders.map(id => "bell:" + id))
+    const expired = await expireOverdueUploadDrafts(now.toISOString())
+    return NextResponse.json({
+      ok: true,
+      reminders24h: reminders.length,
+      expired: expired.length,
+    })
   })
 }

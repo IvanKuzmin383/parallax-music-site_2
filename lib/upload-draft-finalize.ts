@@ -30,10 +30,7 @@ import {
   validateReleaseDateYyyyMmDd,
 } from "@/lib/release-date-validation"
 import { withTransaction } from "@/lib/database"
-import {
-  backfillMissingTrackAcceptancesForUser,
-  tryRecordLicenseAcceptanceForTrack,
-} from "@/lib/legal-acceptance"
+import { tryRecordLicenseAcceptanceForTrack } from "@/lib/legal-acceptance"
 import { archiveModerationNote } from "@/lib/moderation-note-history"
 
 export type FinalizeUploadDraftContext = {
@@ -83,16 +80,6 @@ async function logLicenseAcceptancesForTracks(
     })
   } catch (legalErr) {
     console.error("[upload-draft-finalize] legal acceptance log failed:", legalErr)
-  }
-}
-
-async function ensureUserTrackAcceptancesInJournal(ownerEmail: string): Promise<void> {
-  try {
-    await withTransaction(async (client) => {
-      await backfillMissingTrackAcceptancesForUser(client, ownerEmail)
-    })
-  } catch (legalErr) {
-    console.error("[upload-draft-finalize] legal acceptance backfill failed:", legalErr)
   }
 }
 
@@ -282,7 +269,7 @@ export async function finalizeUploadDraftCore(
         }
       }
       await logLicenseAcceptancesForTracks(tracks, context, { occurredAtIso: new Date().toISOString() })
-      await ensureUserTrackAcceptancesInJournal(ownerEmail)
+
       await removeUploadDraftFiles(draft)
       const updated = await markUploadDraftFinalized(draft.id)
       if (!updated) return { ok: false, error: "Не удалось обновить черновик", status: 500 }
@@ -499,7 +486,7 @@ export async function finalizeUploadDraftCore(
     }
 
     await logLicenseAcceptancesForTracks(createdTracks, context)
-    await ensureUserTrackAcceptancesInJournal(ownerEmail)
+
     await removeUploadDraftFiles(draft)
     const updated = await updateUploadDraft(draft.id, { status: "finalized", albumId: album.id })
     if (!updated) return { ok: false, error: "Не удалось обновить черновик", status: 500 }
@@ -740,7 +727,7 @@ export async function finalizeUploadDraftCore(
   })
 
   await logLicenseAcceptancesForTracks([track], context)
-  await ensureUserTrackAcceptancesInJournal(ownerEmail)
+
   await removeUploadDraftFiles(draft)
   const updated = await markUploadDraftFinalized(draft.id)
   if (!updated) return { ok: false, error: "Не удалось обновить черновик", status: 500 }

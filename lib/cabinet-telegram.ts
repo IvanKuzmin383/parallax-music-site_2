@@ -1,5 +1,6 @@
 import crypto from "crypto"
-import { execute, query, queryOne } from "@/lib/database"
+import { CURRENT_DRAFT_NOTICE } from "./upload-draft-reminder"
+import { execute, queryOne } from "@/lib/database"
 import type { CabinetNotificationType } from "@/lib/cabinet-notifications"
 import {
   buildTelegramUserDeepLink,
@@ -269,6 +270,7 @@ function prefKeyForType(
 ): keyof Omit<CabinetTelegramNotifyPrefs, "enabled"> | "master" | null {
   switch (type) {
     case "release_status":
+    case "upload_draft_expiring":
     case "release_moderation_note":
       return "releases"
     case "withdrawal_status":
@@ -314,103 +316,38 @@ function buildTelegramHtml(params: {
   return lines.join("\n\n")
 }
 
-/** Дубль уведомления в Telegram (колокольчик уже записан). Оплаты/роялти/AI не шлём. */
-export async function trySendCabinetTelegramNotification(params: {
-  userId: string
-  type: CabinetNotificationType | string
-  title: string
-  body?: string | null
-  href?: string | null
-}): Promise<void> {
-  try {
-    if (!isUserTelegramBotConfigured()) return
-
-    const prefKey = prefKeyForType(params.type)
-    if (!prefKey) return
-
-    const row = await queryOne<TelegramUserRow>(
-      `
-      SELECT ${TELEGRAM_PREF_SELECT}
-      FROM cabinet_users
-      WHERE id = ?
-      `,
-      [params.userId]
-    )
-
-    const chatId = row?.telegram_chat_id?.trim()
-    if (!chatId) return
-
-    const prefs = rowToPrefs(row)
-    if (!prefs.enabled) return
-    if (prefKey !== "master" && !prefs[prefKey]) return
-
-    const res = await sendTelegramUserMessage(
-      chatId,
-      buildTelegramHtml({
-        title: params.title,
-        body: params.body,
-        href: params.href,
-      })
-    )
-    if (!res.ok) {
-      const text = await res.text().catch(() => "")
-      console.error("[cabinet-telegram] send failed", res.status, text.slice(0, 300))
-    }
-  } catch (error) {
-    console.error("[cabinet-telegram] send error:", error)
-  }
-}
-
-/** Рассылка новости в Telegram всем с включённой категорией "Новости". */
-export async function tryBroadcastNewsToTelegram(params: {
-  title: string
-  body: string
-  href?: string | null
-}): Promise<{ sent: number }> {
-  if (!isUserTelegramBotConfigured()) return { sent: 0 }
-
-  const rows = await query<{
-    id: string
-    telegram_chat_id: string | null
-    telegram_notify_enabled: boolean | null
-    telegram_notify_news: boolean | null
+/** Не отправляем старые события после отвязки бота, смены настроек или окончания срока. */
+export async function sendQueuedCabinetTelegram(jobId: string): Promise<Response | null> {
+  const row = await queryOne<TelegramUserRow & {
+    kind: string; title: string; body: string | null; href: string | null
   }>(
-    `
-    SELECT
-      id,
-      telegram_chat_id,
-      telegram_notify_enabled,
-      telegram_notify_news
-    FROM cabinet_users
-    WHERE telegram_chat_id IS NOT NULL
-      AND COALESCE(telegram_notify_enabled, TRUE) = TRUE
-      AND COALESCE(telegram_notify_news, TRUE) = TRUE
-    `
+    `SELECT u.id, u.telegram_chat_id, u.telegram_notify_enabled, u.telegram_notify_releases,
+            u.telegram_notify_withdrawals, u.telegram_notify_support, u.telegram_notify_news,
+            COALESCE(n.type, 'news') AS kind, COALESCE(n.title, a.title) AS title,
+            COALESCE(n.body, a.body) AS body, n.href
+     FROM notification_outbox q
+     JOIN cabinet_users u ON q.user_id = u.id
+     LEFT JOIN cabinet_notifications n ON n.id = q.notification_id AND n.user_id = u.id
+     LEFT JOIN cabinet_announcements a ON a.id = q.announcement_id AND a.active
+     WHERE q.id = ? AND q.status = 'pending' AND q.expires_at > NOW()
+       AND (n.id IS NOT NULL OR a.id IS NOT NULL)
+       AND NOT COALESCE(u.is_disabled,FALSE) AND u.telegram_chat_id IS NOT NULL
+       AND (u.telegram_linked_at IS NULL OR u.telegram_linked_at <= q.created_at)
+       AND ${CURRENT_DRAFT_NOTICE}`,
+    [jobId]
   )
-
-  const message = buildTelegramHtml({
-    title: params.title.startsWith("Новость:") ? params.title : `Новость: ${params.title}`,
-    body: params.body,
-    href: params.href ?? "/cabinet/news",
-  })
-
-  let sent = 0
-  for (const row of rows) {
-    const chatId = row.telegram_chat_id?.trim()
-    if (!chatId) continue
-    try {
-      const res = await sendTelegramUserMessage(chatId, message)
-      if (res.ok) sent += 1
-      else {
-        const text = await res.text().catch(() => "")
-        console.error("[cabinet-telegram] news send failed", row.id, res.status, text.slice(0, 200))
-      }
-    } catch (error) {
-      console.error("[cabinet-telegram] news send error:", row.id, error)
-    }
-  }
-
-  return { sent }
+  const chatId = row?.telegram_chat_id?.trim()
+  if (!row || !chatId) return null
+  const prefKey = prefKeyForType(row.kind)
+  const prefs = rowToPrefs(row)
+  if (!prefKey || !prefs.enabled || (prefKey !== "master" && !prefs[prefKey])) return null
+  if (!isUserTelegramBotConfigured()) throw new Error("User bot unavailable")
+  const news = row.kind === "news" || row.kind === "announcement"
+  return sendTelegramUserMessage(chatId, buildTelegramHtml({
+    title: news && !row.title.startsWith("Новость:") ? "Новость: " + row.title : row.title,
+    body: row.body,
+    href: row.href ?? (news ? "/cabinet/news" : "/cabinet/notifications"),
+  }))
 }
 
 export function extractLinkCodeFromTelegramText(text: string): string | null {

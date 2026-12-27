@@ -1,7 +1,7 @@
 import crypto from "crypto"
 import { promises as fs } from "fs"
 import path from "path"
-import { query, queryOne, execute } from "./database"
+import { query, queryOne, execute, clientQuery, withTransaction } from "./database"
 import { getAudioDir } from "./tracks"
 
 export type UploadDraftKind = "single" | "album"
@@ -300,25 +300,43 @@ export async function markUploadDraftFinalized(id: string): Promise<UploadDraft 
   return updateUploadDraft(id, { status: "finalized" })
 }
 
-export async function listDraftsForExpiryWindow(startIso: string, endIso: string): Promise<UploadDraft[]> {
-  const rows = await query<UploadDraftRow>(
-    `
-    SELECT * FROM upload_drafts
-    WHERE status IN ('collecting', 'awaiting_payment', 'paid')
-      AND expires_at >= ?
-      AND expires_at < ?
-    ORDER BY expires_at ASC
-  `,
-    [startIso, endIso]
+/** У каждого временного черновика одно напоминание на назначенный срок.
+ * Перенос срока снова разрешает напоминание. Колокольчик и очередь TG пишутся одной транзакцией.
+ */
+export async function remindExpiringUploadDrafts(now = new Date()) {
+  const rows = await query<{ id: string }>(
+    `WITH marked AS (
+       UPDATE upload_drafts d SET reminded_for = d.expires_at
+       FROM cabinet_users u
+       WHERE (CASE WHEN POSITION('@' IN d.user_id) > 0 THEN LOWER(d.user_id) = LOWER(u.email)
+                   ELSE d.user_id = u.id END)
+         AND NOT COALESCE(u.is_disabled, FALSE)
+         AND d.status IN ('collecting', 'awaiting_payment')
+         AND d.expires_at > ? AND d.expires_at <= ?
+         AND d.reminded_for IS DISTINCT FROM d.expires_at
+         AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.id = d.bundle_order_id AND o.status = 'paid')
+       RETURNING d.id, u.id AS recipient, d.expires_at, d.kind, d.payload_json
+     )
+     INSERT INTO cabinet_notifications (id, user_id, type, title, body, href, entity_type, entity_id, created_at)
+     SELECT 'draft:' || id || ':' || EXTRACT(EPOCH FROM expires_at)::text, recipient, 'upload_draft_expiring',
+       'Срок хранения черновика заканчивается',
+       COALESCE('«' || LEFT(NULLIF(BTRIM(COALESCE(payload_json::jsonb->>'albumTitle',
+         payload_json::jsonb->>'trackName')), ''), 100) || '»',
+         CASE WHEN kind = 'album' THEN 'Черновик альбома' ELSE 'Черновик сингла' END)
+       || ' хранится до ' || TO_CHAR(expires_at AT TIME ZONE 'Europe/Moscow', 'DD.MM.YYYY HH24:MI')
+       || ' по Москве. Если загрузку не удаётся завершить, напишите в поддержку до этого времени.',
+       '/cabinet?support=1', 'upload_draft', id, ?
+     FROM marked ON CONFLICT (id) DO NOTHING RETURNING id`,
+    [now.toISOString(), new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString(), now.toISOString()]
   )
-  return rows.map(rowToDraft)
+  return rows.map((row) => row.id)
 }
 
-async function safeUnlink(filePath: string): Promise<void> {
+async function safeUnlink(filePath: string, strict = false): Promise<void> {
   try {
     await fs.unlink(filePath)
-  } catch {
-    // ignore
+  } catch (error) {
+    if (strict && (error as NodeJS.ErrnoException).code !== "ENOENT") throw error
   }
 }
 
@@ -343,45 +361,61 @@ function collectDraftAudioRelPaths(draft: UploadDraft): string[] {
   return [...relPaths]
 }
 
-export async function removeUploadDraftAudioFiles(draft: UploadDraft): Promise<void> {
+export async function removeUploadDraftAudioFiles(draft: UploadDraft, strict = false): Promise<void> {
   const draftsDir = await getUploadDraftsDir()
   const relPaths = collectDraftAudioRelPaths(draft)
   for (const relPath of relPaths) {
     const safeName = path.basename(relPath)
     if (safeName !== relPath || !safeName.toLowerCase().endsWith(".wav")) continue
-    await safeUnlink(path.join(draftsDir, safeName))
+    await safeUnlink(path.join(draftsDir, safeName), strict)
   }
 }
 
-export async function removeUploadDraftFiles(draft: UploadDraft): Promise<void> {
+export async function removeUploadDraftFiles(draft: UploadDraft, strict = false): Promise<void> {
   if (draft.audioRelPath || draft.coverRelPath || Array.isArray((draft.payload as Record<string, unknown>).albumTracks)) {
     const draftsDir = await getUploadDraftsDir()
-    await removeUploadDraftAudioFiles(draft)
-    if (draft.coverRelPath) await safeUnlink(path.join(draftsDir, draft.coverRelPath))
+    await removeUploadDraftAudioFiles(draft, strict)
+    if (draft.coverRelPath && path.basename(draft.coverRelPath) === draft.coverRelPath) {
+      await safeUnlink(path.join(draftsDir, draft.coverRelPath), strict)
+    }
     return
   }
   const draftsDir = await getUploadDraftsDir()
+  if (!/^[a-zA-Z0-9_-]+$/.test(draft.id)) return
   const legacyDir = path.join(draftsDir, draft.id)
   try {
     await fs.rm(legacyDir, { recursive: true, force: true })
-  } catch {
-    // ignore
+  } catch (error) {
+    if (strict) throw error
   }
 }
 
 export async function expireOverdueUploadDrafts(nowIso = new Date().toISOString()): Promise<UploadDraft[]> {
-  const rows = await query<UploadDraftRow>(
-    `
-    SELECT * FROM upload_drafts
-    WHERE status IN ('collecting', 'awaiting_payment', 'paid')
-      AND expires_at < ?
-  `,
-    [nowIso]
+  const eligible = `d.status IN ('collecting', 'awaiting_payment')
+      AND d.expires_at <= ?
+      AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.id = d.bundle_order_id AND o.status = 'paid')`
+  const rows = await query<{ id: string }>(
+    `SELECT d.id FROM upload_drafts d WHERE ${eligible} ORDER BY d.expires_at`, [nowIso]
   )
-  const drafts = rows.map(rowToDraft)
-  for (const draft of drafts) {
-    await removeUploadDraftFiles(draft)
-    await updateUploadDraft(draft.id, { status: "expired" })
+  const drafts: UploadDraft[] = []
+  let failures = 0
+  for (const { id } of rows) {
+    try {
+      // Проверка заново под блокировкой. Если диск недоступен, следующий запуск повторит удаление.
+      const expired = await withTransaction(async client => {
+        const [row] = await clientQuery<UploadDraftRow>(client,
+          `UPDATE upload_drafts d SET status = 'expired', updated_at = NOW()
+           WHERE d.id = ? AND ${eligible} RETURNING d.*`, [id, nowIso])
+        if (!row) return
+        const draft = rowToDraft(row)
+        await removeUploadDraftFiles(draft, true)
+        return draft
+      })
+      if (expired) drafts.push(expired)
+    } catch {
+      failures++
+    }
   }
+  if (failures) throw new Error("Не удалось удалить временные загрузки (" + failures + ")")
   return drafts
 }

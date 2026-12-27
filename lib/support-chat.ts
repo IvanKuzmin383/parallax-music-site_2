@@ -1,10 +1,13 @@
 import crypto from "crypto"
 import { execute, query, queryOne, withTransaction, clientExecute, clientQuery } from "@/lib/database"
 import { tryCreateCabinetNotification } from "@/lib/cabinet-notifications"
-import { escapeHtml, isTelegramConfigured, sendTelegramMessage } from "@/lib/telegram"
+import { escapeHtml, isTelegramConfigured } from "@/lib/telegram"
+import { enqueueNotifications, wakeNotifications } from "@/lib/notification-outbox"
 
 export const SUPPORT_MESSAGE_MAX_LEN = 4000
 export const SUPPORT_MESSAGES_LIMIT = 200
+const REQUEST_NUMBER_LENGTH = 8
+const REQUEST_HEADER = "Заявка №"
 
 export type SupportThreadStatus = "open" | "closed"
 export type SupportMessageAuthor = "user" | "admin"
@@ -180,9 +183,16 @@ export async function appendSupportMessage(params: {
   userId?: string
   /** Обязателен для author=admin. */
   threadId?: string
-}): Promise<{ thread: SupportThread; message: SupportMessage }> {
-  const body = normalizeSupportMessageBody(params.body)
-  if (!body) {
+  /** Только для форм услуг. Повтор обычного сообщения в чате не подавляется. */
+  serviceRequest?: boolean
+}): Promise<{ thread: SupportThread; message: SupportMessage; reused: boolean }> {
+  const content = normalizeSupportMessageBody(params.body)
+  const serviceRequest = params.author === "user" && params.serviceRequest
+  const messageId = crypto.randomUUID()
+  const body = serviceRequest
+    ? `${REQUEST_HEADER}${messageId.slice(0, REQUEST_NUMBER_LENGTH)}\n${content}`
+    : content
+  if (!content || !body || body.length > SUPPORT_MESSAGE_MAX_LEN) {
     throw new Error("INVALID_BODY")
   }
   if (params.author === "user" && !params.userId?.trim()) {
@@ -212,13 +222,14 @@ export async function appendSupportMessage(params: {
           INSERT INTO support_threads (
             id, user_id, status, last_message_at, unread_for_admin, unread_for_user, created_at
           ) VALUES (?, ?, 'open', NULL, 0, 0, ?)
+          ON CONFLICT (user_id) DO NOTHING
           `,
           [id, userId, createdAt],
         )
         const created = await clientQuery<ThreadRow>(
           client,
-          `SELECT * FROM support_threads WHERE id = ? FOR UPDATE`,
-          [id],
+          `SELECT * FROM support_threads WHERE user_id = ? FOR UPDATE`,
+          [userId],
         )
         threadRow = created[0]
       }
@@ -234,7 +245,20 @@ export async function appendSupportMessage(params: {
 
     if (!threadRow) throw new Error("THREAD_NOT_FOUND")
 
-    const messageId = crypto.randomUUID()
+    if (serviceRequest && threadRow.status === "open") {
+      // Блокировка диалога сериализует и первые одновременные отправки одной формы.
+      const [existing] = await clientQuery<MessageRow>(
+        client,
+        `SELECT * FROM support_messages
+         WHERE thread_id = ? AND author = 'user' AND created_at >= NOW() - INTERVAL '1 minute'
+           AND body = (?::text || LEFT(id, ?) || CHR(10) || ?::text)
+         ORDER BY created_at DESC LIMIT 1`,
+        [threadRow.id, REQUEST_HEADER, REQUEST_NUMBER_LENGTH, content]
+      )
+      if (existing) {
+        return { thread: rowToThread(threadRow), message: rowToMessage(existing), reused: true }
+      }
+    }
     const createdAt = new Date().toISOString()
 
     await clientExecute(
@@ -279,6 +303,7 @@ export async function appendSupportMessage(params: {
     )
 
     return {
+      reused: false,
       thread: rowToThread(updated[0]!),
       message: {
         id: messageId,
@@ -381,11 +406,11 @@ export async function countUnreadSupportThreadsForAdmin(): Promise<number> {
 }
 
 /** Telegram-only staff alert (без email). */
-export function notifyStaffSupportMessageInBackground(params: {
+export async function notifyStaffSupportMessageInBackground(params: {
   userEmail: string
   userDisplayName: string
   bodyPreview: string
-}): void {
+}): Promise<void> {
   if (!isTelegramConfigured()) return
 
   const baseUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://parallaxmusic.ru").replace(
@@ -403,9 +428,11 @@ export function notifyStaffSupportMessageInBackground(params: {
     `<a href="${escapeHtml(`${baseUrl}/admin26081993/support`)}">Открыть в админке</a>`,
   ].join("\n")
 
-  void sendTelegramMessage(message).catch((err) => {
-    console.error("[support-chat] Telegram notify failed:", err)
-  })
+  try {
+    wakeNotifications(await enqueueNotifications([{ channel: "staff_telegram", message }]))
+  } catch {
+    console.error("[support-chat] notification queue unavailable")
+  }
 }
 
 export async function notifyUserSupportReply(params: {

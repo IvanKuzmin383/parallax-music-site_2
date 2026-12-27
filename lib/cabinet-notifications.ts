@@ -1,10 +1,13 @@
 import crypto from "crypto"
+import { wakeNotifications } from "./notification-outbox"
+import { CURRENT_DRAFT_NOTICE } from "./upload-draft-reminder"
 import { execute, query, queryOne } from "@/lib/database"
 import { getCabinetUserByEmail, getCabinetUserById } from "@/lib/cabinet-users"
 import { isServiceOrderType } from "@/lib/service-fulfillments"
 
 export type CabinetNotificationType =
   | "release_status"
+  | "upload_draft_expiring"
   | "release_moderation_note"
   | "release_ai_analysis"
   | "withdrawal_status"
@@ -152,18 +155,7 @@ export async function tryCreateCabinetNotification(
 ): Promise<CabinetNotification | null> {
   try {
     const created = await createCabinetNotification(params)
-    try {
-      const { trySendCabinetTelegramNotification } = await import("@/lib/cabinet-telegram")
-      await trySendCabinetTelegramNotification({
-        userId: created.userId,
-        type: created.type,
-        title: created.title,
-        body: created.body,
-        href: created.href,
-      })
-    } catch (tgError) {
-      console.error("[cabinet-notifications] telegram fan-out failed:", tgError)
-    }
+    wakeNotifications(["bell:" + created.id])
     return created
   } catch (error) {
     console.error("[cabinet-notifications] create failed:", error)
@@ -179,8 +171,8 @@ export async function listCabinetNotifications(
   const unreadOnly = Boolean(options?.unreadOnly)
   const rows = await query<NotificationRow>(
     `
-    SELECT * FROM cabinet_notifications
-    WHERE user_id = ?
+    SELECT n.* FROM cabinet_notifications n
+    WHERE n.user_id = ? AND ${CURRENT_DRAFT_NOTICE}
       ${unreadOnly ? "AND read_at IS NULL" : ""}
     ORDER BY created_at DESC
     LIMIT ?
@@ -194,8 +186,8 @@ export async function countUnreadCabinetNotifications(userId: string): Promise<n
   const row = await queryOne<{ count: number | string }>(
     `
     SELECT COUNT(*)::int AS count
-    FROM cabinet_notifications
-    WHERE user_id = ? AND read_at IS NULL
+    FROM cabinet_notifications n
+    WHERE n.user_id = ? AND read_at IS NULL AND ${CURRENT_DRAFT_NOTICE}
     `,
     [userId]
   )
@@ -456,34 +448,6 @@ export async function broadcastAdminCabinetNotification(params: {
     sent += chunk.length
   }
 
-  void fanOutAdminTelegram(userIds, title, body)
-
+  wakeNotifications()
   return { sent, recipientCount: userIds.length }
-}
-
-async function fanOutAdminTelegram(
-  userIds: string[],
-  title: string,
-  body: string
-): Promise<void> {
-  try {
-    const { trySendCabinetTelegramNotification } = await import("@/lib/cabinet-telegram")
-    const concurrency = 5
-    for (let i = 0; i < userIds.length; i += concurrency) {
-      const chunk = userIds.slice(i, i + concurrency)
-      await Promise.all(
-        chunk.map((userId) =>
-          trySendCabinetTelegramNotification({
-            userId,
-            type: "admin_message",
-            title,
-            body,
-            href: "/cabinet/notifications",
-          })
-        )
-      )
-    }
-  } catch (error) {
-    console.error("[cabinet-notifications] admin telegram fan-out failed:", error)
-  }
 }

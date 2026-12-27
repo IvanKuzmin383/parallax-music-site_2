@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
-import { notifyStaffInBackground } from "@/lib/form-notifications"
-import { escapeHtml } from "@/lib/telegram"
+import { respondWithServiceInterest } from "@/lib/cabinet-service-interest"
 import { getYandexAdsObject, isYandexAdsObjectId } from "@/lib/yandex-ads-campaign"
 import { formatServicePriceCardLabel, getResolvedServicePrice } from "@/lib/service-prices"
 
@@ -38,6 +37,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Неверный JSON" }, { status: 400 })
   }
 
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({ error: "Неверная форма заявки" }, { status: 400 })
+  }
   const raw = body as Record<string, unknown>
   const trackTitle = typeof raw.trackTitle === "string" ? raw.trackTitle.trim() : ""
   const trackLink = typeof raw.trackLink === "string" ? raw.trackLink.trim() : ""
@@ -86,40 +88,17 @@ export async function POST(request: NextRequest) {
   }
 
   const object = getYandexAdsObject(objectRaw)
-  const contactLine = contactValue || user.email
   const workPrice = formatServicePriceCardLabel(await getResolvedServicePrice("yandex_ads"))
 
-  const message = [
-    "<b>Заявка на услугу: Продвижение в Яндекс Директ</b>",
-    "",
-    "<b>Деньги не списаны</b> - заявка для согласования условий перед оплатой.",
-    "",
-    `<b>Аккаунт:</b> ${escapeHtml(user.email)}`,
-    `<b>User ID:</b> ${escapeHtml(user.id)}`,
-    `<b>Название:</b> ${escapeHtml(trackTitle)}`,
-    `<b>Ссылка:</b> ${escapeHtml(trackLink)}`,
-    `<b>Объект:</b> ${escapeHtml(object.title)} (${escapeHtml(object.id)})`,
-    `<b>Рекламный бюджет (пожелание):</b> ${escapeHtml(budgetLabel)}`,
-    `<b>Контакт:</b> ${escapeHtml(contactLine)}`,
-    comment ? `<b>Комментарий:</b> ${escapeHtml(comment)}` : null,
-    "",
-    `<b>Работа Parallax:</b> ${escapeHtml(workPrice)} (точная сумма до оплаты)`,
-    "",
-    "#yandex #директ #заявка #спрос",
-  ]
-    .filter(Boolean)
-    .join("\n")
-
-  notifyStaffInBackground({
-    telegramMessage: message,
-    emailSubject: `[Parallax] Заявка Яндекс Директ: ${user.email}`,
-    logContext: "payments/yandex-ads/interest",
-  })
-
-  return NextResponse.json({
-    ok: true,
-    stub: true,
-    message:
-      "Заявку получили. В ближайшее время менеджер свяжется с вами, чтобы уточнить детали.",
+  return respondWithServiceInterest({
+    userId: user.id,
+    service: "yandex-ads",
+    trackTitle,
+    trackLink,
+    comment,
+    promotionObject: `${object.title} (${object.id})`,
+    budget: budgetLabel,
+    contact: contactValue,
+    price: workPrice,
   })
 }

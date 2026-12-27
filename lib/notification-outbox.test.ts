@@ -1,0 +1,143 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import { PGlite } from "@electric-sql/pglite"
+import { citext } from "@electric-sql/pglite/contrib/citext"
+import { applyMigrations } from "./db"
+import { getPool, closePool, query, queryOne, execute } from "./database"
+import { remindExpiringUploadDrafts, expireOverdueUploadDrafts } from "./upload-drafts"
+import { drainNotifications, enqueueNotifications, queueEmail } from "./notification-outbox"
+import { listCabinetNotifications, countUnreadCabinetNotifications } from "./cabinet-notifications"
+import { POST as cron } from "../app/api/cron/notifications/route"
+
+test("колокольчик, настройки канала и повторная доставка на изолированной БД", async (t) => {
+  const saved = { ...process.env }
+  process.env.DATABASE_URL = "postgresql://test@127.0.0.1:1/isolated"
+  process.env.TELEGRAM_USER_BOT_TOKEN = "test"
+  process.env.TELEGRAM_USER_BOT_USERNAME = "test"
+  process.env.RESEND_API_KEY = "test"
+  process.env.CRON_SECRET = "test"
+  const db = await PGlite.create({ extensions: { citext } })
+  t.after(async () => {
+    await closePool()
+    await db.close()
+    process.env = saved
+  })
+  const run = async (sql: string, values: unknown[] = []) => {
+    const result = values.length ? await db.query(sql, values) : (await db.exec(sql)).at(-1)!
+    return { rows: result.rows, rowCount: result.affectedRows || result.rows.length }
+  }
+  const pool = getPool()
+  t.mock.method(pool, "query", run)
+  t.mock.method(pool, "connect", async () => ({ query: run, release() {} }))
+  let attempts = 0
+  const mailKeys: (string | null)[] = []
+  t.mock.method(globalThis, "fetch", async (input: unknown, init?: RequestInit) => {
+    if (String(input).includes("api.resend.com")) {
+      mailKeys.push(new Headers(init?.headers).get("idempotency-key"))
+      return Response.json({ id: "stub" })
+    }
+    attempts++
+    return new Response("{}", { status: 503 })
+  })
+  await applyMigrations()
+  const now = new Date()
+  await db.exec(`
+    INSERT INTO cabinet_users(id, email, password_hash, created_at, telegram_chat_id, telegram_notify_releases)
+      VALUES ('a','a@example.invalid','-',NOW(),'123',TRUE), ('b','b@example.invalid','-',NOW(),'345',FALSE);
+    INSERT INTO upload_drafts(id,user_id,kind,status,payload_json,created_at,updated_at,expires_at) VALUES
+      ('first','A@example.invalid','single','awaiting_payment','{"trackName":"Демо"}',NOW(),NOW(),NOW()+INTERVAL '3 hours'),
+      ('second','b','album','collecting','{}',NOW(),NOW(),NOW()+INTERVAL '7 hours'),
+      ('future','a','album','collecting','{}',NOW(),NOW(),NOW()+INTERVAL '3 days'),
+      ('done','a','album','finalized','{}',NOW(),NOW(),NOW()+INTERVAL '6 hours'),
+      ('paid','a','album','paid','{}',NOW(),NOW(),NOW()-INTERVAL '1 hour');
+  `)
+  assert.equal((await remindExpiringUploadDrafts(now)).length, 2)
+  assert.equal((await remindExpiringUploadDrafts(now)).length, 0)
+  assert.equal((await expireOverdueUploadDrafts(now.toISOString())).length, 0)
+  const notices = await query("SELECT * FROM cabinet_notifications ORDER BY user_id")
+  assert.equal(notices.length, 2)
+  assert.match(notices[0].body, /Демо.+по Москве/)
+  assert.equal(notices[0].user_id, "a")
+  assert.equal((await query("SELECT id FROM notification_outbox")).length, 1)
+  const first = await drainNotifications()
+  assert.equal(first.counts.pending, 1)
+  assert.equal(attempts, 1)
+  await drainNotifications()
+  assert.equal(attempts, 1)
+  // Срок изменился, и оба напоминания ещё попадают в ближайшие 24 часа.
+  await execute("UPDATE upload_drafts SET expires_at=expires_at + INTERVAL '1 hour' WHERE id='first'")
+  const [next] = await remindExpiringUploadDrafts(now)
+  assert.equal(await countUnreadCabinetNotifications("a"), 1)
+  assert.deepEqual((await listCabinetNotifications("a")).map(n => n.id), [next])
+  await execute("UPDATE notification_outbox SET available_at=NOW() WHERE attempts>0")
+  const stale = await drainNotifications({ ids: ["bell:" + notices[0].id] })
+  assert.equal(stale.counts.skipped, 1)
+  assert.ok(next)
+  assert.equal(attempts, 1)
+  await execute("UPDATE cabinet_users SET telegram_notify_releases=FALSE WHERE id='a'")
+  await execute("UPDATE notification_outbox SET available_at=NOW()")
+  assert.equal((await drainNotifications()).counts.skipped, 1)
+  assert.equal(attempts, 1)
+  await execute("UPDATE upload_drafts SET expires_at=expires_at + INTERVAL '2 hours' WHERE id='first'")
+  assert.equal((await remindExpiringUploadDrafts(now)).length, 1)
+  await db.exec(`
+    INSERT INTO cabinet_notifications (id,user_id,type,title,created_at) VALUES
+      ('ai','a','release_ai_analysis','AI',NOW()), ('help','a','support_reply','Поддержка',NOW());
+    INSERT INTO cabinet_announcements (id,title,body,active,created_at) VALUES ('news','Новость','Текст',TRUE,NOW());
+    UPDATE cabinet_announcements SET active=FALSE;
+    UPDATE cabinet_users SET telegram_chat_id=NULL WHERE id='a';
+  `)
+  assert.equal((await drainNotifications()).counts.skipped, 3)
+  assert.equal(attempts, 1)
+
+  const [telegram, email] = await enqueueNotifications([
+    { channel: "staff_telegram", message: "test" },
+    { channel: "email", to: ["staff@example.invalid"], subject: "test", html: "test" },
+  ])
+  const oneChannel = await drainNotifications({ send: async job => {
+    if (job.channel === "email") throw new Error("offline")
+    return { status: "sent" }
+  } })
+  assert.equal(oneChannel.completed.has(telegram), true)
+  assert.equal(oneChannel.counts.pending, 1)
+  assert.equal((await queryOne("SELECT payload FROM notification_outbox WHERE id=?", [telegram]))?.payload, null)
+  await execute("UPDATE notification_outbox SET available_at=NOW(), lease='interrupted' WHERE id=?", [email])
+  const retry = await drainNotifications({ send: async () => ({ status: "sent" }) })
+  assert.deepEqual([...retry.completed], [email])
+  const after = await queryOne("SELECT attempts,payload FROM notification_outbox WHERE id=?", [email])
+  assert.equal(after?.attempts, 2)
+  assert.equal(after?.payload, null)
+  await enqueueNotifications([{ channel: "staff_telegram", message: "expired" }])
+  await execute("UPDATE notification_outbox SET expires_at=NOW() WHERE status='pending'")
+  const cronUrl = "https://example.invalid/api/cron/notifications"
+  assert.equal((await cron(new Request(cronUrl, { method: "POST" }))).status, 401)
+  const accepted = () => cron(new Request(cronUrl, { method: "POST", headers: { authorization: "Bearer test" } }))
+  assert.equal((await accepted()).status, 503)
+  assert.equal((await accepted()).status, 200)
+  assert.equal((await query("SELECT id FROM notification_outbox WHERE payload IS NOT NULL")).length, 0)
+
+  const due = new Date(Date.now() + 86400000).toISOString()
+  await execute("UPDATE cabinet_users SET autopay_enabled=TRUE, autopay_next_charge_at=? WHERE id='a'", [due])
+  const reminder = {
+    reminder: { userId: "a", due }, to: ["a@example.invalid"], subject: "test", html: "test",
+  }
+  assert.deepEqual(await queueEmail(reminder), { ok: true, queued: false })
+  assert.deepEqual(await queueEmail(reminder), { ok: true, duplicate: true })
+  assert.deepEqual(mailKeys, ["autopay:a:" + due])
+
+  // Последняя копия демо остаётся доступной для разбора. Любой подтверждённый канал снимает сигнал.
+  const form = await enqueueNotifications([
+    { channel: "staff_telegram", message: "demo" },
+    { channel: "email", to: ["staff@example.invalid"], subject: "demo", html: "demo" },
+  ], "example")
+  await drainNotifications({ ids: form, send: async () => ({ status: "failed" }) })
+  const failed = await accepted()
+  assert.equal(failed.status, 503)
+  assert.equal((await failed.json()).undeliveredForms, 1)
+  assert.equal((await queryOne("SELECT payload FROM notification_outbox WHERE id=?", [form[0]]))?.payload.message, "demo")
+  await execute("UPDATE notification_outbox SET status='sent',payload=NULL WHERE id=?", [form[0]])
+  assert.equal((await accepted()).status, 200)
+  await execute("UPDATE notification_outbox SET finished_at=NOW()-INTERVAL '8 days' WHERE id LIKE 'form:%'")
+  await accepted()
+  assert.equal((await query("SELECT id FROM notification_outbox WHERE id LIKE 'form:%'")).length, 0)
+})

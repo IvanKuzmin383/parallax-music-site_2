@@ -93,7 +93,7 @@ export async function POST(request: NextRequest) {
       [user.firstName, user.lastName].filter(Boolean).join(" ").trim() ||
       user.email
 
-    notifyStaffSupportMessageInBackground({
+    await notifyStaffSupportMessageInBackground({
       userEmail: user.email,
       userDisplayName: displayName,
       bodyPreview: text,

@@ -1,6 +1,6 @@
 # Telegram-уведомления для артистов
 
-Отдельный бот (не staff `TELEGRAM_BOT_TOKEN`). Колокольчик в кабинете всегда получает все события; в Telegram - только выбранные типы. AI-анализ релиза в Telegram **не** отправляется.
+У артистов отдельный бот. Уведомления в колокольчике сохраняются независимо от доступности Telegram. В Telegram отправляются только выбранные типы. AI-анализ релиза остаётся в кабинете.
 
 ## Env на сервере
 
@@ -24,7 +24,7 @@ pnpm db:migrate
 # или на сервере ваш обычный скрипт миграций
 ```
 
-Файлы: `migrations/039_cabinet_telegram_notify.sql`, `migrations/047_cabinet_telegram_notify_support_news.sql`.
+Миграции 039 и 047 добавляют настройки, 055 сохраняет задания в `notification_outbox` в той же транзакции, что и уведомление или активная новость. После обновления нужен [планировщик доставки и напоминаний](operations-2026-12-27.md). Раз в минуту запускать `POST /api/cron/notifications` с серверным токеном в заголовке Authorization. Одной фоновой попытки из приложения недостаточно для массовой рассылки.
 
 ## Webhook
 
@@ -55,6 +55,8 @@ curl -X POST "https://api.telegram.org/bot${TELEGRAM_USER_BOT_TOKEN}/setWebhook"
 | Событие | В Telegram |
 |---------|------------|
 | `release_status`, `release_moderation_note` | если "Релизы" |
+| `upload_draft_expiring` | если "Релизы" и срок временной загрузки ещё актуален |
+| `admin_message` | если включён общий переключатель |
 | `withdrawal_status` | если "Выводы" |
 | `support_reply` | если "Чат поддержки" |
 | новости (`cabinet_announcements`) | если "Новости" |

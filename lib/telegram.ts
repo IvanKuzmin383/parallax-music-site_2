@@ -40,17 +40,24 @@ export async function sendTelegramMessage(message: string): Promise<Response> {
   if (!TELEGRAM_BOT_TOKEN || !TELEGRAM_CHAT_ID) {
     throw new Error("Telegram credentials are not configured")
   }
-  const url = `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`
+  return sendTelegramText(TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, message, "HTML")
+}
+
+/** Получатель всегда задан явно. Служебные сообщения по умолчанию без разметки. */
+export async function sendTelegramText(token: string, chatId: string, message: string, mode?: "HTML") {
+  const url = `https://api.telegram.org/bot${token}/sendMessage`
   const payload = {
-    chat_id: TELEGRAM_CHAT_ID,
+    chat_id: chatId,
     text: message,
-    parse_mode: "HTML" as const,
+    parse_mode: mode,
     disable_web_page_preview: true,
   }
-  return fetchWithTimeout(url, {
+  return fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(TELEGRAM_FETCH_TIMEOUT_MS),
+    redirect: "error",
     cache: "no-store",
   })
 }
