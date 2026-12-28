@@ -4,11 +4,11 @@ import path from "node:path"
 import { createAlbum } from "./albums"
 import { checkUploadArtistSlots, getUploadArtistPolicyViolationWithSlots, normalizeArtistForPolicy } from "./cabinet-upload-artist-policy"
 import { getCabinetUserByEmail, type CabinetUser } from "./cabinet-users"
-import { normalizePgTimestamptz, withTransaction } from "./database"
+import { normalizePgTimestamptz } from "./database"
 import { chargeFixPackCreditsForTracks } from "./fix-pack-moderation-credits"
 import { shouldDeductFixPackCreditsOnUpload } from "./fix-pricing-legacy"
 import { archiveModerationNote } from "./moderation-note-history"
-import { copyFileToPathAtomic } from "./node-atomic-upload"
+import { withNewTrackFiles, type NewTrackFile } from "./new-track-files"
 import { checkSubscriptionTrackLimit } from "./subscription-track-limit-server"
 import {
   createTrack, getTrackById, getTracksByAlbumId, removeUnreferencedMedia, updateLockedTrack,
@@ -93,9 +93,10 @@ export async function submitNewLegacyTracks(
   owner: Owner,
   draft: UploadDraft,
   inputs: CreateTrackInput[],
-  albumInput?: Parameters<typeof createAlbum>[0]
+  albumInput?: Parameters<typeof createAlbum>[0],
+  files: NewTrackFile[] = [],
 ) {
-  const result = await withTransaction(async client => {
+  return withNewTrackFiles(draft.id, files, async client => {
     const user = await lockOwner(client, owner)
     if (!user || draft.status === "finalized" || !await lockMatchingDraft(client, user.email, draft)) return conflict
     const artistName = albumInput?.artistName ?? inputs[0]?.artistName ?? ""
@@ -117,12 +118,6 @@ export async function submitNewLegacyTracks(
     if (!finalized) throw new Error("Не удалось завершить отправку черновика")
     return { ok: true, tracks, album, draft: finalized } as const
   })
-  // Другая отправка может занять последнее место, пока копируются медиа из черновика.
-  if (!result.ok && "code" in result && result.code === "TRACK_LIMIT_EXCEEDED") {
-    const files = new Set(inputs.flatMap(t => [t.audioPath, t.coverPath]))
-    for (const file of files) await removeUnreferencedMedia(file, draft.id)
-  }
-  return result
 }
 
 type TrackEdit = { sourceTrack: Track; changes: Parameters<typeof updateLockedTrack>[2]; draft: UploadDraft }
@@ -139,21 +134,17 @@ export async function resubmitLegacyTrackFiles(
   const key = randomUUID()
   const audioPath = path.join(audio.dir, key + ".wav")
   const coverPath = cover && path.join(cover.dir, key + "." + cover.ext)
-  let saved = false
-  try {
-    await copyFileToPathAtomic(audio.source, audioPath, { replaceExisting: false })
-    if (cover && coverPath) await copyFileToPathAtomic(cover.source, coverPath, { replaceExisting: false })
-    const result = await resubmitLegacyTracks(owner, {
-      ...edit,
-      changes: { ...edit.changes, audioPath, ...(coverPath ? { coverPath, needsAiCover: false } : {}) },
-    })
-    saved = result.ok
-    return result
-  } finally {
-    // При неопределённом результате COMMIT тоже сверяем ссылки в БД перед удалением.
-    await removeUnreferencedMedia(saved ? sourceTrack.audioPath : audioPath, sourceTrack.id)
-    if (coverPath) await removeUnreferencedMedia(saved ? sourceTrack.coverPath : coverPath, sourceTrack.id)
+  const files: NewTrackFile[] = [{ source: audio.source, destination: audioPath }]
+  if (cover && coverPath) files.push({ source: cover.source, destination: coverPath })
+  const result = await resubmitLegacyTracks(owner, {
+    ...edit,
+    changes: { ...edit.changes, audioPath, ...(coverPath ? { coverPath, needsAiCover: false } : {}) },
+  }, files)
+  if (result.ok) {
+    await removeUnreferencedMedia(sourceTrack.audioPath, sourceTrack.id)
+    if (coverPath) await removeUnreferencedMedia(sourceTrack.coverPath, sourceTrack.id)
   }
+  return result
 }
 
 export function isPendingLegacyTrack(track: Pick<Track, "status" | "releaseId">) {
@@ -164,9 +155,10 @@ export function isPendingLegacyTrack(track: Pick<Track, "status" | "releaseId">)
 /** У старого мастера одиночный трек правят по sourceTrackId, альбом - по albumId. */
 export async function resubmitLegacyTracks(
   owner: Owner,
-  input: Submission
+  input: Submission,
+  files: NewTrackFile[] = [],
 ) {
-  return withTransaction(async client => {
+  return withNewTrackFiles(owner.id, files, async client => {
     const user = await lockOwner(client, owner)
     if (!user) return conflict
     const email = user.email.toLowerCase()

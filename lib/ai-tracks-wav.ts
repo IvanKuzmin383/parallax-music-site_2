@@ -39,6 +39,18 @@ export async function isAiTracksWavReady(sourcePath: string): Promise<boolean> {
   return wavFileLooksReady(aiTracksDownloadWavPath(sourcePath))
 }
 
+/** Мастер копирует готовый источник в новый файл только после проверки формата. */
+export async function prepareReleaseWavSource(sourcePath: string, format: string | null) {
+  if (format?.toLowerCase() === "wav" || path.extname(sourcePath).toLowerCase() === ".wav") {
+    const error = await validateWavFormatFromFilePath(sourcePath)
+    if (error) return { ok: false, error } as const
+    return { ok: true, sourcePath } as const
+  }
+  const destPath = aiTracksDownloadWavPath(sourcePath)
+  const result = await ensureAiTracksWavFile({ sourcePath, format, destPath })
+  return result.ok ? { ok: true, sourcePath: destPath } as const : result
+}
+
 /**
  * Готовит PCM WAV 44.1 kHz stereo для скачивания / дистрибуции.
  * Если исходник уже wav - копирует; иначе ffmpeg + кэш `.download.wav` рядом с исходником,

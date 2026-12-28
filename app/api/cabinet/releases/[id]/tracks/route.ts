@@ -2,13 +2,13 @@ import path from "path"
 import crypto from "crypto"
 import { NextRequest, NextResponse } from "next/server"
 import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
-import { copyFileToPathAtomic } from "@/lib/node-atomic-upload"
+import { createTrackWithWav } from "@/lib/new-track-files"
 import {
   MultipartRequestError,
   parseMultipartRequestStream,
 } from "@/lib/node-streaming-multipart"
 import { validateWavFormatFromFilePath } from "@/lib/node-wav-validation"
-import { createTrack, getAudioDir, getTracksByReleaseId } from "@/lib/tracks"
+import { getAudioDir, getTracksByReleaseId } from "@/lib/tracks"
 import { GENRES } from "@/lib/track-constants"
 import { getReleaseById, isReleaseEditableStatus } from "@/lib/releases"
 import { MAX_RELEASE_WAV_MIB, RELEASE_WAV_LIMIT_BYTES } from "@/lib/cabinet-wav-upload-limits"
@@ -59,7 +59,6 @@ export async function POST(
       const trackId = crypto.randomUUID()
       const audioDir = await getAudioDir()
       const audioPath = path.join(audioDir, `${trackId}.wav`)
-      await copyFileToPathAtomic(audio.tempFilePath, audioPath)
 
       const fieldTrackName = multipart.getField("trackName")?.trim()
       // Не подставляем имя WAV-файла: для сингла берём название релиза, иначе пусто (заполнит мастер).
@@ -68,7 +67,7 @@ export async function POST(
         (release.kind === "single" ? `${release.title ?? ""}`.trim() : "") ||
         ""
 
-      const track = await createTrack({
+      const track = await createTrackWithWav(audio.tempFilePath, {
         userId: session.email,
         releaseId,
         trackOrder: existingTracks.length,
@@ -102,7 +101,7 @@ export async function POST(
     if (error instanceof MultipartRequestError) {
       return NextResponse.json({ error: error.message }, { status: error.status })
     }
-    console.error("[releases/tracks POST]", error)
+    console.error("[releases/tracks POST]", { releaseId, code: (error as NodeJS.ErrnoException)?.code })
     return NextResponse.json({ error: "Не удалось загрузить аудио" }, { status: 500 })
   }
 }

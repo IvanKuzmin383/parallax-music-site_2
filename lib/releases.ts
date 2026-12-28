@@ -2,7 +2,7 @@ import crypto from "crypto"
 import { promises as fs } from "fs"
 import path from "path"
 import type { PoolClient } from "pg"
-import { clientExecute, clientQuery, normalizePgTimestamptz, query, queryOne, execute, withTransaction } from "./database"
+import { clientExecute, clientQuery, normalizePgTimestamptz, query, queryOne, withTransaction } from "./database"
 import { getCabinetUserByEmail } from "./cabinet-users"
 import { deleteLockedReleaseTracks, getUploadsBasePath, removeUnreferencedMedia } from "./tracks"
 import type { UploadDraftPayload } from "./upload-drafts"
@@ -234,7 +234,7 @@ export type CreateReleaseInput = {
   acceptShortReleaseDate?: boolean
 }
 
-export async function createRelease(data: CreateReleaseInput): Promise<Release> {
+export async function createRelease(data: CreateReleaseInput, client?: PoolClient): Promise<Release> {
   const now = new Date().toISOString()
   const release: Release = {
     id: crypto.randomUUID(),
@@ -256,12 +256,12 @@ export async function createRelease(data: CreateReleaseInput): Promise<Release> 
     updatedAt: now,
   }
 
-  await execute(
+  const inserted = await queryOne<{ id: string }>(
     `INSERT INTO releases (
       id, user_id, kind, title, artist_name, label_name, cover_path, release_date, upc,
       status, wizard_step, addons_json, request_ai_cover, cover_created_with_ai,
       accept_short_release_date, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
     [
       release.id,
       release.userId,
@@ -280,8 +280,9 @@ export async function createRelease(data: CreateReleaseInput): Promise<Release> 
       release.acceptShortReleaseDate,
       release.createdAt,
       release.updatedAt,
-    ]
+    ], client
   )
+  if (!inserted) throw new Error("Не удалось создать релиз")
 
   return release
 }

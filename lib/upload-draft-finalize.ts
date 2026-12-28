@@ -14,6 +14,7 @@ import {
 } from "@/lib/upload-drafts"
 import { validateCabinetCoverImageFromFilePath } from "@/lib/cabinet-cover-validation"
 import { getAudioDir, getCoversDir, type CreateTrackInput, type Track } from "@/lib/tracks"
+import type { NewTrackFile } from "@/lib/new-track-files"
 import { GENRES, TRACK_MOODS, normalizeStreamingScope } from "@/lib/track-constants"
 import type { Album } from "@/lib/albums"
 import { applySharedAlbumCover, buildAlbumCoverAbsolutePath } from "@/lib/album-cover-sync"
@@ -325,6 +326,7 @@ export async function finalizeUploadDraftCore(
       }
     }
 
+    const files: NewTrackFile[] = []
     let coverPath = ""
     if (draft.coverRelPath) {
       const coverSrc = path.join(draftsDir, draft.coverRelPath)
@@ -339,7 +341,7 @@ export async function finalizeUploadDraftCore(
       if (coverError) return { ok: false, error: coverError, status: 400 }
       const albumCoverId = crypto.randomUUID()
       coverPath = path.join(coversDir, `album-${albumCoverId}.${coverExt}`)
-      await fs.copyFile(coverSrc, coverPath)
+      files.push({ source: coverSrc, destination: coverPath })
     }
 
     const preparedTracks: {
@@ -384,7 +386,7 @@ export async function finalizeUploadDraftCore(
 
       const trackId = crypto.randomUUID()
       const audioPath = path.join(audioDir, `${trackId}.wav`)
-      await fs.copyFile(prepared.draftAudioAbs, audioPath)
+      files.push({ source: prepared.draftAudioAbs, destination: audioPath })
 
       const safeMood = TRACK_MOODS.includes((`${t.mood ?? ""}`.trim() as (typeof TRACK_MOODS)[number]))
         ? (`${t.mood ?? ""}`.trim() as (typeof TRACK_MOODS)[number])
@@ -421,7 +423,7 @@ export async function finalizeUploadDraftCore(
       })
     }
 
-    const submitted = await submitNewLegacyTracks(cabinetUser, draft, inputs, albumInput)
+    const submitted = await submitNewLegacyTracks(cabinetUser, draft, inputs, albumInput, files)
     if (!submitted.ok) return submitted
     await logLicenseAcceptancesForTracks(submitted.tracks, context)
     await removeUploadDraftFiles(draft)
@@ -562,7 +564,7 @@ export async function finalizeUploadDraftCore(
       status: 400,
     }
   }
-  await fs.copyFile(draftAudio.absPath, audioPath)
+  const files: NewTrackFile[] = [{ source: draftAudio.absPath, destination: audioPath }]
 
   let coverPath = ""
   if (draft.coverRelPath) {
@@ -577,7 +579,7 @@ export async function finalizeUploadDraftCore(
     const coverError = await validateCabinetCoverImageFromFilePath(coverSrc, coverExt, coverStat.size)
     if (coverError) return { ok: false, error: coverError, status: 400 }
     coverPath = path.join(coversDir, `${trackId}.${coverExt}`)
-    await fs.copyFile(coverSrc, coverPath)
+    files.push({ source: coverSrc, destination: coverPath })
   }
 
   const xferNew = readSingleTrackTransferFromPayload(payload)
@@ -614,7 +616,7 @@ export async function finalizeUploadDraftCore(
     transferFromOtherDistributor: xferNew.transfer,
     previousDistributor: xferNew.previousDistributor ?? undefined,
     originalReleaseDate: xferNew.originalReleaseDate ?? undefined,
-  }])
+  }], undefined, files)
   if (!submitted.ok) return submitted
   await logLicenseAcceptancesForTracks(submitted.tracks, context)
   await removeUploadDraftFiles(draft)

@@ -9,9 +9,10 @@ import {
   type AiTracksDirectionId,
   type AiTracksMoodId,
 } from "@/lib/ai-tracks-config"
-import { ensureAiTracksWavFile } from "@/lib/ai-tracks-wav"
+import { prepareReleaseWavSource } from "@/lib/ai-tracks-wav"
+import { createTrackWithWav } from "@/lib/new-track-files"
 import { createRelease, listReleasesByUserId, type Release } from "@/lib/releases"
-import { createTrack, getAudioDir, getUploadsBasePath } from "@/lib/tracks"
+import { getAudioDir, getUploadsBasePath } from "@/lib/tracks"
 import { GENRES, TRACK_MOODS, type TrackGenre, type TrackMood } from "@/lib/track-constants"
 import { getEffectiveReleaseLabelName } from "@/lib/release-label"
 
@@ -137,11 +138,7 @@ export async function createReleaseFromAiTracksResult(params: {
         const trackId = crypto.randomUUID()
         const audioDir = await getAudioDir()
         const audioPath = path.join(audioDir, `${trackId}.wav`)
-        const prepared = await ensureAiTracksWavFile({
-          sourcePath,
-          format: bundle.format,
-          destPath: audioPath,
-        })
+        const prepared = await prepareReleaseWavSource(sourcePath, bundle.format)
         if (!prepared.ok) {
           warning = prepared.error
         } else {
@@ -157,7 +154,7 @@ export async function createReleaseFromAiTracksResult(params: {
             .filter(Boolean)
             .join(" · ")
 
-          await createTrack({
+          await createTrackWithWav(prepared.sourcePath, {
             userId: releaseUserId,
             releaseId: release.id,
             trackOrder: 0,

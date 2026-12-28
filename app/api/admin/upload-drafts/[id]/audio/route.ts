@@ -1,9 +1,8 @@
 import path from "path"
-import crypto from "crypto"
 import { stat } from "node:fs/promises"
 import { NextRequest, NextResponse } from "next/server"
 import { getAdminToken, verifySession } from "@/lib/auth"
-import { copyFileToPathAtomic } from "@/lib/node-atomic-upload"
+import { UploadDraftMedia } from "@/lib/upload-draft-media"
 import { createFileRangeResponse } from "@/lib/node-file-range-response"
 import {
   MultipartRequestError,
@@ -13,8 +12,6 @@ import { validateWavFormatFromFilePath } from "@/lib/node-wav-validation"
 import {
   getUploadDraftById,
   getUploadDraftsDir,
-  unlinkUploadDraftMediaFile,
-  updateUploadDraft,
   type UploadDraftStatus,
 } from "@/lib/upload-drafts"
 import { MAX_CABINET_WAV_BYTES, cabinetWavMaxSizeError } from "@/lib/cabinet-wav-upload-limits"
@@ -129,12 +126,8 @@ export async function POST(
       const wavError = await validateWavFormatFromFilePath(audio.tempFilePath)
       if (wavError) return NextResponse.json({ error: wavError }, { status: 400 })
 
-      const newRel = `${crypto.randomUUID()}.wav`
-      const draftsDir = await getUploadDraftsDir()
-      await copyFileToPathAtomic(audio.tempFilePath, path.join(draftsDir, newRel))
-      if (draft.audioRelPath) await unlinkUploadDraftMediaFile(draft.audioRelPath)
-
-      const updated = await updateUploadDraft(id, { audioRelPath: newRel })
+      const media = new UploadDraftMedia()
+      const updated = await media.update(draft, { audioRelPath: media.add(audio.tempFilePath, "wav") })
       return NextResponse.json({ draft: updated })
     } finally {
       await multipart.cleanup()

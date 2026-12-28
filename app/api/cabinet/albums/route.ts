@@ -12,7 +12,7 @@ import { musicRightsRequiresAiService } from "@/lib/track-constants"
 import { getAlbumsByUserId } from "@/lib/albums"
 import { withTransaction } from "@/lib/database"
 import { getClientIp, getUserAgent, tryRecordLicenseAcceptanceForTrack } from "@/lib/legal-acceptance"
-import { copyFileToPathAtomic } from "@/lib/node-atomic-upload"
+import type { NewTrackFile } from "@/lib/new-track-files"
 import { isYyyyMmDdReleaseWeekend } from "@/lib/release-date-validation"
 import {
   MultipartRequestError,
@@ -321,7 +321,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: coverValidationError }, { status: 400 })
     }
 
-    await copyFileToPathAtomic(coverFile.tempFilePath, coverPath)
+    const files: NewTrackFile[] = [{ source: coverFile.tempFilePath, destination: coverPath }]
 
     const inputs: CreateTrackInput[] = []
     for (const meta of tracksMeta) {
@@ -330,7 +330,7 @@ export async function POST(request: NextRequest) {
 
       const trackId = crypto.randomUUID()
       const audioPath = path.join(audioDir, `${trackId}.wav`)
-      await copyFileToPathAtomic(audioFile.tempFilePath, audioPath)
+      files.push({ source: audioFile.tempFilePath, destination: audioPath })
 
       inputs.push({
         userId: session.email,
@@ -360,7 +360,7 @@ export async function POST(request: NextRequest) {
       })
     }
 
-    const result = await saveDirectTracks(user, inputs, {
+    const result = await saveDirectTracks(user, inputs, files, {
       userId: session.email,
       title: albumTitle,
       artistName: albumArtistName,
@@ -403,7 +403,7 @@ export async function POST(request: NextRequest) {
     if (error instanceof MultipartRequestError) {
       return NextResponse.json({ error: error.message }, { status: error.status })
     }
-    console.error("Error uploading album:", error)
+    console.error("[cabinet/albums POST]", { code: (error as NodeJS.ErrnoException)?.code })
     return NextResponse.json(
       { error: "Не удалось загрузить альбом" },
       { status: 500 }

@@ -1,16 +1,10 @@
-import path from "path"
-import crypto from "crypto"
 import { NextRequest, NextResponse } from "next/server"
 import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
 import {
   getUploadDraftById,
-  getUploadDraftsDir,
-  unlinkUploadDraftMediaFile,
-  updateUploadDraft,
   type UploadDraft,
 } from "@/lib/upload-drafts"
-import { copyFileToPathAtomic } from "@/lib/node-atomic-upload"
-import { claimDraftAudioRelPath } from "@/lib/cabinet-chunk-uploads"
+import { DraftMediaConflict, UploadDraftMedia } from "@/lib/upload-draft-media"
 import {
   MultipartRequestError,
   parseMultipartRequestStream,
@@ -20,53 +14,23 @@ import { MAX_CABINET_WAV_BYTES, cabinetWavMaxSizeError } from "@/lib/cabinet-wav
 
 const MAX_AUDIO_SIZE = MAX_CABINET_WAV_BYTES
 
-type AlbumDraftTrackPayload = {
-  tempId?: string
-  audioRelPath?: string
-  [key: string]: unknown
-}
-
 async function attachAlbumTrackAudio(params: {
   draft: UploadDraft
+  media: UploadDraftMedia
   tempId: string
   newRelPath: string
-}): Promise<
-  | { error: NextResponse; json?: undefined }
-  | {
-      error?: undefined
-      json: { ok: true; draft: UploadDraft | null; tempId: string; audioRelPath: string }
-    }
-> {
-  const tracks = Array.isArray(params.draft.payload.albumTracks)
-    ? (params.draft.payload.albumTracks as AlbumDraftTrackPayload[])
-    : []
-  const idx = tracks.findIndex((t) => `${t.tempId ?? ""}`.trim() === params.tempId)
-  if (idx < 0) {
-    return { error: NextResponse.json({ error: "Трек черновика не найден" }, { status: 404 }) }
+}) {
+  const { draft, media, tempId, newRelPath } = params
+  if (!Array.isArray(draft.payload.albumTracks) ||
+      !draft.payload.albumTracks.some(track => String(track?.tempId ?? "").trim() === tempId)) {
+    return NextResponse.json({ error: "Трек черновика не найден" }, { status: 404 })
   }
-
-  const prevRelPath = tracks[idx]?.audioRelPath
-  if (typeof prevRelPath === "string" && prevRelPath.trim() && prevRelPath !== params.newRelPath) {
-    await unlinkUploadDraftMediaFile(prevRelPath)
-  }
-
-  const nextTracks = tracks.map((track, trackIndex) =>
-    trackIndex === idx ? { ...track, audioRelPath: params.newRelPath } : track
-  )
-  const updated = await updateUploadDraft(params.draft.id, {
-    payload: {
-      ...params.draft.payload,
-      albumTracks: nextTracks,
-    },
-  })
-
-  return {
-    json: {
-      ok: true as const,
-      draft: updated,
-      tempId: params.tempId,
-      audioRelPath: params.newRelPath,
-    },
+  try {
+    const updated = await media.updateAlbumAudio(draft, tempId, newRelPath)
+    return NextResponse.json({ ok: true, draft: updated, tempId, audioRelPath: newRelPath })
+  } catch (error) {
+    if (error instanceof DraftMediaConflict) return NextResponse.json({ error: error.message }, { status: 409 })
+    throw error
   }
 }
 
@@ -91,6 +55,7 @@ export async function POST(
   }
 
   const contentType = request.headers.get("content-type") ?? ""
+  const media = new UploadDraftMedia()
   if (contentType.includes("application/json")) {
     let body: { tempId?: unknown; audioRelPath?: unknown }
     try {
@@ -103,13 +68,11 @@ export async function POST(
     if (!tempId || !audioRelPath) {
       return NextResponse.json({ error: "Передайте tempId и audioRelPath" }, { status: 400 })
     }
-    const claimed = await claimDraftAudioRelPath(session.email, audioRelPath)
+    const claimed = await media.claimAudio(session.email, audioRelPath)
     if (!claimed.ok) {
       return NextResponse.json({ error: claimed.error }, { status: claimed.status })
     }
-    const attached = await attachAlbumTrackAudio({ draft, tempId, newRelPath: claimed.relPath })
-    if (attached.error) return attached.error
-    return NextResponse.json(attached.json)
+    return attachAlbumTrackAudio({ draft, media, tempId, newRelPath: claimed.relPath })
   }
 
   try {
@@ -128,13 +91,11 @@ export async function POST(
       }
 
       if (claimedRaw) {
-        const claimed = await claimDraftAudioRelPath(session.email, claimedRaw)
+        const claimed = await media.claimAudio(session.email, claimedRaw)
         if (!claimed.ok) {
           return NextResponse.json({ error: claimed.error }, { status: claimed.status })
         }
-        const attached = await attachAlbumTrackAudio({ draft, tempId, newRelPath: claimed.relPath })
-        if (attached.error) return attached.error
-        return NextResponse.json(attached.json)
+        return await attachAlbumTrackAudio({ draft, media, tempId, newRelPath: claimed.relPath })
       }
 
       if (!audio) {
@@ -148,13 +109,8 @@ export async function POST(
       const wavError = await validateWavFormatFromFilePath(audio.tempFilePath)
       if (wavError) return NextResponse.json({ error: wavError }, { status: 400 })
 
-      const newRelPath = `${crypto.randomUUID()}.wav`
-      const draftsDir = await getUploadDraftsDir()
-      await copyFileToPathAtomic(audio.tempFilePath, path.join(draftsDir, newRelPath))
-
-      const attached = await attachAlbumTrackAudio({ draft, tempId, newRelPath })
-      if (attached.error) return attached.error
-      return NextResponse.json(attached.json)
+      const newRelPath = media.add(audio.tempFilePath, "wav")
+      return await attachAlbumTrackAudio({ draft, media, tempId, newRelPath })
     } finally {
       await multipart.cleanup()
     }

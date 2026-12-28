@@ -710,8 +710,9 @@ export async function removeUnreferencedMedia(file: string, id: string): Promise
     const referenced = await queryOne(
       `SELECT 1 FROM tracks WHERE audio_path = ? OR cover_path = ?
        UNION ALL SELECT 1 FROM releases WHERE cover_path = ?
-       UNION ALL SELECT 1 FROM albums WHERE cover_path = ? LIMIT 1`,
-      [file, file, file, file]
+       UNION ALL SELECT 1 FROM albums WHERE cover_path = ?
+       UNION ALL SELECT 1 FROM smartlinks WHERE preview_audio_path = ? OR cover_path = ? LIMIT 1`,
+      [file, file, file, file, file, file]
     )
     if (!referenced) await fs.unlink(file)
   } catch (error) {

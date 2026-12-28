@@ -13,7 +13,7 @@ import { normalizeStreamingScope, STREAMING_SCOPES } from "@/lib/track-constants
 import { musicRightsRequiresAiService } from "@/lib/track-constants"
 import { withTransaction } from "@/lib/database"
 import { getClientIp, getUserAgent, tryRecordLicenseAcceptanceForTrack } from "@/lib/legal-acceptance"
-import { copyFileToPathAtomic } from "@/lib/node-atomic-upload"
+import type { NewTrackFile } from "@/lib/new-track-files"
 import {
   MultipartRequestError,
   parseMultipartRequestStream,
@@ -330,9 +330,9 @@ export async function POST(request: NextRequest) {
         }
       }
 
-      await copyFileToPathAtomic(audioFile.tempFilePath, audioPath)
+      const files: NewTrackFile[] = [{ source: audioFile.tempFilePath, destination: audioPath }]
       if (!requestAiCover && coverPath && coverFile) {
-        await copyFileToPathAtomic(coverFile.tempFilePath, coverPath)
+        files.push({ source: coverFile.tempFilePath, destination: coverPath })
       }
 
       const result = await saveDirectTracks(user, [{
@@ -359,7 +359,7 @@ export async function POST(request: NextRequest) {
         status: "on_moderation",
         releaseDate,
         streamingScope,
-      }])
+      }], files)
       if (!result.ok) return NextResponse.json(result, { status: result.status })
       const [track] = result.tracks
 
@@ -385,7 +385,7 @@ export async function POST(request: NextRequest) {
     if (error instanceof MultipartRequestError) {
       return NextResponse.json({ error: error.message }, { status: error.status })
     }
-    console.error("Error uploading track:", error)
+    console.error("[cabinet/tracks POST]", { code: (error as NodeJS.ErrnoException)?.code })
     return NextResponse.json(
       { error: "Не удалось загрузить трек" },
       { status: 500 }

@@ -12,9 +12,9 @@ import {
   MAX_CABINET_COVER_BYTES,
   validateCabinetCoverImageFromFilePath,
 } from "@/lib/cabinet-cover-validation"
-import { copyFileToPathAtomic } from "@/lib/node-atomic-upload"
+import { withNewTrackFiles } from "@/lib/new-track-files"
 import { getCoversDir } from "@/lib/tracks"
-import { createRelease, listReleasesByUserId } from "@/lib/releases"
+import { createRelease, listReleasesByUserId, type CreateReleaseInput } from "@/lib/releases"
 import { getReleaseCatalog } from "@/lib/cabinet/release-catalog"
 import { getEffectiveReleaseLabelName } from "@/lib/release-label"
 import { parseCoverAiLevel } from "@/lib/cover-ai-level"
@@ -108,7 +108,6 @@ export async function POST(request: NextRequest) {
       const coverId = crypto.randomUUID()
       const coversDir = await getCoversDir()
       coverPath = path.join(coversDir, `release-${coverId}.${coverExt}`)
-      await copyFileToPathAtomic(tempCoverPath, coverPath)
     } else if (coverEntry != null && !(coverEntry instanceof File)) {
       console.error("[releases/POST] cover field is not a File", typeof coverEntry)
     }
@@ -127,7 +126,7 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const release = await createRelease({
+    const input: CreateReleaseInput = {
       userId: session.email,
       kind,
       title,
@@ -140,10 +139,14 @@ export async function POST(request: NextRequest) {
       requestAiCover,
       coverCreatedWithAi,
       acceptShortReleaseDate,
-    })
+    }
+    const release = tempCoverPath
+      ? (await withNewTrackFiles(user.id, [{ source: tempCoverPath, destination: coverPath }],
+          async client => ({ ok: true, release: await createRelease(input, client) }))).release
+      : await createRelease(input)
     return NextResponse.json({ release }, { status: 201 })
   } catch (error) {
-    console.error("[releases/POST]", error)
+    console.error("[releases/POST]", { code: (error as NodeJS.ErrnoException)?.code })
     return NextResponse.json({ error: "Не удалось создать релиз" }, { status: 500 })
   } finally {
     if (tempCoverPath) {

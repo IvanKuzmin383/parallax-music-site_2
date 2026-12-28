@@ -1,14 +1,14 @@
 import { createAlbum } from "./albums"
 import { checkUploadArtistSlots, getUploadArtistPolicyViolationWithSlots } from "./cabinet-upload-artist-policy"
 import { getCabinetUserByEmail, type CabinetUser } from "./cabinet-users"
-import { withTransaction } from "./database"
+import { withNewTrackFiles, type NewTrackFile } from "./new-track-files"
 import { chargeFixPackCreditsForTracks } from "./fix-pack-moderation-credits"
 import { shouldDeductFixPackCreditsOnUpload } from "./fix-pricing-legacy"
 import { legacyDateError } from "./legacy-draft-pricing"
 import { quoteRelease } from "./release-pricing"
 import { checkSubscriptionTrackLimit } from "./subscription-track-limit-server"
 import { isTrackUploadWithinLimit, subscriptionTrackLimitError } from "./subscription-track-limits"
-import { createTrack, getTracksByUserId, removeUnreferencedMedia, type CreateTrackInput, type Track } from "./tracks"
+import { createTrack, getTracksByUserId, type CreateTrackInput, type Track } from "./tracks"
 
 /** До записи медиа не занимаем свободный слот. У Fix остаётся своя проверка. */
 export async function checkDirectTrackUpload(user: CabinetUser, artistName: string, tracksToAdd: number) {
@@ -26,9 +26,10 @@ export async function checkDirectTrackUpload(user: CabinetUser, artistName: stri
 export async function saveDirectTracks(
   owner: CabinetUser,
   inputs: CreateTrackInput[],
+  files: NewTrackFile[],
   albumInput?: Parameters<typeof createAlbum>[0],
 ) {
-  const result = await withTransaction(async client => {
+  return withNewTrackFiles(owner.id, files, async client => {
     const user = await getCabinetUserByEmail(owner.email, { lockIn: client })
     if (!user || user.id !== owner.id || user.subscriptionName !== owner.subscriptionName) {
       return { ok: false, status: 409, error: "Подписка изменилась. Обновите страницу." } as const
@@ -66,11 +67,4 @@ export async function saveDirectTracks(
     }
     return { ok: true, tracks, album } as const
   })
-
-  // Удаляем подготовленные файлы только после подтверждённого отказа, не при потере ответа COMMIT.
-  if (!result.ok) {
-    const files = new Set(inputs.flatMap(t => [t.audioPath, t.coverPath]))
-    for (const file of files) await removeUnreferencedMedia(file, owner.id)
-  }
-  return result
 }

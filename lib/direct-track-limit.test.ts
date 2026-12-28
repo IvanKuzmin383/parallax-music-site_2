@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { createHash } from "node:crypto"
 import { promises as fs } from "node:fs"
 import path from "node:path"
 import test from "node:test"
@@ -138,4 +139,59 @@ test("Прямые маршруты проверяют лимит до загр�
     assert.equal((await queryOne("SELECT COUNT(*)::int AS n FROM tracks WHERE fix_pack_credits_charged"))?.n, 3)
     assert.equal((await queryOne("SELECT COUNT(*)::int AS n FROM tracks WHERE fix_pack_credits_charged AND status = 'upload_pending'"))?.n, 0)
   })
+
+  await db.exec(`
+    UPDATE cabinet_users SET subscription_name = 'Fix', purchased_tracks_balance = 3, created_at = '2026-06-01';
+    CREATE FUNCTION fail_direct_upload() RETURNS trigger AS $$
+    BEGIN
+      IF NEW.album_id IS NULL OR EXISTS (SELECT 1 FROM tracks WHERE album_id = NEW.album_id) THEN
+        RAISE EXCEPTION 'direct upload insert rejected' USING ERRCODE = 'P2011';
+      END IF;
+      RETURN NEW;
+    END; $$ LANGUAGE plpgsql;
+    CREATE TRIGGER reject_single_or_second_track BEFORE INSERT ON tracks
+      FOR EACH ROW EXECUTE FUNCTION fail_direct_upload();
+  `)
+
+  const media = async (folder: string) => {
+    const root = path.join(uploads, folder)
+    const files = new Map<string, { size: number; hash: string }>()
+    for (const name of await fs.readdir(root)) {
+      const data = await fs.readFile(path.join(root, name))
+      files.set(name, { size: data.length, hash: createHash("sha256").update(data).digest("hex") })
+    }
+    return files
+  }
+  const snapshot = async () => ({
+    audio: await media("audio"),
+    covers: await media("covers"),
+    balance: (await queryOne("SELECT purchased_tracks_balance FROM cabinet_users"))?.purchased_tracks_balance,
+    tracks: (await db.query("SELECT id,album_id,audio_path,cover_path,fix_pack_credits_charged FROM tracks ORDER BY id")).rows,
+    albums: (await db.query("SELECT id,cover_path FROM albums ORDER BY id")).rows,
+  })
+
+  for (const [label, route, count] of [
+    ["сингл", single, 1],
+    ["альбом с отказом на втором треке", album, 2],
+    ["пустые WAV при подготовке альбома", init, 2],
+  ] as const) {
+    await t.test(`Ошибка INSERT - ${label}. Прежние файлы, привязки и баланс Fix сохранены`, async sub => {
+      const before = await snapshot()
+      const errors = sub.mock.method(console, "error", () => {})
+      const prepared: number[] = []
+      let newCovers = 0
+      beforeTransaction = async () => {
+        for (const [name, file] of await media("audio")) {
+          if (!before.audio.has(name)) prepared.push(file.size)
+        }
+        newCovers = (await media("covers")).size - before.covers.size
+      }
+      await send(route, count, 500)
+      assert.ok(errors.mock.calls.some(call => call.arguments.some(arg => arg?.code === "P2011")))
+      assert.ok(errors.mock.calls.every(call => !JSON.stringify(call.arguments).includes("direct upload insert rejected")))
+      assert.deepEqual(prepared, Array(count).fill(route === init ? 0 : wav.size))
+      assert.equal(newCovers, 1)
+      assert.deepEqual(await snapshot(), before)
+    })
+  }
 })

@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
 import crypto from "crypto"
-import { promises as fs } from "node:fs"
 import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
 import { checkProfileCompleteForUpload } from "@/lib/cabinet-upload-profile-gate"
@@ -11,7 +10,7 @@ import { getAudioDir, getCoversDir, GENRES, TRACK_MOODS, type CreateTrackInput }
 import { musicRightsRequiresAiService } from "@/lib/track-constants"
 import { withTransaction } from "@/lib/database"
 import { getClientIp, getUserAgent, tryRecordLicenseAcceptanceForTrack } from "@/lib/legal-acceptance"
-import { copyFileToPathAtomic } from "@/lib/node-atomic-upload"
+import type { NewTrackFile } from "@/lib/new-track-files"
 import { validateReleaseDateYyyyMmDd } from "@/lib/release-date-validation"
 import {
   MultipartRequestError,
@@ -283,6 +282,7 @@ export async function POST(request: NextRequest) {
     const path = await import("path")
 
     const albumId = crypto.randomUUID()
+    const files: NewTrackFile[] = []
     let coverPath = ""
     if (!usePaidTrackCover && coverFile && coverExt) {
       coverPath = path.join(coversDir, `album-${albumId}.${coverExt}`)
@@ -294,7 +294,7 @@ export async function POST(request: NextRequest) {
       if (coverValidationError) {
         return NextResponse.json({ error: coverValidationError }, { status: 400 })
       }
-      await copyFileToPathAtomic(coverFile.tempFilePath, coverPath)
+      files.push({ source: coverFile.tempFilePath, destination: coverPath })
     }
 
     const inputs: CreateTrackInput[] = []
@@ -302,7 +302,7 @@ export async function POST(request: NextRequest) {
     for (const meta of tracksMeta) {
       const trackId = crypto.randomUUID()
       const audioPath = path.join(audioDir, `${trackId}.wav`)
-      await fs.writeFile(audioPath, Buffer.alloc(0))
+      files.push({ source: null, destination: audioPath })
 
       inputs.push({
         userId: session.email,
@@ -332,7 +332,7 @@ export async function POST(request: NextRequest) {
       })
     }
 
-    const result = await saveDirectTracks(user, inputs, {
+    const result = await saveDirectTracks(user, inputs, files, {
       userId: session.email,
       title: albumTitle,
       artistName: albumArtistName,
@@ -376,7 +376,7 @@ export async function POST(request: NextRequest) {
     if (error instanceof MultipartRequestError) {
       return NextResponse.json({ error: error.message }, { status: error.status })
     }
-    console.error("Error initializing album upload:", error)
+    console.error("[cabinet/albums/init POST]", { code: (error as NodeJS.ErrnoException)?.code })
     return NextResponse.json(
       { error: "Не удалось начать загрузку альбома" },
       { status: 500 }

@@ -2,7 +2,7 @@ import crypto from "crypto"
 import type { PoolClient } from "pg"
 import { promises as fs } from "fs"
 import path from "path"
-import { query, queryOne, execute, clientQuery, withTransaction } from "./database"
+import { query, queryOne, clientQuery, withTransaction } from "./database"
 import { getAudioDir } from "./tracks"
 
 export type UploadDraftKind = "single" | "album"
@@ -161,17 +161,17 @@ export async function createUploadDraft(input: {
   albumId?: string
   bundleOrderId?: string
   expiresInDays?: number
-}): Promise<UploadDraft> {
+}, client?: PoolClient): Promise<UploadDraft> {
   const id = crypto.randomUUID()
   const now = new Date().toISOString()
   const expiresInDays = input.expiresInDays ?? 7
   const expiresAt = new Date(Date.now() + expiresInDays * 24 * 60 * 60 * 1000).toISOString()
-  await execute(
+  const row = await queryOne<UploadDraftRow>(
     `
     INSERT INTO upload_drafts (
       id, user_id, kind, status, payload_json, audio_rel_path, cover_rel_path, album_id, bundle_order_id, expires_at, created_at, updated_at
     )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *
   `,
     [
       id,
@@ -186,9 +186,10 @@ export async function createUploadDraft(input: {
       expiresAt,
       now,
       now,
-    ]
+    ], client
   )
-  return rowToDraft((await queryOne<UploadDraftRow>("SELECT * FROM upload_drafts WHERE id = ?", [id])) as UploadDraftRow)
+  if (!row) throw new Error("Не удалось создать черновик")
+  return rowToDraft(row)
 }
 
 export async function getUploadDraftById(id: string, lockIn?: PoolClient): Promise<UploadDraft | null> {
@@ -246,9 +247,13 @@ export type UploadDraftUpdate = Omit<
   bundleOrderId?: string | null
 }
 
-export async function updateUploadDraft(id: string, partial: UploadDraftUpdate): Promise<UploadDraft | null> {
-  const current = await getUploadDraftById(id)
+export async function updateUploadDraft(
+  id: string, changes: UploadDraftUpdate | ((current: UploadDraft) => UploadDraftUpdate), client?: PoolClient,
+): Promise<UploadDraft | null> {
+  if (!client) return withTransaction(tx => updateUploadDraft(id, changes, tx))
+  const current = await getUploadDraftById(id, client)
   if (!current) return null
+  const partial = typeof changes === "function" ? changes(current) : changes
   const updatedAt = new Date().toISOString()
   const nextAudioRelPath = Object.prototype.hasOwnProperty.call(partial, "audioRelPath")
     ? partial.audioRelPath ?? null
@@ -259,11 +264,11 @@ export async function updateUploadDraft(id: string, partial: UploadDraftUpdate):
   const nextBundleOrderId = Object.prototype.hasOwnProperty.call(partial, "bundleOrderId")
     ? partial.bundleOrderId ?? null
     : current.bundleOrderId ?? null
-  await execute(
+  const row = await queryOne<UploadDraftRow>(
     `
     UPDATE upload_drafts
     SET status = ?, payload_json = ?, audio_rel_path = ?, cover_rel_path = ?, album_id = ?, bundle_order_id = ?, expires_at = ?, updated_at = ?
-    WHERE id = ?
+    WHERE id = ? RETURNING *
   `,
     [
       partial.status ?? current.status,
@@ -275,24 +280,17 @@ export async function updateUploadDraft(id: string, partial: UploadDraftUpdate):
       partial.expiresAt ?? current.expiresAt,
       updatedAt,
       id,
-    ]
+    ], client
   )
-  return getUploadDraftById(id)
+  return row ? rowToDraft(row) : null
 }
 
 export async function deleteUploadDraft(id: string): Promise<boolean> {
-  const draft = await getUploadDraftById(id)
-  if (!draft) return false
-  await removeUploadDraftFiles(draft)
-  const changes = await execute("DELETE FROM upload_drafts WHERE id = ?", [id])
-  return changes > 0
-}
-
-/** Удалить один файл из каталога черновиков (при замене аудио/обложки). */
-export async function unlinkUploadDraftMediaFile(relPath: string | null | undefined): Promise<void> {
-  if (!relPath) return
-  const draftsDir = await getUploadDraftsDir()
-  await safeUnlink(path.join(draftsDir, relPath))
+  // Пока DELETE не подтверждён, файлы должны оставаться пригодными для повтора.
+  const row = await queryOne<UploadDraftRow>("DELETE FROM upload_drafts WHERE id = ? RETURNING *", [id])
+  if (!row) return false
+  await removeUploadDraftFiles(rowToDraft(row))
+  return true
 }
 
 export async function markUploadDraftPaid(id: string, orderId: string): Promise<UploadDraft | null> {
@@ -339,11 +337,42 @@ export async function remindExpiringUploadDrafts(now = new Date()) {
   return rows.map((row) => row.id)
 }
 
-async function safeUnlink(filePath: string, strict = false): Promise<void> {
+// Завершённые и просроченные черновики сохраняют имена файлов для истории.
+// При проверке перед очисткой учитываем только оставшиеся рабочие ссылки.
+export async function hasDraftReference(name: string, client?: PoolClient, cleanup = false) {
+  return Boolean(await queryOne(
+    `SELECT 1 FROM upload_drafts
+     WHERE ${cleanup ? "status NOT IN ('expired', 'finalized') AND" : ""}
+        (lower(audio_rel_path) = lower(?) OR lower(cover_rel_path) = lower(?)
+        OR EXISTS (
+          SELECT 1 FROM jsonb_array_elements(
+            CASE WHEN jsonb_typeof(payload_json::jsonb->'albumTracks') = 'array'
+              THEN payload_json::jsonb->'albumTracks' ELSE '[]'::jsonb END
+          ) AS track WHERE lower(trim(track->>'audioRelPath')) = lower(?)
+        ))
+     LIMIT 1`,
+    [name, name, name], client,
+  ))
+}
+
+export async function unlinkUnusedDraftFile(
+  dir: string, name: string, id: string, strict = false, client?: PoolClient,
+): Promise<void> {
+  if (path.basename(name) !== name || !/\.(wav|jpg|jpeg|png)$/i.test(name)) return
+  const filePath = path.join(dir, name)
   try {
-    await fs.unlink(filePath)
+    try {
+      await fs.lstat(filePath + ".owner")
+      return
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error
+    }
+    if (!await hasDraftReference(name, client, true)) await fs.unlink(filePath)
   } catch (error) {
-    if (strict && (error as NodeJS.ErrnoException).code !== "ENOENT") throw error
+    const code = (error as NodeJS.ErrnoException).code
+    if (code === "ENOENT") return
+    if (strict) throw error
+    console.error("[upload-drafts] Media cleanup failed", { id, code })
   }
 }
 
@@ -368,22 +397,22 @@ function collectDraftAudioRelPaths(draft: UploadDraft): string[] {
   return [...relPaths]
 }
 
-export async function removeUploadDraftAudioFiles(draft: UploadDraft, strict = false): Promise<void> {
+export async function removeUploadDraftAudioFiles(draft: UploadDraft, strict = false, client?: PoolClient): Promise<void> {
   const draftsDir = await getUploadDraftsDir()
   const relPaths = collectDraftAudioRelPaths(draft)
   for (const relPath of relPaths) {
     const safeName = path.basename(relPath)
     if (safeName !== relPath || !safeName.toLowerCase().endsWith(".wav")) continue
-    await safeUnlink(path.join(draftsDir, safeName), strict)
+    await unlinkUnusedDraftFile(draftsDir, safeName, draft.id, strict, client)
   }
 }
 
-export async function removeUploadDraftFiles(draft: UploadDraft, strict = false): Promise<void> {
+export async function removeUploadDraftFiles(draft: UploadDraft, strict = false, client?: PoolClient): Promise<void> {
   if (draft.audioRelPath || draft.coverRelPath || Array.isArray((draft.payload as Record<string, unknown>).albumTracks)) {
     const draftsDir = await getUploadDraftsDir()
-    await removeUploadDraftAudioFiles(draft, strict)
+    await removeUploadDraftAudioFiles(draft, strict, client)
     if (draft.coverRelPath && path.basename(draft.coverRelPath) === draft.coverRelPath) {
-      await safeUnlink(path.join(draftsDir, draft.coverRelPath), strict)
+      await unlinkUnusedDraftFile(draftsDir, draft.coverRelPath, draft.id, strict, client)
     }
     return
   }
@@ -415,7 +444,7 @@ export async function expireOverdueUploadDrafts(nowIso = new Date().toISOString(
            WHERE d.id = ? AND ${eligible} RETURNING d.*`, [id, nowIso])
         if (!row) return
         const draft = rowToDraft(row)
-        await removeUploadDraftFiles(draft, true)
+        await removeUploadDraftFiles(draft, true, client)
         return draft
       })
       if (expired) drafts.push(expired)
