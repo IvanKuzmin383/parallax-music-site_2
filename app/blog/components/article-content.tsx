@@ -36,7 +36,7 @@ export function ArticleContent({ content, guide }: ArticleContentProps) {
           },
           table: ({ children }) => (
             <div className="my-4 max-w-full overflow-x-auto rounded-lg text-sm" role="region" aria-label="Таблица" tabIndex={0}>
-              <table className="text-left">{children}</table>
+              <table className="text-left [overflow-wrap:normal] [&_th]:min-w-32">{children}</table>
             </div>
           ),
         }}
