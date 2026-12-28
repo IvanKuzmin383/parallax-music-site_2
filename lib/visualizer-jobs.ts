@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto"
-import { mkdir, readFile, readdir, realpath, rename, rm, rmdir, stat, statfs, unlink, writeFile } from "node:fs/promises"
+import { constants, mkdir, open, readFile, readdir, realpath, rename, rm, rmdir, stat, statfs, unlink, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { setTimeout as delay } from "node:timers/promises"
 import type { RenderSettings } from "./public-tools/studio/settings"
@@ -80,6 +80,27 @@ async function ensureRoot() {
   const dir = jobRoot()
   await mkdir(dir, { recursive: true, mode: 0o700 })
   if (underPublic(await realpath(dir))) throw new JobError(503, offline)
+  const gid = process.env.VISUALIZER_QUEUE_GID
+  if (gid) {
+    const root = await stat(dir)
+    if (!root.gid || String(root.gid) !== gid || (root.mode & 0o2077) !== 0o2000) throw new JobError(503, offline)
+  }
+}
+
+// The stage web process and the renderer run under different accounts.
+// Only explicitly configured hosts share files via a private setgid directory.
+async function shareWithRenderer(file: string, directory = false) {
+  const gid = process.env.VISUALIZER_QUEUE_GID
+  if (!gid) return
+  const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+  try {
+    const info = await handle.stat()
+    if (String(info.gid) !== gid || info.uid !== process.getuid?.() ||
+        !(directory ? info.isDirectory() : info.isFile() && info.nlink === 1)) throw new JobError(503, offline)
+    await handle.chmod(directory ? 0o2770 : 0o640)
+  } finally {
+    await handle.close()
+  }
 }
 
 async function read(): Promise<Entry[]> {
@@ -100,7 +121,13 @@ async function lock() {
   while (Date.now() < deadline) {
     try {
       await mkdir(dir, { mode: 0o700 })
-      await writeFile(token, "", { flag: "wx" })
+      try {
+        await shareWithRenderer(dir, true)
+        await writeFile(token, "", { flag: "wx" })
+      } catch (error) {
+        await rmdir(dir).catch(() => {})
+        throw error
+      }
       return {
         check: () => stat(token),
         async release() {
@@ -133,6 +160,7 @@ async function update<T>(change: (jobs: Entry[]) => T | Promise<T>): Promise<T> 
     const after = JSON.stringify(jobs)
     if (before !== after) {
       await writeFile(tmp, after, { mode: 0o600, flag: "wx", flush: true })
+      await shareWithRenderer(tmp)
       await lease.check()
       await publishInput(tmp, manifest())
     }
@@ -196,11 +224,15 @@ export async function submitJob(token: string, receive: (dir: string) => Promise
   })
   let moved = false
   try {
+    await shareWithRenderer(staging, true)
     // If the process dies between rename and manifest commit the reaper
     // can still identify this directory without touching unrelated UUIDs.
     await writeFile(path.join(staging, ".visualizer-upload"), "", { flag: "wx" })
     const { requestId, ...inputs } = await receive(staging)
     if (!uuid.test(requestId)) throw new JobError(400, "Неверный идентификатор запроса.")
+    if (process.env.VISUALIZER_QUEUE_GID) {
+      for (const name of await readdir(staging)) await shareWithRenderer(path.join(staging, name))
+    }
     return await update(async jobs => {
       const prior = jobs.find(j => j.requestId === requestId && j.owner === owner && (!j.expiresAt || j.expiresAt > Date.now()))
       if (prior) return view(prior, jobs)

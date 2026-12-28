@@ -25,7 +25,7 @@ const owner = "owner"
 async function setup(t: TestContext) {
   const root = await mkdtemp(path.join(os.tmpdir(), "visualizer-test-"))
   for (const [name, value] of Object.entries({
-    VISUALIZER_JOB_ROOT: root, VISUALIZER_MIN_FREE_BYTES: "1", VISUALIZER_QUEUE_LIMIT: "3",
+    VISUALIZER_JOB_ROOT: root, VISUALIZER_MIN_FREE_BYTES: "1", VISUALIZER_QUEUE_LIMIT: "3", VISUALIZER_QUEUE_GID: "",
   })) {
     const saved = process.env[name]
     process.env[name] = value
@@ -42,6 +42,13 @@ async function setup(t: TestContext) {
 const enqueue = (requestId = randomUUID()) => submitJob(owner, async dir => {
   await writeFile(path.join(dir, "audio.wav"), "input")
   return { requestId, settings, audio: "audio.wav" }
+})
+
+test("visualizer refuses to share files outside the private renderer group", async t => {
+  const root = await setup(t)
+  process.env.VISUALIZER_QUEUE_GID = String((await stat(root)).gid + 1)
+  await assert.rejects(enqueue(), { status: 503 })
+  assert.deepEqual(await readdir(root), ["heartbeat"])
 })
 
 test("visualizer queue serializes admission, claim, cancellation and recovery", async t => {

@@ -1,0 +1,49 @@
+[Unit]
+Description=Parallax Music MP4 export
+After=local-fs.target
+StartLimitIntervalSec=120
+StartLimitBurst=4
+
+[Service]
+Type=simple
+User=pm-visualizer
+Group=pm-visualizer
+WorkingDirectory=/var/www/parallaxmusic
+StateDirectory=parallax-visualizer
+StateDirectoryMode=2700
+UMask=0077
+Environment=NODE_ENV=production HOME=/tmp TMPDIR=/tmp XDG_CACHE_HOME=/tmp/cache XDG_CONFIG_HOME=/tmp/config
+Environment=VISUALIZER_JOB_ROOT=/var/lib/parallax-visualizer
+Environment=VISUALIZER_CHROME=/var/www/parallaxmusic/node_modules/.remotion/visualizer-chrome
+ExecStart=/usr/bin/flock --nonblock --no-fork /var/lib/parallax-visualizer/.worker.lock /usr/bin/node --import tsx scripts/visualizer/worker.ts
+Restart=always
+RestartSec=8
+KillMode=mixed
+TimeoutStopSec=60
+OOMPolicy=kill
+Nice=10
+CPUWeight=20
+CPUQuota=200%
+MemoryMax=3G
+MemorySwapMax=0
+TasksMax=512
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+PrivateTmp=yes
+# Expose only the code, fonts and installed dependencies used by the renderer.
+TemporaryFileSystem=/var/www:ro
+BindReadOnlyPaths=/var/www/parallaxmusic/package.json /var/www/parallaxmusic/tsconfig.json
+BindReadOnlyPaths=/var/www/parallaxmusic/node_modules /var/www/parallaxmusic/scripts/visualizer
+BindReadOnlyPaths=/var/www/parallaxmusic/lib/visualizer-jobs.ts /var/www/parallaxmusic/lib/public-tools
+BindReadOnlyPaths=/var/www/parallaxmusic/public/visualizer/fonts
+InaccessiblePaths=-/var/backups -/run/postgresql -/run/dbus -/run/systemd/private
+
+[Install]
+WantedBy=multi-user.target
