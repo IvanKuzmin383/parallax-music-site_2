@@ -9,6 +9,7 @@ import {
 } from "@/lib/fix-pack-pricing"
 import { respondWithWalletPayment } from "@/lib/cabinet-wallet-pay"
 import { createOrder } from "@/lib/orders"
+import { recordStageVisit } from "@/lib/stage-conversion-visit"
 import {
   assertTbankConfigured,
   createCabinetTbankPayment,
@@ -80,9 +81,16 @@ export async function POST(request: NextRequest) {
     )
   }
 
+  const payMethod = raw.payMethod
+  if (payMethod !== "card" && payMethod !== "wallet") {
+    return NextResponse.json(
+      { error: "Выберите оплату картой или с баланса", code: "invalid_pay_method" },
+      { status: 400 }
+    )
+  }
+
   const totalAmount = formatFixPackTotalAmount(tracksCount)
   const description = `Тариф Fix: ${tracksCount} трек(ов), ${user.email}`
-  const payMethod = raw.payMethod === "card" ? "card" : "wallet"
 
   if (payMethod === "card") {
     const tbankCfg = assertTbankConfigured()
@@ -100,6 +108,7 @@ export async function POST(request: NextRequest) {
     userId: user.id,
   })
 
+  await recordStageVisit(request, order.id)
   if (payMethod === "wallet") {
     return respondWithWalletPayment(order)
   }

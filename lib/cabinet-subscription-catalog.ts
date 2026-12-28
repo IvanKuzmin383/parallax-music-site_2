@@ -48,12 +48,12 @@ export function listCabinetPlanCards(): CabinetPlanCard[] {
 
 export function payUrlForPlan(planId: PlanId, opts?: { period?: "month" | "year" }): string {
   const period = opts?.period === "month" ? "month" : "year"
-  const q = new URLSearchParams({
-    period,
-    from: "cabinet",
-    return: "/cabinet/subscription",
-  })
-  return `/pay/${planId}?${q.toString()}`
+  return `/cabinet/subscription?buy=${planId}&period=${period}`
+}
+
+export function payUrlForFix(tracks: number | null): string {
+  // Неверное количество требует явного ввода, без подстановки другого пакета.
+  return `/cabinet/subscription?buy=fix&tracks=${tracks ?? ""}`
 }
 
 export type { PlanId }

@@ -4,12 +4,27 @@ export function isPaymentOrderId(value: string) {
   return ORDER_ID_RE.test(value)
 }
 
+function singleOrderId(value: string | string[] | undefined): string {
+  const raw = Array.isArray(value) ? (value.length === 1 ? value[0] : "") : value
+  const id = raw?.trim() ?? ""
+  return isPaymentOrderId(id) ? id.toLowerCase() : ""
+}
+
+type LegacyPaymentQuery = Record<string, string | string[] | undefined>
+
+/** Старые ссылки банка могут прийти уже после отключения гостевого оформления. */
+export function legacyPaymentReturnHref({ payment, orderId }: LegacyPaymentQuery): string | null {
+  if (payment === undefined && orderId === undefined) return null
+  const params = new URLSearchParams({ payment: payment === "fail" ? "fail" : "return" })
+  const id = singleOrderId(orderId)
+  if (id) params.set("orderId", id)
+  return `/cabinet?${params}`
+}
+
 /** Обе ссылки банка запускают одну проверку. Даже неполная ссылка не должна открывать новую оплату. */
 export function readPaymentReturn(params: Pick<URLSearchParams, "has" | "getAll">) {
   if (!params.has("payment")) return null
-  const ids = params.getAll("orderId")
-  const id = ids.length === 1 ? ids[0].trim() : ""
-  return { orderId: isPaymentOrderId(id) ? id.toLowerCase() : "" }
+  return { orderId: singleOrderId(params.getAll("orderId")) }
 }
 
 export function cabinetPaymentContinueHref(pathname: string, search: string) {

@@ -6,16 +6,14 @@ import { useRouter } from "next/navigation"
 import { ArrowRight } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
+import { cabinetAuthHref } from "@/lib/cabinet-next-path"
 import { getServiceByHref } from "@/lib/cabinet/services-catalog"
 
 type ServiceLandingMode = { mode: "cabinet" } | { mode: "public"; cabinetPath: string }
 
 const ServiceLandingModeContext = createContext<ServiceLandingMode>({ mode: "cabinet" })
 
-export function cabinetAuthHref(cabinetPath: string, register = false): string {
-  const next = `next=${encodeURIComponent(cabinetPath)}`
-  return register ? `/cabinet?tab=register&${next}` : `/cabinet?${next}`
-}
+export { cabinetAuthHref }
 
 /** Тот же лендинг услуги, что в кабинете, но для публичного сайта: без формы, заказ - через вход в кабинет. */
 export function PublicServiceLanding({

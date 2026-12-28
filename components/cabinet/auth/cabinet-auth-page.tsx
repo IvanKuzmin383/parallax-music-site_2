@@ -27,7 +27,7 @@ import { readReferralCodeFromCookie } from "@/components/referral-capture"
 import { getTurnstileSiteKeyClient, isTurnstileEnabledClient } from "@/lib/turnstile-config"
 
 interface CabinetAuthPageProps {
-  onAuthenticated: () => void
+  onAuthenticated: () => Promise<boolean>
 }
 
 export function CabinetAuthPage({ onAuthenticated }: CabinetAuthPageProps) {
@@ -115,9 +115,12 @@ export function CabinetAuthPage({ onAuthenticated }: CabinetAuthPageProps) {
         () => ({} as { error?: string; requires2fa?: boolean }),
       )
       if (response.ok) {
-        toast.success("Вход выполнен успешно")
         closeTwoFa()
-        onAuthenticated()
+        if (await onAuthenticated()) {
+          toast.success("Вход выполнен успешно")
+        } else {
+          toast.error("Не удалось подтвердить вход. Обновите страницу или войдите снова.")
+        }
       } else if (response.status === 401 && data.requires2fa) {
         setTotpCode("")
         setTwoFaOpen(true)
@@ -215,11 +218,17 @@ export function CabinetAuthPage({ onAuthenticated }: CabinetAuthPageProps) {
         code?: string
       }
       if (response.ok) {
-        toast.success("Регистрация выполнена успешно")
         setEmailVerifyOpen(false)
         setEmailVerifyCode("")
         trackGoal("register_success")
-        onAuthenticated()
+        if (await onAuthenticated()) {
+          toast.success("Регистрация выполнена успешно")
+        } else {
+          setEmail(registerEmail)
+          setPassword("")
+          setAuthTab("login")
+          toast.error("Аккаунт создан. Не удалось подтвердить вход. Обновите страницу или войдите с паролем.")
+        }
       } else {
         toast.error(data.error || "Не удалось создать аккаунт")
       }

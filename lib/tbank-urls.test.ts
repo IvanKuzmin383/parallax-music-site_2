@@ -21,16 +21,12 @@ test("Т-Банк использует одно окружение для зак
   }
   assert.ok(assertTbankConfigured().ok)
   assert.equal(getTbankNotificationUrl(), site + "/api/payments/tbank/webhook")
-  for (const setting of ["", "https://old.example.invalid/pay/start", "/pay/pro", "not a URL"]) {
+  for (const setting of [
+    "", "https://old.example.invalid/pay/start", "/pay/pro", "not a URL",
+    "/cabinet/subscription?payment=fail&orderId=other&buy=fix#old", "//example.invalid", "/cabinet",
+  ]) {
     process.env.TBANK_SUBSCRIPTION_RETURN_URL = setting
-    assert.deepEqual(subscriptionReturnUrls("start", id), {
-      successUrl: site + "/pay/start?payment=return&orderId=" + id,
-      failUrl: site + "/pay/start?payment=fail&orderId=" + id,
-    })
-  }
-  const guest = subscriptionReturnUrls("start", id)
-  for (const path of ["/cabinet/subscription?payment=fail&orderId=other&buy=fix#old", "//example.invalid", "/cabinet"]) {
-    assert.deepEqual(subscriptionReturnUrls("pro", id, path), {
+    assert.deepEqual(subscriptionReturnUrls(id), {
       successUrl: site + "/cabinet/subscription?payment=return&orderId=" + id,
       failUrl: site + "/cabinet/subscription?payment=fail&orderId=" + id,
     })
@@ -50,14 +46,15 @@ test("Т-Банк использует одно окружение для зак
       },
     })
   })
-  const input = { ...guest, amountKopecks: 100, orderId: id, description: "fixture", customerKey: "fixture" }
+  const urls = subscriptionReturnUrls(id)
+  const input = { ...urls, amountKopecks: 100, orderId: id, description: "fixture", customerKey: "fixture" }
   assert.equal((await initTbankPayment(input)).ok, true)
   assert.equal((await initTbankRecurrentChildPayment(input)).ok, true)
   assert.equal(calls.length, 2)
   for (const body of calls) {
     assert.equal(body.NotificationURL, getTbankNotificationUrl())
-    assert.equal(body.SuccessURL, guest.successUrl)
-    assert.equal(body.FailURL, guest.failUrl)
+    assert.equal(body.SuccessURL, urls.successUrl)
+    assert.equal(body.FailURL, urls.failUrl)
     assert.ok(verifyTbankNotification(body, "synthetic"))
   }
   const other = "https://old.example.invalid/return"

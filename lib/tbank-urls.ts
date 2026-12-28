@@ -25,31 +25,8 @@ export function getTbankNotificationUrl(): string {
 }
 
 /** Возврат только на экраны, которые проверяют статус конкретного заказа. */
-export function subscriptionReturnUrls(
-  planId: string,
-  orderId: string,
-  returnPathOverride?: string | null
-): { successUrl: string; failUrl: string } {
-  const site = getTbankSiteUrl()
-  const guest = "/pay/" + encodeURIComponent(planId)
-  const cabinet = "/cabinet/subscription"
-  const override = returnPathOverride?.trim()
-  const configured = override || process.env.TBANK_SUBSCRIPTION_RETURN_URL?.trim()
-  const target = new URL(override ? cabinet : guest, site)
-  if (configured) {
-    try {
-      const url = new URL(configured, site)
-      if (url.origin === site && !url.username && !url.password &&
-          url.pathname.replace(/\/$/, "") === target.pathname) {
-        // Не переносить старые идентификаторы, признаки повторной покупки или режим кабинета.
-        for (const [key, value] of url.searchParams) {
-          if (key.startsWith("utm_")) target.searchParams.set(key, value)
-        }
-      }
-    } catch {
-      // Некорректный прежний адрес возврата не влияет на маршрут оплаты.
-    }
-  }
+export function subscriptionReturnUrls(orderId: string): { successUrl: string; failUrl: string } {
+  const target = new URL("/cabinet/subscription", getTbankSiteUrl())
   target.searchParams.set("payment", "return")
   target.searchParams.set("orderId", orderId)
   const successUrl = target.toString()

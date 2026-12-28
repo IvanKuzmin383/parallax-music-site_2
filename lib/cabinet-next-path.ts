@@ -1,3 +1,8 @@
+export function cabinetAuthHref(cabinetPath: string, register = false): string {
+  const next = `next=${encodeURIComponent(cabinetPath)}`
+  return register ? `/cabinet?tab=register&${next}` : `/cabinet?${next}`
+}
+
 /**
  * Разрешённый внутренний редирект после логина (?next=...).
  * Только пути кабинета, без open-redirect.

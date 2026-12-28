@@ -2,7 +2,6 @@ import assert from "node:assert/strict"
 import https from "node:https"
 import test from "node:test"
 import { NextRequest } from "next/server"
-import { POST as publicFix } from "../app/api/payments/fix/create/route"
 import { POST as cabinetFix } from "../app/api/cabinet/payments/fix-pack/create/route"
 import { POST as legacyFix } from "../app/api/cabinet/payments/tracks/create/route"
 import { CABINET_SESSION_COOKIE, createCabinetSession, destroyCabinetSession } from "./cabinet-auth"
@@ -39,7 +38,7 @@ test("Fix отклоняет неверное количество до созд
     headers: { "Content-Type": "application/json", Cookie: `${CABINET_SESSION_COOKIE}=${session}` },
     body: JSON.stringify(body),
   })
-  for (const create of [publicFix, cabinetFix, legacyFix]) {
+  for (const create of [cabinetFix, legacyFix]) {
     user.created_at = create === legacyFix ? "2026-02-01" : "2026-04-01"
     assert.equal((await create(request(null))).status, 400)
     for (const tracksCount of [undefined, null, "", "1", "1.5", 0, -1, 1.5, 51]) {

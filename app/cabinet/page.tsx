@@ -47,14 +47,7 @@ function CabinetHomeContent() {
             <PaymentReturnStatus orderId={paymentReturn.orderId} guest />
           </div>
         ) : null}
-        <CabinetAuthPage
-          onAuthenticated={() => {
-            void refresh({ silent: true }).then(() => {
-              if (paymentHubPath) router.replace(paymentHubPath)
-              else if (nextPath) router.replace(nextPath)
-            })
-          }}
-        />
+        <CabinetAuthPage onAuthenticated={async () => Boolean(await refresh({ silent: true }))} />
       </>
     )
   }

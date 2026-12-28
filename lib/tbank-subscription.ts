@@ -37,8 +37,6 @@ export function buildSubscriptionTbankReceipt(params: {
   })
 }
 
-export { subscriptionReturnUrls } from "./tbank-urls"
-
 export type CreateTbankSubscriptionPaymentParams = {
   orderId: string
   totalAmount: string
@@ -47,10 +45,7 @@ export type CreateTbankSubscriptionPaymentParams = {
   planId: PlanId
   period: "month" | "year"
   periodsCount: number
-  telegram?: string
   enableRecurrent?: boolean
-  /** Куда вернуть после оплаты (кабинет /pay). */
-  returnPath?: string | null
   logPrefix?: string
 }
 
@@ -70,11 +65,7 @@ export async function createTbankSubscriptionPayment(
   }
 
   const customerKey = tbankCustomerKeyFromEmail(params.customerEmail)
-  const { successUrl, failUrl } = subscriptionReturnUrls(
-    params.planId,
-    params.orderId,
-    params.returnPath
-  )
+  const { successUrl, failUrl } = subscriptionReturnUrls(params.orderId)
   const saveRecurrent = params.enableRecurrent === true
 
   const receipt =
@@ -105,7 +96,6 @@ export async function createTbankSubscriptionPayment(
       period: params.period,
       periodsCount: String(params.periodsCount),
       email: params.customerEmail,
-      telegram: params.telegram ?? "",
       recurring: "false",
     },
   })
@@ -147,7 +137,7 @@ export async function createTbankSubscriptionRenewal(params: {
   }
 
   const customerKey = tbankCustomerKeyFromEmail(params.customerEmail)
-  const { successUrl, failUrl } = subscriptionReturnUrls(params.planId, params.orderId)
+  const { successUrl, failUrl } = subscriptionReturnUrls(params.orderId)
 
   const receipt =
     shouldSendTbankReceipt() ?

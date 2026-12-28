@@ -8,6 +8,7 @@ import {
   normalizePeriodsCount,
 } from "@/lib/plan-pricing"
 import { createOrder } from "@/lib/orders"
+import { recordStageVisit } from "@/lib/stage-conversion-visit"
 import { assertTbankConfigured } from "@/lib/tbank-cabinet-payment"
 import { createTbankSubscriptionPayment } from "@/lib/tbank-subscription"
 import { getCabinetSession, getCabinetToken } from "@/lib/cabinet-auth"
@@ -17,7 +18,6 @@ import { getSubscriptionPlanPurchaseBlockReason } from "@/lib/subscription-plan-
 import { getTracksByUserId } from "@/lib/tracks"
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-const CABINET_RETURN = "/cabinet/subscription"
 
 type Period = "month" | "year"
 type PurchaseIntent = "extra_slot"
@@ -26,19 +26,8 @@ type ValidInput = {
   planId: PlanId
   period: Period
   periodsCount: number
-  email: string
-  telegram?: string
   enableRecurrent: boolean
-  fromCabinet: boolean
   purchaseIntent?: PurchaseIntent
-}
-
-function sanitizeReturnPath(raw: unknown): string | null {
-  if (typeof raw !== "string") return null
-  const v = raw.trim()
-  if (!v.startsWith("/cabinet")) return null
-  if (v.includes("://") || v.includes("..")) return null
-  return v.slice(0, 200)
 }
 
 function parsePurchaseIntent(raw: unknown): PurchaseIntent | undefined {
@@ -54,8 +43,6 @@ function validateInput(body: unknown): ValidInput | { error: string; code: strin
   const planIdRaw = b.planId
   const periodRaw = b.period
   const periodsCountRaw = b.periodsCount
-  const emailRaw = b.email
-  const telegramRaw = b.telegram
   const purchaseIntent = parsePurchaseIntent(b.purchaseIntent)
 
   if (
@@ -94,24 +81,30 @@ function validateInput(body: unknown): ValidInput | { error: string; code: strin
     return { error: `Periods count must be 1-${maxPeriods}`, code: "invalid_periods" }
   }
 
-  const email = typeof emailRaw === "string" ? emailRaw.trim() : ""
-  if (!email || !EMAIL_REGEX.test(email)) {
-    return { error: "Invalid email", code: "invalid_email" }
-  }
-
   return {
-    planId: planIdRaw as PlanId,
+    planId: planIdRaw,
     period,
     periodsCount,
-    email: email.toLowerCase(),
-    telegram: typeof telegramRaw === "string" && telegramRaw.trim() ? telegramRaw.trim() : undefined,
     enableRecurrent: purchaseIntent !== "extra_slot" && b.enableRecurrent === true,
-    fromCabinet: b.fromCabinet === true || Boolean(sanitizeReturnPath(b.returnPath)),
     purchaseIntent,
   }
 }
 
 export async function POST(request: NextRequest) {
+  const session = getCabinetSession(getCabinetToken(request))
+  const user = session && await getCabinetUserByEmail(session.email)
+  if (!user) {
+    return NextResponse.json(
+      { error: "Войдите в кабинет для оплаты", code: "auth_required" },
+      { status: 401 }
+    )
+  }
+  const userId = user.id
+  const email = user.email.trim().toLowerCase()
+  if (!EMAIL_REGEX.test(email)) {
+    return NextResponse.json({ error: "Проверьте email кабинета", code: "invalid_email" }, { status: 400 })
+  }
+
   const tbankCfg = assertTbankConfigured()
   if (!tbankCfg.ok) {
     console.error("[payments/create] Missing TBANK env")
@@ -133,31 +126,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: validated.error, code: validated.code }, { status: 400 })
   }
 
-  let { planId, period, periodsCount, email, telegram, enableRecurrent, fromCabinet, purchaseIntent } =
-    validated
-  const bodyObj = body as Record<string, unknown>
-  const returnPathHint = sanitizeReturnPath(bodyObj.returnPath)
-
-  // Залогиненный кабинет: привязываем заказ к userId, email из сессии
-  let userId: string | undefined
-  const token = getCabinetToken(request)
-  const session = getCabinetSession(token)
-  if (session) {
-    const user = await getCabinetUserByEmail(session.email)
-    if (user) {
-      userId = user.id
-      email = user.email.trim().toLowerCase()
-      fromCabinet = true
-    }
-  }
-
+  const { planId, period, periodsCount, enableRecurrent, purchaseIntent } = validated
   if (purchaseIntent === "extra_slot") {
-    if (!session || !userId) {
-      return NextResponse.json(
-        { error: "Доп. слот доступен только из кабинета", code: "auth_required" },
-        { status: 401 }
-      )
-    }
     const activeSlots = await listActiveCabinetArtistSubscriptionsByUserId(userId)
     if (activeSlots.some((s) => s.subscriptionName === "Label")) {
       return NextResponse.json(
@@ -176,16 +146,10 @@ export async function POST(request: NextRequest) {
     }
   } else {
     // Start/Medium/Pro: нельзя купить, если в кабинете уже больше лимита треков / артистов
-    const existingUser = await getCabinetUserByEmail(email)
-    if (existingUser) {
-      const tracks = await getTracksByUserId(existingUser.email)
-      const block = getSubscriptionPlanPurchaseBlockReason(planId, tracks)
-      if (block) {
-        return NextResponse.json(
-          { error: block, code: "plan_eligibility" },
-          { status: 403 }
-        )
-      }
+    const tracks = await getTracksByUserId(user.email)
+    const block = getSubscriptionPlanPurchaseBlockReason(planId, tracks)
+    if (block) {
+      return NextResponse.json({ error: block, code: "plan_eligibility" }, { status: 403 })
     }
   }
 
@@ -200,7 +164,6 @@ export async function POST(request: NextRequest) {
     orderType: "subscription",
     autopayRequested: enableRecurrent,
     userEmail: email,
-    telegram,
     planId,
     period,
     periodsCount,
@@ -211,14 +174,13 @@ export async function POST(request: NextRequest) {
       : {}),
   })
 
+  if (purchaseIntent !== "extra_slot") await recordStageVisit(request, order.id)
   const subscriptionName = planIdToSubscriptionName(planId)
   const periodLabel = period === "month" ? "мес" : "год"
   const description =
     purchaseIntent === "extra_slot"
       ? `Доп. слот артиста ${subscriptionName}, ${periodLabel} x ${periodsCount}, email ${email}`
       : `Подписка ${subscriptionName}, ${periodLabel} x ${periodsCount}, email ${email}`
-
-  const returnPath = fromCabinet ? returnPathHint || CABINET_RETURN : null
 
   const pay = await createTbankSubscriptionPayment({
     orderId: order.id,
@@ -228,9 +190,7 @@ export async function POST(request: NextRequest) {
     planId,
     period,
     periodsCount,
-    telegram,
     enableRecurrent,
-    returnPath,
     logPrefix: "payments/create",
   })
 

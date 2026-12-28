@@ -9,7 +9,8 @@ import { PriceChoice } from "@/components/payments/price-choice"
 import { useI18n } from "@/lib/i18n-context"
 import { calculateTotalAmount, isPlanId, PLAN_PRICES } from "@/lib/plan-pricing"
 import { calculateFixPackTotalRub, getFixPackUnitPriceRub, MAX_FIX_PACK_ORDER } from "@/lib/fix-pack-pricing"
-import { cabinetAuthHref } from "@/components/cabinet/shared/service-landing-mode"
+import { cabinetAuthHref } from "@/lib/cabinet-next-path"
+import { payUrlForFix, payUrlForPlan } from "@/lib/cabinet-subscription-catalog"
 import { trackGoal } from "@/lib/analytics"
 import { Check, Disc3 } from "lucide-react"
 
@@ -126,7 +127,7 @@ function PricingContent({ asPageHeader }: { asPageHeader: boolean }) {
                         asChild
                       >
                         <Link
-                          href={cabinetAuthHref(`/cabinet/subscription?buy=fix&tracks=${tier.defaultTracks}`, true)}
+                          href={cabinetAuthHref(payUrlForFix(tier.defaultTracks), true)}
                           aria-label={`${t.pricing.fixCtaButton} Fix · ${tier.title}`}
                           onClick={() => trackGoal("cta_pricing_click", { location: "pricing", plan: "fix" })}
                         >
@@ -225,7 +226,7 @@ function PricingContent({ asPageHeader }: { asPageHeader: boolean }) {
                         asChild
                       >
                         <Link
-                          href={cabinetAuthHref(`/cabinet/subscription?buy=${plan.id}&period=${period}`, true)}
+                          href={cabinetAuthHref(payUrlForPlan(plan.id, { period }), true)}
                           aria-label={`${t.pricing.ctaButton} · ${plan.title}`}
                           onClick={() => trackGoal("cta_pricing_click", { location: "pricing", plan: plan.id, period })}
                         >
