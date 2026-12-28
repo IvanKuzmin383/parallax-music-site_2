@@ -149,14 +149,34 @@ export function ReleasePlatformList({
 export function ReleaseArtistAccounts() {
   // Данные релиза приходят после загрузки страницы, когда браузер уже искал якорь.
   useEffect(() => {
-    if (window.location.hash === "#" + ARTIST_ACCOUNTS_ID) {
-      document.getElementById(ARTIST_ACCOUNTS_ID)?.scrollIntoView({ block: "nearest" })
+    function reveal() {
+      if (window.location.hash !== "#" + ARTIST_ACCOUNTS_ID) return
+      const panel = document.getElementById(ARTIST_ACCOUNTS_ID)
+      if (panel instanceof HTMLDetailsElement) {
+        panel.open = true
+        panel.scrollIntoView({ block: "nearest" })
+      }
     }
+    reveal()
+    window.addEventListener("hashchange", reveal)
+    return () => window.removeEventListener("hashchange", reveal)
   }, [])
 
   return (
-    <section id={ARTIST_ACCOUNTS_ID} className="scroll-mt-20 space-y-2 pt-4">
-      <h2 className="text-lg font-semibold text-balance">Как получить доступ к кабинету артиста</h2>
+    <details id={ARTIST_ACCOUNTS_ID} className="group/accounts scroll-mt-20 space-y-2 pt-4">
+      <summary
+        className="cursor-pointer list-none rounded-sm focus-visible:outline-ring [&::-webkit-details-marker]:hidden"
+        onClick={() => {
+          if (window.location.hash === "#" + ARTIST_ACCOUNTS_ID) {
+            window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search)
+          }
+        }}
+      >
+        <h2 className="flex items-center gap-2 text-lg font-semibold text-balance">
+          Как получить доступ к кабинету артиста
+          <ChevronDown aria-hidden className="size-4 shrink-0 text-muted-foreground motion-safe:transition-transform group-open/accounts:rotate-180" />
+        </h2>
+      </summary>
       <ul>
         {ARTIST_ACCOUNTS.map(({ key, name, anchor }) => (
           <li key={key} className="border-b border-border/50 last:border-0">
@@ -170,7 +190,7 @@ export function ReleaseArtistAccounts() {
           </li>
         ))}
       </ul>
-    </section>
+    </details>
   )
 }
 
