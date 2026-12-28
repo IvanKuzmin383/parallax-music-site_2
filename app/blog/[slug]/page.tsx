@@ -149,7 +149,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
 
   return (
     <main id="main-content" data-page-width data-page-start="nav" className="min-h-screen">
-      <article className="max-w-[860px] pb-20">
+      <article className="mx-auto max-w-[860px] pb-20">
         <div className="mb-(--page-nav-gap) flex min-h-(--page-nav-height) items-center">
           <Link
             href="/blog"
