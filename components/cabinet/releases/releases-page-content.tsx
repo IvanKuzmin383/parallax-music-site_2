@@ -1,11 +1,14 @@
 "use client"
 
 import { cabinetPageTitleClass } from "@/components/cabinet/shared/page-header"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
-import { LayoutGrid, List, Music, Search, Upload } from "lucide-react"
+import {
+  ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, LayoutGrid, List, Music, Search, Upload,
+} from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Pagination } from "@/components/ui/pagination"
 import {
   Select,
   SelectContent,
@@ -21,19 +24,16 @@ import {
 } from "@/components/cabinet/releases/release-list-card"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { useCabinetReleases } from "@/lib/cabinet/hooks/use-cabinet-releases"
+import { useReleaseCatalog } from "@/lib/cabinet/hooks/use-release-catalog"
+import type { CatalogSort } from "@/lib/cabinet/release-library"
 import { Spinner } from "@/components/ui/spinner"
 import {
-  matchesReleaseFilter,
-  matchesReleaseSearch,
   RELEASE_FILTERS,
   type ReleaseFilterKey,
 } from "@/lib/cabinet/release-status-filter"
 import { normalizeArtistForPolicy } from "@/lib/artist-name-normalize"
 import type { ReleaseView } from "@/lib/cabinet/types"
-import {
-  buildArtistCounts,
-  useArtistProjectFilter,
-} from "@/lib/cabinet/hooks/use-artist-project-filter"
+import { useArtistProjectFilter } from "@/lib/cabinet/hooks/use-artist-project-filter"
 import { cn } from "@/lib/utils"
 import { DistributionSectionTabs } from "@/components/cabinet/distribution/distribution-section-tabs"
 import { useCabinetKyc } from "@/components/cabinet/kyc/cabinet-kyc-provider"
@@ -62,8 +62,6 @@ const COUNT_ACTIVE_TONE: Record<ReleaseFilterKey, string> = {
   released: "text-emerald-400",
   rejected: "text-zinc-300",
 }
-
-type SortKey = "newest" | "oldest" | "title"
 
 const RELEASE_LAYOUT_STORAGE_KEY = "cabinet.release-layout"
 
@@ -101,20 +99,51 @@ function ReleaseCards({
   )
 }
 
-function sortReleases(list: ReleaseView[], sort: SortKey): ReleaseView[] {
-  const sorted = [...list]
-  sorted.sort((a, b) => {
-    if (sort === "title") {
-      return a.title.localeCompare(b.title, "ru")
-    }
-    const da = a.releaseDate ?? ""
-    const db = b.releaseDate ?? ""
-    if (da && db && da !== db) {
-      return sort === "newest" ? db.localeCompare(da) : da.localeCompare(db)
-    }
-    return sort === "newest" ? b.id.localeCompare(a.id) : a.id.localeCompare(b.id)
-  })
-  return sorted
+const pluralRules = new Intl.PluralRules("ru")
+
+function releaseCountLabel(count: number) {
+  const form = pluralRules.select(count)
+  return `${count} ${form === "one" ? "релиз" : form === "few" ? "релиза" : "релизов"}`
+}
+
+function ReleasePagination({
+  page, pageCount, onChange,
+}: {
+  page: number
+  pageCount: number
+  onChange: (page: number) => void
+}) {
+  return (
+    <Pagination aria-label="Страницы релизов" className="mx-0 w-auto items-center gap-1">
+      <Button
+        type="button" size="icon" variant="ghost" aria-label="Первая страница"
+        disabled={page === 1} onClick={() => onChange(1)}
+      >
+        <ChevronsLeft aria-hidden />
+      </Button>
+      <Button
+        type="button" size="icon" variant="outline" aria-label="Предыдущая страница"
+        disabled={page === 1} onClick={() => onChange(page - 1)}
+      >
+        <ChevronLeft aria-hidden />
+      </Button>
+      <span className="px-2 text-sm tabular-nums" aria-current="page">
+        <span className="sr-only">Страница </span>{page} из {pageCount}
+      </span>
+      <Button
+        type="button" size="icon" variant="outline" aria-label="Следующая страница"
+        disabled={page === pageCount} onClick={() => onChange(page + 1)}
+      >
+        <ChevronRight aria-hidden />
+      </Button>
+      <Button
+        type="button" size="icon" variant="ghost" aria-label="Последняя страница"
+        disabled={page === pageCount} onClick={() => onChange(pageCount)}
+      >
+        <ChevronsRight aria-hidden />
+      </Button>
+    </Pagination>
+  )
 }
 
 function UploadReleaseButton({
@@ -162,10 +191,10 @@ function UploadReleaseButton({
 }
 
 export function MusicReleasesPageContent() {
-  const { releases, loading, reload, error } = useCabinetReleases()
+  const { artistCounts } = useCabinetReleases()
   const [filter, setFilter] = useState<ReleaseFilterKey>("all")
   const [query, setQuery] = useState("")
-  const [sort, setSort] = useState<SortKey>("newest")
+  const [sort, setSort] = useState<CatalogSort>("newest")
   const [layout, setLayout] = useState<ReleaseListLayout>("list")
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null)
 
@@ -192,53 +221,59 @@ export function MusicReleasesPageContent() {
     }
   }
 
-  const artistCounts = useMemo(() => buildArtistCounts(releases), [releases])
   const artistNames = useMemo(() => artistCounts.map((a) => a.name), [artistCounts])
-  const { artistFilters, setArtists, isAll, filterRelease } =
-    useArtistProjectFilter(artistNames)
+  const { artistFilters, setArtists, isAll } = useArtistProjectFilter(artistNames)
   const showArtistSwitcher = artistCounts.length > 1
+  const resultsRef = useRef<HTMLDivElement>(null)
+  const scope = JSON.stringify([artistFilters, query, filter, sort])
+  const [position, setPosition] = useState<{ scope: string; page: number } | null>(null)
+  const {
+    releases, page, pageSize, pageCount, total, counts, filteredArtistCounts, loading, error, reload,
+  } = useReleaseCatalog({
+    page: position?.scope === scope ? position.page : 1,
+    query, sort, filter, artists: artistFilters,
+  })
 
-  const artistScoped = useMemo(
-    () => filterRelease(releases),
-    [filterRelease, releases],
-  )
+  useEffect(() => {
+    setPosition(null)
+    setActiveMenuId(null)
+  }, [scope])
 
-  const counts = useMemo(() => {
-    const map = {} as Record<ReleaseFilterKey, number>
-    for (const f of RELEASE_FILTERS) {
-      map[f.key] =
-        f.key === "all"
-          ? artistScoped.length
-          : artistScoped.filter((r) => matchesReleaseFilter(r, f.key)).length
+  useEffect(() => {
+    if (!loading && !error && position?.scope === scope && position.page !== page) {
+      setPosition({ scope, page })
     }
-    return map
-  }, [artistScoped])
+  }, [loading, error, position, scope, page])
 
-  const filtered = useMemo(() => {
-    const list = artistScoped.filter(
-      (r) => matchesReleaseFilter(r, filter) && matchesReleaseSearch(r, query)
-    )
-    return sortReleases(list, sort)
-  }, [artistScoped, filter, query, sort])
+  const changePage = (nextPage: number) => {
+    setActiveMenuId(null)
+    setPosition({ scope, page: nextPage })
+    resultsRef.current?.focus({ preventScroll: true })
+    resultsRef.current?.scrollIntoView({ block: "start" })
+  }
+
+  const pagination = pageCount > 1 ? (
+    <ReleasePagination page={page} pageCount={pageCount} onChange={changePage} />
+  ) : null
 
   const groupedForAllArtists = useMemo(() => {
     if (!showArtistSwitcher || !isAll) return null
-    const groups: { artist: string; items: ReleaseView[] }[] = []
-    const indexByNorm = new Map<string, number>()
-    for (const release of filtered) {
-      const name = release.artist?.trim() || "Без артиста"
-      const norm = normalizeArtistForPolicy(name) || "__empty__"
-      const existing = indexByNorm.get(norm)
-      if (existing === undefined) {
-        indexByNorm.set(norm, groups.length)
-        groups.push({ artist: name, items: [release] })
+    const totals = new Map(
+      filteredArtistCounts.map(({ name, count }) => [normalizeArtistForPolicy(name), count])
+    )
+    const groups = new Map<string, { artist: string; count?: number; items: ReleaseView[] }>()
+    for (const release of releases) {
+      const name = release.artist?.trim() || "-"
+      const norm = normalizeArtistForPolicy(name)
+      const group = groups.get(norm)
+      if (group) {
+        group.items.push(release)
       } else {
-        groups[existing]!.items.push(release)
+        groups.set(norm, { artist: name, count: totals.get(norm), items: [release] })
       }
     }
-    groups.sort((a, b) => a.artist.localeCompare(b.artist, "ru"))
-    return groups
-  }, [filtered, showArtistSwitcher, isAll])
+    return [...groups.values()].sort((a, b) => a.artist.localeCompare(b.artist, "ru"))
+  }, [releases, filteredArtistCounts, showArtistSwitcher, isAll])
 
   const resetFilters = () => {
     setFilter("all")
@@ -249,7 +284,13 @@ export function MusicReleasesPageContent() {
   const uploadArtist = artistFilters.length === 1 ? artistFilters[0] : undefined
 
   return (
-    <div className="@container w-full max-w-none space-y-4">
+    <div
+      ref={resultsRef}
+      tabIndex={-1}
+      role="region"
+      aria-label="Каталог релизов"
+      className="@container w-full max-w-none scroll-mt-3 space-y-4 outline-none"
+    >
       <div className="flex flex-col gap-3 @min-[850px]:flex-row @min-[850px]:items-center @min-[850px]:justify-between">
         <div className="flex min-w-0 flex-wrap items-center gap-3">
           <h1 className={cabinetPageTitleClass}>
@@ -261,6 +302,7 @@ export function MusicReleasesPageContent() {
           <div className="relative min-w-32 flex-1 @min-[560px]:w-[15rem] @min-[560px]:flex-none">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
+              type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Поиск по релизам"
@@ -296,7 +338,7 @@ export function MusicReleasesPageContent() {
         </div>
       </div>
 
-      {!loading && artistScoped.length > 0 ? (
+      {counts.all > 0 ? (
         <div className="flex flex-wrap items-center gap-1.5">
           {RELEASE_FILTERS.map((f) => {
             const active = filter === f.key
@@ -326,8 +368,8 @@ export function MusicReleasesPageContent() {
               </button>
             )
           })}
-          <Select value={sort} onValueChange={(v) => setSort(v as SortKey)}>
-            <SelectTrigger className="ml-auto h-9 w-full border-0 bg-muted/25 shadow-none sm:w-[11rem]">
+          <Select value={sort} onValueChange={(v) => setSort(v as CatalogSort)}>
+            <SelectTrigger aria-label="Сортировка релизов" className="ml-auto h-9 w-full border-0 bg-muted/25 shadow-none sm:w-[11rem]">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -340,28 +382,36 @@ export function MusicReleasesPageContent() {
       ) : null}
 
       {loading ? (
-        <div className="flex justify-center py-16">
+        <div className="flex justify-center py-16" role="status">
           <Spinner className="h-8 w-8" />
+          <span className="sr-only">Загрузка релизов</span>
         </div>
-      ) : error ? null : releases.length === 0 ? (
+      ) : error ? (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm">
+          {error}
+          <Button type="button" size="sm" variant="outline" onClick={() => void reload()}>
+            Повторить
+          </Button>
+        </div>
+      ) : counts.all === 0 && isAll ? (
         <EmptyState
           title="Релизов пока нет"
           description="Загрузите первый релиз"
           icon={Music}
           action={<UploadReleaseButton artist={uploadArtist} />}
         />
-      ) : artistScoped.length === 0 ? (
+      ) : counts.all === 0 ? (
         <EmptyState
           title="У выбранных проектов пока нет релизов"
-          description={
-            artistFilters.length > 0
-              ? `Загрузите релиз для "${artistFilters.join(", ")}"`
-              : "Загрузите первый релиз"
-          }
+          description="Выберите другой проект или загрузите первый релиз"
           icon={Music}
-          action={<UploadReleaseButton artist={uploadArtist} />}
+          action={
+            <Button variant="outline" onClick={resetFilters}>
+              Сбросить фильтры
+            </Button>
+          }
         />
-      ) : filtered.length === 0 ? (
+      ) : total === 0 ? (
         <EmptyState
           title="Ничего не найдено"
           description="Попробуйте другой статус, проект или поисковый запрос"
@@ -374,22 +424,30 @@ export function MusicReleasesPageContent() {
         />
       ) : (
         <div className="space-y-3">
+          {pagination || query.trim() ? (
+            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 @min-[400px]:justify-between">
+              <span role="status" className="text-sm tabular-nums text-muted-foreground">
+                {pagination
+                  ? `${(page - 1) * pageSize + 1}-${Math.min(page * pageSize, total)} из ${total}`
+                  : releaseCountLabel(total)}
+              </span>
+              {pagination}
+            </div>
+          ) : null}
           {layout === "list" && groupedForAllArtists ? (
             <div className="space-y-7">
               {groupedForAllArtists.map((group) => (
                 <section key={group.artist} className="space-y-2.5">
                   <ReleaseListColumnHeader groupTitle={
                     <h2 className="flex flex-wrap items-baseline gap-x-2 text-base font-semibold tracking-tight text-foreground">
-                      <span className="min-w-0 max-w-full [overflow-wrap:anywhere]">{group.artist}</span>
-                      <span aria-hidden="true" className="text-sm text-muted-foreground">·</span>
-                      <span className="text-sm font-normal tabular-nums text-foreground/65">
-                        {group.items.length}{" "}
-                        {group.items.length === 1
-                          ? "релиз"
-                          : group.items.length < 5
-                            ? "релиза"
-                            : "релизов"}
+                      <span className="min-w-0 max-w-full [overflow-wrap:anywhere]">
+                        {group.artist === "-" ? "Без артиста" : group.artist}
                       </span>
+                      {group.count != null ? (
+                        <span className="text-sm font-normal tabular-nums text-foreground/65">
+                          · {releaseCountLabel(group.count)}
+                        </span>
+                      ) : null}
                     </h2>
                   } />
                   <ReleaseCards
@@ -407,7 +465,7 @@ export function MusicReleasesPageContent() {
             <>
               {layout === "list" ? <ReleaseListColumnHeader /> : null}
               <ReleaseCards
-                releases={filtered}
+                releases={releases}
                 layout={layout}
                 activeMenuId={activeMenuId}
                 onMenuOpenChange={changeReleaseMenu}
@@ -415,6 +473,7 @@ export function MusicReleasesPageContent() {
               />
             </>
           )}
+          {pagination ? <div className="flex justify-center pt-2">{pagination}</div> : null}
         </div>
       )}
     </div>

@@ -19,7 +19,7 @@ import {
   FINANCE_SUB_NAV,
 } from "@/lib/cabinet/navigation"
 import { getVisibleServicesCatalog } from "@/lib/cabinet/services-catalog"
-import { useCabinetReleases } from "@/lib/cabinet/hooks/use-cabinet-releases"
+import { useReleaseCatalog } from "@/lib/cabinet/hooks/use-release-catalog"
 import { releaseDetailHref } from "@/lib/cabinet/release-presenters"
 import { openCabinetSupportChat } from "@/components/cabinet/support/cabinet-support-chat"
 import { cn } from "@/lib/utils"
@@ -99,10 +99,10 @@ const GROUP_LABEL: Record<SearchHit["group"], string> = {
 
 export function CabinetGlobalSearch({ className }: { className?: string }) {
   const router = useRouter()
-  const { releases } = useCabinetReleases()
   const [query, setQuery] = useState("")
   const [open, setOpen] = useState(false)
-  const [activeIndex, setActiveIndex] = useState(0)
+  const { releases, loading, error, total } = useReleaseCatalog({ query, enabled: open, suggestions: true })
+  const [activeId, setActiveId] = useState<string | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
 
@@ -145,7 +145,13 @@ export function CabinetGlobalSearch({ className }: { className?: string }) {
       Icon: Sparkles,
     }))
 
-    const releaseHits: SearchHit[] = releases.map((r) => ({
+    return { pages, services }
+  }, [])
+
+  const hits = useMemo(() => {
+    const q = query.trim()
+    // Сервер также ищет по трекам и кодам, которых нет в заголовке подсказки.
+    const releaseHits: SearchHit[] = (loading || error ? [] : releases).map((r) => ({
       id: `rel-${r.id}`,
       title: r.title || "Без названия",
       subtitle: [r.artist, r.status].filter(Boolean).join(" · "),
@@ -154,16 +160,11 @@ export function CabinetGlobalSearch({ className }: { className?: string }) {
       Icon: Disc3,
     }))
 
-    return { pages, services, releaseHits }
-  }, [releases])
-
-  const hits = useMemo(() => {
-    const q = query.trim()
     if (q.length < 1) {
       // Быстрые подсказки без запроса
       return [
         ...catalog.pages.slice(0, 6),
-        ...catalog.releaseHits.slice(0, 4),
+        ...releaseHits.slice(0, 4),
       ]
     }
 
@@ -179,10 +180,14 @@ export function CabinetGlobalSearch({ className }: { className?: string }) {
 
     return [
       ...filter(catalog.pages).slice(0, 6),
-      ...filter(catalog.releaseHits).slice(0, 8),
+      ...releaseHits,
       ...filter(catalog.services).slice(0, 6),
     ]
-  }, [catalog, query])
+  }, [catalog, query, releases, loading, error])
+
+  // Пока приходят релизы, пользователь уже мог выбрать услугу стрелками.
+  const activeIndex = Math.max(0, hits.findIndex((hit) => hit.id === activeId))
+  const releaseNotice = loading ? "Ищем релизы..." : error ? "Не удалось загрузить релизы" : null
 
   const grouped = useMemo(() => {
     const order: SearchHit["group"][] = ["pages", "releases", "services"]
@@ -195,12 +200,12 @@ export function CabinetGlobalSearch({ className }: { className?: string }) {
   }, [hits])
 
   useEffect(() => {
-    setActiveIndex(0)
+    setActiveId(null)
   }, [query, open])
 
   useEffect(() => {
     if (open) listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" })
-  }, [open, activeIndex, query])
+  }, [open, activeIndex, query, hits])
 
   useEffect(() => {
     const onDoc = (e: MouseEvent) => {
@@ -239,10 +244,10 @@ export function CabinetGlobalSearch({ className }: { className?: string }) {
     }
     if (e.key === "ArrowDown") {
       e.preventDefault()
-      setActiveIndex((i) => Math.min(i + 1, Math.max(0, hits.length - 1)))
+      setActiveId(hits[Math.min(activeIndex + 1, hits.length - 1)]?.id ?? null)
     } else if (e.key === "ArrowUp") {
       e.preventDefault()
-      setActiveIndex((i) => Math.max(i - 1, 0))
+      setActiveId(hits[Math.max(activeIndex - 1, 0)]?.id ?? null)
     } else if (e.key === "Enter") {
       e.preventDefault()
       const hit = hits[activeIndex]
@@ -292,14 +297,17 @@ export function CabinetGlobalSearch({ className }: { className?: string }) {
         >
           <div className="cabinet-sidebar-scroll max-h-[min(22rem,70vh)] overflow-y-auto overscroll-contain p-1.5">
             {hits.length === 0 ? (
-              <p className="px-3 py-6 text-center text-sm text-muted-foreground">
-                Ничего не найдено
+              <p role="status" className="px-3 py-6 text-center text-sm text-muted-foreground">
+                {releaseNotice ?? "Ничего не найдено"}
               </p>
             ) : (
               grouped.map(({ group, items }) => (
                 <div key={group} className="mb-1 last:mb-0">
                   <p className="px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                     {GROUP_LABEL[group]}
+                    {group === "releases" && query.trim() && total > items.length
+                      ? ` · ${items.length} из ${total}`
+                      : null}
                     {query.trim().length === 0 && group === "pages"
                       ? " · подсказки"
                       : null}
@@ -322,7 +330,7 @@ export function CabinetGlobalSearch({ className }: { className?: string }) {
                               "flex min-w-0 items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors",
                               active ? "bg-accent" : "hover:bg-accent/60",
                             )}
-                            onMouseEnter={() => setActiveIndex(idx)}
+                            onMouseEnter={() => setActiveId(hit.id)}
                             onClick={(e) => {
                               e.preventDefault()
                               go(hit.href)
@@ -349,6 +357,7 @@ export function CabinetGlobalSearch({ className }: { className?: string }) {
             )}
           </div>
           <div className="border-t border-border/60 px-3 py-1.5 text-[11px] text-muted-foreground">
+            {hits.length > 0 && releaseNotice && <p role="status">{releaseNotice}</p>}
             ↑↓ навигация · Enter открыть · Esc закрыть
           </div>
         </div>

@@ -1,7 +1,8 @@
 import { rowToAlbum, type AlbumRow } from "@/lib/albums"
 import { query, queryOne } from "@/lib/database"
 import { rowToRelease, type ReleaseRow } from "@/lib/releases"
-import { rowToTrack, type TrackRow } from "@/lib/tracks"
+import { rowToTrack, type Track, type TrackRow } from "@/lib/tracks"
+import { toCabinetTracks } from "@/lib/cabinet-track-view"
 
 /** Условие для tracks AS t. Владелец ограничивается во внешнем запросе. */
 export const LEGACY_TRACK_CONDITION = `
@@ -45,5 +46,7 @@ export async function getCabinetReleaseDetail(owner: string, id: string, include
         [id, owner],
       )
     : null
-  return { release: null, tracks: rows.map(rowToTrack), album: album ? rowToAlbum(album) : null }
+  // Сохраняем набор полей прежней загрузки старых треков через /api/cabinet/tracks.
+  const tracks: Track[] = toCabinetTracks(rows.map(rowToTrack))
+  return { release: null, tracks, album: album ? rowToAlbum(album) : null }
 }

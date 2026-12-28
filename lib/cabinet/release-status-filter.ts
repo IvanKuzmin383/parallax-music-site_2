@@ -51,7 +51,10 @@ export const RELEASE_FILTERS: { key: ReleaseFilterKey; label: string }[] = [
   { key: "rejected", label: "Отклонённые" },
 ]
 
-export function matchesReleaseFilter(release: ReleaseView, filter: ReleaseFilterKey): boolean {
+export function matchesReleaseFilter(
+  release: Pick<ReleaseView, "kind" | "releaseStatus" | "status">,
+  filter: ReleaseFilterKey,
+): boolean {
   if (filter === "all") return true
 
   const label = release.status
@@ -97,17 +100,4 @@ export function matchesReleaseFilter(release: ReleaseView, filter: ReleaseFilter
     default:
       return true
   }
-}
-
-export function matchesReleaseSearch(release: ReleaseView, query: string): boolean {
-  const q = query.trim().toLowerCase()
-  if (!q) return true
-  if (
-    release.title.toLowerCase().includes(q) ||
-    release.artist.toLowerCase().includes(q) ||
-    release.status.toLowerCase().includes(q)
-  ) {
-    return true
-  }
-  return Boolean(release.tracks?.some((t) => t.name.toLowerCase().includes(q)))
 }

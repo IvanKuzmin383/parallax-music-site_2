@@ -8,11 +8,9 @@ import { buildTrackReleaseDatePatch, trackToDraft } from "../app/admin26081993/t
 import { PATCH } from "../app/api/admin/tracks/[id]/route"
 import { GET as getDetail } from "../app/api/cabinet/releases/[id]/route"
 import { GET as getReleases } from "../app/api/cabinet/releases/route"
-import { GET as getAlbums } from "../app/api/cabinet/albums/route"
-import { GET as getTracks } from "../app/api/cabinet/tracks/route"
 import { ADMIN_SESSION_COOKIE, createSession, destroySession } from "./auth"
 import { CABINET_SESSION_COOKIE, createCabinetSession } from "./cabinet-auth"
-import { loadReleaseLibrary } from "./cabinet/release-library"
+import { catalogUrl, loadCatalogPage } from "./cabinet/release-library"
 import { getAlbumById } from "./albums"
 import { applyMigrations } from "./db"
 import { closePool, execute, getPool } from "./database"
@@ -53,13 +51,8 @@ test("Перенос даты через админку и чтение в ка�
   const headers = { cookie: CABINET_SESSION_COOKIE + "=" + createCabinetSession(email) }
   const cabinetRequest = (url: string) => new NextRequest("https://example.invalid" + url, { headers })
   await execute("INSERT INTO cabinet_users(id,email,password_hash,created_at) VALUES ('owner',?,'-',NOW())", [email])
-  const routes = new Map<string, (request: NextRequest) => Promise<Response>>([
-    ["/api/cabinet/tracks", getTracks], ["/api/cabinet/albums", getAlbums], ["/api/cabinet/releases", getReleases],
-  ])
-  const library = () => loadReleaseLibrary(email, new AbortController().signal, async input => {
-    const url = String(input)
-    return routes.get(url)!(cabinetRequest(url))
-  })
+  const library = () => loadCatalogPage(email, catalogUrl({}), new AbortController().signal,
+    async input => getReleases(cabinetRequest(String(input))))
 
   async function setup(artist: string, day: string, { album = false, legacy = false } = {}) {
     const id = randomUUID()

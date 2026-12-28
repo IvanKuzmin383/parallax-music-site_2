@@ -15,6 +15,7 @@ import {
 import { copyFileToPathAtomic } from "@/lib/node-atomic-upload"
 import { getCoversDir } from "@/lib/tracks"
 import { createRelease, listReleasesByUserId } from "@/lib/releases"
+import { getReleaseCatalog } from "@/lib/cabinet/release-catalog"
 import { getEffectiveReleaseLabelName } from "@/lib/release-label"
 import { parseCoverAiLevel } from "@/lib/cover-ai-level"
 import { getServerUploadSubscriptionBlockReason } from "@/lib/cabinet-upload-subscription-gate"
@@ -32,8 +33,15 @@ export async function GET(request: NextRequest) {
   const session = getCabinetSession(token)
   if (!session) return NextResponse.json({ error: "Необходима авторизация" }, { status: 401 })
 
-  const releases = await listReleasesByUserId(session.email)
-  return NextResponse.json({ releases })
+  const headers = { "Cache-Control": "private, no-store" }
+  const params = request.nextUrl.searchParams
+  // Вкладки, открытые до обновления, проверяют userId у каждой полной записи.
+  if (!params.size) {
+    const releases = await listReleasesByUserId(session.email)
+    return NextResponse.json({ releases }, { headers })
+  }
+  const catalog = await getReleaseCatalog(session.email, params)
+  return NextResponse.json({ ...catalog, owner: session.email }, { headers })
 }
 
 export async function POST(request: NextRequest) {

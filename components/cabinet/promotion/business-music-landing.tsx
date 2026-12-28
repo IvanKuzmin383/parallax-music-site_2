@@ -253,7 +253,7 @@ function BusinessMusicLandingInner({ service }: { service: ServiceCatalogEntry }
     []
   )
   const [playsPreset, setPlaysPreset] = useState<(typeof PLAY_PRESETS)[number]>(10_000)
-  const { releases, loading: releasesLoading } = useCabinetReleases()
+  const { releases, loading: releasesLoading } = useCabinetReleases("index")
   const selectableReleases = useMemo(
     () => releases.filter((r) => r.kind !== "draft"),
     [releases]

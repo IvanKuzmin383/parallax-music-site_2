@@ -243,7 +243,7 @@ export function StoryVideoClient({ draftId }: { draftId: string }) {
   const walletBalance = user?.walletBalance ?? 0
 
   const [project, setProject] = useState<StoryVideoProject>(DEFAULT_STORY_VIDEO_PROJECT)
-  const { tracks, loading: tracksLoading } = useCabinetReleases()
+  const { tracks, loading: tracksLoading } = useCabinetReleases("tracks")
   const [selectedTrackId, setSelectedTrackId] = useState("")
 
   const [coverUrl, setCoverUrl] = useState<string | null>(null)

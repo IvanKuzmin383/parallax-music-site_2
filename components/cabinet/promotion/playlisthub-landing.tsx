@@ -166,11 +166,9 @@ export function PlaylisthubLanding({ service }: { service: ServiceCatalogEntry }
             Плейлисты Яндекс Музыки
           </p>
           <h1 className="text-[2rem] font-bold leading-[1.1] tracking-tight break-words sm:text-[2.15rem] md:text-[3.1rem] lg:text-[3.25rem] lg:leading-[1.08]">
-            <span className="text-foreground">Трек вышел.</span>
+            <span className="text-foreground">Трек вышел</span>
             <br className="hidden lg:block" />{" "}
-            <span className="text-[#F3264D]">Помогите людям</span>
-            <br className="hidden lg:block" />{" "}
-            <span className="text-[#F3264D]">его найти</span>
+            <span className="text-[#F3264D]">Время найти своих слушателей</span>
           </h1>
           <p className="max-w-xl text-[15px] leading-relaxed text-muted-foreground md:text-base">
             Размещайте музыку в плейлистах своего жанра. Выберите подходящие подборки на PlaylistHub -

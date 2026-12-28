@@ -5,7 +5,14 @@ import type { Album } from "@/lib/albums"
 import { shouldShowModerationNoteToArtist } from "@/lib/moderation-note-history"
 import { isTrackSmartlinkPublic, SMARTLINK_SLUG_REGEX } from "@/lib/smartlink-track-visibility"
 
-function getPublicSmartlinkSlug(tracks: Track[]): string | undefined {
+/** Выборка каталога не требует текста песни, данных о правах и путей к аудио. */
+export type CardTrack = Pick<Track,
+  | "id" | "releaseId" | "albumId" | "trackOrder" | "trackName" | "artistName"
+  | "status" | "releaseDate" | "upc" | "coverPath" | "moderationNote" | "platformLinks"
+  | "smartlinkSlug" | "smartlinkPublic" | "aiAnalysisText"
+>
+
+function getPublicSmartlinkSlug(tracks: CardTrack[]): string | undefined {
   for (const track of tracks) {
     const slug = track.smartlinkSlug
     if (slug && SMARTLINK_SLUG_REGEX.test(slug) && isTrackSmartlinkPublic(track)) return slug
@@ -23,7 +30,7 @@ const TRACK_STATUS_LABELS: Record<string, string> = {
   postponed: "Отозван",
 }
 
-const RELEASE_STATUS_LABELS: Record<string, string> = {
+export const RELEASE_STATUS_LABELS: Record<string, string> = {
   draft: "Черновик",
   awaiting_payment: "Ожидает оплаты",
   upload_pending: "Требуется доработка",
@@ -36,7 +43,7 @@ const RELEASE_STATUS_LABELS: Record<string, string> = {
 }
 
 /** Чем меньше индекс - тем "важнее" показать этот статус на групповой карточке. */
-const TRACK_STATUS_PRIORITY: Record<string, number> = {
+export const TRACK_STATUS_PRIORITY: Record<string, number> = {
   rejected: 0,
   postponed: 1,
   on_moderation: 2,
@@ -47,7 +54,7 @@ const TRACK_STATUS_PRIORITY: Record<string, number> = {
   draft: 7,
 }
 
-function platformsFromTrack(track: Track): string[] {
+function platformsFromTrack(track: CardTrack): string[] {
   const platforms: string[] = []
   if (!track.platformLinks) return platforms
   const links = track.platformLinks
@@ -61,19 +68,19 @@ function platformsFromTrack(track: Track): string[] {
   return platforms
 }
 
-function sortTracks(tracks: Track[]): Track[] {
+function sortTracks(tracks: CardTrack[]): CardTrack[] {
   return [...tracks].sort((a, b) => (a.trackOrder ?? 0) - (b.trackOrder ?? 0))
 }
 
-export function trackSummaries(tracks: Track[]): Array<{ id: string; name: string }> {
+export function trackSummaries(tracks: CardTrack[]): Array<{ id: string; name: string }> {
   return sortTracks(tracks).map((t) => ({
     id: t.id,
     name: t.trackName.trim() || "Без названия",
   }))
 }
 
-function pickGroupTrack(tracks: Track[]): Track | null {
-  let best: Track | null = null
+function pickGroupTrack(tracks: CardTrack[]): CardTrack | null {
+  let best: CardTrack | null = null
   let bestPri = Number.POSITIVE_INFINITY
   for (const t of tracks) {
     const pri = TRACK_STATUS_PRIORITY[t.status] ?? 50
@@ -85,7 +92,7 @@ function pickGroupTrack(tracks: Track[]): Track | null {
   return best
 }
 
-function pickGroupStatus(tracks: Track[]): string {
+function pickGroupStatus(tracks: CardTrack[]): string {
   const best = pickGroupTrack(tracks)
   if (!best) return "На модерации"
   return TRACK_STATUS_LABELS[best.status] ?? best.status
@@ -93,7 +100,7 @@ function pickGroupStatus(tracks: Track[]): string {
 
 function pickArtistModerationNote(
   status: string | null | undefined,
-  tracks: Track[]
+  tracks: CardTrack[]
 ): string | null {
   if (!shouldShowModerationNoteToArtist(status)) return null
   for (const track of tracks) {
@@ -103,7 +110,7 @@ function pickArtistModerationNote(
   return null
 }
 
-function mergePlatforms(tracks: Track[]): string[] {
+function mergePlatforms(tracks: CardTrack[]): string[] {
   const set = new Set<string>()
   for (const t of tracks) {
     for (const p of platformsFromTrack(t)) set.add(p)
@@ -112,7 +119,7 @@ function mergePlatforms(tracks: Track[]): string[] {
 }
 
 /** Одна карточка = один трек (сингл без сущности релиза). */
-export function mapTrackToRelease(track: Track, trackCount = 1): ReleaseView {
+export function mapTrackToRelease(track: CardTrack, trackCount = 1): ReleaseView {
   const format: "single" | "album" = track.albumId ? "album" : "single"
 
   const aiAnalysisText = track.aiAnalysisText?.trim() || null
@@ -162,16 +169,16 @@ export function mapTrackToRelease(track: Track, trackCount = 1): ReleaseView {
   }
 }
 
+export function isDraftLikeStatus(status: string) {
+  return status === "draft" || status === "awaiting_payment" || status === "upload_pending" || status === "rejected"
+}
+
 export function mapReleaseEntityToView(
-  release: Release,
-  tracks: Track[] = [],
+  release: Pick<Release, "id" | "kind" | "title" | "artistName" | "coverPath" | "releaseDate" | "status" | "upc" | "wizardStep" | "aiAnalysisText">,
+  tracks: CardTrack[] = [],
 ): ReleaseView {
   const summaries = trackSummaries(tracks)
-  const isDraftLike =
-    release.status === "draft" ||
-    release.status === "awaiting_payment" ||
-    release.status === "upload_pending" ||
-    release.status === "rejected"
+  const isDraftLike = isDraftLikeStatus(release.status)
   return {
     id: release.id,
     coverUrl: release.coverPath ? `/api/cabinet/releases/${release.id}/cover` : undefined,
@@ -199,8 +206,8 @@ export function mapReleaseEntityToView(
 /** Группа треков одного альбома (без строки в `releases`). */
 export function mapAlbumTracksToRelease(
   albumId: string,
-  tracks: Track[],
-  album?: Album | null,
+  tracks: CardTrack[],
+  album?: Pick<Album, "title" | "artistName" | "releaseDate"> | null,
 ): ReleaseView {
   const ordered = sortTracks(tracks)
   const first = ordered[0]

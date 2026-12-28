@@ -184,7 +184,7 @@ function ReleaseUploadForm({ releaseId: initialReleaseId, initialPrices }: Wizar
   const [coverCreatedWithAi, setCoverCreatedWithAi] = useState<CoverAiLevel | null>(null)
   const [acceptShortReleaseDate, setAcceptShortReleaseDate] = useState(false)
 
-  const { releases: existingReleases, reload: reloadReleases } = useCabinetReleases()
+  const { releases: existingReleases, reload: reloadReleases } = useCabinetReleases("index")
 
   const occupiedReleaseDates = useMemo(() => {
     const set = new Set<string>()

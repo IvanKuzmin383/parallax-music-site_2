@@ -286,7 +286,7 @@ function CabinetMusicStatsPageContent() {
 
   const [selectedTrackIds, setSelectedTrackIds] = useState<string[]>([])
 
-  const { tracks: tracksMeta, loading: loadingMeta } = useCabinetReleases()
+  const { tracks: tracksMeta, loading: loadingMeta } = useCabinetReleases("tracks")
 
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)

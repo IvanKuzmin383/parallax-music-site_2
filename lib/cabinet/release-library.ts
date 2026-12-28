@@ -1,111 +1,96 @@
-import type { ReleaseView } from "./types"
-import {
-  mapAlbumTracksToRelease,
-  mapReleaseEntityToView,
-  mapTrackToRelease,
-} from "./adapters/map-track-to-release"
 import type { Track } from "@/lib/tracks"
-import type { Release } from "@/lib/releases"
-import type { Album } from "@/lib/albums"
+import type { ReleaseView } from "./types"
+import { RELEASE_FILTERS, type ReleaseFilterKey } from "./release-status-filter"
 
-export type ReleaseLibrary = {
-  tracks: Track[]
+export const CATALOG_PAGE_SIZE = 50
+export const SUGGESTION_LIMIT = 8
+export type CatalogSort = "newest" | "oldest" | "title"
+export type ArtistCount = { name: string; count: number }
+export type ReleaseSummary = { artistCounts: ArtistCount[]; catalogTotal: number }
+export type ReleaseLibrary = ReleaseSummary & { releases: ReleaseView[]; tracks: Track[] }
+export type CatalogPage = ReleaseSummary & {
   releases: ReleaseView[]
-  inProgressCount: number
+  page: number
+  pageCount: number
+  pageSize: number
+  total: number
+  counts: Record<ReleaseFilterKey, number>
+  filteredArtistCounts: ArtistCount[]
+}
+export type CatalogOptions = {
+  query?: string
+  page?: number
+  sort?: CatalogSort
+  artists?: string[]
+  filter?: ReleaseFilterKey
+  suggestions?: boolean
 }
 
-export const EMPTY_LIBRARY: ReleaseLibrary = { tracks: [], releases: [], inProgressCount: 0 }
+export const EMPTY_LIBRARY: ReleaseLibrary = { releases: [], tracks: [], artistCounts: [], catalogTotal: 0 }
 
-export async function loadReleaseLibrary(
-  owner: string,
-  signal: AbortSignal,
-  request: typeof fetch = fetch
-): Promise<ReleaseLibrary> {
-  const account = owner.trim().toLowerCase()
-  if (!account) return EMPTY_LIBRARY
+export function emptyStatusCounts() {
+  return Object.fromEntries(RELEASE_FILTERS.map(({ key }) => [key, 0])) as CatalogPage["counts"]
+}
 
-  async function list<T extends { userId: string }>(resource: "tracks" | "releases" | "albums") {
-    const response = await request(`/api/cabinet/${resource}`, {
-      credentials: "include",
-      cache: "no-store",
-      signal,
-    })
-    if (!response.ok) throw new Error("Не удалось загрузить каталог релизов")
-    const data = (await response.json()) as Record<string, T[]>
-    const rows = data[resource]
-    // Между запросами в другой вкладке могла смениться сессия.
-    if (!Array.isArray(rows) || rows.some((row) => row.userId?.trim().toLowerCase() !== account)) {
-      throw new Error("Данные релизов не соответствуют текущей сессии")
-    }
-    return rows
-  }
+export const EMPTY_PAGE: CatalogPage = {
+  releases: [], page: 1, pageCount: 1, pageSize: CATALOG_PAGE_SIZE, total: 0,
+  counts: emptyStatusCounts(), filteredArtistCounts: [], artistCounts: [], catalogTotal: 0,
+}
 
-  const [allTracks, allReleases, albums] = await Promise.all([
-    list<Track>("tracks"),
-    list<Release>("releases"),
-    list<Album>("albums"),
-  ])
+export function catalogUrl(options: CatalogOptions) {
+  const params = new URLSearchParams({ view: options.suggestions ? "suggest" : "catalog" })
+  if (options.query?.trim()) params.set("q", options.query.trim())
+  if (options.page && options.page > 1) params.set("page", String(options.page))
+  if (options.sort && options.sort !== "newest") params.set("sort", options.sort)
+  if (options.filter && options.filter !== "all") params.set("status", options.filter)
+  for (const artist of options.artists ?? []) params.append("artist", artist)
+  return "/api/cabinet/releases?" + params.toString()
+}
+
+async function readJson(url: string, signal: AbortSignal, request: typeof fetch) {
+  const response = await request(url, { credentials: "include", cache: "no-store", signal })
   signal.throwIfAborted()
-  const albumsById = new Map(albums.map((album) => [album.id, album]))
-  const tracksByReleaseId = new Map<string, Track[]>()
-  const tracksByAlbumId = new Map<string, Track[]>()
-  for (const track of allTracks) {
-    if (track.releaseId) {
-      const list = tracksByReleaseId.get(track.releaseId) ?? []
-      list.push(track)
-      tracksByReleaseId.set(track.releaseId, list)
-    }
-    if (track.albumId) {
-      const list = tracksByAlbumId.get(track.albumId) ?? []
-      list.push(track)
-      tracksByAlbumId.set(track.albumId, list)
-    }
+  if (!response.ok) throw new Error("Не удалось загрузить каталог релизов")
+  const data = await response.json()
+  signal.throwIfAborted()
+  return data
+}
+
+function checkOwner(owner: string, actual?: string) {
+  if (actual?.trim().toLowerCase() !== owner.trim().toLowerCase()) {
+    throw new Error("Данные релизов не соответствуют текущей сессии")
   }
+}
 
-  /** Одна карточка на сущность релиза (сингл или альбом). */
-  const releaseViews: ReleaseView[] = allReleases.map((r) =>
-    mapReleaseEntityToView(r, tracksByReleaseId.get(r.id) ?? [])
-  )
-
-  const coveredReleaseIds = new Set(releaseViews.map((r) => r.id))
-  const coveredAlbumIds = new Set(
-    allReleases.map((r) => r.albumId).filter((id): id is string => Boolean(id))
-  )
-
-  /** Альбомы без строки в releases (старые загрузки). */
-  const albumViews: ReleaseView[] = []
-  for (const [albumId, albumTracks] of tracksByAlbumId) {
-    if (coveredAlbumIds.has(albumId)) continue
-    const visible = albumTracks.filter(
-      (t) => !(t.releaseId && coveredReleaseIds.has(t.releaseId)) && t.status !== "draft"
-    )
-    if (visible.length === 0) continue
-    coveredAlbumIds.add(albumId)
-    albumViews.push(mapAlbumTracksToRelease(albumId, visible, albumsById.get(albumId)))
+export async function loadCatalogPage(
+  owner: string, url: string, signal: AbortSignal, request: typeof fetch = fetch
+): Promise<CatalogPage> {
+  if (!owner.trim()) return EMPTY_PAGE
+  const data = await readJson(url, signal, request)
+  checkOwner(owner, data.owner)
+  if (!Array.isArray(data.releases) || !Array.isArray(data.artistCounts) || !data.counts) {
+    throw new Error("Не удалось загрузить каталог релизов")
   }
+  return data
+}
 
-  /** Синглы-треки без release/album - legacy. */
-  const singleViews: ReleaseView[] = []
-  for (const track of allTracks) {
-    if (track.status === "draft") continue
-    if (track.releaseId && coveredReleaseIds.has(track.releaseId)) continue
-    if (track.albumId && coveredAlbumIds.has(track.albumId)) continue
-    singleViews.push(mapTrackToRelease(track, 1))
+/** Полные треки нужны редакторам и статистике. Календарю и спискам выбора достаточно кратких данных. */
+export async function loadReleaseLibrary(
+  owner: string, signal: AbortSignal, request: typeof fetch = fetch,
+  options: { index?: boolean; tracks?: boolean } = {}
+): Promise<ReleaseLibrary> {
+  if (!owner.trim()) return EMPTY_LIBRARY
+  const [data, trackData] = await Promise.all([
+    readJson("/api/cabinet/releases?view=" + (options.index ? "index" : "projects"), signal, request),
+    options.tracks ? readJson("/api/cabinet/tracks", signal, request) : { tracks: [] },
+  ])
+  checkOwner(owner, data.owner)
+  if (!Array.isArray(data.artistCounts) || !Array.isArray(data.releases) || !Array.isArray(trackData.tracks)) {
+    throw new Error("Не удалось загрузить каталог релизов")
   }
-
-  const releases = [...releaseViews, ...albumViews, ...singleViews].sort((a, b) => {
-    const da = a.releaseDate ?? a.title
-    const db = b.releaseDate ?? b.title
-    return db.localeCompare(da)
-  })
-
-  const inProgressCount = releases.filter(
-    (r) =>
-      r.kind === "draft" ||
-      r.status.includes("модерац") ||
-      r.status.includes("Ожидает") ||
-      r.status.includes("Черновик")
-  ).length
-
-  return { tracks: allTracks, releases, inProgressCount }
+  for (const track of trackData.tracks) checkOwner(owner, track.userId)
+  return {
+    artistCounts: data.artistCounts, catalogTotal: data.catalogTotal,
+    releases: data.releases, tracks: trackData.tracks,
+  }
 }

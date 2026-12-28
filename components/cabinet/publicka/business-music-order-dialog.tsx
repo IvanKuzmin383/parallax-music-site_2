@@ -60,7 +60,7 @@ export function BusinessMusicOrderDialog({
     },
     []
   )
-  const { releases, loading: releasesLoading } = useCabinetReleases()
+  const { releases, loading: releasesLoading } = useCabinetReleases("index")
   const dueRub =
     applyCoupon && couponPreview ? couponPreview.finalAmountRub : BUSINESS_MUSIC_PRICE_RUB
 

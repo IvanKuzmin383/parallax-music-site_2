@@ -6,7 +6,6 @@ import { useCabinetSession } from "@/lib/cabinet/hooks/use-cabinet-session"
 import { useCabinetReleases } from "@/lib/cabinet/hooks/use-cabinet-releases"
 import { pickUpcomingRelease } from "@/lib/cabinet/release-presenters"
 import {
-  buildArtistCounts,
   useArtistProjectFilter,
 } from "@/lib/cabinet/hooks/use-artist-project-filter"
 import { dashboardGlassPanelClass } from "./dashboard-glass"
@@ -21,9 +20,8 @@ import { cn } from "@/lib/utils"
 
 function CabinetDashboardPageContent() {
   const { loading: userLoading } = useCabinetSession()
-  const { releases, loading: releasesLoading, reload } = useCabinetReleases()
+  const { releases, artistCounts, loading: releasesLoading, reload } = useCabinetReleases("index")
 
-  const artistCounts = useMemo(() => buildArtistCounts(releases), [releases])
   const artistNames = useMemo(() => artistCounts.map((a) => a.name), [artistCounts])
   const { artistFilters, filterRelease } = useArtistProjectFilter(artistNames)
   const scopedReleases = useMemo(

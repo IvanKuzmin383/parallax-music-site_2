@@ -27,7 +27,7 @@ import { trackGoal } from "@/lib/analytics"
 export function CabinetSubscriptionHub() {
   const plans = useMemo(() => listCabinetPlanCards(), [])
   const { user, refresh: refreshSession } = useCabinetSession()
-  const { tracks: planTracks, loading, reload } = useCabinetReleases()
+  const { tracks: planTracks, loading, reload } = useCabinetReleases("tracks")
   const { openCheckout } = useCabinetSubscription()
   const [fixDialogOpen, setFixDialogOpen] = useState(false)
   const [fixInitialTracks, setFixInitialTracks] = useState<string>()

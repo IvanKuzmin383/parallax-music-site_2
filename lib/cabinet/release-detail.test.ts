@@ -53,7 +53,8 @@ test("Прямая ссылка на релиз и старые загрузки
       ('single','owner',NULL,NULL,1,'released'),
       ('private','owner',NULL,NULL,1,'draft'),
       ('foreign-song','other',NULL,NULL,1,'released')
-    ) AS sample(id,owner,album,rel,pos,status)`)
+    ) AS sample(id,owner,album,rel,pos,status);
+    UPDATE tracks SET catalog_number = 'hidden-number', isrc = 'hidden-code' WHERE album_id = 'legacy'`)
 
   const read = async (id: string, suffix = "?detail=1", status = 200) => {
     const request = new NextRequest("https://example.invalid/api/cabinet/releases/" + id + suffix, {
@@ -73,6 +74,8 @@ test("Прямая ссылка на релиз и старые загрузки
   const legacy = await read("legacy")
   assert.equal(legacy.release, null)
   assert.deepEqual(ids(legacy.tracks), ["first", "second"])
+  assert.equal(legacy.tracks[0].catalogNumber, undefined)
+  assert.equal(legacy.tracks[0].isrc, undefined)
   const view = mapAlbumTracksToRelease("legacy", legacy.tracks, legacy.album)
   assert.equal(view.title, "Старый альбом")
   assert.equal(view.releaseStatus, "on_moderation")
