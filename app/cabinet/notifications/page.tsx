@@ -8,6 +8,7 @@ import { Bell } from "lucide-react"
 import { toast } from "sonner"
 import { isClickOnLink, LinkifiedText } from "@/components/announcement-body"
 import { PageHeader } from "@/components/cabinet/shared/page-header"
+import { ArtistAccessLinks } from "@/components/cabinet/shared/artist-access-links"
 import { EmptyState } from "@/components/cabinet/shared/empty-state"
 import { openCabinetSupportChat } from "@/components/cabinet/support/cabinet-support-chat"
 import { Button } from "@/components/ui/button"
@@ -236,6 +237,7 @@ export default function CabinetNotificationsPage() {
                 >
                   {body}
                 </div>
+                <ArtistAccessLinks href={item.href} onOpen={onActivate} />
               </li>
             )
           })}

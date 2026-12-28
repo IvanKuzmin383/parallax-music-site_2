@@ -1,6 +1,8 @@
 import { coverDimensions, publicCover } from "../components/public-cover"
 import { getArticleBySlug, getPublishedArticleIndex, getDisplayDate } from "@/lib/articles"
 import { ArticleContent } from "../components/article-content"
+import { ARTIST_ACCESS_SLUG, ARTIST_ACCOUNTS } from "@/lib/artist-access"
+import { PLATFORM_ICON_SRC } from "@/lib/smartlink-platforms"
 import { getReleaseGuide } from "@/lib/article-release-cost"
 import { enrichArticle, publicArticleModified } from "@/lib/article-enrichment"
 import { notFound } from "next/navigation"
@@ -111,6 +113,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
   const ogImage = resolveOgImageUrl(cover, siteUrl, defaultOg)
 
   const tool = articleTools[slug]
+  const artistGuide = slug === ARTIST_ACCESS_SLUG
   const calculator = slug === "skolko-platit-yandeks-muzyka-za-proslushivanie" || slug === "royalti-v-muzyke-kak-razdelit"
   const breadcrumb = {
     "@context": "https://schema.org",
@@ -161,7 +164,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
         </div>
 
         <header className="mb-7 space-y-4">
-          <h1>{article.title}</h1>
+          <h1 className="[overflow-wrap:anywhere]">{article.title}</h1>
           <div className="flex flex-wrap items-center gap-3">
             <span className="rounded-full border border-border/60 px-3 py-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
               {article.category}
@@ -182,6 +185,18 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
           )}
         </header>
 
+        {artistGuide && (
+          <nav id="artist-guide" aria-label="Инструкции по площадкам" className="mb-7 flex scroll-mt-24 flex-wrap gap-2">
+            {ARTIST_ACCOUNTS.map(({ key, name, anchor }) => (
+              <a key={key} href={`#${anchor}`}
+                className="group inline-flex min-h-10 items-center gap-2 rounded-full bg-foreground/5 px-3 text-sm font-medium transition-colors hover:bg-primary/10 focus-visible:outline-ring">
+                <img src={PLATFORM_ICON_SRC[key]} alt="" width={18} height={18}
+                  className="size-[18px] object-contain motion-safe:transition-transform motion-safe:group-hover:scale-110" />
+                {name}
+              </a>
+            ))}
+          </nav>
+        )}
         {showAdviceFirst && <ArticleNextStep slug={slug} />}
         {cover && (
           <div className="mb-8 overflow-hidden rounded-2xl bg-muted/30">
@@ -191,7 +206,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
 
 
         <div className="prose prose-lg dark:prose-invert max-w-none text-muted-foreground">
-          <ArticleContent content={enrichArticle(article.slug, article.content)} guide={getReleaseGuide(article.slug)} />
+          <ArticleContent content={enrichArticle(article.slug, article.content)} guide={getReleaseGuide(article.slug)} artistGuide={artistGuide} />
         </div>
 
         {calculator && (

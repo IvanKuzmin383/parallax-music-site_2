@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react"
 import Link from "next/link"
+import { ArtistAccessLinks } from "@/components/cabinet/shared/artist-access-links"
+import { ARTIST_ACCOUNTS_ID } from "@/lib/artist-access"
 import { useRouter } from "next/navigation"
 import { formatDistanceToNow } from "date-fns"
 import { ru } from "date-fns/locale"
@@ -327,7 +329,10 @@ export function CabinetTopbar() {
                         router.push(`/cabinet/orders/${orderDetail.orderId}`)
                         return
                       }
-                      if (item.href) router.push(item.href)
+                      if (item.href === window.location.pathname + "#" + ARTIST_ACCOUNTS_ID) {
+                        // При переходе между вкладками одного релиза нужен нативный hashchange.
+                        window.location.hash = ARTIST_ACCOUNTS_ID
+                      } else if (item.href) router.push(item.href)
                     }
 
                     return (
@@ -346,6 +351,7 @@ export function CabinetTopbar() {
                         >
                           {body}
                         </div>
+                        <ArtistAccessLinks href={item.href} onOpen={onActivate} />
                       </li>
                     )
                   })}

@@ -9,6 +9,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { cn } from "@/lib/utils"
 import { SMARTLINK_PLATFORMS, PLATFORM_ICON_SRC, type PlatformLinks, type PlatformLinkKey } from "@/lib/smartlink-platforms"
 import { smartlinkPublicUrl } from "@/lib/smartlink-public-origin"
+import { ARTIST_ACCOUNTS, ARTIST_ACCOUNTS_ID, artistAccessHref } from "@/lib/artist-access"
 
 function CopyField({
   label,
@@ -142,6 +143,34 @@ export function ReleasePlatformList({
         </li>
       ))}
     </ul>
+  )
+}
+
+export function ReleaseArtistAccounts() {
+  // Данные релиза приходят после загрузки страницы, когда браузер уже искал якорь.
+  useEffect(() => {
+    if (window.location.hash === "#" + ARTIST_ACCOUNTS_ID) {
+      document.getElementById(ARTIST_ACCOUNTS_ID)?.scrollIntoView({ block: "nearest" })
+    }
+  }, [])
+
+  return (
+    <section id={ARTIST_ACCOUNTS_ID} className="scroll-mt-20 space-y-2 pt-4">
+      <h2 className="text-lg font-semibold">Кабинеты артиста</h2>
+      <ul>
+        {ARTIST_ACCOUNTS.map(({ key, name, anchor }) => (
+          <li key={key} className="border-b border-border/50 last:border-0">
+            <a href={artistAccessHref(anchor)} target="_blank" rel="noopener noreferrer"
+              className="group flex min-h-10 flex-wrap items-center justify-between gap-x-2 gap-y-1 py-2 text-sm transition-colors hover:text-primary">
+              <span className="inline-flex items-center gap-2.5"><PlatformGlyph platformKey={key} />{name}</span>
+              <span className="inline-flex items-center gap-1 text-xs text-muted-foreground group-hover:text-inherit">
+                Получить доступ <ArrowUpRight className="size-3.5" aria-hidden />
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 

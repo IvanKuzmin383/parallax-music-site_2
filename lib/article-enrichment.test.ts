@@ -2,6 +2,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { enrichArticle, publicArticleModified } from "./article-enrichment"
+import { ARTIST_ACCOUNTS, ARTIST_ACCESS_SLUG, artistAccessHref } from "./artist-access"
 
 test("CMS text and editorial links survive enrichment without duplicate sections", () => {
   const slug = "kak-smenit-distribyutora-i-sohranit-proslushivaniya-i-isrc"
@@ -27,16 +28,29 @@ test("all six links to the analyzer appear before the recommended articles", () 
 test("lyrics links describe the supported platforms and lead artists to the VK profile tools", () => {
   const yandex = enrichArticle("kak-vylozhit-pesnyu-v-yandeks-muzyku", "")
   assert.match(yandex, /\/features\/lyrics-sync\) доступна только для VK Музыки и Apple Music/)
-  const overview = enrichArticle("kak-sozdat-kartochku-artista-v-yandeks-muzyke-i-drugih-servisah", "")
-  assert.ok(overview.includes("/blog/kak-zagruzit-pesnyu-v-vk"))
+  assert.ok(yandex.includes("/blog/verifikatsiya-v-bandlink"))
   const slug = "kak-zagruzit-pesnyu-v-vk"
   const vk = enrichArticle(slug, "Введение\n\n## Читайте также\n\nСсылки")
-  for (const path of ["https://vk.com/studio", "/tools/artist-photo", "/tools/lrc-editor", "/features/lyrics-sync"]) {
+  for (const path of ["https://vk.com/studio", "/blog/vk-studiya-dlya-muzykantov", "/tools/artist-photo", "/tools/lrc-editor", "/features/lyrics-sync"]) {
     assert.ok(vk.includes(path) && vk.indexOf(path) < vk.indexOf("## Читайте также"), path)
   }
   assert.equal(enrichArticle(slug, vk), vk)
   const updatedAt = "2026-12-29T01:00:00Z"
   assert.equal(publicArticleModified({ slug, updatedAt }), updatedAt)
+})
+
+test("the published artist guide has a unique section for every release shortcut", () => {
+  const sql = readFileSync("migrations/069_artist_access.sql", "utf8")
+  const overview = sql.split("$guide$")[1]
+  assert.equal(enrichArticle(ARTIST_ACCESS_SLUG, overview), overview)
+  assert.ok(sql.includes("'" + ARTIST_ACCESS_SLUG + "'"))
+  for (const { name, anchor } of ARTIST_ACCOUNTS) {
+    assert.equal(overview.split("\n").filter(line => line.startsWith("## " + name)).length, 1, name)
+    assert.equal(artistAccessHref(anchor), "/blog/" + ARTIST_ACCESS_SLUG + "#" + anchor)
+  }
+  for (const slug of ["kak-zagruzit-pesnyu-v-vk", "vk-studiya-dlya-muzykantov", "verifikatsiya-v-bandlink"]) {
+    assert.ok(overview.includes("/blog/" + slug))
+  }
 })
 
 test("the Yandex playlists guide links the pitching template and a campaign report", () => {

@@ -11,6 +11,7 @@ import { ArrowLeft, ArrowRight, Music, Pencil } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { useCabinetSession } from "@/lib/cabinet/hooks/use-cabinet-session"
+import { ARTIST_ACCOUNTS_ID } from "@/lib/artist-access"
 import type { getCabinetReleaseDetail } from "@/lib/cabinet/release-detail"
 import type { ReleaseStageDates } from "@/lib/cabinet/release-stages"
 import {
@@ -35,6 +36,7 @@ import { ReleaseStatusTimeline } from "@/components/cabinet/releases/release-sta
 import { ReleaseRecallDialog } from "@/components/cabinet/releases/release-recall-dialog"
 import {
   getReleasePlatformEntries,
+  ReleaseArtistAccounts,
   ReleasePlatformList,
   ReleaseSmartlinkAction,
   ReleaseTechnicalMetadata,
@@ -99,8 +101,23 @@ function ReleaseDetail({ id }: { id: string }) {
   const [activeTab, setActiveTab] = useState("overview")
   const tabListRef = useRef<HTMLDivElement>(null)
 
-  function openTab(value: (typeof RELEASE_TABS)[number]["value"]) {
+  useEffect(() => {
+    function revealArtistAccounts() {
+      if (window.location.hash === "#" + ARTIST_ACCOUNTS_ID) setActiveTab("overview")
+    }
+    window.addEventListener("hashchange", revealArtistAccounts)
+    return () => window.removeEventListener("hashchange", revealArtistAccounts)
+  }, [])
+
+  function changeTab(value: string) {
+    if (value !== "overview" && window.location.hash === "#" + ARTIST_ACCOUNTS_ID) {
+      window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search)
+    }
     setActiveTab(value)
+  }
+
+  function openTab(value: (typeof RELEASE_TABS)[number]["value"]) {
+    changeTab(value)
     tabListRef.current?.querySelector<HTMLButtonElement>(`[data-release-tab="${value}"]`)?.focus()
   }
 
@@ -321,7 +338,7 @@ function ReleaseDetail({ id }: { id: string }) {
         </div>
       </header>
 
-      <Tabs.Root value={activeTab} onValueChange={setActiveTab}>
+      <Tabs.Root value={activeTab} onValueChange={changeTab}>
         <Tabs.List
           ref={tabListRef}
           aria-label="Разделы релиза"
@@ -398,6 +415,7 @@ function ReleaseDetail({ id }: { id: string }) {
                 Все площадки <ArrowRight className="size-3.5" aria-hidden />
               </button>
             ) : null}
+            {pipelineStatus === "released" ? <ReleaseArtistAccounts /> : null}
           </section>
         </Tabs.Content>
 

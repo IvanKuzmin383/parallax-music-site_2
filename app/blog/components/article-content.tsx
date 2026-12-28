@@ -3,6 +3,7 @@
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import { articleLink } from "@/lib/article-link"
+import { ARTIST_ACCOUNTS } from "@/lib/artist-access"
 import { insertReleaseAction, type ReleaseGuide } from "@/lib/article-release-cost"
 import { trackGoal } from "@/lib/analytics"
 import { freeTools } from "@/lib/marketing/public-tools"
@@ -11,9 +12,10 @@ import { ReleaseAction } from "./release-action"
 interface ArticleContentProps {
   content: string
   guide?: ReleaseGuide
+  artistGuide?: boolean
 }
 
-export function ArticleContent({ content, guide }: ArticleContentProps) {
+export function ArticleContent({ content, guide, artistGuide }: ArticleContentProps) {
   return (
     <div>
       <ReactMarkdown
@@ -23,6 +25,19 @@ export function ArticleContent({ content, guide }: ArticleContentProps) {
             <ReleaseAction guide={guide} showPricing={node?.properties["data-pricing"] === "add"} />
           ) : null,
           h1: ({ children }) => <h2>{children}</h2>,
+          h2: ({ children }) => {
+            const platform = artistGuide && typeof children === "string"
+              ? ARTIST_ACCOUNTS.find(({ name }) => children.startsWith(name))
+              : undefined
+            if (!platform) return <h2>{children}</h2>
+            return (
+              <h2 id={platform.anchor} className="flex scroll-mt-24 items-start justify-between gap-3">
+                <span className="min-w-0 [overflow-wrap:anywhere]">{children}</span>
+                <a href="#artist-guide" aria-label="К списку площадок" title="К списку площадок"
+                  className="inline-flex size-9 shrink-0 items-center justify-center rounded-full text-base hover:bg-foreground/5">↑</a>
+              </h2>
+            )
+          },
           pre: ({ children }) => <pre className="max-w-full overflow-x-auto whitespace-pre-wrap break-words">{children}</pre>,
           a: ({ href, title, children }) => {
             const url = href && articleLink(href)

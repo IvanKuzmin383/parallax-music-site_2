@@ -1,5 +1,6 @@
 import crypto from "crypto"
 import { CURRENT_DRAFT_NOTICE } from "./upload-draft-reminder"
+import { ARTIST_ACCOUNTS, artistAccessHref, hasArtistAccessLinks } from "@/lib/artist-access"
 import { execute, queryOne } from "@/lib/database"
 import type { CabinetNotificationType } from "@/lib/cabinet-notifications"
 import {
@@ -312,6 +313,12 @@ function buildTelegramHtml(params: {
       ? params.href.trim()
       : `${siteBase()}${params.href.trim().startsWith("/") ? "" : "/"}${params.href.trim()}`
     lines.push(`<a href="${escapeHtml(href)}">Открыть в кабинете</a>`)
+    if (hasArtistAccessLinks(params.href)) {
+      const links = ARTIST_ACCOUNTS.map(({ name, anchor }) =>
+        `<a href="${escapeHtml(siteBase() + artistAccessHref(anchor))}">${escapeHtml(name)}</a>`
+      )
+      lines.push("Как получить доступ к кабинету артиста\n" + links.join(" · "))
+    }
   }
   return lines.join("\n\n")
 }

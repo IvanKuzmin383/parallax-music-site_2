@@ -1,5 +1,6 @@
 import crypto from "crypto"
 import { wakeNotifications } from "./notification-outbox"
+import { ARTIST_ACCOUNTS_ID } from "@/lib/artist-access"
 import { CURRENT_DRAFT_NOTICE } from "./upload-draft-reminder"
 import { execute, query, queryOne } from "@/lib/database"
 import { getCabinetUserByEmail, getCabinetUserById } from "@/lib/cabinet-users"
@@ -280,7 +281,7 @@ export async function tryNotifyReleaseModeration(params: {
       type: "release_status",
       title,
       body: bodyParts.join(" "),
-      href,
+      href: params.nextStatus === "released" ? `${href}#${ARTIST_ACCOUNTS_ID}` : href,
       entityType: "release",
       entityId: params.releaseId,
     })
