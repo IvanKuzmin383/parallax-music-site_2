@@ -156,7 +156,7 @@ export function ReleaseArtistAccounts() {
 
   return (
     <section id={ARTIST_ACCOUNTS_ID} className="scroll-mt-20 space-y-2 pt-4">
-      <h2 className="text-lg font-semibold">Кабинеты артиста</h2>
+      <h2 className="text-lg font-semibold text-balance">Как получить доступ к кабинету артиста</h2>
       <ul>
         {ARTIST_ACCOUNTS.map(({ key, name, anchor }) => (
           <li key={key} className="border-b border-border/50 last:border-0">
@@ -164,7 +164,7 @@ export function ReleaseArtistAccounts() {
               className="group flex min-h-10 flex-wrap items-center justify-between gap-x-2 gap-y-1 py-2 text-sm transition-colors hover:text-primary">
               <span className="inline-flex items-center gap-2.5"><PlatformGlyph platformKey={key} />{name}</span>
               <span className="inline-flex items-center gap-1 text-xs text-muted-foreground group-hover:text-inherit">
-                Получить доступ <ArrowUpRight className="size-3.5" aria-hidden />
+                Инструкция <ArrowUpRight className="size-3.5" aria-hidden />
               </span>
             </a>
           </li>
