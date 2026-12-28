@@ -160,6 +160,13 @@ export function ServiceGuide({ slug }: { slug: string }) {
             </Link>
           </div>
         )}
+        {slug === "snippets" && (
+          <div className="mt-4">
+            <Link href="/tools/music-visualizer" className="inline-flex items-center gap-2 font-semibold hover:underline">
+              Сделать видео с обложкой на всю песню <ArrowUpRight aria-hidden className="size-4 shrink-0 text-primary" />
+            </Link>
+          </div>
+        )}
       </div>
     </section>
   )

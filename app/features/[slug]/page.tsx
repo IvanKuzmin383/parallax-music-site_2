@@ -51,7 +51,7 @@ const headings = {
   snippets: ["Сниппет трека", "для\u00a0Reels, Shorts и\u00a0TikTok"],
   "music-generation": ["Создание песни", "с помощью нейросети"],
   "music-video": ["Дистрибуция", "видеоклипов"],
-  "business-music": ["Ваш трек в плейлистах", "«Музыки для бизнеса»"],
+  "business-music": ["Ваш трек в плейлистах", "Музыки для бизнеса"],
 } as const
 
 async function FeatureContent({ slug }: { slug: string }) {
