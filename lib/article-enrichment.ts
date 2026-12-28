@@ -100,6 +100,8 @@ const supplements = new Map<string, string>([
 
 // One extra paragraph per context. Use the existing Markdown renderer and link analytics.
 const connections = new Map<string, string>([
+  ["kak-dobavit-tekst-pesni", "Те же метки времени пригодятся для ролика. Посмотрите, [как сделать видео с текстом песни](/blog/lyric-video) и проверить смену строк на телефоне."],
+  ["razmer-oblozhki-treka", "Если исходной иллюстрации пока нет, разберите [пример промпта для обложки трека](/blog/prompt-dlya-oblozhki). В нём показано, как оставить место для названия и проверить композицию в миниатюре."],
   ["kak-sdelat-mastering-treka", "Перед финальным экспортом [сравните оригинал и мастер на одной громкости](/tools/track-analysis). Если мешает только одна партия, проверьте, [что лучше исправить на сведении](/blog/svedenie-ili-mastering)."],
   ["skolko-lufs-dlya-striminga", "[Измерьте LUFS и True Peak своего трека](/tools/track-analysis). При хрусте на отдельных ударах [проверьте сигнал на клиппинг](/blog/klipping-zvuka)."],
   ["kak-opredelit-bpm-treka", "Для подбора минуса можно [узнать BPM и тональность бита вместе](/tools/track-analysis). Если видите два близких результата по тональности, [проверьте их голосом](/blog/tonalnost-bita)."],
@@ -110,7 +112,7 @@ const connections = new Map<string, string>([
   ["kak-vylozhit-pesnyu-v-yandeks-muzyku", "После выпуска [проверьте, как отображается текст песни](/blog/kak-dobavit-tekst-pesni). Возможность передать слова с таймкодами в Яндекс Музыку уточните у дистрибьютора. В Parallax Music [синхронизация текста](/features/lyrics-sync) доступна только для VK Музыки и Apple Music."],
   ["kak-sdelat-smartlink-na-pesnyu", "До премьеры проверьте, [доступен ли пресейв для вашего релиза](/blog/preseiv-treka). В день выхода откройте ссылку повторно и проверьте переход к прослушиванию."],
   ["kak-uznat-isrc-i-upc", "Когда поставка подтверждена, UPC пригодится, чтобы [настроить пресейв до премьеры](/blog/preseiv-treka)."],
-  ["kak-napisat-press-reliz-pesni", "Если письмо адресовано музыкальному редактору, проверьте, [как отправить песню на радио](/blog/kak-otpravit-pesnyu-na-radio) и какой файл приложить."],
+  ["kak-napisat-press-reliz-pesni", "Если письмо адресовано музыкальному редактору, проверьте, [как отправить песню на радио](/blog/kak-otpravit-pesnyu-na-radio) и какой файл приложить. Для знакомства с лейблом подготовьте [короткое письмо со ссылкой на демо](/blog/demo-na-leibl)."],
   ["kak-napisat-prompt-dlya-suno", "Подберите [английские формулировки для поля Style по жанру](/blog/stili-muzyki-dlya-suno) и меняйте по одному параметру за попытку."],
   ["tegi-suno-kuplet-pripev", "Оставьте в секциях локальные подсказки, а общее звучание задайте через [стили музыки для Suno](/blog/stili-muzyki-dlya-suno)."],
   ["udarenie-v-suno", "Если после копирования значок сдвигается, [проверьте знак ударения над буквой](/blog/znak-udareniya-nad-bukvoy) на одной строке."],

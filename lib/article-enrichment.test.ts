@@ -45,6 +45,18 @@ test("the Yandex playlists guide links the pitching template and a campaign repo
   assert.ok(body.includes("/cases/where-mountains-dream"))
 })
 
+test("new guides can be reached from related instructions without repeating the links", () => {
+  for (const [slug, guide] of [
+    ["kak-dobavit-tekst-pesni", "lyric-video"],
+    ["razmer-oblozhki-treka", "prompt-dlya-oblozhki"],
+    ["kak-napisat-press-reliz-pesni", "demo-na-leibl"],
+  ]) {
+    const body = enrichArticle(slug, "Инструкция")
+    assert.ok(body.includes("](/blog/" + guide + ")"))
+    assert.equal(enrichArticle(slug, body), body)
+  }
+})
+
 test("the initial 059 import keeps 14 drafts private and gives every article its own cover", () => {
   const sql = readFileSync("migrations/059_artist_guides_and_drafts.sql", "utf8")
   const rows = [...sql.matchAll(/'\/blog\/artist-guides\/([\w-]+)\.webp',\s*'(\/blog\/artist-guides\/[\w-]+\.webp)',\s*(TRUE|FALSE),\s*([^,]+),[^$]+\$article\$([\s\S]*?)\$article\$/g)]
