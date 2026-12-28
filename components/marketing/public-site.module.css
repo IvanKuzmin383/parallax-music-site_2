@@ -86,7 +86,7 @@
   border-radius: var(--home-radius);
 }
 /* Align the artwork with the first line and keep wrapped lines under the title. */
-.site[data-illustrated]:not([data-section="tools"]) main h1 {
+.site[data-illustrated]:not([data-section="tools"], [data-section="pricing"]) main h1 {
   position: relative;
   padding-inline-start: 1.35em;
 }
@@ -99,6 +99,12 @@
   inset-block-start: calc((1lh - 1.15em) / 2);
   width: 1.15em;
   margin: 0;
+}
+.site[data-illustrated][data-section="pricing"] main h1::before {
+  position: static;
+  display: block;
+  width: clamp(3.5rem, 5vw, 5rem);
+  margin: 0 auto .75rem;
 }
 .site[data-section="promotion"][data-service="vk-ads"] main h1 br { display: none; }
 .site[data-section="promotion"]:is([data-service="yandex-direct"], [data-service="radio"], [data-service="tiktok-shorts"]) main h1 > span:last-child {

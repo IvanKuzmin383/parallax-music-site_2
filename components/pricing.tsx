@@ -36,8 +36,8 @@ function PricingContent({ asPageHeader }: { asPageHeader: boolean }) {
   return (
     <section id="pricing" data-page-start={asPageHeader || undefined} className={asPageHeader ? "pb-12" : "py-24"}>
       <div data-page-width={asPageHeader || undefined} className={asPageHeader ? undefined : "container mx-auto px-4"}>
-        <div className={asPageHeader ? "max-w-3xl mb-6" : "max-w-3xl mx-auto mb-5 text-center"}>
-          <HeadingTag className={asPageHeader ? "mb-4" : "text-3xl md:text-5xl font-bold mb-2"}>
+        <div className="max-w-3xl mx-auto mb-5 text-center">
+          <HeadingTag className="text-3xl md:text-5xl font-bold mb-2">
             <span className="text-foreground">{t.pricing.title}</span>{" "}
             <span className="text-primary">{t.pricing.titleHighlight}</span>
           </HeadingTag>
@@ -53,7 +53,7 @@ function PricingContent({ asPageHeader }: { asPageHeader: boolean }) {
             </nav>
           </noscript>
         )}
-        <div className={asPageHeader ? "mb-3 max-w-md" : "mx-auto mb-3 max-w-md"}>
+        <div className="mx-auto mb-3 max-w-md">
           <PriceChoice
             legend={t.pricing.billingLabel}
             value={billingMode}
@@ -67,7 +67,7 @@ function PricingContent({ asPageHeader }: { asPageHeader: boolean }) {
 
         {billingMode === "onetime" ? (
           <>
-            <p className={`text-sm text-muted-foreground mb-5 max-w-2xl ${asPageHeader ? "" : "mx-auto text-center"}`}>
+            <p className="text-center text-sm text-muted-foreground mb-5 max-w-2xl mx-auto">
               {t.pricing.onetimeIntro}
             </p>
             <div className={`grid md:grid-cols-3 gap-6 ${asPageHeader ? "" : "max-w-5xl mx-auto"}`}>
@@ -141,7 +141,7 @@ function PricingContent({ asPageHeader }: { asPageHeader: boolean }) {
           </>
         ) : (
           <>
-            <div className={asPageHeader ? "mb-3 max-w-xs" : "mx-auto mb-3 max-w-xs"}>
+            <div className="mx-auto mb-3 max-w-xs">
               <PriceChoice
                 legend={t.pay.period}
                 value={period}
@@ -152,7 +152,7 @@ function PricingContent({ asPageHeader }: { asPageHeader: boolean }) {
                 onChange={(value) => setChoice("period", value)}
               />
             </div>
-            <p className={`mb-5 text-sm text-muted-foreground ${asPageHeader ? "" : "text-center"}`} aria-live="polite">
+            <p className="mb-5 text-center text-sm text-muted-foreground" aria-live="polite">
               <strong className="text-foreground">Start · {startMonthly} {t.pricing.perMonth}</strong>
               {period === "year" && (
                 <> · {formatPriceFromOrder(t.pricing.yearTotal, calculateTotalAmount("start", "year", 1), locale)}</>
