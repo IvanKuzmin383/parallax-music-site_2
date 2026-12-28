@@ -9,14 +9,14 @@ const uploadedCoverInfo = cache(async (src: string) => {
   return locateBlogCover(name).catch(() => null)
 })
 
-export async function coverDimensions(src: string) {
+export const coverDimensions = cache(async (src: string) => {
   const info = isBlogCoverPublicPath(src)
     ? await uploadedCoverInfo(src)
     : /^\/(?:blog|marketing\/home-atmospheric)\/(?:[\w-]+\/)*[\w-]+\.(?:png|jpe?g|webp)$/i.test(src)
       ? await readBlogCoverInfo(path.join(process.cwd(), "public", src)).catch(() => null)
       : null
   return info ? { width: info.width, height: info.height } : undefined
-}
+})
 
 // Не меняем URL в редакторе. Если файл восстановят, он снова появится и в статье, и в OG.
 export const publicCover = cache(async (slug: string, preferred?: string, alternate?: string) => {

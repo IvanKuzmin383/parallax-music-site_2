@@ -14,6 +14,8 @@ import Link from "next/link"
 import { getHeroBackgroundOgUrl } from "@/lib/hero-background"
 import { PARALLAX_MARK_SRC } from "@/lib/parallax-brand"
 import { ToolEditor } from "@/components/public-tools/tool-editor"
+import { ArrowLeft, ArrowRight } from "lucide-react"
+import styles from "../components/article.module.css"
 import "../../tools/[slug]/tools.css"
 
 // Отключаем статическую генерацию, чтобы новые статьи обрабатывались динамически
@@ -112,6 +114,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
   const cover = await publicCover(slug, article.heroImage, article.ogImage)
   const ogImage = resolveOgImageUrl(cover, siteUrl, defaultOg)
 
+  const imageSize = await coverDimensions(cover)
   const tool = articleTools[slug]
   const artistGuide = slug === ARTIST_ACCESS_SLUG
   const calculator = slug === "skolko-platit-yandeks-muzyka-za-proslushivanie" || slug === "royalti-v-muzyke-kak-razdelit"
@@ -152,82 +155,77 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
 
   return (
     <main id="main-content" data-page-width data-page-start="nav" className="min-h-screen">
-      <article className="mx-auto max-w-[860px] pb-20">
+      <article className={styles.article}>
         <div className="mb-(--page-nav-gap) flex min-h-(--page-nav-height) items-center">
           <Link
             href="/blog"
             className="inline-flex min-h-(--page-nav-height) items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-primary"
           >
-            <span aria-hidden="true">←</span>
-            <span>Назад к списку статей</span>
+            <ArrowLeft size={16} aria-hidden />
+            Все статьи
           </Link>
         </div>
 
-        <header className="mb-7 space-y-4">
-          <h1 className="[overflow-wrap:anywhere]">{article.title}</h1>
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="rounded-full border border-border/60 px-3 py-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              {article.category}
-            </span>
-            <time className="text-sm text-muted-foreground">
-              {format(new Date(getDisplayDate(article)), "d MMMM yyyy", { locale: ru })}
-            </time>
+        <header className={styles.hero}>
+          <div className="min-w-0">
+            <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+              <span className="font-medium text-(--home-accent)">{article.category}</span>
+              <time dateTime={getDisplayDate(article)}>
+                {format(new Date(getDisplayDate(article)), "d MMMM yyyy", { locale: ru })}
+              </time>
+            </div>
+            <h1>{article.title}</h1>
+            {article.excerpt && (
+              <p className="mt-5 text-base leading-relaxed text-pretty text-muted-foreground md:text-lg">
+                {article.excerpt}
+              </p>
+            )}
+            {tool && (
+              <Link href={tool.href} className={styles.tool}>
+                {tool.label} <ArrowRight size={17} aria-hidden />
+              </Link>
+            )}
           </div>
-          {article.excerpt ? (
-            <p className="text-base leading-relaxed text-muted-foreground md:text-lg">
-              {article.excerpt}
-            </p>
-          ) : null}
-          {tool && (
-            <Link href={tool.href} className="inline-flex items-center gap-2 font-semibold underline underline-offset-4 hover:text-primary">
-              {tool.label} <span aria-hidden>→</span>
-            </Link>
-          )}
+          {cover && <img src={cover} width={imageSize?.width} height={imageSize?.height} fetchPriority="high" alt="" className={styles.cover} />}
         </header>
 
-        {artistGuide && (
-          <nav id="artist-guide" aria-label="Инструкции по площадкам" className="mb-7 flex scroll-mt-24 flex-wrap gap-2">
-            {ARTIST_ACCOUNTS.map(({ key, name, anchor }) => (
-              <a key={key} href={`#${anchor}`}
-                className="group inline-flex min-h-10 items-center gap-2 rounded-full bg-foreground/5 px-3 text-sm font-medium transition-colors hover:bg-primary/10 focus-visible:outline-ring">
-                <img src={PLATFORM_ICON_SRC[key]} alt="" width={18} height={18}
-                  className="size-[18px] object-contain motion-safe:transition-transform motion-safe:group-hover:scale-110" />
-                {name}
-              </a>
-            ))}
-          </nav>
-        )}
-        {showAdviceFirst && <ArticleNextStep slug={slug} />}
-        {cover && (
-          <div className="mb-8 overflow-hidden rounded-2xl bg-muted/30">
-            <img src={cover} alt="" className="aspect-video w-full bg-black object-contain" />
-          </div>
-        )}
-
-
-        <div className="prose prose-lg dark:prose-invert max-w-none text-muted-foreground">
-          <ArticleContent content={enrichArticle(article.slug, article.content)} guide={getReleaseGuide(article.slug)} artistGuide={artistGuide} />
-        </div>
-
-        {calculator && (
-          <section aria-label="Калькулятор роялти" className="pm-tools-page" style={{ width: "100%", padding: "1.5rem 0" }}>
-            <h2 className="mb-3">Рассчитайте свои роялти</h2>
-            <div className="pm-workbench ym-hide-content"><ToolEditor slug="royalties" /></div>
-          </section>
-        )}
-        {!showAdviceFirst && <ArticleNextStep slug={slug} content={article.content} />}
-        {article.tags.length > 0 ? (
-          <div className="mt-8 flex flex-wrap gap-2">
-            {article.tags.map((tag) => (
-              <span
-                key={tag}
-                className="rounded-md bg-white/5 px-3 py-1 text-sm text-muted-foreground"
-              >
-                #{tag}
-              </span>
-            ))}
-          </div>
-        ) : null}
+        <ArticleContent
+          content={enrichArticle(article.slug, article.content)}
+          guide={getReleaseGuide(article.slug)}
+          artistGuide={artistGuide}
+          before={artistGuide ? (
+            <nav id="artist-guide" aria-label="Инструкции по площадкам" className="mb-7 flex flex-wrap gap-2">
+              {ARTIST_ACCOUNTS.map(({ key, name, anchor }) => (
+                <a key={key} href={`#${anchor}`}
+                  className="group inline-flex min-h-10 items-center gap-2 rounded-full bg-foreground/5 px-3 text-sm font-medium transition-colors hover:bg-primary/10 focus-visible:outline-ring">
+                  <img src={PLATFORM_ICON_SRC[key]} alt="" width={18} height={18}
+                    className="size-[18px] object-contain motion-safe:transition-transform motion-safe:group-hover:scale-110" />
+                  {name}
+                </a>
+              ))}
+            </nav>
+          ) : showAdviceFirst ? <ArticleNextStep slug={slug} /> : null}
+        >
+          {calculator && (
+            <section aria-label="Калькулятор роялти" className="pm-tools-page" style={{ width: "100%", padding: "1.5rem 0" }}>
+              <h2 className="mb-3">Рассчитайте свои роялти</h2>
+              <div className="pm-workbench ym-hide-content"><ToolEditor slug="royalties" /></div>
+            </section>
+          )}
+          {!showAdviceFirst && <ArticleNextStep slug={slug} content={article.content} />}
+          {article.tags.length > 0 ? (
+            <div className="mt-8 flex flex-wrap gap-2">
+              {article.tags.map((tag) => (
+                <span
+                  key={tag}
+                  className="rounded-md bg-white/5 px-3 py-1 text-sm text-muted-foreground"
+                >
+                  #{tag}
+                </span>
+              ))}
+            </div>
+          ) : null}
+        </ArticleContent>
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}

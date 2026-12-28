@@ -17,7 +17,7 @@
 .site[data-section="promotion"], .site[data-section="cases"] {
   --studio: url("/marketing/home-atmospheric/03-promotion-concert.webp");
 }
-.site[data-section="blog"], .site[data-section="stihi"] {
+.site[data-section="stihi"] {
   --studio: url("/marketing/home-atmospheric/01-hero-musician.webp");
 }
 
@@ -34,6 +34,7 @@
 .site:is([data-service="release-check"], [data-service="suno-prompts"], [data-service="word-stress"]) {
   --studio: url("/marketing/home-atmospheric/02-distribution-vinyl-mic.webp");
 }
+.site[data-section="blog"] { --studio: none; }
 .site[data-section="tools"]::before { opacity: .78; }
 
 .site:not([data-legal])::before {
