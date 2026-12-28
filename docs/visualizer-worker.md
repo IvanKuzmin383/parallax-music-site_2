@@ -13,7 +13,7 @@ test -x "$browser" && "$browser" --version && ln -sfn "$browser" node_modules/.r
 ffmpeg -version
 ffprobe -version
 systemd-analyze verify deploy/visualizer/parallax-visualizer.service
-systemd-sysusers deploy/visualizer/sysusers.conf
+systemd-sysusers "$PWD/deploy/visualizer/sysusers.conf"
 install -m 0644 deploy/visualizer/parallax-visualizer.service /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now parallax-visualizer
