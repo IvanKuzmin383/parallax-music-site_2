@@ -4,14 +4,15 @@ import { audioDuration } from "./audio-editor-duration"
 import { analyseClip, type ClipAnalysis, type ClipScene } from "./clip-analysis"
 import { drawClip, type ClipDesign } from "./clip-scenes"
 
-export type ClipSource = { buffer: AudioBuffer; analysis: ClipAnalysis; name: string }
+export type VisualizerSource = { buffer: AudioBuffer; name: string }
+export type ClipSource = VisualizerSource & { analysis: ClipAnalysis }
 export const maxVideoSeconds = 300
 
 function checkDuration(duration: number) {
-  if (duration < 1 || duration > 600) throw new Error("Выберите запись длиной от 1 секунды до 10 минут.")
+  if (!Number.isFinite(duration) || duration < 1 || duration > 600) throw new Error("Выберите запись длиной от 1 секунды до 10 минут.")
 }
 
-export async function readClipSource(file: File): Promise<ClipSource> {
+export async function readVisualizerSource(file: File): Promise<VisualizerSource> {
   if (!file.size || !/\.(mp3|wav|flac|m4a|ogg)$/i.test(file.name)) {
     throw new Error("Выберите непустой аудиофайл в формате MP3, WAV, FLAC, M4A или Ogg.")
   }
@@ -42,7 +43,12 @@ export async function readClipSource(file: File): Promise<ClipSource> {
   }
   checkDuration(buffer.duration)
   if (buffer.numberOfChannels > 2) throw new Error("Используйте моно или стерео.")
-  return { buffer, name: file.name, analysis: analyseClip(buffer) }
+  return { buffer, name: file.name }
+}
+
+export async function readClipSource(file: File): Promise<ClipSource> {
+  const source = await readVisualizerSource(file)
+  return { ...source, analysis: analyseClip(source.buffer) }
 }
 
 export function clipExtension() {
@@ -52,36 +58,67 @@ export function clipExtension() {
 }
 
 type PlayOptions = {
-  source: ClipSource
   canvas: HTMLCanvasElement
-  design: ClipDesign
-  scenes: ClipScene[]
   record: boolean
   seek: number
   signal: AbortSignal
   onProgress: (seconds: number) => void
 }
 
-export async function playClip({
-  source, canvas, design, scenes, record, seek, signal, onProgress,
-}: PlayOptions): Promise<Blob | null> {
+export function playClip({
+  source, design, scenes, ...options
+}: PlayOptions & { source: ClipSource; design: ClipDesign; scenes: ClipScene[] }): Promise<Blob | null> {
+  return playVisualizer({
+    ...options, buffer: source.buffer, start: design.start, length: design.length,
+    draw: time => drawClip(options.canvas, design, source.analysis, scenes, time),
+  })
+}
+
+// start belongs to the source recording. The cursor and both callbacks are
+// relative to the selected segment, including when a preview is resumed.
+export async function playVisualizer({
+  canvas, buffer, start, length, record, seek, signal, onProgress, draw,
+}: PlayOptions & {
+  buffer: AudioBuffer
+  start: number
+  length: number
+  draw: (time: number) => void
+}): Promise<Blob | null> {
+  if (signal.aborted) return null
+  if (!Number.isFinite(start + length) || start < 0 || length <= 0 || start + length > buffer.duration + 1e-8) {
+    throw new Error("Выберите фрагмент в пределах записи.")
+  }
+  const offset = !record && seek > 0 && seek < length ? seek : 0
+  const remaining = length - offset
   const audio = new AudioContext()
   const node = audio.createBufferSource()
-  node.buffer = source.buffer
+  node.buffer = buffer
   const tracks: MediaStreamTrack[] = []
   let recorder: MediaRecorder | undefined
   let frame = 0
   let cancel: () => void = () => {}
   let visibility: () => void = () => {}
   let timeout = 0
+  let tail: AudioBufferSourceNode | undefined
   try {
     await audio.resume()
+    if (signal.aborted) return null
+    // Prime the canvas before captureStream sees a stale preview cursor.
+    draw(offset)
     if (signal.aborted) return null
     if (record) {
       const format = pickRecorderMime()
       if (!format.mimeType || !canvas.captureStream) throw new Error("Этот браузер не поддерживает запись клипа.")
       const output = audio.createMediaStreamDestination()
       node.connect(output)
+      // MP4's AAC encoder buffers several packets. Supply silence after the
+      // selection so that flushing it never clips the last syllable or
+      // includes samples from the next part of the track.
+      if (format.ext === "mp4") {
+        tail = audio.createBufferSource()
+        tail.buffer = audio.createBuffer(1, Math.ceil(audio.sampleRate * .12), audio.sampleRate)
+        tail.connect(output)
+      }
       tracks.push(...output.stream.getAudioTracks(), ...canvas.captureStream(STORY_VIDEO_FPS).getVideoTracks())
       recorder = new MediaRecorder(new MediaStream(tracks), {
         mimeType: format.mimeType,
@@ -94,23 +131,21 @@ export async function playClip({
 
     return await new Promise<Blob | null>((resolve, reject) => {
       const chunks: Blob[] = []
-      const start = record ? 0 : seek
-      const length = design.length - start
-      const clock = audio.currentTime
-      let previous = -1
+      let clock: number
+      let previous = offset
       let previousUpdate = -1
       const render = () => {
-        const now = Math.min(design.length, start + audio.currentTime - clock)
+        const now = Math.min(length, offset + (audio.currentTime - clock))
         try {
           if (now - previous >= 0.95 / STORY_VIDEO_FPS) {
-            drawClip(canvas, design, source.analysis, scenes, now)
+            draw(now)
             previous = now
           }
           if (now - previousUpdate >= 0.1) {
             onProgress(now)
             previousUpdate = now
           }
-          if (now < design.length) frame = requestAnimationFrame(render)
+          if (now < length) frame = requestAnimationFrame(render)
         } catch (error) {
           reject(error)
         }
@@ -121,7 +156,7 @@ export async function playClip({
       }
       signal.addEventListener("abort", cancel, { once: true })
       document.addEventListener("visibilitychange", visibility)
-      timeout = window.setTimeout(() => reject(new Error("Браузер прервал обработку. Попробуйте сократить фрагмент.")), length * 1000 + 10000)
+      timeout = window.setTimeout(() => reject(new Error("Браузер прервал обработку. Попробуйте сократить фрагмент.")), remaining * 1000 + 10000)
       if (recorder) {
         const mime = recorder.mimeType
         recorder.onerror = () => reject(new Error("Браузер прервал запись. Попробуйте другой браузер."))
@@ -134,16 +169,23 @@ export async function playClip({
         }
         recorder.start(500)
       }
-      node.onended = () => {
-        if (recorder && recorder.state !== "inactive") recorder.stop()
-        else if (!recorder) resolve(null)
+      const last = tail ?? node
+      last.onended = () => {
+        if (!recorder) return resolve(null)
+        if (recorder.state !== "inactive") recorder.stop()
       }
-      node.start(0, design.start + start, length)
+      clock = audio.currentTime
+      tail?.start(clock + remaining)
+      node.start(clock, start + offset, remaining)
       render()
     })
   } finally {
     cancelAnimationFrame(frame)
     window.clearTimeout(timeout)
+    if (tail) {
+      tail.onended = null
+      tail.disconnect()
+    }
     document.removeEventListener("visibilitychange", visibility)
     signal.removeEventListener("abort", cancel)
     node.onended = null

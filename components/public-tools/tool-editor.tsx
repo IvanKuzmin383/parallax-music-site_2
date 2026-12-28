@@ -20,6 +20,7 @@ const editors = {
   "delay-reverb": dynamic(() => import("./delay-reverb")),
   "suno-prompts": dynamic(() => import("./suno-prompts")),
   "word-stress": dynamic(() => import("./word-stress")),
+  "music-visualizer": dynamic(() => import("./music-visualizer")),
   "ai-music-video": dynamic(() => import("./ai-music-video")),
   royalties: dynamic(() => import("./royalties")),
 }

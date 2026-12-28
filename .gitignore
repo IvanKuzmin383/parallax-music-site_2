@@ -86,3 +86,4 @@ data/kyc/
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+/data/visualizer-jobs/

@@ -65,6 +65,8 @@ type MultipartParseOptions = {
   strictFileWrites?: boolean
   maxFiles?: number
   maxFields?: number
+  /** Общий размер тела, включая поля и разделители, даже без Content-Length. */
+  maxBodySizeBytes?: number
   maxFileSizeBytes?: number
   maxFieldSizeBytes?: number
 }
@@ -99,8 +101,23 @@ export async function parseMultipartRequestStream(
     },
   })
 
-  const nodeBody = Readable.fromWeb(request.body as unknown as NodeReadableStream)
   let firstError: MultipartRequestError | undefined
+  let source: ReadableStream<Uint8Array> = request.body
+  const maxBytes = options?.maxBodySizeBytes
+  if (maxBytes !== undefined) {
+    let received = 0
+    source = source.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        received += chunk.byteLength
+        if (received > maxBytes) {
+          firstError ??= new MultipartRequestError("Превышен общий размер загрузки.", 413)
+          throw firstError
+        }
+        controller.enqueue(chunk)
+      },
+    }))
+  }
+  const nodeBody = Readable.fromWeb(source as unknown as NodeReadableStream)
   function stop(error: MultipartRequestError) {
     if (firstError) return
     firstError = error

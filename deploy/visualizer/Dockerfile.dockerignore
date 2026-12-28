@@ -1,0 +1,16 @@
+**
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.json
+!lib/visualizer-jobs.ts
+!lib/public-tools/fft.ts
+!lib/public-tools/visualizer-audio.ts
+!lib/public-tools/visualizer-render.ts
+!lib/public-tools/studio/*.ts
+!public/visualizer/fonts/*.woff2
+!public/visualizer/fonts/*-OFL.txt
+!scripts/visualizer/*.ts
+!scripts/visualizer/*.tsx
+**/*.test.ts
+**/*.test.tsx
