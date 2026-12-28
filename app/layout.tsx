@@ -1,6 +1,8 @@
 import type React from "react"
 import type { Metadata, Viewport } from "next"
 import { headers } from "next/headers"
+import { StageMetrikaVisit } from "@/components/stage-metrika-visit"
+import { stageDeliveryConfig } from "@/lib/stage-conversion-visit"
 import Script from "next/script"
 import { Toaster as SonnerToaster } from "@/components/ui/sonner"
 import { ScrollToTop } from "@/components/scroll-to-top"
@@ -77,6 +79,7 @@ export default async function RootLayout({
   const showCounters = headerList.get("x-parallax-admin-page") !== "1"
   const host = headerList.get("x-forwarded-host") || headerList.get("host")
   const bareShell = isSmartlinkPublicHost(host)
+  const stageCounter = stageDeliveryConfig()?.counter
 
   return (
     <html lang="ru" className={fontClassNames}>
@@ -107,6 +110,7 @@ export default async function RootLayout({
                 }}
               />
               <Script id="yandex-metrika-loader" src={scriptUrl} strategy="lazyOnload" />
+              {stageCounter && !bareShell && <StageMetrikaVisit counterId={stageCounter} />}
             </>
           )}
           {showCounters && <Script

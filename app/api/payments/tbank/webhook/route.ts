@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server"
 import { getOrderById, updateOrderStatus, type OrderFixPack, type OrderSubscription } from "@/lib/orders"
 import { getTbankConfig, verifyTbankNotification } from "@/lib/tbank-acquiring"
 import { recordPaymentSignal } from "@/lib/monitoring/payment-signal"
+import { stageConversionsEnabled } from "@/lib/stage-conversions"
+import { execute } from "@/lib/database"
 import { fulfillFixPackOrder } from "@/lib/fulfill-fix-pack-order"
 import { fulfillPaidOrder } from "@/lib/fulfill-paid-order"
 import { fulfillSubscriptionOrder } from "@/lib/fulfill-subscription-order"
@@ -106,10 +108,19 @@ export async function POST(request: NextRequest) {
         await updateOrderStatus(order.id, "failed")
       }
     }
-    return new NextResponse("OK", { status: 200 })
   }
 
   if (status !== "CONFIRMED") {
+    // Сначала обновляем заказ. При сбое записи возврата банк сможет повторить уведомление.
+    if (stageConversionsEnabled && orderIdRaw && body.PaymentId != null &&
+        ["REFUNDED", "PARTIAL_REFUNDED", "REVERSED", "CANCELED"].includes(status)) {
+      await execute(
+        `INSERT INTO stage_conversion_refunds (order_id, payment_id)
+         SELECT id, ? FROM orders WHERE id = ? AND order_type IN ('subscription', 'fix_pack')
+         ON CONFLICT DO NOTHING`,
+        [String(body.PaymentId), orderIdRaw]
+      )
+    }
     return new NextResponse("OK", { status: 200 })
   }
 

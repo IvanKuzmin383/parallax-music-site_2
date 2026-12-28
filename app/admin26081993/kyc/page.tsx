@@ -19,6 +19,8 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { AdminSectionNav } from "@/components/admin-section-nav"
+import { StageConversionSettings } from "@/components/stage-conversion-settings"
+import { stageConversionsEnabled } from "@/lib/stage-conversions"
 import { cn } from "@/lib/utils"
 
 type KycApp = {
@@ -207,6 +209,7 @@ export default function AdminKycPage() {
           </p>
         </div>
 
+        {stageConversionsEnabled && <StageConversionSettings />}
         <div className="flex flex-wrap gap-2">
           {FILTERS.map((f) => (
             <Button
