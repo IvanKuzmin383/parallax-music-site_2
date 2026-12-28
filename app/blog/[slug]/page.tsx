@@ -200,7 +200,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
             <div className="pm-workbench ym-hide-content"><ToolEditor slug="royalties" /></div>
           </section>
         )}
-        {!showAdviceFirst && <ArticleNextStep slug={slug} />}
+        {!showAdviceFirst && <ArticleNextStep slug={slug} content={article.content} />}
         {article.tags.length > 0 ? (
           <div className="mt-8 flex flex-wrap gap-2">
             {article.tags.map((tag) => (
@@ -285,10 +285,12 @@ const readingPaths: Record<string, [string, string, string, string]> = {
   ],
 }
 
-function ArticleNextStep({ slug }: { slug: string }) {
+function ArticleNextStep({ slug, content = "" }: { slug: string; content?: string }) {
   const item = readingPaths[slug]
   if (!item) return null
   const [title, body, href, label] = item
+  // The revised CMS articles already include their next step in the text.
+  if (content.includes(`](${href})`)) return null
   return (
     <aside className="my-8 border-t border-white/15 pt-6">
       <h2 className="text-2xl font-semibold tracking-tight">{title}</h2>
