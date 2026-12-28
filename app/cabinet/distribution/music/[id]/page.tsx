@@ -10,9 +10,9 @@ import { ru } from "date-fns/locale"
 import { ArrowLeft, ArrowRight, Music, Pencil } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
-import { StatusBadge } from "@/components/cabinet/shared/status-badge"
 import { useCabinetSession } from "@/lib/cabinet/hooks/use-cabinet-session"
 import type { getCabinetReleaseDetail } from "@/lib/cabinet/release-detail"
+import type { ReleaseStageDates } from "@/lib/cabinet/release-stages"
 import {
   releaseContinueHref,
   releaseContinueLabel,
@@ -84,7 +84,7 @@ export default function ReleaseDetailPage({ params }: { params: Promise<{ id: st
   return <ReleaseDetail key={id} id={id} />
 }
 
-type Detail = NonNullable<Awaited<ReturnType<typeof getCabinetReleaseDetail>>>
+type Detail = NonNullable<Awaited<ReturnType<typeof getCabinetReleaseDetail>>> & { stageDates?: ReleaseStageDates }
 
 function ReleaseDetail({ id }: { id: string }) {
   const searchParams = useSearchParams()
@@ -215,6 +215,9 @@ function ReleaseDetail({ id }: { id: string }) {
   const trackCountLabel = formatTrackCount(tracks.length)
   const audioReleaseId = entityRelease?.id ?? null
   const pipelineStatus = releaseView.releaseStatus
+  const statusBadge = (
+    <ReleaseStatusTimeline status={pipelineStatus} label={statusLabel} title={title} dates={detail.stageDates} />
+  )
 
   const upc = releaseView.upc ?? null
   const isrc = (() => {
@@ -285,7 +288,7 @@ function ReleaseDetail({ id }: { id: string }) {
               <p className="mt-1 text-base text-foreground/80 [overflow-wrap:anywhere]">{artist}</p>
             </div>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-foreground/75">
-              <StatusBadge status={statusLabel} kind="generic" />
+              {statusBadge}
               {dateLabel ? (
                 <span>{pipelineStatus === "released" ? dateLabel : `${dateCaption} · ${dateLabel}`}</span>
               ) : null}
@@ -378,41 +381,37 @@ function ReleaseDetail({ id }: { id: string }) {
             </section>
           </div>
 
-          <section className="min-w-0 space-y-4">
-            {pipelineStatus !== "released" ? <ReleaseStatusTimeline status={pipelineStatus} /> : null}
-            <div className="space-y-2">
-              <div className="flex items-baseline justify-between gap-3">
-                <h2 className="text-lg font-semibold">Где слушать</h2>
-                {platformEntries.length > 0 ? (
-                  <span className="text-sm tabular-nums text-muted-foreground">{platformEntries.length}</span>
-                ) : null}
-              </div>
-              <ReleasePlatformList entries={platformEntries.slice(0, PLATFORM_PREVIEW_LIMIT)} />
-              {platformEntries.length > PLATFORM_PREVIEW_LIMIT ? (
-                <button
-                  type="button"
-                  onClick={() => openTab("platforms")}
-                  className="flex min-h-9 w-full cursor-pointer items-center justify-between gap-2 text-left text-sm font-medium text-foreground/75 hover:text-primary"
-                >
-                  Все площадки <ArrowRight className="size-3.5" aria-hidden />
-                </button>
+          <section className="min-w-0 space-y-2">
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 className="text-lg font-semibold">Где слушать</h2>
+              {platformEntries.length > 0 ? (
+                <span className="text-sm tabular-nums text-muted-foreground">{platformEntries.length}</span>
               ) : null}
             </div>
-            {pipelineStatus === "released" ? <ReleaseStatusTimeline status={pipelineStatus} /> : null}
+            <ReleasePlatformList entries={platformEntries.slice(0, PLATFORM_PREVIEW_LIMIT)} />
+            {platformEntries.length > PLATFORM_PREVIEW_LIMIT ? (
+              <button
+                type="button"
+                onClick={() => openTab("platforms")}
+                className="flex min-h-9 w-full cursor-pointer items-center justify-between gap-2 text-left text-sm font-medium text-foreground/75 hover:text-primary"
+              >
+                Все площадки <ArrowRight className="size-3.5" aria-hidden />
+              </button>
+            ) : null}
           </section>
         </Tabs.Content>
 
         <Tabs.Content value="information" className="space-y-5 pt-5">
           <h2 className="text-lg font-semibold">Информация о релизе</h2>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-4 border-b border-border/50 pb-5 text-sm @min-[720px]:grid-cols-3">
-            {[
+            {([
               ["Название", title],
               ["Артист", artist],
               ["Тип релиза", kindLabel],
               [dateCaption, dateLabel ?? "Не указана"],
-              ["Статус", statusLabel],
+              ["Статус", statusBadge],
               ["Треклист", trackCountLabel],
-            ].map(([label, value]) => (
+            ] as const).map(([label, value]) => (
               <div key={label} className="min-w-0 space-y-1">
                 <dt className="text-muted-foreground">{label}</dt>
                 <dd className="font-medium [overflow-wrap:anywhere]">{value}</dd>
