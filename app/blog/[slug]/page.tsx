@@ -167,16 +167,16 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
         </div>
 
         <header className={styles.hero}>
-          <div className="min-w-0">
-            <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-              <span className="font-medium text-(--home-accent)">{article.category}</span>
+          <div className={styles.heroCopy}>
+            <div className={styles.byline}>
+              <span>{article.category}</span>
               <time dateTime={getDisplayDate(article)}>
                 {format(new Date(getDisplayDate(article)), "d MMMM yyyy", { locale: ru })}
               </time>
             </div>
             <h1>{article.title}</h1>
             {article.excerpt && (
-              <p className="mt-5 text-base leading-relaxed text-pretty text-muted-foreground md:text-lg">
+              <p className="text-pretty">
                 {article.excerpt}
               </p>
             )}
@@ -187,6 +187,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
             )}
           </div>
           {cover && <img src={cover} width={imageSize?.width} height={imageSize?.height} fetchPriority="high" alt="" className={styles.cover} />}
+          {cover && <img src={cover} alt="" className={styles.glow} />}
         </header>
 
         <ArticleContent

@@ -10,19 +10,95 @@ body:has(.article) { overflow-x: clip; }
 }
 
 .hero {
-  display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  --bleed: clamp(0px, (100vw - 100%) / 2 - 8px, 4%);
+  position: relative;
+  isolation: isolate;
+  display: flex;
   align-items: center;
-  gap: var(--article-gap);
-  padding-block: 1.25rem var(--article-gap);
-  border-bottom: 1px solid var(--home-line);
+  min-height: clamp(380px, 33vw, 494px);
+  padding-block: clamp(34px, 4vw, 70px);
+}
+
+.heroCopy {
+  width: 51%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: white;
+  text-shadow: 0 1px 5px #09070b80;
+}
+
+.heroCopy h1 {
+  font-size: clamp(36px, 3.8vw, 62px);
+  line-height: 1.04;
+  letter-spacing: -.043em;
+  text-wrap: balance;
+}
+
+.heroCopy p {
+  max-width: 52ch;
+  margin-top: 1.25rem;
+  font-size: clamp(16px, 1.26vw, 19px);
+  line-height: 1.52;
+  color: #ede9ec;
+}
+
+.byline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem 14px;
+  margin-bottom: 20px;
+  font-size: .875rem;
+  font-weight: 500;
+  color: #e0dce1;
+}
+
+.byline span { color: #ff7185; }
+.byline time::before {
+  content: "";
+  display: inline-block;
+  width: 3px;
+  height: 3px;
+  margin-right: 14px;
+  vertical-align: middle;
+  border-radius: 50%;
+  background: #ffffffa8;
+}
+
+.hero::after, .cover, .glow {
+  position: absolute;
+  pointer-events: none;
+}
+
+.hero::after {
+  content: "";
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(ellipse 49% 53% at 32% 50%, #09070be0 23%, transparent);
+}
+
+.glow {
+  z-index: -3;
+  top: -9%;
+  left: 0;
+  width: calc(100% + var(--bleed));
+  max-width: none;
+  height: 119%;
+  object-fit: cover;
+  filter: blur(32px) brightness(.77) saturate(1.25);
+  mask-image: radial-gradient(ellipse 50% 50%, black 34%, transparent);
 }
 
 .cover {
-  width: 100%;
-  max-height: 26rem;
-  object-fit: contain;
-  border-radius: var(--home-radius);
+  z-index: -2;
+  top: -6%;
+  right: calc(-1 * var(--bleed));
+  width: 77%;
+  height: 112%;
+  object-fit: cover;
+  mask-image: linear-gradient(90deg, transparent, #0002 14%, black 44%, black 76%, transparent),
+    linear-gradient(transparent, black 22%, black 71%, transparent);
+  mask-composite: intersect;
 }
 
 .tool {
@@ -42,7 +118,7 @@ body:has(.article) { overflow-x: clip; }
 .tool:hover { color: var(--home-accent); }
 
 .layout,
-.single { padding-top: var(--article-gap); }
+.single { padding-top: clamp(32px, 3.7vw, 60px); }
 
 .layout {
   display: grid;
@@ -99,8 +175,17 @@ body:has(.article) { overflow-x: clip; }
 
 @media (max-width: 63.999rem) {
   .article { max-width: 45rem; --article-gap: 1.75rem; --section-offset: 8.75rem; }
-  .hero { grid-template-columns: minmax(0, 1fr); padding-top: .5rem; }
-  .layout { display: block; padding-top: 1.25rem; }
+  .hero { min-height: 410px; padding-block: 32px; align-items: flex-end; }
+  .heroCopy { width: 72%; }
+  .hero::after { background: radial-gradient(ellipse 56% 55% at 38% 62%, #09070be8 27%, transparent); }
+  .cover {
+    width: 96%;
+    object-position: 50% 40%;
+    mask-image: linear-gradient(90deg, transparent, black 52%, black 80%, transparent),
+      linear-gradient(transparent, black 20%, black 50%, transparent);
+  }
+  .layout { display: block; }
+  .layout, .single { padding-top: 24px; }
   .nav { position: static; margin-bottom: 1.75rem; }
   .list { max-height: none; }
   .list a { padding-block: .75rem; }
@@ -148,4 +233,26 @@ body:has(.article) { overflow-x: clip; }
 @media (max-width: 40rem) {
   .content > h2 { font-size: 1.5rem; line-height: 1.2; }
   .content > h3 { font-size: 1.25rem; }
+}
+
+@media (max-width: 620px) {
+  .hero { min-height: 0; padding-block: clamp(158px, 45vw, 225px) clamp(18px, 5.6vw, 32px); }
+  .heroCopy { width: 100%; }
+  .heroCopy h1 { font-size: clamp(26px, 7vw, 38px); line-height: 1.09; letter-spacing: -.036em; text-wrap: pretty; }
+  .heroCopy p { margin-top: 14px; font-size: 15px; color: #d9d4db; }
+  .byline { font-size: 13px; column-gap: 9px; margin-bottom: 12px; }
+  .byline time::before { margin-right: 9px; }
+  .hero::after { background: radial-gradient(ellipse 65% 125px at 45% 262px, #09070bbf, transparent); }
+  .glow { top: -32px; left: -12px; width: calc(100% + 24px); height: 340px; }
+  .cover {
+    top: -18px;
+    right: -12px;
+    width: calc(100% + 24px);
+    max-width: none;
+    height: clamp(270px, 75vw, 354px);
+    object-position: center top;
+    mask-image: linear-gradient(90deg, transparent, black 17%, black 83%, transparent),
+      linear-gradient(transparent, black 22%, black 50%, transparent 91%);
+  }
+  .layout, .single { padding-top: 20px; }
 }
