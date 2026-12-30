@@ -12,7 +12,6 @@ function render(content: string, artistGuide = false) {
   const guide = getReleaseGuide("kak-zagruzit-pesnyu-v-vk")!
   let sections: ArticleSection[] = []
   const html = renderToStaticMarkup(createElement(ReactMarkdown, {
-    children: content,
     remarkPlugins: [remarkGfm],
     rehypePlugins: [[insertReleaseAction, guide], [outlineArticle, { artistGuide }]],
     components: {
@@ -21,7 +20,7 @@ function render(content: string, artistGuide = false) {
         return createElement("div", null, children)
       },
     },
-  }))
+  }, content))
   return { sections, html }
 }
 

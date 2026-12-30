@@ -22,7 +22,7 @@ const snippetKey = "parallax.snippet-transfer"
 const ttl = 30 * 60 * 1000
 
 // Файлы остаются в браузере. В sessionStorage хранится только случайный ключ вкладки.
-async function useStore<T>(action: (store: IDBObjectStore) => IDBRequest<T>, replacing?: string): Promise<T> {
+async function withTransferStore<T>(action: (store: IDBObjectStore) => IDBRequest<T>, replacing?: string): Promise<T> {
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
     const open = indexedDB.open(database, 1)
     open.onupgradeneeded = () => {
@@ -53,13 +53,13 @@ async function useStore<T>(action: (store: IDBObjectStore) => IDBRequest<T>, rep
 async function save(key: string, value: ReleaseHandoff | File) {
   const id = sessionStorage.getItem(key) || crypto.randomUUID()
   sessionStorage.setItem(key, id)
-  await useStore((store) => store.put({ value, expires: Date.now() + ttl }, id), id)
+  await withTransferStore((store) => store.put({ value, expires: Date.now() + ttl }, id), id)
 }
 
 async function read<T>(key: string): Promise<T | null> {
   const id = sessionStorage.getItem(key)
   if (!id) return null
-  const record = await useStore((store) => store.get(id))
+  const record = await withTransferStore((store) => store.get(id))
   if (!record || record.expires <= Date.now()) {
     sessionStorage.removeItem(key)
     return null
@@ -70,7 +70,7 @@ async function read<T>(key: string): Promise<T | null> {
 async function clear(key: string) {
   const id = sessionStorage.getItem(key)
   if (!id) return
-  await useStore((store) => store.delete(id))
+  await withTransferStore((store) => store.delete(id))
   sessionStorage.removeItem(key)
 }
 

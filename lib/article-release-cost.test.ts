@@ -10,10 +10,9 @@ function html(content: string) {
   const guide = getReleaseGuide("kak-zagruzit-pesnyu-v-vk")
   assert.ok(guide)
   return renderToStaticMarkup(createElement(ReactMarkdown, {
-    children: content,
     remarkPlugins: [remarkGfm],
     rehypePlugins: [[insertReleaseAction, guide]],
-  }))
+  }, content))
 }
 
 test("расчёт размещается один раз после инструкции, до следующего раздела", () => {

@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import Link from "next/link"
 import { ErrorBoundary } from "@/components/error-boundary"
 import { PromotionHubLanding } from "@/components/promotion-hub-landing"
 import { buildPromotionMetadata } from "@/lib/promotion-metadata"
@@ -85,7 +86,7 @@ export default async function PromotionHubPage() {
               ))}
             </ol>
             <nav aria-label="Подготовка кампании" className="mt-8 flex flex-wrap gap-x-6 gap-y-3 text-sm underline underline-offset-4">
-              <a href="/promotion/first-listeners">Как привлечь первых слушателей</a>
+              <Link href="/promotion/first-listeners" prefetch={false}>Как привлечь первых слушателей</Link>
               <a href="/offer/promotion">Условия продвижения релизов</a>
               <a href="/offer/playlist">Условия размещения в плейлистах</a>
             </nav>

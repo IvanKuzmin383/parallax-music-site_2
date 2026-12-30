@@ -103,9 +103,11 @@
     "@types/pg": "^8.15.4",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "better-sqlite3": "^11.6.0",
+    "eslint": "9.39.4",
+    "eslint-config-next": "16.5.3",
     "postcss": "^8.5",
     "tailwindcss": "^4.1.9",
-    "better-sqlite3": "^11.6.0",
     "tsx": "^4.19.2",
     "tw-animate-css": "1.3.3",
     "typescript": "^5"
