@@ -78,26 +78,14 @@ export async function updateLegacyTrackDate(edit: AdminDateEdit) {
   })
 }
 
-/**
- * Прописывает одну дату релиза альбому и всем его трекам.
- */
-export async function applySharedAlbumReleaseDate(args: {
-  albumId: string
-  releaseDate: string
-}): Promise<{ releaseDate: string; trackIds: string[] }> {
-  const albumId = args.albumId.trim()
-  const releaseDate = args.releaseDate.trim()
-  if (!albumId || !releaseDate) {
-    throw new Error("albumId и releaseDate обязательны")
-  }
-
-  return withTransaction(async client => {
-    const album = await queryOne<{ user_id: string }>("SELECT user_id FROM albums WHERE id = ? FOR UPDATE", [albumId], client)
-    if (!album) throw new Error("Альбом не найден")
-    await setAlbumDate(client, albumId, album.user_id, releaseDate)
-    const tracks = await clientQuery<{ id: string }>(client,
-      `UPDATE tracks SET release_date = ?, updated_at = NOW() WHERE album_id = ? RETURNING id`,
-      [releaseDate, albumId])
-    return { releaseDate, trackIds: tracks.map(track => track.id) }
-  })
+/** Состав старого альбома проверен и заблокирован в транзакции повторной отправки. */
+export async function setLockedAlbumReleaseDate(
+  client: PoolClient, albumId: string, owner: string, tracks: Track[], date: string,
+) {
+  await setAlbumDate(client, albumId, owner, date)
+  const count = await clientExecute(client,
+    "UPDATE tracks SET release_date = ?, updated_at = NOW() WHERE album_id = ? AND id = ANY(?::text[])",
+    [date, albumId, tracks.map(t => t.id)])
+  if (count !== tracks.length) throw new ReleaseDateConflict()
+  for (const track of tracks) track.releaseDate = date
 }

@@ -17,8 +17,6 @@ import { getAudioDir, getCoversDir, type CreateTrackInput, type Track } from "@/
 import type { NewTrackFile } from "@/lib/new-track-files"
 import { GENRES, TRACK_MOODS, normalizeStreamingScope } from "@/lib/track-constants"
 import type { Album } from "@/lib/albums"
-import { applySharedAlbumCover, buildAlbumCoverAbsolutePath } from "@/lib/album-cover-sync"
-import { applySharedAlbumReleaseDate } from "@/lib/album-release-date-sync"
 import { validateWavFormatFromFilePath } from "@/lib/node-wav-validation"
 import { getEffectiveReleaseLabelName } from "@/lib/release-label"
 import { parseTiktokSoundStartSec } from "@/lib/tiktok-sound-start"
@@ -201,20 +199,9 @@ export async function finalizeUploadDraftCore(
   if (draft.kind === "album") {
     if (draft.albumId && pricing.album) {
       const { tracks } = pricing.album
-      if (tracks.some(isPendingLegacyTrack) && pricing.releaseDate) {
-        try {
-          await applySharedAlbumReleaseDate({ albumId: draft.albumId, releaseDate: pricing.releaseDate })
-        } catch (error) {
-          console.error("[finalize] album release date sync failed:", error)
-          return {
-            ok: false,
-            error: "Не удалось обновить дату релиза альбома у всех треков",
-            status: 500,
-          }
-        }
-      }
-
-      const submitted = await resubmitLegacyTracks(cabinetUser, { albumId: draft.albumId, tracks, draft })
+      const submitted = await resubmitLegacyTracks(cabinetUser, {
+        albumId: draft.albumId, tracks, draft, releaseDate: pricing.releaseDate ?? undefined,
+      })
       if (!submitted.ok) return submitted
       await logLicenseAcceptancesForTracks(submitted.tracks, context, { occurredAtIso: new Date().toISOString() })
       await removeUploadDraftFiles(draft)
@@ -464,7 +451,6 @@ export async function finalizeUploadDraftCore(
       }
     }
     let singleCover: { source: string; dir: string; ext: string } | undefined
-    let coverPath: string | undefined
     if (draft.coverRelPath) {
       const coverSrc = path.join(draftsDir, draft.coverRelPath)
       let coverStat: { size: number }
@@ -477,21 +463,7 @@ export async function finalizeUploadDraftCore(
       const coverError = await validateCabinetCoverImageFromFilePath(coverSrc, coverExt, coverStat.size)
       if (coverError) return { ok: false, error: coverError, status: 400 }
 
-      if (sourceTrack.albumId) {
-        coverPath = buildAlbumCoverAbsolutePath(coversDir, sourceTrack.albumId, coverExt)
-        await fs.copyFile(coverSrc, coverPath)
-        try {
-          await applySharedAlbumCover({
-            albumId: sourceTrack.albumId,
-            newCoverPath: coverPath,
-          })
-        } catch (error) {
-          console.error("[finalize] album cover sync failed:", error)
-          return { ok: false, error: "Не удалось обновить обложку альбома у всех треков", status: 500 }
-        }
-      } else {
-        singleCover = { source: coverSrc, dir: coversDir, ext: coverExt }
-      }
+      singleCover = { source: coverSrc, dir: coversDir, ext: coverExt }
     }
 
     const xfer = readSingleTrackTransferFromPayload(payload)
@@ -500,22 +472,6 @@ export async function finalizeUploadDraftCore(
     }
 
     const nextReleaseDate = pricing.releaseDate
-    if (sourceTrack.albumId && nextReleaseDate) {
-      try {
-        await applySharedAlbumReleaseDate({
-          albumId: sourceTrack.albumId,
-          releaseDate: nextReleaseDate,
-        })
-      } catch (error) {
-        console.error("[finalize] album release date sync failed:", error)
-        return {
-          ok: false,
-          error: "Не удалось обновить дату релиза альбома у всех треков",
-          status: 500,
-        }
-      }
-    }
-
     const changes = {
       trackName,
       artistName,
@@ -534,9 +490,6 @@ export async function finalizeUploadDraftCore(
       backingAuthor: `${payload.backingAuthor ?? ""}`,
       tiktokSoundStartSec: parseTiktokSoundStartSec(payload.tiktokSoundStartSec),
       streamingScope: normalizeStreamingScope(payload.streamingScope),
-      ...(coverPath !== undefined
-        ? { coverPath, needsAiCover: false }
-        : {}),
       releaseDate: nextReleaseDate,
       upc: xfer.upc,
       isrc: xfer.isrc,

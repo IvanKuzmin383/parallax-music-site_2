@@ -12,7 +12,6 @@ import { getUploadDraftByAlbumId, removeUploadDraftFiles } from "@/lib/upload-dr
 import { getLegacyAlbumContext, getLegacyDraftPricing, legacyDateError } from "@/lib/legacy-draft-pricing"
 import { quoteRelease } from "@/lib/release-pricing"
 import { validateWavFormatFromFilePath } from "@/lib/node-wav-validation"
-import { applySharedAlbumReleaseDate } from "@/lib/album-release-date-sync"
 import { toCabinetTracks } from "@/lib/cabinet-track-view"
 
 /**
@@ -81,21 +80,6 @@ export async function POST(
       }
       const blocked = await checkLegacyAlbumArtists(user, pendingTracks)
       if (blocked) return NextResponse.json(blocked, { status: blocked.status })
-
-      if (releaseDateToValidate) {
-        try {
-          await applySharedAlbumReleaseDate({
-            albumId,
-            releaseDate: releaseDateToValidate,
-          })
-        } catch (error) {
-          console.error("Error syncing album release date:", error)
-          return NextResponse.json(
-            { error: "Не удалось обновить дату релиза альбома у всех треков" },
-            { status: 500 }
-          )
-        }
-      }
     }
 
     for (const t of tracks) {
@@ -117,7 +101,9 @@ export async function POST(
       }
     }
 
-    const submitted = await resubmitLegacyTracks(user, { albumId, tracks, draft: albumDraft })
+    const submitted = await resubmitLegacyTracks(user, {
+      albumId, tracks, draft: albumDraft, releaseDate: pricing?.releaseDate ?? context.date ?? undefined,
+    })
     if (!submitted.ok) {
       return NextResponse.json(submitted, { status: submitted.status })
     }

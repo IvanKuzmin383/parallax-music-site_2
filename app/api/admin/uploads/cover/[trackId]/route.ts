@@ -1,12 +1,11 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getAdminToken, verifySession } from "@/lib/auth"
 import { validateCabinetCoverImageFromFilePath } from "@/lib/cabinet-cover-validation"
-import { getTrackById, updateTrack, getCoversDir } from "@/lib/tracks"
-import { applySharedAlbumCover, buildAlbumCoverAbsolutePath } from "@/lib/album-cover-sync"
+import { getTrackById, getCoversDir } from "@/lib/tracks"
+import { replaceAdminCover } from "@/lib/album-cover-sync"
 import { createReadStream } from "node:fs"
-import { stat, unlink } from "fs/promises"
+import { stat } from "fs/promises"
 import { Readable } from "node:stream"
-import { copyFileToPathAtomic } from "@/lib/node-atomic-upload"
 import {
   MultipartRequestError,
   parseMultipartRequestStream,
@@ -108,7 +107,7 @@ export async function POST(
       }
 
       const coversDir = await getCoversDir()
-      const coverExtNormalized = coverExt === "jpeg" ? "jpg" : (coverExt as string)
+      const coverExtNormalized = coverExt === "png" ? "png" : "jpg"
 
       const coverValidationError = await validateCabinetCoverImageFromFilePath(
         coverFile.tempFilePath,
@@ -119,62 +118,16 @@ export async function POST(
         return NextResponse.json({ error: coverValidationError }, { status: 400 })
       }
 
-      if (track.albumId) {
-        const newCoverPath = buildAlbumCoverAbsolutePath(coversDir, track.albumId, coverExtNormalized)
-        await copyFileToPathAtomic(coverFile.tempFilePath, newCoverPath)
-        try {
-          await applySharedAlbumCover({
-            albumId: track.albumId,
-            newCoverPath,
-          })
-        } catch (error) {
-          console.error("Error syncing album cover:", error)
-          try {
-            await unlink(newCoverPath)
-          } catch {
-            // ignore
-          }
-          return NextResponse.json(
-            { error: "Не удалось обновить обложку альбома у всех треков" },
-            { status: 500 }
-          )
-        }
-        const updated = await getTrackById(trackId)
-        if (!updated) {
-          return NextResponse.json({ error: "Не удалось обновить трек" }, { status: 500 })
-        }
-        return NextResponse.json({ track: updated, success: true, albumCoverSynced: true })
-      }
-
-      const oldCoverPath = track.coverPath
-      const newCoverPath = path.join(coversDir, `${trackId}.${coverExtNormalized}`)
-
-      await copyFileToPathAtomic(coverFile.tempFilePath, newCoverPath)
-
-      if (oldCoverPath && oldCoverPath !== newCoverPath) {
-        try {
-          await unlink(oldCoverPath)
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-            console.error("Error deleting old cover:", error)
-          }
-        }
-      }
-
-      const updated = await updateTrack(trackId, { coverPath: newCoverPath, needsAiCover: false })
+      const updated = await replaceAdminCover(track, coverFile.tempFilePath, coversDir, coverExtNormalized)
       if (!updated) {
-        try {
-          await unlink(newCoverPath)
-        } catch {
-          // ignore
-        }
         return NextResponse.json(
-          { error: "Не удалось обновить трек" },
-          { status: 500 }
+          { error: "Обложка или состав релиза изменились. Обновите карточку и проверьте данные." },
+          { status: 409 }
         )
       }
-
-      return NextResponse.json({ track: updated, success: true })
+      return NextResponse.json({
+        track: updated, success: true, ...(track.albumId ? { albumCoverSynced: true } : {}),
+      })
     } finally {
       await multipart.cleanup()
     }

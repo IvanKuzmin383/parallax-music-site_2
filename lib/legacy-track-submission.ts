@@ -1,6 +1,8 @@
 import type { PoolClient } from "pg"
 import { randomUUID } from "node:crypto"
 import path from "node:path"
+import { lockMediaGroup, setLockedCover } from "./album-cover-sync"
+import { setLockedAlbumReleaseDate } from "./album-release-date-sync"
 import { createAlbum } from "./albums"
 import { checkUploadArtistSlots, getUploadArtistPolicyViolationWithSlots, normalizeArtistForPolicy } from "./cabinet-upload-artist-policy"
 import { getCabinetUserByEmail, type CabinetUser } from "./cabinet-users"
@@ -11,7 +13,7 @@ import { archiveModerationNote } from "./moderation-note-history"
 import { withNewTrackFiles, type NewTrackFile } from "./new-track-files"
 import { checkSubscriptionTrackLimit } from "./subscription-track-limit-server"
 import {
-  createTrack, getTrackById, getTracksByAlbumId, removeUnreferencedMedia, updateLockedTrack,
+  createTrack, getTrackById, removeUnreferencedMedia, updateLockedTrack,
   type CreateTrackInput, type Track,
 } from "./tracks"
 import { getUploadDraftById, markUploadDraftFinalized, type UploadDraft } from "./upload-drafts"
@@ -121,7 +123,7 @@ export async function submitNewLegacyTracks(
 }
 
 type TrackEdit = { sourceTrack: Track; changes: Parameters<typeof updateLockedTrack>[2]; draft: UploadDraft }
-type Submission = { albumId: string; tracks: Track[]; draft: UploadDraft | null } | TrackEdit
+type Submission = { albumId: string; releaseDate?: string; tracks: Track[]; draft: UploadDraft | null } | TrackEdit
 
 /** До подтверждения списания старые файлы должны оставаться пригодными для чтения. */
 export async function resubmitLegacyTrackFiles(
@@ -163,18 +165,22 @@ export async function resubmitLegacyTracks(
     if (!user) return conflict
     const email = user.email.toLowerCase()
     const { draft } = input
+    const albumId = "albumId" in input ? input.albumId : input.sourceTrack.albumId
+    const group = albumId ? await lockMediaGroup(client, email, { albumId }) : null
+    if (albumId && !group) return conflict
     let tracks: Track[]
     if ("albumId" in input) {
       if (draft && (draft.kind !== "album" || draft.albumId !== input.albumId)) return conflict
-      const locked = await getTracksByAlbumId(input.albumId, client)
-      const statuses = new Map(input.tracks.map(t => [t.id, t.status]))
-      if (!locked.length || locked.length !== statuses.size ||
-          locked.some(t => t.releaseId || t.userId.toLowerCase() !== email || statuses.get(t.id) !== t.status)) return conflict
-      tracks = locked
+      const original = new Map(input.tracks.map(t => [t.id, t]))
+      if (!group || group.tracks.length !== original.size || group.tracks.some(t =>
+        original.get(t.id)?.status !== t.status || original.get(t.id)?.releaseDate !== t.releaseDate ||
+        original.get(t.id)?.audioPath !== t.audioPath)) return conflict
+      tracks = group.tracks
     } else {
-      const track = await getTrackById(input.sourceTrack.id, client)
+      const track = group ? group.tracks.find(t => t.id === input.sourceTrack.id)
+        : await getTrackById(input.sourceTrack.id, client)
       if (!track || track.userId.toLowerCase() !== email || track.status !== input.sourceTrack.status ||
-          track.releaseId || (!track.albumId && track.releaseDate !== input.sourceTrack.releaseDate) ||
+          track.releaseId || track.releaseDate !== input.sourceTrack.releaseDate || track.coverPath !== input.sourceTrack.coverPath ||
           track.audioPath !== input.sourceTrack.audioPath || track.albumId !== input.sourceTrack.albumId ||
           (track.status !== "upload_pending" && track.status !== "rejected") ||
           !draft || draft.kind !== "single" || draft.status === "finalized" ||
@@ -191,6 +197,14 @@ export async function resubmitLegacyTracks(
         }, client)
     if (blocked) return blocked
     if (!await chargeFixPackCreditsForTracks(client, user, pending)) return insufficient
+    // Нельзя менять обложку или срок до проверки WAV, заказа и слотов Fix.
+    if (group && albumId && pending.length) {
+      const date = "albumId" in input ? input.releaseDate : input.changes.releaseDate
+      if (date) await setLockedAlbumReleaseDate(client, albumId, email, group.tracks, date)
+      if ("changes" in input && input.changes.coverPath) {
+        await setLockedCover(client, group, input.changes.coverPath)
+      }
+    }
     const result = new Map(tracks.map(track => [track.id, track]))
     for (const track of pending) {
       const note = track.moderationNote?.trim()

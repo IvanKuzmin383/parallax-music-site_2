@@ -25,6 +25,7 @@ import { resubmitLegacyTrackFiles, resubmitLegacyTracks, submitNewLegacyTracks }
 import { recallReleaseToDraft } from "./release-recall"
 import { deleteRelease, getReleaseById, updateRelease } from "./releases"
 import { getAlbumById } from "./albums"
+import { replaceAdminCover } from "./album-cover-sync"
 import { resolveCabinetSmartlinkContext } from "./cabinet-smartlink"
 import { getReleaseCatalog } from "./cabinet/release-catalog"
 import { getCabinetReleaseDetail } from "./cabinet/release-detail"
@@ -56,6 +57,7 @@ test("Лимиты подписок и Fix при отправке релиза"
   t.mock.method(pool, "connect", async () => ({ query: run, release() {} }))
   t.mock.method(globalThis, "fetch", async () => { throw new Error("Сеть в тесте отключена") })
   await applyMigrations()
+  await db.exec("CREATE FUNCTION skip_finalization() RETURNS TRIGGER AS $$ BEGIN RETURN NULL; END; $$ LANGUAGE plpgsql")
 
   // Одна секунда тишины, PCM stereo 16 bit 44.1 kHz.
   const wav = Buffer.alloc(44100 * 4 + 44)
@@ -626,8 +628,7 @@ test("Лимиты подписок и Fix при отправке релиза"
     assert.equal((await getUploadDraftById(nextDraft.id))?.status, "collecting")
     assert.equal((await getTrackById(trackId))?.status, "rejected")
     await execute("UPDATE cabinet_users SET purchased_tracks_balance = 1 WHERE id = ?", [id])
-    await db.exec(`CREATE FUNCTION skip_finalization() RETURNS TRIGGER AS $$ BEGIN RETURN NULL; END; $$ LANGUAGE plpgsql;
-      CREATE TRIGGER skip_finalize BEFORE UPDATE ON upload_drafts FOR EACH ROW EXECUTE FUNCTION skip_finalization()`)
+    await db.exec("CREATE TRIGGER skip_finalize BEFORE UPDATE ON upload_drafts FOR EACH ROW EXECUTE FUNCTION skip_finalization()")
     await assert.rejects(retry(), /Не удалось обновить черновик/)
     await check("draft", 1, [false])
     assert.equal((await getTrackById(trackId))?.status, "rejected")
@@ -702,5 +703,93 @@ test("Лимиты подписок и Fix при отправке релиза"
     await submit()
     await moderate("rejected")
     await check("rejected", 5, [false])
+  })
+
+  await t.test("обложка синхронизируется с релизом, старый файл сохраняется при сбое и конфликте", async () => {
+    const id = "shared-cover"
+    const { email, check } = await setup(id, 2)
+    await execute(`INSERT INTO albums(id, user_id, title, artist_name, cover_path, created_at, updated_at)
+      VALUES (?,?,'Test','Artist',?,NOW(),NOW())`, [id, email, cover])
+    await execute("UPDATE releases SET album_id = ? WHERE id = ?", [id, id])
+    await execute("UPDATE tracks SET album_id = ?, needs_ai_cover = TRUE WHERE release_id = ?", [id, id])
+    const [original, other] = await getTracksByReleaseId(id)
+    const oldFiles = (await readdir(dir)).sort()
+    const replace = () => replaceAdminCover(original, cover, dir, "png")
+    await execute("UPDATE tracks SET user_id = 'other@example.invalid' WHERE id = ?", [other.id])
+    assert.equal(await replace(), null)
+    await execute("UPDATE tracks SET user_id = ? WHERE id = ?", [email, other.id])
+    await db.exec(`CREATE TRIGGER skip_cover BEFORE UPDATE ON tracks
+      FOR EACH ROW WHEN (OLD.id = 'shared-cover-2') EXECUTE FUNCTION skip_finalization()`)
+    await assert.rejects(replace(), /обложку/)
+    await db.exec("DROP TRIGGER skip_cover ON tracks")
+    assert.deepEqual((await readdir(dir)).sort(), oldFiles)
+    const verify = async (file: string, needsAiCover: boolean) => {
+      assert.equal((await getAlbumById(id))?.coverPath, file)
+      assert.equal((await getReleaseById(id))?.coverPath, file)
+      const tracks = await getTracksByReleaseId(id)
+      assert.ok(tracks.every(t => t.coverPath === file && t.needsAiCover === needsAiCover))
+      assert.deepEqual(await readFile(file), await readFile(cover))
+      await check("draft", 2, [false, false])
+    }
+    await verify(cover, true)
+    const updated = await replace()
+    assert.ok(updated && updated.coverPath !== cover)
+    assert.equal(await replace(), null)
+    await verify(updated.coverPath, false)
+    const final = await replaceAdminCover(updated, cover, dir, "png")
+    assert.ok(final && final.coverPath !== updated.coverPath)
+    await verify(final.coverPath, false)
+    await assert.rejects(readFile(updated.coverPath), { code: "ENOENT" })
+  })
+
+  await t.test("замена обложки сингла без альбома обновляет также релиз", async () => {
+    await setup("cover-single")
+    const [track] = await getTracksByReleaseId("cover-single")
+    const saved = await replaceAdminCover(track, cover, dir, "png")
+    assert.ok(saved && saved.coverPath !== cover)
+    assert.equal((await getReleaseById("cover-single"))?.coverPath, saved.coverPath)
+    assert.deepEqual(await readFile(saved.coverPath), await readFile(cover))
+  })
+
+  await t.test("дата, обложка, WAV и слот Fix старого альбома меняются только при успешной отправке", async () => {
+    const id = "cover-resubmit"
+    const { email, check } = await setup(id, 2, 2)
+    const owner = { email, id, subscriptionName: "Fix" }
+    const draft = await createUploadDraft({ userId: email, kind: "album", status: "collecting", payload: { addons: {} } })
+    const inputs = (await getTracksByReleaseId(id)).map(t => ({ ...t, releaseId: undefined, releaseDate: day(30) }))
+    const initial = await submitNewLegacyTracks(owner, draft, inputs, {
+      userId: email, title: "Test", artistName: "Artist", labelName: "Label", coverPath: cover, releaseDate: day(30),
+    })
+    assert.ok(initial.ok && initial.album)
+    const albumId = initial.album.id
+    const rejected = await updateTrack(initial.tracks[0].id, { status: "rejected" })
+    assert.ok(rejected)
+    const edit = await createUploadDraft({
+      userId: email, kind: "single", status: "collecting", payload: { sourceTrackId: rejected.id, addons: {} },
+    })
+    const submit = () => resubmitLegacyTrackFiles(owner, {
+      sourceTrack: rejected, changes: { releaseDate: day(35) }, draft: edit,
+    }, { source: audio, dir }, { source: cover, dir, ext: "png" })
+    const verify = async (file: string, releaseDate: string, slots: number) => {
+      const album = await getAlbumById(albumId)
+      assert.equal(album?.coverPath, file)
+      assert.equal(album?.releaseDate, releaseDate)
+      for (const t of initial.tracks) {
+        const current = await getTrackById(t.id)
+        assert.equal(current?.coverPath, file)
+        assert.equal(current?.releaseDate, releaseDate)
+      }
+      await check("draft", slots, [false, false])
+    }
+    const files = (await readdir(dir)).sort()
+    await db.exec("CREATE TRIGGER skip_retry BEFORE UPDATE ON upload_drafts FOR EACH ROW EXECUTE FUNCTION skip_finalization()")
+    await assert.rejects(submit(), /черновик/)
+    await db.exec("DROP TRIGGER skip_retry ON upload_drafts")
+    assert.deepEqual((await readdir(dir)).sort(), files)
+    assert.equal((await getTrackById(rejected.id))?.audioPath, audio)
+    await verify(cover, day(30), 1)
+    const saved = await submit()
+    assert.ok(saved.ok && saved.tracks[0].coverPath !== cover && saved.tracks[0].audioPath !== audio)
+    await verify(saved.tracks[0].coverPath, day(35), 0)
   })
 })
