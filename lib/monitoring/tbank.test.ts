@@ -36,8 +36,8 @@ test("сигналы тестового вебхука Т-Банка отдел�
   t.mock.method(pool, "connect", async () => ({ query: run, release() {} }))
   await applyMigrations()
   await db.exec(`
-    INSERT INTO orders (id,order_type,status,total_amount,user_id,created_at)
-    SELECT id,'wallet_topup','pending','100.00','absent-owner',NOW()
+    INSERT INTO orders (id,order_type,status,total_amount,user_id,created_at,payment_id)
+    SELECT id,'wallet_topup','pending','100.00','absent-owner',NOW(),'fixture-' || id
     FROM (VALUES ('declined'),('returned'),('unsigned'),('interrupted')) AS fixtures(id)
   `)
 
@@ -65,7 +65,7 @@ test("сигналы тестового вебхука Т-Банка отдел�
 
   for (const status of ["REJECTED", "CONFIRMED"]) {
     assert.equal((await event("unsigned", status, false)).status, 403)
-    assert.equal((await event("missing", status)).status, 200)
+    assert.equal((await event("missing", status)).status, status === "CONFIRMED" ? 503 : 200)
   }
   for (const status of ["REFUNDED", "PARTIAL_REFUNDED"]) {
     assert.equal((await event("returned", status)).status, 200)
@@ -88,7 +88,7 @@ test("сигналы тестового вебхука Т-Банка отдел�
     { order_id: "interrupted", failed: false, confirmed: true },
   ])
   const unpaid = await db.query(`
-    SELECT id, status FROM orders WHERE paid_at IS NULL AND payment_id IS NULL ORDER BY id
+    SELECT id, status FROM orders WHERE paid_at IS NULL AND payment_id = 'fixture-' || id ORDER BY id
   `)
   assert.deepEqual(unpaid.rows, [
     { id: "declined", status: "failed" },
@@ -99,7 +99,7 @@ test("сигналы тестового вебхука Т-Банка отдел�
   assert.deepEqual((await db.query("SELECT id FROM cabinet_balance_transactions")).rows, [])
 
   await t.test("кабинет видит отказ в пополнении, позднее подтверждение зачисляет деньги один раз", async () => {
-    const { createOrder } = await import("../orders")
+    const { createOrder, updateOrderStatus } = await import("../orders")
     const { CABINET_SESSION_COOKIE, createCabinetSession, destroyCabinetSession } = await import("../cabinet-auth")
     const { GET } = await import("../../app/api/cabinet/payments/order-status/route")
     const { pollPaymentReturn } = await import("../payment-return")
@@ -121,6 +121,7 @@ test("сигналы тестового вебхука Т-Банка отдел�
 
     const decline = async (status: string) => {
       const { id } = await createOrder({ orderType: "wallet_topup", userId: "wallet", totalAmount: "100.00" })
+      await updateOrderStatus(id, "pending", { paymentId: "fixture-" + id })
       assert.equal((await event(id, "AUTHORIZED")).status, 200)
       assert.equal((await check(id)).status, "waiting")
       assert.equal((await event(id, status)).status, 200)
