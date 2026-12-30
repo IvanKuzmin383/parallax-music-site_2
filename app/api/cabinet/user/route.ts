@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
 import { cabinetProfileCompleteForUpload } from "@/lib/cabinet-upload-profile-gate"
-import { listCabinetArtistSubscriptionsByUserId } from "@/lib/cabinet-artist-subscriptions"
+import { getPrimaryArtistSlot, listCabinetArtistSubscriptionsByUserId } from "@/lib/cabinet-artist-subscriptions"
 import { getServerUploadSubscriptionBlockReason } from "@/lib/cabinet-upload-subscription-gate"
 
 export async function GET(request: NextRequest) {
@@ -19,6 +19,7 @@ export async function GET(request: NextRequest) {
     }
 
     const artistSubscriptions = await listCabinetArtistSubscriptionsByUserId(user.id)
+    const primary = getPrimaryArtistSlot(user, artistSubscriptions)
     const uploadBlockReason = await getServerUploadSubscriptionBlockReason(user)
 
     return NextResponse.json({
@@ -29,7 +30,8 @@ export async function GET(request: NextRequest) {
         artistName: user.artistName,
         displayName: user.artistName || undefined,
         subscriptionName: user.subscriptionName,
-        subscriptionExpiresAt: user.subscriptionExpiresAt,
+        subscriptionExpiresAt: primary ? primary.subscriptionExpiresAt : user.subscriptionExpiresAt,
+        primaryArtistSlotId: primary?.id,
         subscriptionTrackLimit: user.subscriptionTrackLimit,
         purchasedTracksBalance: user.purchasedTracksBalance ?? 0,
         streamingBalance: user.streamingBalance || 0,

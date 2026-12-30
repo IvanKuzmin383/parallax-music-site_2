@@ -1,3 +1,5 @@
+import type { CabinetArtistSubscription } from "../cabinet-artist-subscriptions"
+
 export type OrderDisplayStatus =
   | "draft"
   | "awaiting_payment"
@@ -126,6 +128,8 @@ export interface CabinetUserView {
   walletBalance: number
   subscriptionName?: string
   subscriptionExpiresAt?: string
+  primaryArtistSlotId?: string
+  artistSubscriptions?: Pick<CabinetArtistSubscription, "id" | "artistName" | "subscriptionName" | "subscriptionExpiresAt">[]
   kycStatus?: CabinetKycStatusView
   kycRejectionReason?: string | null
 }

@@ -239,5 +239,48 @@ test("Оплата подписки и Fix доступна только чер�
     assert.deepEqual(user.rows, [{ wallet_balance: 1000, purchased_tracks_balance: 2 }])
     assert.equal(transport.mock.callCount(), before)
   })
+  await t.test("При нескольких слотах выбор обязателен, дополнительный нельзя привязать к карте", async () => {
+    await db.exec(`UPDATE cabinet_users SET subscription_name='Start' WHERE id='owner';
+      INSERT INTO cabinet_user_artist_subscriptions
+        (id,user_id,artist_name,subscription_name,subscription_expires_at,created_at,updated_at)
+      VALUES ('main','owner','A','Start','2027-01-31',NOW()-INTERVAL '1 day',NOW()),
+             ('extra','owner','B','Pro','2027-02-10',NOW(),NOW()),
+             ('foreign','other','C','Start','2027-03-15',NOW(),NOW())`)
+    const { GET: readUser } = await import("../app/api/cabinet/user/route")
+    const view = await readUser(new NextRequest(site + "/api/cabinet/user", {
+      headers: { cookie: CABINET_SESSION_COOKIE + "=" + session },
+    }))
+    const { user } = await view.json()
+    assert.equal(user.primaryArtistSlotId, "main")
+    assert.deepEqual(user.artistSubscriptions.map((s: { id: string }) => s.id), ["main", "extra"])
+    const before = bank.length
+    for (const invalid of [{}, { slotId: "foreign" }, { slotId: "  " }, { slotId: "missing" },
+      { slotId: "extra", purchaseIntent: "extra_slot" }, { slotId: "extra", planId: "label" }]) {
+      const result = await subscribe(request(subscriptionPath, { ...subscription, ...invalid }, session))
+      assert.equal(result.status, 400)
+    }
+    assert.equal(bank.length, before)
+    const result = await subscribe(request(subscriptionPath, {
+      ...subscription, slotId: "extra", planId: "pro", enableRecurrent: true,
+    }, session))
+    assert.equal(result.status, 200)
+    const { orderId } = await result.json()
+    const order = await db.query("SELECT service_details_json,autopay_requested FROM orders WHERE id=$1", [orderId])
+    assert.deepEqual(order.rows, [{
+      service_details_json: JSON.stringify({ slotId: "extra", primarySlotId: "main" }), autopay_requested: false,
+    }])
+    assert.equal(bank.length, before + 1)
+    assert.ok(!("Recurrent" in bank[before]))
+    // Удаление основного до подтверждения не переносит его роль на оставшийся слот.
+    await db.exec("DELETE FROM cabinet_user_artist_subscriptions WHERE id='main'")
+    const { getOrderById } = await import("./orders")
+    const { fulfillSubscriptionOrder } = await import("./fulfill-subscription-order")
+    const selected = await getOrderById(orderId)
+    assert.ok(selected?.orderType === "subscription" && selected.paymentId)
+    await fulfillSubscriptionOrder({ order: selected, paymentId: selected.paymentId, paidAt: "2027-01-15T12:00:00Z" })
+    assert.equal((await getOrderById(orderId))?.status, "pending")
+    const profile = await db.query("SELECT subscription_name,primary_artist_slot_id FROM cabinet_users WHERE id='owner'")
+    assert.deepEqual(profile.rows, [{ subscription_name: "Start", primary_artist_slot_id: null }])
+  })
   assert.equal(fetchCalls.mock.callCount() + sockets.mock.callCount(), 0)
 })

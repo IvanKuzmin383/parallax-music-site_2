@@ -8,6 +8,9 @@ import { claimRecurringSubscriptionOrder, createOrder, getOrderById } from "./or
 import { claimRenewalCharge } from "./tbank-subscription"
 import { subscriptionBillingAction } from "./subscription-notification-config"
 import { formatAutopayChargeTime, formatMoscowDateString } from "./moscow-time"
+import { artistSubscriptionEnd } from "./cabinet-artist-subscriptions"
+import { isCabinetSubscriptionExpiredForNavigation } from "./cabinet-subscription-gate"
+import { getSubscriptionPlanPurchaseBlockReason } from "./subscription-plan-eligibility"
 import { getLatestMoscowDisableDateYmdBeforeCharge, isRussianBusinessDayMoscow } from "./business-days-ru"
 import {
   applyPendingSubscriptionAutopayOnRegister,
@@ -18,6 +21,29 @@ import {
   getPendingSubscriptionAutopay,
   upsertPendingSubscriptionAutopay,
 } from "./pending-subscription-autopay"
+
+test("последний день включён по Москве, конец месяца округляется один раз за весь период", () => {
+  const end = "2027-01-30T21:15:00.000Z" // 31 января, 00:15 МСК
+  const paid = new Date("2027-01-31T20:59:59.999Z")
+  assert.equal(artistSubscriptionEnd(paid, 1, end), "2027-02-27T21:15:00.000Z")
+  assert.equal(artistSubscriptionEnd(paid, 2, end), "2027-03-30T21:15:00.000Z")
+  assert.equal(artistSubscriptionEnd(new Date("2027-01-31T21:00:00Z"), 1, end), "2027-02-28T21:00:00.000Z")
+  assert.equal(artistSubscriptionEnd(new Date("2028-02-29T11:00:00Z"), 12), "2029-02-28T11:00:00.000Z")
+})
+
+test("лимит покупки и доступ к загрузке учитывают независимые слоты", () => {
+  const tracks = ["A", "B", "B", "B", "B"].map(artistName => ({ artistName, status: "released" }))
+  const a = { artistName: " a ", subscriptionName: "Start" }
+  const b = { artistName: "B", subscriptionName: "Pro" }
+  assert.equal(getSubscriptionPlanPurchaseBlockReason("start", tracks, a), null)
+  assert.equal(getSubscriptionPlanPurchaseBlockReason("pro", tracks, b), null)
+  assert.ok(getSubscriptionPlanPurchaseBlockReason("start", tracks, b))
+  assert.ok(getSubscriptionPlanPurchaseBlockReason("pro", tracks))
+  const expired = { subscriptionName: "Start", subscriptionExpiresAt: "2001-01-01" }
+  const active = { subscriptionExpiresAt: "2999-01-01" }
+  assert.equal(isCabinetSubscriptionExpiredForNavigation({ ...expired, artistSubscriptions: [expired, active] }), false)
+  assert.equal(isCabinetSubscriptionExpiredForNavigation({ ...expired, artistSubscriptions: [expired] }), true)
+})
 
 test("автопродление в 20:00 МСК не запускается раньше указанного времени", () => {
   const due = new Date("2026-12-28T17:00:00Z")
@@ -113,13 +139,13 @@ test("автопродление и смена тарифа на изолиро�
         dueAt: expectedDueAt,
         rebillId: "old",
       })
-    async function confirm(orderId: string, rebill?: string) {
+    async function confirm(orderId: string, rebill?: string, paidAt = new Date().toISOString()) {
       const order = await getOrderById(orderId)
       assert.ok(order?.orderType === "subscription")
       await fulfillSubscriptionOrder({
         order,
         paymentId: "bank-" + orderId,
-        paidAt: new Date().toISOString(),
+        paidAt,
         tbankRebillId: rebill,
       })
     }
@@ -152,8 +178,108 @@ test("автопродление и смена тарифа на изолиро�
       )
       return { user, slots }
     }
-    return { email, dueAt, reserve, confirm, buy, state }
+    const renewSlot = async (slotId: string, planId: "start" | "pro" = "start") => {
+      const order = await createOrder({
+        orderType: "subscription", userId: id, userEmail: email, planId, period: "month", periodsCount: 1,
+        totalAmount: planId === "pro" ? "849.00" : "390.00", serviceDetails: { slotId },
+      })
+      assert.ok(order.orderType === "subscription")
+      assert.equal(order.serviceDetails?.slotId, slotId)
+      return order.id
+    }
+    return { email, dueAt, reserve, confirm, buy, state, renewSlot }
   }
+
+  await t.test("А продлевается от своего срока, Б после перерыва от оплаты. Повторы не сдвигают даты", async () => {
+    const f = await setup("duet")
+    const aEnd = "2027-01-31T10:00:00.000Z"
+    const bEnd = "2027-02-10T12:00:00.000Z"
+    // У старого профиля в общей дате записан более поздний срок Б.
+    await execute("UPDATE cabinet_users SET subscription_expires_at=?, autopay_next_charge_at=?, artist_name='B' WHERE id='duet'", [bEnd, aEnd])
+    await execute("UPDATE cabinet_user_artist_subscriptions SET subscription_expires_at=?, artist_name='A' WHERE id='duet'", [aEnd])
+    await execute(`INSERT INTO cabinet_user_artist_subscriptions
+      (id,user_id,artist_name,subscription_name,subscription_expires_at,created_at,updated_at)
+      VALUES ('duet-b','duet','B','Pro',?,NOW(),NOW())`, [bEnd])
+    const first = await f.state()
+    const b = await f.renewSlot("duet-b", "pro")
+    const a = await f.renewSlot("duet")
+    await f.confirm(a, undefined, "2027-01-17T10:00:00Z")
+    const afterA = await f.state()
+    assert.equal(afterA.slots[0].artist_name, "A")
+    assert.equal(new Date(afterA.slots[0].subscription_expires_at).toISOString(), "2027-02-28T10:00:00.000Z")
+    assert.deepEqual(afterA.user.autopay_next_charge_at, afterA.slots[0].subscription_expires_at)
+    assert.deepEqual(afterA.user.subscription_expires_at, afterA.slots[0].subscription_expires_at)
+    assert.deepEqual(afterA.slots[1], first.slots[1])
+    await f.confirm(a)
+    assert.deepEqual(await f.state(), afterA)
+    await f.confirm(b, "unrequested", "2027-02-14T08:30:00Z")
+    const afterB = await f.state()
+    assert.equal(afterB.slots[1].artist_name, "B")
+    assert.equal(new Date(afterB.slots[1].subscription_expires_at).toISOString(), "2027-03-14T08:30:00.000Z")
+    assert.deepEqual(afterB.user, afterA.user)
+    assert.deepEqual(afterB.slots[0], afterA.slots[0])
+    await f.confirm(b)
+    assert.deepEqual(await f.state(), afterB)
+  })
+
+  await t.test("дополнительный слот того же тарифа не меняет срок и карту основного", async () => {
+    const f = await setup("same-plan")
+    const before = await f.state()
+    const extra = await f.buy("start", true, true)
+    const newSlot = await f.state()
+    assert.deepEqual(newSlot.user, before.user)
+    assert.deepEqual(newSlot.slots[0], before.slots[0])
+    assert.equal(newSlot.slots[1].artist_name, null)
+    await f.confirm(extra)
+    assert.deepEqual(await f.state(), newSlot)
+    const orderId = await f.renewSlot(newSlot.slots[1].id)
+    await f.confirm(orderId, "another")
+    const manual = await f.state()
+    assert.deepEqual(manual.user, before.user)
+    assert.deepEqual(manual.slots[0], before.slots[0])
+    assert.equal(manual.slots[1].artist_name, null)
+    assert.ok(new Date(manual.slots[1].subscription_expires_at) > new Date(newSlot.slots[1].subscription_expires_at))
+    const auto = await f.reserve()
+    assert.ok(auto)
+    const reserved = await getOrderById(auto)
+    assert.ok(reserved?.orderType === "subscription")
+    assert.equal(reserved.serviceDetails?.slotId, "same-plan")
+    await f.confirm(auto)
+    const after = await f.state()
+    assert.deepEqual(after.slots[1], manual.slots[1])
+    assert.deepEqual(after.user.autopay_next_charge_at, after.slots[0].subscription_expires_at)
+    assert.equal(after.user.tbank_rebill_id, "old")
+    assert.equal((await getOrderById(auto))?.status, "paid")
+  })
+
+  await t.test("чужой, удалённый или неоднозначный слот не заменяется другим при оплате", async () => {
+    const f = await setup("no-swap")
+    const other = await setup("other-slot")
+    const otherBefore = await other.state()
+    const foreign = await f.renewSlot("other-slot")
+    const before = await f.state()
+    await f.confirm(foreign)
+    assert.equal((await getOrderById(foreign))?.status, "pending")
+    assert.deepEqual(await other.state(), otherBefore)
+    assert.deepEqual(await f.state(), before)
+    await execute(`INSERT INTO cabinet_user_artist_subscriptions
+      (id,user_id,artist_name,subscription_name,subscription_expires_at,created_at,updated_at)
+      VALUES ('ambiguous','no-swap','B','Start',?,NOW(),NOW())`, [f.dueAt])
+    assert.equal(await f.reserve(), null)
+    const removed = await f.renewSlot("ambiguous")
+    await execute("DELETE FROM cabinet_user_artist_subscriptions WHERE id='ambiguous'")
+    await f.confirm(removed)
+    await f.confirm(removed)
+    assert.equal((await getOrderById(removed))?.status, "pending")
+    assert.deepEqual(await f.state(), before)
+    const recurring = await f.reserve()
+    assert.ok(recurring)
+    await execute("UPDATE cabinet_user_artist_subscriptions SET id='replacement' WHERE id='no-swap'")
+    const replacement = await f.state()
+    await f.confirm(recurring)
+    assert.equal((await getOrderById(recurring))?.status, "pending")
+    assert.deepEqual(await f.state(), replacement)
+  })
 
   await t.test("БД не резервирует будущий платёж и не даёт выполнить Charge до срока", async () => {
     const f = await setup("future")

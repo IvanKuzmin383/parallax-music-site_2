@@ -46,6 +46,7 @@ export interface CabinetUser {
   edoRequired?: boolean
   edoIdentifier?: string
   subscriptionName?: string
+  primaryArtistSlotId?: string
   subscriptionExpiresAt?: string
   subscriptionTrackLimit?: number
   purchasedTracksBalance?: number
@@ -118,6 +119,7 @@ interface CabinetUserRow {
   edo_required: boolean | null
   edo_identifier: string | null
   subscription_name: string | null
+  primary_artist_slot_id: string | null
   subscription_expires_at: string | null
   subscription_track_limit: number | null
   purchased_tracks_balance: number | null
@@ -198,6 +200,7 @@ function rowToUser(row: CabinetUserRow): CabinetUser {
     edoRequired: row.edo_required === true,
     edoIdentifier: row.edo_identifier ?? undefined,
     subscriptionName: row.subscription_name ?? undefined,
+    primaryArtistSlotId: row.primary_artist_slot_id ?? undefined,
     subscriptionExpiresAt: row.subscription_expires_at ?? undefined,
     subscriptionTrackLimit: row.subscription_track_limit ?? undefined,
     purchasedTracksBalance: row.purchased_tracks_balance ?? undefined,

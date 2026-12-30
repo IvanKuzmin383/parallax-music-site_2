@@ -1,8 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { format } from "date-fns"
-import { ru } from "date-fns/locale"
+import { formatSubscriptionDay } from "@/lib/moscow-time"
 import { Crown } from "lucide-react"
 import {
   Dialog,
@@ -48,7 +47,7 @@ export function CabinetSubscriptionPaywallDialog({
   const renewPlanId: PlanId | null = subscriptionNameToPlanId(status?.subscriptionName)
   const slotIssue = isArtistSlotReason(message)
   const expiresAt = status?.subscriptionExpiresAt
-    ? format(new Date(status.subscriptionExpiresAt), "d MMMM yyyy", { locale: ru })
+    ? formatSubscriptionDay(status.subscriptionExpiresAt)
     : null
 
   const title = slotIssue ? "Нужен слот артиста или Label" : "Нужна активная подписка"

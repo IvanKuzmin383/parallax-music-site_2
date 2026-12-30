@@ -43,6 +43,7 @@ export function CabinetSubscriptionProvider({ children }: { children: ReactNode 
   const [checkoutOpen, setCheckoutOpen] = useState(false)
   const checkoutTrigger = useRef<HTMLElement | null>(null)
   const [checkoutPlanId, setCheckoutPlanId] = useState<PlanId | null>(null)
+  const [checkoutSlotId, setCheckoutSlotId] = useState<string>()
   const [checkoutIntent, setCheckoutIntent] = useState<SubscriptionPurchaseIntent | undefined>()
   const [checkoutPeriod, setCheckoutPeriod] = useState<"month" | "year">("year")
 
@@ -63,6 +64,7 @@ export function CabinetSubscriptionProvider({ children }: { children: ReactNode 
     checkoutTrigger.current = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null)
     setPaywallOpen(false)
     setCheckoutPlanId(params.planId)
+    setCheckoutSlotId(params.slotId)
     setCheckoutIntent(params.purchaseIntent)
     setCheckoutPeriod(params.period === "month" ? "month" : "year")
     setCheckoutOpen(true)
@@ -114,7 +116,8 @@ export function CabinetSubscriptionProvider({ children }: { children: ReactNode 
         planId={checkoutPlanId}
         purchaseIntent={checkoutIntent}
         initialPeriod={checkoutPeriod}
-        userEmail={user?.email}
+        user={user}
+        initialSlotId={checkoutSlotId}
         onOpenChange={setCheckoutOpen}
         onCloseAutoFocus={(event) => {
           event.preventDefault()

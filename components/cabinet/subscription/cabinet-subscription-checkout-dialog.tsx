@@ -15,6 +15,8 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { cn } from "@/lib/utils"
+import type { CabinetUserView } from "@/lib/cabinet/types"
+import { formatSubscriptionDay } from "@/lib/moscow-time"
 import {
   calculateTotalAmount,
   getMaxPeriods,
@@ -28,6 +30,7 @@ export type SubscriptionPurchaseIntent = "extra_slot"
 
 export type CabinetSubscriptionCheckoutParams = {
   planId: PlanId
+  slotId?: string
   purchaseIntent?: SubscriptionPurchaseIntent
   period?: "month" | "year"
 }
@@ -37,7 +40,8 @@ type Props = {
   planId: PlanId | null
   purchaseIntent?: SubscriptionPurchaseIntent
   initialPeriod?: "month" | "year"
-  userEmail?: string | null
+  user: CabinetUserView | null
+  initialSlotId?: string
   onOpenChange: (open: boolean) => void
   onCloseAutoFocus: (event: Event) => void
 }
@@ -49,11 +53,13 @@ export function CabinetSubscriptionCheckoutDialog({
   planId,
   purchaseIntent,
   initialPeriod = "year",
-  userEmail,
+  user,
+  initialSlotId,
   onOpenChange,
   onCloseAutoFocus,
 }: Props) {
   const [period, setPeriod] = useState<Period>(initialPeriod)
+  const [selectedId, setSelectedId] = useState(initialSlotId)
   const [periodsCount, setPeriodsCount] = useState(1)
   const [agreeOffer, setAgreeOffer] = useState(false)
   const [agreeTerms, setAgreeTerms] = useState(false)
@@ -65,6 +71,7 @@ export function CabinetSubscriptionCheckoutDialog({
   useEffect(() => {
     if (!open) return
     setPeriod(initialPeriod)
+    setSelectedId(initialSlotId)
     setPeriodsCount(1)
     setAgreeOffer(false)
     setAgreeTerms(false)
@@ -72,10 +79,18 @@ export function CabinetSubscriptionCheckoutDialog({
     setAgreePrivacy(false)
     setEnableAutopay(false)
     setLoading(false)
-  }, [open, initialPeriod, planId, purchaseIntent])
+  }, [open, initialPeriod, initialSlotId, planId, purchaseIntent])
 
   const planTitle = planId ? planIdToSubscriptionName(planId) : ""
   const isExtraSlot = purchaseIntent === "extra_slot"
+  const userEmail = user?.email
+  const slots = user?.artistSubscriptions ?? []
+  const primaryId = user?.primaryArtistSlotId
+  const slotId = isExtraSlot ? undefined : planId === "label" ? primaryId :
+    selectedId ?? (slots.length === 1 ? slots[0].id : undefined)
+  const slot = slots.find(s => s.id === slotId)
+  const oneTime = isExtraSlot || Boolean(slot && slot.id !== primaryId)
+  const needsSlot = !isExtraSlot && slots.length > 0
   const maxPeriods = getMaxPeriods(period)
   const pricePerMonth = planId
     ? period === "month"
@@ -91,6 +106,7 @@ export function CabinetSubscriptionCheckoutDialog({
   const canSubmit =
     !!planId &&
     !!userEmail?.trim() &&
+    (!needsSlot || Boolean(slot && primaryId)) &&
     agreeOffer &&
     agreeTerms &&
     agreePersonalData &&
@@ -116,7 +132,8 @@ export function CabinetSubscriptionCheckoutDialog({
           consentTermsOfUse: true,
           consentPersonalData: true,
           consentPrivacyPolicy: true,
-          enableRecurrent: !isExtraSlot && enableAutopay,
+          enableRecurrent: !oneTime && enableAutopay,
+          slotId,
           ...(isExtraSlot ? { purchaseIntent: "extra_slot" } : {}),
         }),
       })
@@ -166,6 +183,37 @@ export function CabinetSubscriptionCheckoutDialog({
             <p className="text-sm text-amber-600 dark:text-amber-400">
               Войдите в кабинет, чтобы оформить оплату.
             </p>
+          )}
+
+          {needsSlot && (
+            <div className="space-y-2">
+              <label className="text-sm font-medium" htmlFor="cab-payment-slot">Слот артиста</label>
+              <select
+                id="cab-payment-slot"
+                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                value={slotId ?? ""}
+                disabled={loading || slots.length === 1 || planId === "label"}
+                onChange={(event) => {
+                  setSelectedId(event.target.value)
+                  setEnableAutopay(false)
+                }}
+              >
+                <option value="" disabled>Выберите слот</option>
+                {slots.map((s, i) => (
+                  <option key={s.id} value={s.id}>
+                    {s.artistName || `Свободный слот ${i + 1}`} · {s.subscriptionName}
+                    {s.subscriptionExpiresAt ? ` до ${formatSubscriptionDay(s.subscriptionExpiresAt)}` : ""}
+                  </option>
+                ))}
+              </select>
+              {!primaryId ? (
+                <p className="text-sm text-amber-600 dark:text-amber-400">Уточните основной слот в поддержке перед оплатой.</p>
+              ) : slot && slot.subscriptionName !== planTitle ? (
+                <p className="text-xs text-muted-foreground">
+                  Тариф этого слота сменится на {planTitle}. Новый срок начнётся в день оплаты.
+                </p>
+              ) : null}
+            </div>
           )}
 
           <div className="space-y-3">
@@ -244,11 +292,11 @@ export function CabinetSubscriptionCheckoutDialog({
             </ConsentRow>
           </div>
 
-          {isExtraSlot ? (
+          {oneTime ? (
             <p className="rounded-xl border p-3.5 text-xs text-muted-foreground">
               Слот оплачивается разово. Настройки автопродления основной подписки сохранятся.
             </p>
-          ) : (
+          ) : !needsSlot || slot ? (
             <div className="rounded-xl border p-3.5 space-y-2">
               <ConsentRow
                 id="cab-enable-autopay"
@@ -265,7 +313,7 @@ export function CabinetSubscriptionCheckoutDialog({
                   : "При смене тарифа прежнее автопродление отключится. Если вы продлеваете тот же тариф, следующее списание по действующей подписке перенесётся на конец оплаченного срока."}
               </p>
             </div>
-          )}
+          ) : null}
         </div>
 
         <div className="space-y-3 border-t px-4 py-4 sm:px-6">

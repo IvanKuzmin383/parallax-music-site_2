@@ -22,6 +22,11 @@ export function formatMoscowDateString(d: Date): string {
   return moscowDay.format(d)
 }
 
+/** Последний оплаченный день в кабинете и уведомлениях. */
+export function formatSubscriptionDay(expiresAt: string): string {
+  return new Date(expiresAt).toLocaleDateString("ru-RU", { timeZone: MOSCOW_TZ })
+}
+
 /** Начало календарного дня по Москве (локально в JS Date) для сравнения "сегодня" */
 export function moscowCalendarDayStart(isoOrDate: string | Date): Date {
   const d = typeof isoOrDate === "string" ? new Date(isoOrDate) : isoOrDate

@@ -1,7 +1,10 @@
 import crypto from "crypto"
+import { addMonths, format } from "date-fns"
 import { isArtistSubscriptionSlotActive as isSlotActive } from "./cabinet-upload-subscription-client"
+import { formatMoscowDateString, moscowCalendarDayStart } from "./moscow-time"
+import type { CabinetUser } from "./cabinet-users"
 import type { PoolClient } from "pg"
-import { clientQuery, query, queryOne, execute, normalizePgTimestamptz, compareTimestampsDesc } from "./database"
+import { clientQuery, query, queryOne, execute, normalizePgTimestamptz } from "./database"
 
 export type CabinetArtistSubscription = {
   id: string
@@ -36,10 +39,6 @@ function rowToModel(row: CabinetArtistSubscriptionRow): CabinetArtistSubscriptio
     createdAt: normalizePgTimestamptz(row.created_at),
     updatedAt: normalizePgTimestamptz(row.updated_at),
   }
-}
-
-function normalizeArtist(name: string): string {
-  return name.trim().toLowerCase().replace(/\s+/g, " ")
 }
 
 export async function createCabinetArtistSubscriptionSlot(params: {
@@ -144,126 +143,51 @@ export async function deleteCabinetArtistSubscriptionSlot(id: string): Promise<b
   return changes > 0
 }
 
-function pickInferredArtistName(
-  slots: CabinetArtistSubscription[],
-  preferredArtistNames?: Array<string | null | undefined>
-): string | null {
-  const named = slots
-    .filter((s) => s.artistName?.trim())
-    .sort((a, b) => compareTimestampsDesc(a.createdAt, b.createdAt))
-
-  if (named.length > 0) {
-    const distinct = new Map<string, string>()
-    for (const s of named) {
-      const raw = s.artistName!.trim()
-      const key = normalizeArtist(raw)
-      if (key && !distinct.has(key)) distinct.set(key, raw)
-    }
-    if (distinct.size === 1) {
-      return [...distinct.values()][0]
-    }
-    for (const preferred of preferredArtistNames ?? []) {
-      const p = preferred?.trim()
-      if (!p) continue
-      const hit = distinct.get(normalizeArtist(p))
-      if (hit) return hit
-    }
-    return named[0].artistName!.trim()
-  }
-
-  for (const preferred of preferredArtistNames ?? []) {
-    const p = preferred?.trim()
-    if (p) return p
-  }
-  return null
-}
-
-function pickSlotToRenewForPayment(
-  slots: CabinetArtistSubscription[],
-  artistName: string | null,
-  subscriptionName: string,
-  now = new Date()
-): CabinetArtistSubscription | null {
-  const active = slots.filter((s) => isSlotActive(s.subscriptionExpiresAt, now))
-  const expired = slots
-    .filter((s) => !isSlotActive(s.subscriptionExpiresAt, now))
-    .sort((a, b) =>
-      compareTimestampsDesc(
-        b.subscriptionExpiresAt ?? b.createdAt,
-        a.subscriptionExpiresAt ?? a.createdAt
-      )
-    )
-
-  if (artistName) {
-    const norm = normalizeArtist(artistName)
-    const activeMatch = active.find(
-      (s) => s.artistName && normalizeArtist(s.artistName) === norm
-    )
-    if (activeMatch) return activeMatch
-  }
-
-  const activeEmpty = active.find((s) => !s.artistName?.trim())
-  if (activeEmpty) return activeEmpty
-
-  if (artistName) {
-    const norm = normalizeArtist(artistName)
-    const expiredMatch = expired.find(
-      (s) => s.artistName && normalizeArtist(s.artistName) === norm
-    )
-    if (expiredMatch) return expiredMatch
-  }
-
-  const expiredSamePlan = expired.find((s) => s.subscriptionName === subscriptionName)
-  if (expiredSamePlan) return expiredSamePlan
-
-  const expiredNamed = expired.find((s) => s.artistName?.trim())
-  if (expiredNamed) return expiredNamed
-
-  return null
-}
-
 /**
- * Оплата/продление подписки: продлевает подходящий слот (с артистом) или создаёт новый
- * с автоматически подставленным именем артиста из истории слотов / профиля.
- * forceNewSlot: всегда новый свободный слот (доп. артист), без продления существующих.
+ * В старых кабинетах профиль мог хранить самую позднюю дату среди слотов.
+ * Для действующего графика нужна единственная пара тариф + точное время.
+ * Без графика основной слот определяем по порядку создания, пока нет сохранённого id.
  */
+export function getPrimaryArtistSlot(
+  user: Pick<CabinetUser, "primaryArtistSlotId" | "subscriptionName" | "autopayEnabled" | "autopayNextChargeAt">,
+  slots: CabinetArtistSubscription[]
+): CabinetArtistSubscription | undefined {
+  if (user.primaryArtistSlotId) return slots.find(s => s.id === user.primaryArtistSlotId)
+  const samePlan = slots.filter(s => s.subscriptionName === user.subscriptionName)
+  if (!user.autopayEnabled) return samePlan[0] ?? slots[0]
+  if (!user.autopayNextChargeAt) return undefined
+  const due = new Date(user.autopayNextChargeAt).getTime()
+  const matching = samePlan.filter(s =>
+    s.subscriptionExpiresAt && new Date(s.subscriptionExpiresAt).getTime() === due
+  )
+  return matching.length === 1 ? matching[0] : undefined
+}
+
+/** Месяцы прибавляем к московскому числу за один шаг, сохраняя время списания. */
+export function artistSubscriptionEnd(paidAt: Date, months: number, previousEnd?: string | null): string {
+  const base = previousEnd && isSlotActive(previousEnd, paidAt) ? new Date(previousEnd) : paidAt
+  const day = new Date(formatMoscowDateString(base) + "T12:00:00")
+  const endDay = format(addMonths(day, months), "yyyy-MM-dd")
+  const timeOfDay = base.getTime() - moscowCalendarDayStart(base).getTime()
+  return new Date(Date.parse(endDay + "T00:00:00+03:00") + timeOfDay).toISOString()
+}
+
+/** Выдача после блокировки владельца и его слотов. Имя уже занятого слота не меняем. */
 export async function applyPaidSubscriptionToArtistSlots(params: {
   userId: string
+  slot: CabinetArtistSubscription | null
   subscriptionName: string
   subscriptionExpiresAt: string
   subscriptionTrackLimit?: number | null
-  preferredArtistNames?: Array<string | null | undefined>
-  forceNewSlot?: boolean
-}, client?: PoolClient): Promise<CabinetArtistSubscription> {
-  if (params.forceNewSlot) {
-    return createCabinetArtistSubscriptionSlot({
-      userId: params.userId,
-      artistName: null,
-      subscriptionName: params.subscriptionName,
-      subscriptionExpiresAt: params.subscriptionExpiresAt,
-      subscriptionTrackLimit: params.subscriptionTrackLimit ?? null,
-    }, client)
-  }
-
-  const slots = await listCabinetArtistSubscriptionsByUserId(params.userId, client)
-  const artistName = pickInferredArtistName(slots, params.preferredArtistNames)
-  const renew = pickSlotToRenewForPayment(slots, artistName, params.subscriptionName)
-
-  if (renew) {
-    const updated = await updateCabinetArtistSubscriptionSlot(renew.id, {
-      artistName: renew.artistName?.trim() ? renew.artistName : artistName,
-      subscriptionName: params.subscriptionName,
-      subscriptionExpiresAt: params.subscriptionExpiresAt,
-      subscriptionTrackLimit: params.subscriptionTrackLimit ?? null,
-    }, client)
-    if (updated) return updated
-  }
-
-  return createCabinetArtistSubscriptionSlot({
-    userId: params.userId,
-    artistName,
-    subscriptionName: params.subscriptionName,
-    subscriptionExpiresAt: params.subscriptionExpiresAt,
-    subscriptionTrackLimit: params.subscriptionTrackLimit ?? null,
-  }, client)
+  artistName?: string | null
+}, client: PoolClient): Promise<CabinetArtistSubscription> {
+  if (!params.slot) return createCabinetArtistSubscriptionSlot(params, client)
+  const row = await queryOne<CabinetArtistSubscriptionRow>(
+    `UPDATE cabinet_user_artist_subscriptions
+     SET subscription_name = ?, subscription_expires_at = ?, updated_at = NOW()
+     WHERE id = ? AND user_id = ? RETURNING *`,
+    [params.subscriptionName, params.subscriptionExpiresAt, params.slot.id, params.userId], client
+  )
+  if (!row) throw new Error("Слот артиста недоступен для продления")
+  return rowToModel(row)
 }

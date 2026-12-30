@@ -36,12 +36,20 @@ export function countArtistsForPlanEligibility(
  */
 export function getSubscriptionPlanPurchaseBlockReason(
   planId: PlanId,
-  tracks: Array<{ status?: string | null; artistName?: string | null }>
+  tracks: Array<{ status?: string | null; artistName?: string | null }>,
+  selectedSlot?: { artistName: string | null; subscriptionName: string }
 ): string | null {
   if (planId === "label") return null
 
-  const trackCount = countTracksForPlanEligibility(tracks)
-  const artistCount = countArtistsForPlanEligibility(tracks)
+  // В кабинете с несколькими слотами чужие релизы не занимают места этого артиста.
+  // При переходе с Label проверяем весь каталог, как и для единственной подписки.
+  const perArtist = selectedSlot && selectedSlot.subscriptionName !== "Label"
+  const artist = normalizeArtistForPolicy(selectedSlot?.artistName ?? "")
+  const eligible = perArtist
+    ? tracks.filter(track => artist && normalizeArtistForPolicy(track.artistName ?? "") === artist)
+    : tracks
+  const trackCount = countTracksForPlanEligibility(eligible)
+  const artistCount = countArtistsForPlanEligibility(eligible)
   const planName = planIdToSubscriptionName(planId)
   const trackLimit = getTrackLimit(planName)
 
@@ -49,7 +57,7 @@ export function getSubscriptionPlanPurchaseBlockReason(
     if (trackLimit == null) return null
     if (trackCount > trackLimit) {
       return (
-        `Тариф ${planName} - до ${trackLimit} треков. Сейчас в кабинете ${trackCount}` +
+        `Тариф ${planName} - до ${trackLimit} треков. Сейчас ${perArtist ? "у артиста" : "в кабинете"} ${trackCount}` +
         ` (черновики, отклонённые и отложенные не считаются). Выберите тариф с большим лимитом, Label или Fix.`
       )
     }

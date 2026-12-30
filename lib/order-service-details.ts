@@ -51,6 +51,10 @@ export type OrderServiceDetails = {
    * Иначе обычное продление / первый слот.
    */
   subscriptionPurchaseIntent?: "extra_slot"
+  /** Продление конкретного слота. На выдаче повторно проверяется владелец. */
+  slotId?: string
+  /** Основной слот на момент заказа. Не даём дополнительному стать основным при удалении первого. */
+  primarySlotId?: string
 }
 
 export function stringifyServiceDetails(
@@ -121,6 +125,8 @@ export function stringifyServiceDetails(
   if (details.subscriptionPurchaseIntent === "extra_slot") {
     out.subscriptionPurchaseIntent = "extra_slot"
   }
+  if (details.slotId) out.slotId = details.slotId
+  if (details.primarySlotId) out.primarySlotId = details.primarySlotId
   return Object.keys(out).length > 0 ? JSON.stringify(out) : null
 }
 

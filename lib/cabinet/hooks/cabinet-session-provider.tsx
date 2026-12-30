@@ -16,6 +16,8 @@ interface CabinetUserResponse {
     uploadBlockReason?: string | null
     subscriptionName?: string
     subscriptionExpiresAt?: string
+    primaryArtistSlotId?: string
+    artistSubscriptions?: CabinetUserView["artistSubscriptions"]
     kycStatus?: CabinetUserView["kycStatus"]
     kycRejectionReason?: string | null
   }
@@ -72,6 +74,8 @@ export function CabinetSessionProvider({ children }: { children: React.ReactNode
         uploadBlockReason: u.uploadBlockReason,
         subscriptionName: u.subscriptionName,
         subscriptionExpiresAt: u.subscriptionExpiresAt,
+        primaryArtistSlotId: u.primaryArtistSlotId,
+        artistSubscriptions: u.artistSubscriptions,
         kycStatus: u.kycStatus ?? "unverified",
         kycRejectionReason: u.kycRejectionReason ?? null,
       }

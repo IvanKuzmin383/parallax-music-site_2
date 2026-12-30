@@ -3,8 +3,7 @@
 import { useCabinetReleases } from "@/lib/cabinet/hooks/use-cabinet-releases"
 import { useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
-import { format } from "date-fns"
-import { ru } from "date-fns/locale"
+import { formatSubscriptionDay } from "@/lib/moscow-time"
 import { ArrowLeft, Check, Crown, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -34,20 +33,24 @@ export function CabinetSubscriptionHub() {
   const buyHandledRef = useRef(false)
 
   const renewPlanId = subscriptionNameToPlanId(user?.subscriptionName)
+  const slots = user?.artistSubscriptions ?? []
   const expiresLabel =
     user?.subscriptionExpiresAt && user.subscriptionName !== "Fix"
-      ? format(new Date(user.subscriptionExpiresAt), "d MMMM yyyy", { locale: ru })
+      ? formatSubscriptionDay(user.subscriptionExpiresAt)
       : null
 
-  const startCheckout = (planId: PlanId, period?: "month" | "year", trigger?: HTMLElement) => {
-    const block = getSubscriptionPlanPurchaseBlockReason(planId, planTracks)
+  // При нескольких артистах сервер проверит лимит после выбора слота в диалоге.
+  const planBlockReason = (planId: PlanId) =>
+    slots.length > 1 ? null : getSubscriptionPlanPurchaseBlockReason(planId, planTracks)
+  const startCheckout = (planId: PlanId, period?: "month" | "year", trigger?: HTMLElement, slotId?: string) => {
+    const block = planBlockReason(planId)
     if (block) {
       toast.error(block)
       return
     }
     trackGoal("plan_checkout_start", { plan: planId, ...(period ? { period } : {}) })
     // У прямой ссылки нет кнопки-инициатора. После закрытия вернёмся к выбранному тарифу.
-    openCheckout({ planId, period }, trigger ?? document.getElementById(`cabinet-checkout-${planId}`))
+    openCheckout({ planId, period, slotId }, trigger ?? document.getElementById(`cabinet-checkout-${planId}`))
   }
 
   const isOnFix = user?.subscriptionName === "Fix"
@@ -135,7 +138,7 @@ export function CabinetSubscriptionHub() {
                   )}
                 </div>
                 {renewPlanId ? (
-                  <Button type="button" size="sm" onClick={(event) => startCheckout(renewPlanId, undefined, event.currentTarget)}>
+                  <Button type="button" size="sm" onClick={(event) => startCheckout(renewPlanId, undefined, event.currentTarget, user?.primaryArtistSlotId)}>
                     Продлить
                   </Button>
                 ) : null}
@@ -151,6 +154,35 @@ export function CabinetSubscriptionHub() {
         />
       </div>
 
+      {slots.length > 1 && (
+        <section className="space-y-3">
+          <h2 className="text-lg font-semibold">Слоты артистов</h2>
+          <ul className="divide-y rounded-xl bg-muted/20 px-4">
+            {slots.map((slot, i) => {
+              const plan = subscriptionNameToPlanId(slot.subscriptionName)
+              return (
+                <li key={slot.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                  <div className="min-w-0 text-sm">
+                    <p className="font-medium [overflow-wrap:anywhere]">{slot.artistName || `Свободный слот ${i + 1}`}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {slot.subscriptionName}
+                      {slot.subscriptionExpiresAt ? ` до ${formatSubscriptionDay(slot.subscriptionExpiresAt)}` : ""}
+                      {slot.id === user?.primaryArtistSlotId ? " · Основной" : ""}
+                    </p>
+                  </div>
+                  {plan && (
+                    <Button type="button" size="sm" variant="outline"
+                      onClick={(event) => startCheckout(plan, undefined, event.currentTarget, slot.id)}>
+                      Продлить
+                    </Button>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      )}
+
       <div>
         <h2 className="text-lg font-semibold">Тарифы</h2>
         <p className="mt-1 text-sm text-muted-foreground">
@@ -163,7 +195,7 @@ export function CabinetSubscriptionHub() {
           const isCurrent =
             !!user?.subscriptionName &&
             user.subscriptionName.toLowerCase() === plan.title.toLowerCase()
-          const planBlock = getSubscriptionPlanPurchaseBlockReason(plan.id, planTracks)
+          const planBlock = planBlockReason(plan.id)
           return (
             <Card
               key={plan.id}

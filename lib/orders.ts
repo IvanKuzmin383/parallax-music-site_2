@@ -2,6 +2,7 @@ import crypto from "crypto"
 import type { PoolClient } from "pg"
 import { query, queryOne, execute, normalizePgTimestamptz, clientQuery, withTransaction } from "./database"
 import { formatMoscowDateString } from "./moscow-time"
+import { getPrimaryArtistSlot, listCabinetArtistSubscriptionsByUserId } from "./cabinet-artist-subscriptions"
 import {
   parseServiceDetails,
   stringifyServiceDetails,
@@ -822,9 +823,13 @@ export async function claimRecurringSubscriptionOrder(params: {
   // Московская дата нужна для защиты от дублей. Разрешение на списание даёт точное время БД.
   const day = formatMoscowDateString(dueAt)
   return withTransaction(async (client) => {
-    const [active] = await clientQuery<{ telegram: string | null }>(
+    const [active] = await clientQuery<{
+      telegram: string | null
+      primary_artist_slot_id: string | null
+      subscription_name: string
+    }>(
       client,
-      `SELECT telegram FROM cabinet_users
+      `SELECT telegram, primary_artist_slot_id, subscription_name FROM cabinet_users
        WHERE id = ? AND LOWER(email) = LOWER(?) AND autopay_enabled AND NOT is_disabled
          AND tbank_rebill_id = ? AND TRIM(tbank_rebill_id) <> ''
          AND LOWER(subscription_name) = autopay_plan_id
@@ -838,6 +843,22 @@ export async function claimRecurringSubscriptionOrder(params: {
       ]
     )
     if (!active) return null
+
+    const slots = await listCabinetArtistSubscriptionsByUserId(params.userId, client)
+    const primary = getPrimaryArtistSlot({
+      primaryArtistSlotId: active.primary_artist_slot_id ?? undefined,
+      subscriptionName: active.subscription_name,
+      autopayEnabled: true,
+      autopayNextChargeAt: params.dueAt,
+    }, slots)
+    // У старого кабинета без единого слота сохраняем выдачу первого слота.
+    // Удалённый или неоднозначный слот нельзя заменить другим при списании.
+    if (active.primary_artist_slot_id || slots.length) {
+      if (!primary || primary.subscriptionName !== active.subscription_name ||
+          !primary.subscriptionExpiresAt || new Date(primary.subscriptionExpiresAt).getTime() !== dueAt.getTime()) {
+        return null
+      }
+    }
 
     // Старые pending, включая вчерашние, и попытки с даты списания
     // не считаем безопасным основанием для повторного запроса в банк.
@@ -855,13 +876,14 @@ export async function claimRecurringSubscriptionOrder(params: {
       client,
       `INSERT INTO orders (
          id, order_type, status, created_at, user_email, telegram, plan_id, period,
-         periods_count, total_amount, user_id, is_recurring_renewal, renewal_due_day
-       ) VALUES (?, 'subscription', 'pending', NOW(), ?, ?, ?, ?, ?, ?, ?, TRUE, ?::date)
+         periods_count, total_amount, user_id, is_recurring_renewal, renewal_due_day, service_details_json
+       ) VALUES (?, 'subscription', 'pending', NOW(), ?, ?, ?, ?, ?, ?, ?, TRUE, ?::date, ?)
        ON CONFLICT (user_id, renewal_due_day) WHERE renewal_due_day IS NOT NULL DO NOTHING
        RETURNING id`,
       [
         crypto.randomUUID(), params.userEmail, active.telegram, params.planId, params.period,
         params.periodsCount, params.totalAmount, params.userId, day,
+        primary ? stringifyServiceDetails({ slotId: primary.id }) : null,
       ]
     )
     return row?.id ?? null
