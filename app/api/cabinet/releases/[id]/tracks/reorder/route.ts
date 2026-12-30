@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
-import { getReleaseById, isReleaseEditableStatus } from "@/lib/releases"
-import { reorderReleaseTracks } from "@/lib/tracks"
+import { getReleaseById, isReleaseEditableStatus, reorderReleaseTracks } from "@/lib/releases"
 
 export async function POST(
   request: NextRequest,
@@ -30,6 +29,9 @@ export async function POST(
     return NextResponse.json({ error: "trackIds обязателен" }, { status: 400 })
   }
 
-  const tracks = await reorderReleaseTracks(releaseId, body.trackIds)
+  const tracks = await reorderReleaseTracks(releaseId, session.email, body.trackIds)
+  if (!tracks) {
+    return NextResponse.json({ error: "Состав релиза изменился. Обновите страницу." }, { status: 409 })
+  }
   return NextResponse.json({ tracks })
 }

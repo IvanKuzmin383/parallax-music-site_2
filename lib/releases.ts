@@ -4,7 +4,7 @@ import path from "path"
 import type { PoolClient } from "pg"
 import { clientExecute, clientQuery, normalizePgTimestamptz, query, queryOne, withTransaction } from "./database"
 import { getCabinetUserByEmail } from "./cabinet-users"
-import { deleteLockedReleaseTracks, getUploadsBasePath, removeUnreferencedMedia } from "./tracks"
+import { deleteLockedReleaseTracks, getTracksByReleaseId, getUploadsBasePath, removeUnreferencedMedia } from "./tracks"
 import type { UploadDraftPayload } from "./upload-drafts"
 import { parseCoverAiLevel, type CoverAiLevel } from "./cover-ai-level"
 import { normalizeArtistForPolicy } from "./artist-name-normalize"
@@ -150,6 +150,35 @@ export async function getReleaseById(id: string, lockIn?: PoolClient): Promise<R
     ? (await clientQuery<ReleaseRow>(lockIn, sql + " FOR UPDATE", [id]))[0]
     : await queryOne<ReleaseRow>(sql, [id])
   return row ? rowToRelease(row) : null
+}
+
+/** Как при отправке на модерацию, сначала блокируем релиз, затем его актуальные треки. */
+export async function lockEditableReleaseTracks(
+  client: PoolClient, releaseId: string, email: string, kind: ReleaseKind,
+) {
+  const release = await getReleaseById(releaseId, client)
+  if (!release || release.userId.toLowerCase() !== email.toLowerCase() ||
+      release.kind !== kind || !isReleaseEditableStatus(release.status)) return null
+  const tracks = await getTracksByReleaseId(releaseId, client)
+  if (tracks.some(track => track.userId.toLowerCase() !== email.toLowerCase())) return null
+  return { release, tracks }
+}
+
+export async function reorderReleaseTracks(releaseId: string, email: string, trackIds: string[]) {
+  return withTransaction(async client => {
+    const current = await lockEditableReleaseTracks(client, releaseId, email, "album")
+    const ids = new Set(trackIds)
+    if (!current || ids.size !== trackIds.length || ids.size !== current.tracks.length ||
+        current.tracks.some(track => !ids.has(track.id))) return null
+
+    const changed = await clientExecute(client,
+      `UPDATE tracks t SET track_order = requested.position - 1,
+         updated_at = GREATEST(NOW(), t.updated_at + INTERVAL '1 millisecond')
+       FROM unnest(?::text[]) WITH ORDINALITY AS requested(id, position)
+       WHERE t.id = requested.id AND t.release_id = ?`, [trackIds, releaseId])
+    if (changed !== trackIds.length) throw new Error("Не удалось обновить весь порядок треков")
+    return getTracksByReleaseId(releaseId, client)
+  })
 }
 
 export async function setLockedReleaseStatus(

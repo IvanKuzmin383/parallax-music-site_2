@@ -31,8 +31,7 @@ export async function POST(
     return NextResponse.json({ error: "Релиз нельзя редактировать" }, { status: 400 })
   }
 
-  const existingTracks = await getTracksByReleaseId(releaseId)
-  if (release.kind === "single" && existingTracks.length >= 1) {
+  if (release.kind === "single" && (await getTracksByReleaseId(releaseId)).length > 0) {
     return NextResponse.json({ error: "Сингл может содержать только один трек" }, { status: 400 })
   }
 
@@ -60,20 +59,10 @@ export async function POST(
       const audioDir = await getAudioDir()
       const audioPath = path.join(audioDir, `${trackId}.wav`)
 
-      const fieldTrackName = multipart.getField("trackName")?.trim()
-      // Не подставляем имя WAV-файла: для сингла берём название релиза, иначе пусто (заполнит мастер).
-      const trackName =
-        fieldTrackName ||
-        (release.kind === "single" ? `${release.title ?? ""}`.trim() : "") ||
-        ""
-
-      const track = await createTrackWithWav(audio.tempFilePath, {
+      const result = await createTrackWithWav(audio.tempFilePath, release.kind, {
         userId: session.email,
         releaseId,
-        trackOrder: existingTracks.length,
-        trackName,
-        artistName: release.artistName || "-",
-        labelName: release.labelName,
+        trackName: multipart.getField("trackName")?.trim() || "",
         genre: GENRES[0],
         mood: "",
         shortDescription: "",
@@ -86,14 +75,11 @@ export async function POST(
         performanceRights: "",
         isInstrumental: false,
         backingAuthor: "",
-        coverPath: release.coverPath,
         audioPath,
-        status: "draft",
-        releaseDate: release.releaseDate,
       })
 
-      const tracks = await getTracksByReleaseId(releaseId)
-      return NextResponse.json({ track, tracks }, { status: 201 })
+      if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status })
+      return NextResponse.json({ track: result.track, tracks: result.tracks }, { status: 201 })
     } finally {
       await multipart.cleanup()
     }

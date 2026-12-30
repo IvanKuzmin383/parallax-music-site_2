@@ -321,18 +321,6 @@ export async function getTracksByReleaseId(releaseId: string, lockIn?: PoolClien
   return rows.map(rowToTrack)
 }
 
-export async function reorderReleaseTracks(releaseId: string, trackIds: string[]): Promise<Track[]> {
-  for (let i = 0; i < trackIds.length; i++) {
-    await execute("UPDATE tracks SET track_order = ?, updated_at = ? WHERE id = ? AND release_id = ?", [
-      i,
-      new Date().toISOString(),
-      trackIds[i],
-      releaseId,
-    ])
-  }
-  return getTracksByReleaseId(releaseId)
-}
-
 export async function updateTracksByAlbumId(
   albumId: string,
   partial: {

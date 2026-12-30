@@ -154,13 +154,10 @@ export async function createReleaseFromAiTracksResult(params: {
             .filter(Boolean)
             .join(" · ")
 
-          await createTrackWithWav(prepared.sourcePath, {
+          const created = await createTrackWithWav(prepared.sourcePath, release.kind, {
             userId: releaseUserId,
             releaseId: release.id,
-            trackOrder: 0,
             trackName: title,
-            artistName: artistName || "-",
-            labelName,
             genre,
             mood: trackMood,
             shortDescription: styleBits.slice(0, 500),
@@ -174,11 +171,10 @@ export async function createReleaseFromAiTracksResult(params: {
             performanceRights: "",
             isInstrumental: instrumental,
             backingAuthor: "",
-            coverPath: "",
             audioPath,
-            status: "draft",
             needsAiCover: true,
           })
+          if (!created.ok) return { error: created.error, status: created.status }
           audioAttached = true
         }
       }
