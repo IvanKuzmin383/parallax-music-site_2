@@ -1,5 +1,7 @@
 "use client"
 
+import { walletRequest } from "@/lib/cabinet/wallet-request"
+import { useServicePrices } from "@/lib/cabinet/hooks/use-service-prices"
 import { useCabinetTrackOptions } from "@/lib/cabinet/hooks/use-cabinet-releases"
 import { Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { usePathname } from "next/navigation"
@@ -48,6 +50,8 @@ function TrackCoverPageInner() {
   const [contactValue, setContactValue] = useState("")
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const { byKey } = useServicePrices()
+  const servicePriceRub = byKey("track_cover")?.priceRub ?? TRACK_COVER_PRICE_RUB
   const [applyCoupon, setApplyCoupon] = useState(false)
   const [couponPreview, setCouponPreview] = useState<ApplicableCouponPreview | null>(null)
   const onCouponAppliedChange = useCallback(
@@ -91,7 +95,7 @@ function TrackCoverPageInner() {
     setError(null)
     setLoading(true)
     try {
-      const res = await fetch("/api/cabinet/payments/track-cover/create", {
+      const res = await walletRequest("/api/cabinet/payments/track-cover/create", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
@@ -100,7 +104,7 @@ function TrackCoverPageInner() {
           comment: comment.trim(),
           contactType,
           contactValue: contactValue.trim(),
-          ...couponPaymentPayload(applyCoupon),
+          ...couponPaymentPayload(applyCoupon, couponPreview, servicePriceRub),
         }),
       })
       const data = (await res.json().catch(() => ({}))) as { paid?: boolean; error?: string }
@@ -282,7 +286,7 @@ function TrackCoverPageInner() {
 
             <CabinetApplyCouponControl
               orderType="track_cover"
-              amountRub={TRACK_COVER_PRICE_RUB}
+              amountRub={servicePriceRub}
               applied={applyCoupon}
               onAppliedChange={onCouponAppliedChange}
               compact
@@ -290,7 +294,7 @@ function TrackCoverPageInner() {
 
             <p className="text-sm font-medium">
               {tc.totalLabel}:{" "}
-              {applyCoupon && couponPreview ? couponPreview.finalAmountRub : TRACK_COVER_PRICE_RUB}{" "}
+              {applyCoupon && couponPreview ? couponPreview.finalAmountRub : servicePriceRub}{" "}
               {tc.currencySuffix}
             </p>
 

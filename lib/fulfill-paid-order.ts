@@ -58,6 +58,40 @@ function metaOrDetails(
   return details?.comment?.trim() || ""
 }
 
+/** Только карточка и очередь исполнения. Повторять после ручной сверки оплаты и возвратов. */
+export async function ensurePaidCatalogEntry(orderId: string, metadata: Record<string, string> = {}) {
+  const order = await getOrderById(orderId)
+  if (!order || order.status !== "paid" || !order.paymentId ||
+      (order.orderType !== "business_music" && order.orderType !== "music_video") || !order.userId) {
+    throw new Error("CATALOG_PAYMENT_UNCONFIRMED")
+  }
+  await upsertNewFulfillmentIfMissing(orderId)
+  const details = order.serviceDetails
+  const title = details?.trackTitle?.trim() || metadata.trackTitle?.trim()
+  if (order.orderType === "business_music") {
+    const { ensurePublickaPlacementFromOrder } = await import("@/lib/publicka")
+    await ensurePublickaPlacementFromOrder({
+      userId: order.userId,
+      orderId,
+      trackId: details?.trackId,
+      title: title || "Трек для музыки для бизнеса",
+      artist: details?.artistName,
+    })
+  } else {
+    const { ensureVideoClipFromOrder } = await import("@/lib/video-clips")
+    const comment = metaOrDetails(metadata, order, "comment")
+    await ensureVideoClipFromOrder({
+      userId: order.userId,
+      orderId,
+      title: title || "Видеоклип",
+      fileUrl: details?.fileUrl?.trim() || (comment.startsWith("http") ? comment : null),
+      comment: details?.comment?.trim() || comment || null,
+      releaseDate: details?.releaseDate?.trim() || null,
+      previewTimecodeSec: typeof details?.previewTimecodeSec === "number" ? details.previewTimecodeSec : null,
+    })
+  }
+}
+
 async function notifyStaff(
   telegramMessage: string,
   emailSubject: string,
@@ -98,7 +132,7 @@ async function notifyUserPaid(
       await tryEvaluateAchievements(userId)
 
       const details = orderServiceDetails(order)
-      if (details?.couponId) {
+      if (provider !== "wallet" && details?.couponId) {
         const { markCouponUsed } = await import("@/lib/cabinet-coupons")
         await markCouponUsed({ couponId: details.couponId, orderId: order.id })
       }
@@ -483,7 +517,7 @@ export async function fulfillPaidOrder(params: FulfillPaidOrderParams): Promise<
   ) {
     if (order.orderType === "business_music" || order.orderType === "music_video") {
       if (!await claimCatalogPayment(order, paymentId, paidAt)) return
-      await upsertNewFulfillmentIfMissing(orderId)
+      await ensurePaidCatalogEntry(orderId, metadata)
     } else {
       await updateOrderStatus(orderId, "paid", { paidAt, paymentId })
       await tryRecordServiceFulfillment(orderId, order.orderType)
@@ -491,34 +525,6 @@ export async function fulfillPaidOrder(params: FulfillPaidOrderParams): Promise<
 
     const user = await getCabinetUserById(order.userId)
     const accountEmail = user?.email ?? `userId=${order.userId}`
-    const trackTitle = metaOrDetails(metadata, order, "trackTitle")
-    const comment = metaOrDetails(metadata, order, "comment")
-
-    if (order.orderType === "business_music") {
-      const { ensurePublickaPlacementFromOrder } = await import("@/lib/publicka")
-      await ensurePublickaPlacementFromOrder({
-        userId: order.userId,
-        orderId,
-        trackId: order.serviceDetails?.trackId,
-        title: order.serviceDetails?.trackTitle?.trim() || trackTitle || "Трек для музыки для бизнеса",
-        artist: order.serviceDetails?.artistName,
-      })
-    }
-
-    if (order.orderType === "music_video") {
-      const { ensureVideoClipFromOrder } = await import("@/lib/video-clips")
-      const details = order.serviceDetails
-      await ensureVideoClipFromOrder({
-        userId: order.userId,
-        orderId,
-        title: details?.trackTitle?.trim() || trackTitle || "Видеоклип",
-        fileUrl: details?.fileUrl?.trim() || (comment.startsWith("http") ? comment : null),
-        comment: details?.comment?.trim() || comment || null,
-        releaseDate: details?.releaseDate?.trim() || null,
-        previewTimecodeSec:
-          typeof details?.previewTimecodeSec === "number" ? details.previewTimecodeSec : null,
-      })
-    }
 
     const config = {
       ai_cover: { title: "AI обложка для трека", hashtag: "#ai_cover" },

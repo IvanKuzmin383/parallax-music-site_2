@@ -1,5 +1,7 @@
 "use client"
 
+import { walletRequest } from "@/lib/cabinet/wallet-request"
+import { useServicePrices } from "@/lib/cabinet/hooks/use-service-prices"
 import { Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { usePathname } from "next/navigation"
 import { Button } from "@/components/ui/button"
@@ -47,6 +49,8 @@ function AiMasteringPageInner() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [consentOfferLicense, setConsentOfferLicense] = useState(false)
+  const { byKey } = useServicePrices()
+  const servicePriceRub = byKey("ai_mastering")?.priceRub ?? AI_MASTERING_PRICE_RUB
   const [applyCoupon, setApplyCoupon] = useState(false)
   const [couponPreview, setCouponPreview] = useState<ApplicableCouponPreview | null>(null)
   const onCouponAppliedChange = useCallback(
@@ -77,7 +81,7 @@ function AiMasteringPageInner() {
     audioFiles.slice(0, tracksCount).every((f) => f !== null && f.size > 0) &&
     !audioSlotErrors.slice(0, tracksCount).some(Boolean)
   const hasContact = Boolean(contactEmail.trim() || contactTelegram.trim())
-  const total = tracksCount * AI_MASTERING_PRICE_RUB
+  const total = tracksCount * servicePriceRub
   const dueTotal = applyCoupon && couponPreview ? couponPreview.finalAmountRub : total
   const masteringExampleAudios = [
     { src: "/aimastering/before.mp3", title: "AI мастеринг: До", label: "До" },
@@ -176,12 +180,16 @@ function AiMasteringPageInner() {
       fd.append("contactEmail", contactEmail.trim())
       fd.append("contactTelegram", contactTelegram.trim())
       fd.append("consentOfferLicense", "true")
-      if (applyCoupon) fd.append("applyCoupon", "true")
+      fd.append("expectedAmountRub", String(dueTotal))
+      if (applyCoupon) {
+        fd.append("applyCoupon", "true")
+        fd.append("couponCode", couponPreview?.code ?? "")
+      }
       for (let i = 0; i < tracksCount; i++) {
         const f = audioFiles[i]
         if (f) fd.append(`audio_${i}`, f, f.name)
       }
-      const res = await fetch("/api/cabinet/payments/ai-mastering/create", {
+      const res = await walletRequest("/api/cabinet/payments/ai-mastering/create", {
         method: "POST",
         credentials: "include",
         body: fd,
@@ -344,7 +352,7 @@ function AiMasteringPageInner() {
             ) : null}
 
             <p className="text-sm font-semibold">
-              {am.totalLabel}: {AI_MASTERING_PRICE_RUB} {am.currencySuffix} × {tracksCount} = {dueTotal}{" "}
+              {am.totalLabel}: {servicePriceRub} {am.currencySuffix} × {tracksCount} = {dueTotal}{" "}
               {am.currencySuffix}
               {applyCoupon && couponPreview ? (
                 <span className="ml-1 text-xs font-normal text-muted-foreground">

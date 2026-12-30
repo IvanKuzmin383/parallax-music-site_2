@@ -76,8 +76,7 @@ export async function applyCouponToOrderAmount(params: {
     amountRub: base,
   })
   if (!best) {
-    // Кнопка нажали, но купон уже сгорел - оплачиваем полную сумму без ошибки
-    return { amountRub: base, discountRub: 0, coupon: null }
+    return { amountRub: base, discountRub: 0, coupon: null, error: "Купон больше недоступен. Проверьте сумму перед оплатой." }
   }
   return {
     amountRub: roundMoney(Math.max(0, base - best.discountRub)),
@@ -96,6 +95,9 @@ export async function resolveCouponPricingFromBody(params: {
   const applyCoupon = params.body.applyCoupon === true
   const couponCode =
     typeof params.body.couponCode === "string" ? params.body.couponCode.trim() : ""
+  if (applyCoupon && !couponCode) {
+    return { amountRub: params.amountRub, discountRub: 0, coupon: null, error: "Выберите купон заново и проверьте сумму." }
+  }
   if (!applyCoupon && !couponCode) {
     return { amountRub: roundMoney(params.amountRub), discountRub: 0, coupon: null }
   }
@@ -104,7 +106,6 @@ export async function resolveCouponPricingFromBody(params: {
     orderType: params.orderType,
     amountRub: params.amountRub,
     couponCode: couponCode || null,
-    autoApplyBest: applyCoupon && !couponCode,
   })
 }
 

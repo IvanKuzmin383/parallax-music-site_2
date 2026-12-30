@@ -1,5 +1,7 @@
 "use client"
 
+import { walletRequest } from "@/lib/cabinet/wallet-request"
+import { useServicePrices } from "@/lib/cabinet/hooks/use-service-prices"
 import { Suspense, useCallback, useMemo, useState } from "react"
 import Image from "next/image"
 import Link from "next/link"
@@ -245,6 +247,7 @@ function BusinessMusicLandingInner({ service }: { service: ServiceCatalogEntry }
     releaseId?: string
   }>({})
   const [submitting, setSubmitting] = useState<"card" | "balance" | null>(null)
+  const { byKey } = useServicePrices()
   const [applyCoupon, setApplyCoupon] = useState(false)
   const [couponPreview, setCouponPreview] = useState<ApplicableCouponPreview | null>(null)
   const onCouponAppliedChange = useCallback(
@@ -265,7 +268,7 @@ function BusinessMusicLandingInner({ service }: { service: ServiceCatalogEntry }
     [selectableReleases, releaseId]
   )
 
-  const priceRub = BUSINESS_MUSIC_PRICE_RUB
+  const priceRub = byKey("business_music")?.priceRub ?? BUSINESS_MUSIC_PRICE_RUB
   const dueRub =
     applyCoupon && couponPreview ? couponPreview.finalAmountRub : priceRub
   const priceDisplay = `${formatRub(priceRub)} ₽`
@@ -307,7 +310,7 @@ function BusinessMusicLandingInner({ service }: { service: ServiceCatalogEntry }
 
     setSubmitting("balance")
     try {
-      const res = await fetch(service.paymentEndpoint, {
+      const res = await walletRequest(service.paymentEndpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
@@ -318,7 +321,7 @@ function BusinessMusicLandingInner({ service }: { service: ServiceCatalogEntry }
           contentConfirmed,
           returnPath: "/cabinet/promotion/business-music",
           payFromBalance: true,
-          ...couponPaymentPayload(applyCoupon),
+          ...couponPaymentPayload(applyCoupon, couponPreview, priceRub),
         }),
       })
       const data = await res.json().catch(() => ({}))
@@ -342,7 +345,7 @@ function BusinessMusicLandingInner({ service }: { service: ServiceCatalogEntry }
     } finally {
       setSubmitting(null)
     }
-  }, [service.paymentEndpoint, selectedRelease, trackId, comment, contentConfirmed, submitting, applyCoupon, router])
+  }, [service.paymentEndpoint, selectedRelease, trackId, comment, contentConfirmed, submitting, applyCoupon, couponPreview, priceRub, router])
   return (
     <div className="mx-auto w-full min-w-0 max-w-[1120px] space-y-10 pb-10 md:space-y-12">
       <div className="flex flex-wrap items-center justify-between gap-3">

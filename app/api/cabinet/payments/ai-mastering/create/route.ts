@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
-import { respondWithWalletPayment } from "@/lib/cabinet-wallet-pay"
+import { beginWalletCheckout } from "@/lib/wallet-checkout"
 import { createOrder } from "@/lib/orders"
 import { MAX_AI_MASTERING_TRACKS } from "@/lib/ai-mastering-pricing"
 import { getServicePriceRub } from "@/lib/service-prices"
@@ -132,18 +132,22 @@ export async function POST(request: NextRequest) {
       const unitPrice = await getServicePriceRub("ai_mastering")
       const baseAmount = tracksCount * unitPrice
       const applyCouponField = String(multipart.getField("applyCoupon") ?? "").trim()
+      const raw = {
+        requestId: multipart.getField("requestId"),
+        expectedAmountRub: Number(multipart.getField("expectedAmountRub") ?? "invalid"),
+        applyCoupon: applyCouponField === "1" || applyCouponField === "true",
+        couponCode: String(multipart.getField("couponCode") ?? "").trim() || undefined,
+        tracksCount, contactEmailRaw, contactTelegramRaw,
+        files: wavFiles.map(f => [f.originalFilename, f.size]),
+      }
       const priced = await resolveCouponPricingFromBody({
         userId: user.id,
         orderType: "ai_mastering",
         amountRub: baseAmount,
-        body: {
-          applyCoupon: applyCouponField === "1" || applyCouponField === "true",
-          couponCode: String(multipart.getField("couponCode") ?? "").trim() || undefined,
-        },
+        body: raw,
       })
-      if (priced.error) {
-        return NextResponse.json({ error: priced.error }, { status: 400 })
-      }
+      const checkout = await beginWalletCheckout(user.id, "ai_mastering", raw, priced)
+      if ("response" in checkout) return checkout.response
       const displayNames = wavFiles.map((f) => f.originalFilename.trim() || "track.wav")
 
       const order = await createOrder({
@@ -171,7 +175,7 @@ export async function POST(request: NextRequest) {
         )
       }
 
-      return await respondWithWalletPayment(order)
+      return await checkout.pay(order)
     } finally {
       if (!published) await multipart.cleanup()
     }

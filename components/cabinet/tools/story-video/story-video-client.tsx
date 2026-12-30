@@ -1,5 +1,6 @@
 "use client"
 
+import { walletRequest } from "@/lib/cabinet/wallet-request"
 import { useCabinetReleases } from "@/lib/cabinet/hooks/use-cabinet-releases"
 import {
   useCallback,
@@ -840,13 +841,13 @@ export function StoryVideoClient({ draftId }: { draftId: string }) {
   const startPaymentFromBalance = async () => {
     setPaying(true)
     try {
-      const res = await fetch("/api/cabinet/payments/tools-story-video/create", {
+      const res = await walletRequest("/api/cabinet/payments/tools-story-video/create", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
         body: JSON.stringify({
           payFromBalance: true,
-          ...couponPaymentPayload(applyCoupon),
+          ...couponPaymentPayload(applyCoupon, couponPreview, downloadPriceRub),
         }),
       })
       const data = (await res.json().catch(() => ({}))) as {

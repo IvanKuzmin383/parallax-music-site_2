@@ -1,5 +1,6 @@
 "use client"
 
+import { walletRequest } from "@/lib/cabinet/wallet-request"
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
 import {
@@ -999,13 +1000,13 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
     if (!isTools) return
     setPaying(true)
     try {
-      const res = await fetch("/api/cabinet/payments/tools-smartlink/create", {
+      const res = await walletRequest("/api/cabinet/payments/tools-smartlink/create", {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           smartlinkId,
-          ...couponPaymentPayload(applyCoupon),
+          ...couponPaymentPayload(applyCoupon, couponPreview, price),
         }),
       })
       const json = (await res.json().catch(() => ({}))) as { error?: string }

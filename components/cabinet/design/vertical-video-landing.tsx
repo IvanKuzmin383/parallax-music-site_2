@@ -1,5 +1,6 @@
 "use client"
 
+import { walletRequest } from "@/lib/cabinet/wallet-request"
 import { useCabinetTrackOptions } from "@/lib/cabinet/hooks/use-cabinet-releases"
 import {
   Suspense,
@@ -493,7 +494,7 @@ function VerticalVideoLandingInner() {
     setError(null)
     setLoading(true)
     try {
-      const res = await fetch("/api/cabinet/payments/vertical-video/create", {
+      const res = await walletRequest("/api/cabinet/payments/vertical-video/create", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
@@ -503,7 +504,7 @@ function VerticalVideoLandingInner() {
           comment: comment.trim(),
           contactType,
           contactValue: contactValue.trim(),
-          ...couponPaymentPayload(applyCoupon),
+          ...couponPaymentPayload(applyCoupon, couponPreview, total),
         }),
       })
       const data = (await res.json().catch(() => ({}))) as {

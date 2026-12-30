@@ -161,6 +161,11 @@ export function CabinetApplyCouponControl({
 }
 
 /** Поля для body оплаты. */
-export function couponPaymentPayload(applied: boolean): { applyCoupon?: true } {
-  return applied ? { applyCoupon: true } : {}
+export function couponPaymentPayload(
+  applied: boolean, preview: ApplicableCouponPreview | null, baseRub: number | null
+) {
+  if (applied && !preview) throw new Error("Проверьте выбранный купон")
+  return applied && preview
+    ? { applyCoupon: true, couponCode: preview.code, expectedAmountRub: preview.finalAmountRub }
+    : { expectedAmountRub: baseRub }
 }

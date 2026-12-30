@@ -3,7 +3,7 @@ import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
 import { getCatalogOrderContact } from "@/lib/cabinet/catalog-order-contact"
 import { checkKycVerifiedForDistribution } from "@/lib/cabinet-kyc-gate"
-import { respondWithWalletPayment } from "@/lib/cabinet-wallet-pay"
+import { beginWalletCheckout } from "@/lib/wallet-checkout"
 import { getServicePriceRub } from "@/lib/service-prices"
 import { createOrder } from "@/lib/orders"
 import {
@@ -90,9 +90,8 @@ export async function POST(request: NextRequest) {
     amountRub: basePriceRub,
     body: raw,
   })
-  if (priced.error) {
-    return NextResponse.json({ error: priced.error }, { status: 400 })
-  }
+  const checkout = await beginWalletCheckout(user.id, "music_video", raw, priced)
+  if ("response" in checkout) return checkout.response
   if (priced.amountRub < 0) {
     return NextResponse.json({ error: "Сумма после скидки некорректна" }, { status: 400 })
   }
@@ -118,5 +117,5 @@ export async function POST(request: NextRequest) {
     },
   })
 
-  return respondWithWalletPayment(order)
+  return checkout.pay(order)
 }

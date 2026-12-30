@@ -1,5 +1,7 @@
 "use client"
 
+import { walletRequest } from "@/lib/cabinet/wallet-request"
+import { useServicePrices } from "@/lib/cabinet/hooks/use-service-prices"
 import { Suspense, useCallback, useEffect, useId, useRef, useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
@@ -392,6 +394,8 @@ function AiCoverLandingInner() {
   const [fieldErrors, setFieldErrors] = useState<AiCoverFieldErrors>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+  const { byKey } = useServicePrices()
+  const servicePriceRub = byKey("ai_cover")?.priceRub ?? AI_COVER_PRICE_RUB
   const [applyCoupon, setApplyCoupon] = useState(false)
   const [couponPreview, setCouponPreview] = useState<ApplicableCouponPreview | null>(null)
   const onCouponAppliedChange = useCallback(
@@ -478,7 +482,7 @@ function AiCoverLandingInner() {
     setFormError(null)
     setLoading(true)
     try {
-      const res = await fetch("/api/cabinet/payments/ai-cover/create", {
+      const res = await walletRequest("/api/cabinet/payments/ai-cover/create", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
@@ -493,7 +497,7 @@ function AiCoverLandingInner() {
           comment: validated.comment,
           contactType: validated.contactType,
           contactValue: validated.contactValue,
-          ...couponPaymentPayload(applyCoupon),
+          ...couponPaymentPayload(applyCoupon, couponPreview, servicePriceRub),
         }),
       })
       const data = (await res.json().catch(() => ({}))) as {
@@ -567,7 +571,7 @@ function AiCoverLandingInner() {
           </p>
           <div>
             <p className="text-3xl font-bold tracking-tight text-[#F21D43] sm:text-4xl">
-              {AI_COVER_PRICE_RUB} {"\u20BD"}
+              {servicePriceRub} {"\u20BD"}
             </p>
             <p className="mt-1 text-sm text-muted-foreground">За одну готовую обложку</p>
           </div>
@@ -699,7 +703,7 @@ function AiCoverLandingInner() {
 
           <div className="rounded-[14px] border border-border bg-muted p-4">
             <p className="text-3xl font-bold tracking-tight text-[#F21D43]">
-              {AI_COVER_PRICE_RUB} {"\u20BD"}
+              {servicePriceRub} {"\u20BD"}
             </p>
             <p className="mt-1 text-sm text-muted-foreground">За одну финальную обложку</p>
           </div>
@@ -908,7 +912,7 @@ function AiCoverLandingInner() {
 
           <CabinetApplyCouponControl
             orderType="ai_cover"
-            amountRub={AI_COVER_PRICE_RUB}
+            amountRub={servicePriceRub}
             applied={applyCoupon}
             onAppliedChange={onCouponAppliedChange}
           />
@@ -917,7 +921,7 @@ function AiCoverLandingInner() {
             Итого:{" "}
             {applyCoupon && couponPreview
               ? couponPreview.finalAmountRub
-              : AI_COVER_PRICE_RUB}{" "}
+              : servicePriceRub}{" "}
             {"\u20BD"}
           </p>
 
@@ -937,7 +941,7 @@ function AiCoverLandingInner() {
               : `Оплатить ${
                   applyCoupon && couponPreview
                     ? couponPreview.finalAmountRub
-                    : AI_COVER_PRICE_RUB
+                    : servicePriceRub
                 } \u20BD с баланса`}
           </Button>
         </form>

@@ -1,7 +1,7 @@
+import { getServicePriceRub } from "@/lib/service-prices"
 import { NextRequest, NextResponse } from "next/server"
 import { getCabinetSession, getCabinetToken } from "@/lib/cabinet-auth"
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
-import { TOOLS_STORY_VIDEO_DOWNLOAD_PRICE_RUB } from "@/lib/tools-story-video-pricing"
 import { getToolsStoryVideoEntitlement } from "@/lib/tools-story-video-entitlement"
 
 export async function GET(request: NextRequest) {
@@ -29,7 +29,7 @@ export async function GET(request: NextRequest) {
         freeAvailable: true,
         credits: 0,
         canDownload: true,
-        priceRub: TOOLS_STORY_VIDEO_DOWNLOAD_PRICE_RUB,
+        priceRub: await getServicePriceRub("tools_story_video"),
       })
     }
     return NextResponse.json({ error: "Не удалось получить доступ к скачиванию" }, { status: 500 })

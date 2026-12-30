@@ -34,6 +34,7 @@ type WalletOrderClaim =
   | { kind: "blocked"; error: string; status: number }
 
 const needsReview = "Оплата проверяется. Не оплачивайте заказ повторно, обратитесь в поддержку."
+const paidReview = "Оплата принята, заказ проверяется. Не оплачивайте его повторно."
 
 async function claimWalletOrder(order: Order, userId: string, amount: number): Promise<WalletOrderClaim> {
   return withTransaction(async (client) => {
@@ -59,7 +60,7 @@ async function claimWalletOrder(order: Order, userId: string, amount: number): P
       [order.id]
     )
     if (task && task.state !== "completed") {
-      return { kind: "blocked", error: needsReview, status: 409 }
+      return { kind: "blocked", error: paidReview, status: 409 }
     }
     const balance = async () => {
       const [user] = await clientQuery<{ wallet_balance: number }>(
@@ -96,6 +97,16 @@ async function claimWalletOrder(order: Order, userId: string, amount: number): P
         }
         return { kind: "blocked", error: error.message, status: error.status }
       }
+    }
+    // Списание (включая нулевое) и погашение купона фиксируются вместе.
+    // Если другой заказ уже занял купон, откатывается и движение кошелька.
+    const couponId = "serviceDetails" in order && order.serviceDetails?.couponId
+    if (couponId && !debit?.reused) {
+      const used = await clientExecute(client, `UPDATE cabinet_coupons
+        SET used_at = NOW(), used_order_id = ?
+        WHERE id = ? AND user_id = ? AND used_at IS NULL
+          AND (expires_at IS NULL OR expires_at > clock_timestamp())`, [order.id, couponId, userId])
+      if (!used) throw new WalletOperationError("Купон уже использован или истёк. Списание отменено.", 400)
     }
     // Старое списание без отметки выдачи нельзя автоматически исполнять заново.
     await clientExecute(
@@ -164,7 +175,7 @@ export async function payOrderFromWallet(order: Order): Promise<PayOrderFromWall
         "UPDATE wallet_order_fulfillments SET state = 'review', updated_at = NOW() WHERE order_id = ? AND state = 'pending'",
         [order.id]
       ).catch(() => console.error("[cabinet-wallet-pay] review status pending", order.id))
-      return { ok: false, error: needsReview, status: 500 }
+      return { ok: false, error: paidReview, status: 500 }
     }
   }
   return { ok: true, orderId: order.id, paymentId, walletBalance }

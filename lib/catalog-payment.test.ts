@@ -76,6 +76,48 @@ test("Оплата размещений и видеоклипов в изоли�
     assert.equal(await queryOne("SELECT id FROM cabinet_balance_transactions LIMIT 1"), undefined)
   })
 
+  await t.test("потерянный ответ, одновременный повтор и другая сумма не удваивают оплату", async () => {
+    const requestId = crypto.randomUUID()
+    const [a, b] = await Promise.all([pay("release", { requestId }), pay("release", { requestId })])
+    assert.ok([a, b].some(r => r.status === 200))
+    assert.ok([a, b].every(r => r.status === 200 || r.status === 409))
+    const { orderId } = await (a.ok ? a : b).json()
+    assert.equal((await (await pay("release", { requestId })).json()).orderId, orderId)
+    assert.equal((await pay("release", { requestId, comment: "Новый заказ" })).status, 409)
+    assert.equal((await pay("release", { expectedAmountRub: 1 })).status, 400)
+    assert.equal((await pay("release", { requestId: undefined })).status, 400)
+    for (const table of ["orders", "publicka_placements", "cabinet_balance_transactions"]) {
+      assert.equal((await queryOne(`SELECT COUNT(*)::int AS n FROM ${table}`))?.n, 1)
+    }
+  })
+
+  await t.test("цена из админки и конкретный купон проверяются до списания", async () => {
+    await execute("INSERT INTO service_prices(key, price_rub, updated_at) VALUES ('business_music', 3200, NOW())")
+    assert.equal((await pay("release")).status, 400)
+    await execute(`INSERT INTO cabinet_coupons(id,user_id,code,title,amount_off_rub,created_at)
+      VALUES ('coupon','owner','MINE','Скидка',200,NOW()), ('other','owner','ANOTHER','Другая',200,NOW())`)
+    const fields = { requestId: crypto.randomUUID(), applyCoupon: true, couponCode: "MINE", expectedAmountRub: 3000 }
+    assert.equal((await pay("release", { ...fields, couponCode: "OLD" })).status, 400)
+    assert.equal((await pay("release", { ...fields, couponCode: undefined })).status, 400)
+    const result = await pay("release", fields)
+    assert.equal(result.status, 200)
+    const paid = await result.json()
+    assert.equal((await (await pay("release", fields)).json()).orderId, paid.orderId)
+    assert.equal((await pay("release", { ...fields, requestId: crypto.randomUUID() })).status, 400)
+    assert.equal((await queryOne("SELECT used_order_id FROM cabinet_coupons WHERE id = 'coupon'"))?.used_order_id, paid.orderId)
+    assert.equal((await queryOne("SELECT used_at FROM cabinet_coupons WHERE id = 'other'"))?.used_at, null)
+    assert.equal(Number((await getOrderById(paid.orderId))?.totalAmount), 3000)
+    const duplicate = await createOrder({
+      orderType: "business_music", userId: "owner", tracksCount: 1, totalAmount: "3000.00",
+      serviceDetails: { couponId: "coupon" },
+    })
+    const before = await queryOne("SELECT wallet_balance FROM cabinet_users WHERE id = 'owner'")
+    assert.equal((await payOrderFromWallet(duplicate)).ok, false)
+    assert.deepEqual(await queryOne("SELECT wallet_balance FROM cabinet_users WHERE id = 'owner'"), before)
+    assert.equal(await queryOne("SELECT * FROM wallet_order_fulfillments WHERE order_id = ?", [duplicate.id]), undefined)
+    await execute("DELETE FROM service_prices WHERE key = 'business_music'")
+  })
+
   await t.test("каталог ищется по email, а оплата и размещение привязаны к ID кабинета", async () => {
     const result = await pay("release", { contactType: "telegram", contactValue: "@artist", trackTitle: "Fake" })
     assert.equal(result.status, 200)

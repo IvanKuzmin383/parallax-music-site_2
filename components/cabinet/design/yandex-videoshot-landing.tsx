@@ -1,5 +1,7 @@
 "use client"
 
+import { walletRequest } from "@/lib/cabinet/wallet-request"
+import { useServicePrices } from "@/lib/cabinet/hooks/use-service-prices"
 import { Suspense, useCallback, useEffect, useId, useRef, useState } from "react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
@@ -274,6 +276,9 @@ function YandexVideoshotLandingInner() {
   const [contactValue, setContactValue] = useState("")
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const [loading, setLoading] = useState(false)
+  const { byKey } = useServicePrices()
+  const uploadPriceRub = byKey("yandex_videoshot")?.priceRub ?? YANDEX_VIDEOSHOT_PRICE_RUB
+  const creationPriceRub = byKey("yandex_videoshot_creation")?.priceRub ?? YANDEX_VIDEOSHOT_CREATION_PRICE_RUB
   const [applyCoupon, setApplyCoupon] = useState(false)
   const [couponPreview, setCouponPreview] = useState<ApplicableCouponPreview | null>(null)
   const onCouponAppliedChange = useCallback(
@@ -293,7 +298,7 @@ function YandexVideoshotLandingInner() {
   const contactValueRef = useRef<HTMLInputElement>(null)
 
   const price =
-    mode === "create" ? YANDEX_VIDEOSHOT_CREATION_PRICE_RUB : YANDEX_VIDEOSHOT_PRICE_RUB
+    mode === "create" ? creationPriceRub : uploadPriceRub
   const steps = mode === "create" ? STEPS_CREATE : STEPS_READY
 
   useEffect(() => {
@@ -411,7 +416,7 @@ function YandexVideoshotLandingInner() {
         isrc: normalizeCode(isrc),
         upc: normalizeCode(upc),
       }
-      const couponFields = couponPaymentPayload(applyCoupon)
+      const couponFields = couponPaymentPayload(applyCoupon, couponPreview, price)
       const body =
         mode === "create"
           ? {
@@ -434,7 +439,7 @@ function YandexVideoshotLandingInner() {
               ...couponFields,
             }
 
-      const res = await fetch(endpoint, {
+      const res = await walletRequest(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
@@ -492,12 +497,12 @@ function YandexVideoshotLandingInner() {
           </p>
           <div>
             <p className="text-4xl font-bold tracking-tight text-[#F21D43]">
-              от {YANDEX_VIDEOSHOT_PRICE_RUB} {"\u20BD"}
+              от {uploadPriceRub} {"\u20BD"}
             </p>
             <ul className="mt-2 space-y-1 text-sm text-muted-foreground">
-              <li>Загрузка - {YANDEX_VIDEOSHOT_PRICE_RUB} {"\u20BD"}.</li>
+              <li>Загрузка - {uploadPriceRub} {"\u20BD"}.</li>
               <li>
-                Создание и загрузка - {YANDEX_VIDEOSHOT_CREATION_PRICE_RUB} {"\u20BD"}.
+                Создание и загрузка - {creationPriceRub} {"\u20BD"}.
               </li>
             </ul>
           </div>
@@ -563,7 +568,7 @@ function YandexVideoshotLandingInner() {
             title="У меня есть видео"
             description="Передайте готовый видеошот. Мы проверим его и загрузим для вашего трека"
             bullets={["Проверка материала.", "Загрузка в Яндекс Музыку."]}
-            price={`${YANDEX_VIDEOSHOT_PRICE_RUB} ₽ за один готовый видеошот`}
+            price={`${uploadPriceRub} ₽ за один готовый видеошот`}
           />
           <ModeCard
             name={modeGroupName}
@@ -574,7 +579,7 @@ function YandexVideoshotLandingInner() {
             title="Нужно создать видео"
             description="Соберём видеоряд под ваш трек из готовых кадров, графики или абстракции"
             bullets={["Создание видеошота.", "Проверка и загрузка."]}
-            price={`${YANDEX_VIDEOSHOT_CREATION_PRICE_RUB} ₽ за один видеошот`}
+            price={`${creationPriceRub} ₽ за один видеошот`}
             badge="Публикация включена"
           />
         </div>
@@ -596,7 +601,7 @@ function YandexVideoshotLandingInner() {
           </Button>
         </div>
         <p className="text-xs leading-relaxed text-muted-foreground">
-          В {YANDEX_VIDEOSHOT_CREATION_PRICE_RUB} {"\u20BD"} входят создание, проверка и публикация
+          В {creationPriceRub} {"\u20BD"} входят создание, проверка и публикация
           одного видеошота. Это полная стоимость выбранного варианта.
         </p>
       </section>
@@ -669,7 +674,7 @@ function YandexVideoshotLandingInner() {
               </div>
               <div className="rounded-[14px] border border-border bg-muted p-4">
                 <p className="text-3xl font-bold tracking-tight text-[#F21D43]">
-                  {YANDEX_VIDEOSHOT_PRICE_RUB} {"\u20BD"}
+                  {uploadPriceRub} {"\u20BD"}
                 </p>
                 <p className="mt-1 text-sm text-muted-foreground">
                   Проверка и загрузка одного готового ролика.
@@ -704,7 +709,7 @@ function YandexVideoshotLandingInner() {
               </div>
               <div className="rounded-[14px] border border-border bg-muted p-4">
                 <p className="text-3xl font-bold tracking-tight text-[#F21D43]">
-                  {YANDEX_VIDEOSHOT_CREATION_PRICE_RUB} {"\u20BD"}
+                  {creationPriceRub} {"\u20BD"}
                 </p>
                 <p className="mt-1 text-sm text-muted-foreground">
                   Создание, проверка и публикация одного видеошота.
@@ -751,7 +756,7 @@ function YandexVideoshotLandingInner() {
                   onChange={() => applyMode("ready")}
                   className="sr-only"
                 />
-                Готовое видео · {YANDEX_VIDEOSHOT_PRICE_RUB} {"\u20BD"}
+                Готовое видео · {uploadPriceRub} {"\u20BD"}
               </label>
               <label
                 className={cn(
@@ -769,7 +774,7 @@ function YandexVideoshotLandingInner() {
                   onChange={() => applyMode("create")}
                   className="sr-only"
                 />
-                Создание и публикация · {YANDEX_VIDEOSHOT_CREATION_PRICE_RUB} {"\u20BD"}
+                Создание и публикация · {creationPriceRub} {"\u20BD"}
               </label>
             </div>
           </fieldset>

@@ -1,5 +1,7 @@
 "use client"
 
+import { walletRequest } from "@/lib/cabinet/wallet-request"
+import { useServicePrices } from "@/lib/cabinet/hooks/use-service-prices"
 import { Suspense, useCallback, useState } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import { toast } from "sonner"
@@ -62,6 +64,7 @@ function ServicePageTemplateInner({ service }: ServicePageTemplateProps) {
   const [releaseDate, setReleaseDate] = useState("")
   const [previewTimecodeSec, setPreviewTimecodeSec] = useState("")
   const [submitting, setSubmitting] = useState(false)
+  const { byKey } = useServicePrices()
   const [applyCoupon, setApplyCoupon] = useState(false)
   const [couponPreview, setCouponPreview] = useState<ApplicableCouponPreview | null>(null)
   const onCouponAppliedChange = useCallback(
@@ -73,7 +76,7 @@ function ServicePageTemplateInner({ service }: ServicePageTemplateProps) {
   )
   const isMusicVideo = service.orderType === "music_video" || service.slug === "music-video"
   const couponOrderType = service.orderType
-  const couponAmountRub = couponAmountForOrderType(couponOrderType)
+  const couponAmountRub = (service.priceKey && byKey(service.priceKey)?.priceRub) ?? couponAmountForOrderType(couponOrderType)
   const dueRub =
     applyCoupon && couponPreview && couponAmountRub != null
       ? couponPreview.finalAmountRub
@@ -123,7 +126,7 @@ function ServicePageTemplateInner({ service }: ServicePageTemplateProps) {
     setSubmitting(true)
     try {
       const link = trackLink.trim()
-      const res = await fetch(service.paymentEndpoint!, {
+      const res = await (interestOnly || isStub ? fetch : walletRequest)(service.paymentEndpoint!, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
@@ -142,7 +145,7 @@ function ServicePageTemplateInner({ service }: ServicePageTemplateProps) {
                     }
                   : {}),
                 payFromBalance: true,
-                ...couponPaymentPayload(applyCoupon),
+                ...couponPaymentPayload(applyCoupon, couponPreview, couponAmountRub),
               }
         ),
       })

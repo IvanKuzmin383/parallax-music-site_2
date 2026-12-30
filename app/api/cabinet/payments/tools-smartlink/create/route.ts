@@ -3,7 +3,7 @@ import { z } from "zod"
 import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
 import { getSmartlinkById, isSmartlinkPubliclyActive } from "@/lib/cabinet-smartlinks"
-import { respondWithWalletPayment } from "@/lib/cabinet-wallet-pay"
+import { beginWalletCheckout } from "@/lib/wallet-checkout"
 import { createOrder } from "@/lib/orders"
 import { getServicePriceRub } from "@/lib/service-prices"
 import {
@@ -47,9 +47,7 @@ export async function POST(request: NextRequest) {
   if (!link.coverPath?.trim()) {
     return NextResponse.json({ error: "Сначала загрузите обложку" }, { status: 400 })
   }
-  if (isSmartlinkPubliclyActive(link)) {
-    return NextResponse.json({ error: "Смартлинк уже активен" }, { status: 400 })
-  }
+
 
   const priceRub = await getServicePriceRub("tools_smartlink")
   const priced = await resolveCouponPricingFromBody({
@@ -58,9 +56,9 @@ export async function POST(request: NextRequest) {
     amountRub: priceRub,
     body: body as Record<string, unknown>,
   })
-  if (priced.error) {
-    return NextResponse.json({ error: priced.error }, { status: 400 })
-  }
+  if (isSmartlinkPubliclyActive(link)) priced.error = "Смартлинк уже активен"
+  const checkout = await beginWalletCheckout(user.id, "tools_smartlink", body as Record<string, unknown>, priced)
+  if ("response" in checkout) return checkout.response
 
   const order = await createOrder({
     orderType: "tools_smartlink",
@@ -70,5 +68,5 @@ export async function POST(request: NextRequest) {
     serviceDetails: couponServiceDetailsFromPricing(priced),
   })
 
-  return respondWithWalletPayment(order)
+  return checkout.pay(order)
 }

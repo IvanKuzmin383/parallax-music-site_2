@@ -1,5 +1,7 @@
 "use client"
 
+import { walletRequest } from "@/lib/cabinet/wallet-request"
+import { useServicePrices } from "@/lib/cabinet/hooks/use-service-prices"
 import { useCabinetTrackOptions } from "@/lib/cabinet/hooks/use-cabinet-releases"
 import { Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { usePathname } from "next/navigation"
@@ -49,6 +51,8 @@ function SpotifyVideoshotPageInner() {
   const [contactValue, setContactValue] = useState("")
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const { byKey } = useServicePrices()
+  const servicePriceRub = byKey("spotify_videoshot")?.priceRub ?? SPOTIFY_VIDEOSHOT_PRICE_RUB
   const [applyCoupon, setApplyCoupon] = useState(false)
   const [couponPreview, setCouponPreview] = useState<ApplicableCouponPreview | null>(null)
   const onCouponAppliedChange = useCallback(
@@ -87,7 +91,7 @@ function SpotifyVideoshotPageInner() {
     setError(null)
     setLoading(true)
     try {
-      const res = await fetch("/api/cabinet/payments/spotify-videoshot/create", {
+      const res = await walletRequest("/api/cabinet/payments/spotify-videoshot/create", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
@@ -96,7 +100,7 @@ function SpotifyVideoshotPageInner() {
           comment: comment.trim(),
           contactType,
           contactValue: contactValue.trim(),
-          ...couponPaymentPayload(applyCoupon),
+          ...couponPaymentPayload(applyCoupon, couponPreview, servicePriceRub),
         }),
       })
       const data = (await res.json().catch(() => ({}))) as { paid?: boolean; error?: string }
@@ -261,7 +265,7 @@ function SpotifyVideoshotPageInner() {
 
             <CabinetApplyCouponControl
               orderType="spotify_videoshot"
-              amountRub={SPOTIFY_VIDEOSHOT_PRICE_RUB}
+              amountRub={servicePriceRub}
               applied={applyCoupon}
               onAppliedChange={onCouponAppliedChange}
               compact
@@ -271,7 +275,7 @@ function SpotifyVideoshotPageInner() {
               {formText.totalLabel}:{" "}
               {applyCoupon && couponPreview
                 ? couponPreview.finalAmountRub
-                : SPOTIFY_VIDEOSHOT_PRICE_RUB}{" "}
+                : servicePriceRub}{" "}
               {formText.currencySuffix}
             </p>
 

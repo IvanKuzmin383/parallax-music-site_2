@@ -1,5 +1,7 @@
 "use client"
 
+import { walletRequest } from "@/lib/cabinet/wallet-request"
+import { useServicePrices } from "@/lib/cabinet/hooks/use-service-prices"
 import { useCallback, useMemo, useState } from "react"
 import Link from "next/link"
 import { toast } from "sonner"
@@ -32,7 +34,6 @@ import {
   type ApplicableCouponPreview,
 } from "@/components/cabinet/shared/cabinet-apply-coupon"
 
-const PRICE_LABEL = `${BUSINESS_MUSIC_PRICE_RUB.toLocaleString("ru-RU")} ₽ / трек`
 
 type BusinessMusicOrderDialogProps = {
   triggerVariant?: "default" | "outline"
@@ -53,6 +54,8 @@ export function BusinessMusicOrderDialog({
   const [comment, setComment] = useState("")
   const [contentConfirmed, setContentConfirmed] = useState(false)
   const [submitting, setSubmitting] = useState<"card" | "balance" | null>(null)
+  const { byKey } = useServicePrices()
+  const servicePriceRub = byKey("business_music")?.priceRub ?? BUSINESS_MUSIC_PRICE_RUB
   const [applyCoupon, setApplyCoupon] = useState(false)
   const [couponPreview, setCouponPreview] = useState<ApplicableCouponPreview | null>(null)
   const onCouponAppliedChange = useCallback(
@@ -64,7 +67,7 @@ export function BusinessMusicOrderDialog({
   )
   const { releases, loading: releasesLoading } = useCabinetReleases("index")
   const dueRub =
-    applyCoupon && couponPreview ? couponPreview.finalAmountRub : BUSINESS_MUSIC_PRICE_RUB
+    applyCoupon && couponPreview ? couponPreview.finalAmountRub : servicePriceRub
 
   const selectableReleases = useMemo(
     () => releases.filter((r) => r.kind !== "draft"),
@@ -97,7 +100,7 @@ export function BusinessMusicOrderDialog({
 
     setSubmitting("balance")
     try {
-      const res = await fetch("/api/cabinet/payments/business-music/create", {
+      const res = await walletRequest("/api/cabinet/payments/business-music/create", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
@@ -108,7 +111,7 @@ export function BusinessMusicOrderDialog({
           contentConfirmed,
           returnPath: "/cabinet/publicka",
           payFromBalance: true,
-          ...couponPaymentPayload(applyCoupon),
+          ...couponPaymentPayload(applyCoupon, couponPreview, servicePriceRub),
         }),
       })
       const data = await res.json().catch(() => ({}))
@@ -210,14 +213,14 @@ export function BusinessMusicOrderDialog({
           </div>
           <CabinetApplyCouponControl
             orderType="business_music"
-            amountRub={BUSINESS_MUSIC_PRICE_RUB}
+            amountRub={servicePriceRub}
             applied={applyCoupon}
             onAppliedChange={onCouponAppliedChange}
             compact
           />
           <p className="font-semibold">
             Итого: {dueRub.toLocaleString("ru-RU")} ₽ / трек
-            {!applyCoupon ? ` (${PRICE_LABEL})` : null}
+            {!applyCoupon ? ` (${servicePriceRub.toLocaleString("ru-RU")} ₽ / трек)` : null}
           </p>
           <BusinessMusicContentCheckbox
             checked={contentConfirmed}

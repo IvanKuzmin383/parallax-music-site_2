@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
-import { respondWithWalletPayment } from "@/lib/cabinet-wallet-pay"
+import { beginWalletCheckout } from "@/lib/wallet-checkout"
 import { createOrder } from "@/lib/orders"
 import { validateAiCoverOrder } from "@/lib/ai-cover-order"
 import { getServicePriceRub } from "@/lib/service-prices"
@@ -52,9 +52,8 @@ export async function POST(request: NextRequest) {
     amountRub: priceRub,
     body: raw,
   })
-  if (priced.error) {
-    return NextResponse.json({ error: priced.error }, { status: 400 })
-  }
+  const checkout = await beginWalletCheckout(user.id, "ai_cover", raw, priced)
+  if ("response" in checkout) return checkout.response
 
   const order = await createOrder({
     orderType: "ai_cover",
@@ -69,5 +68,5 @@ export async function POST(request: NextRequest) {
     },
   })
 
-  return respondWithWalletPayment(order)
+  return checkout.pay(order)
 }

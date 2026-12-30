@@ -241,7 +241,7 @@ export async function listResolvedServicePrices(): Promise<ResolvedServicePrice[
   })
 }
 
-export async function getResolvedServicePrice(key: ServicePriceKey): Promise<ResolvedServicePrice> {
+export async function getResolvedServicePrice(key: ServicePriceKey, requireRead = false): Promise<ResolvedServicePrice> {
   const def = DEF_BY_KEY.get(key)
   if (!def) {
     throw new Error(`Unknown service price key: ${key}`)
@@ -257,13 +257,15 @@ export async function getResolvedServicePrice(key: ServicePriceKey): Promise<Res
     const priceRub = toRub(row.price_rub) ?? def.defaultPriceRub
     return resolveFromParts(def, priceRub, toRub(row.compare_at_rub), true, row.updated_at)
   } catch (e) {
+    if (requireRead) throw e
     console.error("[service-prices] get failed:", key, e)
     return resolveFromParts(def, def.defaultPriceRub, null, false, null)
   }
 }
 
 export async function getServicePriceRub(key: ServicePriceKey): Promise<number> {
-  return (await getResolvedServicePrice(key)).priceRub
+  // Отсутствие настройки допускает штатную цену. Ошибка чтения не даёт права списать по ней.
+  return (await getResolvedServicePrice(key, true)).priceRub
 }
 
 /** Карта актуальных цен для расчёта бандлов. */

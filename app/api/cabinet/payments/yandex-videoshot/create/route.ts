@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
-import { respondWithWalletPayment } from "@/lib/cabinet-wallet-pay"
+import { beginWalletCheckout } from "@/lib/wallet-checkout"
 import { createOrder } from "@/lib/orders"
 import { getServicePriceRub } from "@/lib/service-prices"
 import {
@@ -90,9 +90,8 @@ export async function POST(request: NextRequest) {
     amountRub: priceRub,
     body: raw,
   })
-  if (priced.error) {
-    return NextResponse.json({ error: priced.error }, { status: 400 })
-  }
+  const checkout = await beginWalletCheckout(user.id, "yandex_videoshot", raw, priced)
+  if ("response" in checkout) return checkout.response
 
   const isTelegram = contactType === "telegram"
   const order = await createOrder({
@@ -114,5 +113,5 @@ export async function POST(request: NextRequest) {
     },
   })
 
-  return respondWithWalletPayment(order)
+  return checkout.pay(order)
 }

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
-import { respondWithWalletPayment } from "@/lib/cabinet-wallet-pay"
+import { beginWalletCheckout } from "@/lib/wallet-checkout"
 import { createOrder } from "@/lib/orders"
 import {
   getVerticalVideoUnitPrice,
@@ -75,9 +75,8 @@ export async function POST(request: NextRequest) {
     amountRub: baseAmount,
     body: body as Record<string, unknown>,
   })
-  if (priced.error) {
-    return NextResponse.json({ error: priced.error }, { status: 400 })
-  }
+  const checkout = await beginWalletCheckout(user.id, "vertical_video", raw, priced)
+  if ("response" in checkout) return checkout.response
 
   const isTelegram = contactType === "telegram"
   const order = await createOrder({
@@ -96,5 +95,5 @@ export async function POST(request: NextRequest) {
       ...couponServiceDetailsFromPricing(priced),
     },
   })
-  return respondWithWalletPayment(order)
+  return checkout.pay(order)
 }

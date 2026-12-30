@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
 import { getServicePriceRub } from "@/lib/service-prices"
-import { respondWithWalletPayment } from "@/lib/cabinet-wallet-pay"
+import { beginWalletCheckout } from "@/lib/wallet-checkout"
 import { createOrder } from "@/lib/orders"
 import {
   couponServiceDetailsFromPricing,
@@ -108,9 +108,8 @@ export async function POST(request: NextRequest) {
     amountRub: priceRub,
     body: raw,
   })
-  if (priced.error) {
-    return NextResponse.json({ error: priced.error }, { status: 400 })
-  }
+  const checkout = await beginWalletCheckout(user.id, "business_music", raw, priced)
+  if ("response" in checkout) return checkout.response
 
   const { contactEmail, contactTelegram, contactType, contactValue } = getCatalogOrderContact(user)
   const displayTitle = owned.artistName
@@ -138,5 +137,5 @@ export async function POST(request: NextRequest) {
     },
   })
 
-  return respondWithWalletPayment(order)
+  return checkout.pay(order)
 }
