@@ -70,6 +70,9 @@ test("verify читает только журнал, а миграции и по
     INSERT INTO wallet_checkout_requests(user_id,request_id,fingerprint)
       VALUES ('fixture','00000000-0000-4000-8000-000000000001','fixture');
     UPDATE wallet_checkout_requests SET order_id='order' WHERE user_id='fixture';
+    INSERT INTO wallet_checkout_requests(user_id,request_id,fingerprint)
+      VALUES ('fixture','00000000-0000-4000-8000-000000000002','preparation');
+    DELETE FROM wallet_checkout_requests WHERE user_id='fixture' AND order_id IS NULL;
     INSERT INTO email_verification_sends(id,email) VALUES ('fixture','artist@example.invalid');
     INSERT INTO smartlink_events(smartlink_key,slug,event_type) VALUES ('fixture','fixture','view');
     INSERT INTO tbank_payment_reviews(order_id,payment_id,bank_status,amount_kopecks,reason)
@@ -77,6 +80,8 @@ test("verify читает только журнал, а миграции и по
     UPDATE tbank_payment_reviews SET deliveries=deliveries+1, last_seen_at=NOW() WHERE order_id='order';
     SELECT nextval('cron_health_run_seq')`)
   assert.deepEqual((await db.query("SELECT release_id FROM release_status_events")).rows, [{ release_id: "fixture" }])
+  assert.deepEqual((await db.query("SELECT order_id FROM wallet_checkout_requests WHERE user_id='fixture'")).rows,
+    [{ order_id: "order" }])
   assert.deepEqual(await history(), upgraded)
   assert.equal(sockets.mock.callCount(), 0)
 })

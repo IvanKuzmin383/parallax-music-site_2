@@ -13,7 +13,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
   streaming_reports, tracks, upload_drafts, withdrawal_requests,
   ai_mastering_uploads, cabinet_kyc_document_cleanup, cabinet_story_video_drafts,
   email_verification_codes, notification_outbox, releases, service_prices,
-  smartlinks, tools_mastering_files
+  smartlinks, tools_mastering_files, wallet_checkout_requests
 TO parallax_rehearsal;
 GRANT SELECT, INSERT, UPDATE ON
   music_platform_daily_stats, music_platform_track_daily_plays,
@@ -23,7 +23,7 @@ GRANT SELECT, INSERT, UPDATE ON
   cabinet_coupons, cabinet_kyc_applications, cabinet_notifications,
   cabinet_user_achievements, cron_health, payment_health, publicka_daily_plays,
   publicka_daily_plays_by_city, publicka_placements, publicka_stat_imports,
-  support_threads, video_clips, wallet_checkout_requests, wallet_order_fulfillments
+  support_threads, video_clips, wallet_order_fulfillments
 TO parallax_rehearsal;
 GRANT SELECT, INSERT, DELETE ON
   autopay_disable_tokens, cabinet_announcement_dismissals, music_artist_aliases,
