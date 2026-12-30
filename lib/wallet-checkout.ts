@@ -4,7 +4,10 @@ import { execute, queryOne } from "@/lib/database"
 import { respondWithWalletPayment } from "@/lib/cabinet-wallet-pay"
 import type { Order } from "@/lib/orders"
 
-type Checkout = { response: NextResponse } | { pay: (order: Order) => Promise<NextResponse> }
+type Checkout = { response: NextResponse } | {
+  pay: (order: Order) => Promise<NextResponse>
+  cancelBeforePayment: () => Promise<void>
+}
 const reject = (error: string, status = 409) => ({ response: NextResponse.json({ error }, { status }) })
 const checking = "Проверяем предыдущую оплату. Не платите повторно, проверьте историю операций или обратитесь в поддержку."
 
@@ -50,8 +53,21 @@ export async function beginWalletCheckout(
     [userId, requestId, fingerprint]
   )
   if (!inserted) return (await replay()) ?? reject(checking)
+  let started = false
   return {
+    // Только подтверждённый отказ подготовки заказа. С момента вызова pay
+    // исход списания может быть неизвестен, поэтому ключ сохраняется.
+    async cancelBeforePayment() {
+      if (started) return
+      started = true
+      await execute(
+        `DELETE FROM wallet_checkout_requests
+         WHERE user_id = ? AND request_id = ? AND fingerprint = ? AND order_id IS NULL`,
+        [userId, requestId, fingerprint])
+    },
     async pay(order) {
+      if (started) return reject(checking).response
+      started = true
       if (!("userId" in order) || order.userId !== userId || order.orderType !== type ||
           Number(order.totalAmount) !== expectedAmountRub) {
         throw new Error("WALLET_CHECKOUT_MISMATCH")

@@ -353,14 +353,8 @@ export async function fulfillPaidOrder(params: FulfillPaidOrderParams): Promise<
 
   if (order.orderType === "tools_smartlink") {
     const smartlinkId = order.releaseId?.trim()
-    if (smartlinkId) {
-      const activated = await activateSmartlinkPaid(smartlinkId)
-      if (!activated) {
-        console.error("[fulfill-paid-order] smartlink not found for tools_smartlink", {
-          orderId,
-          smartlinkId,
-        })
-      }
+    if (!smartlinkId || !await activateSmartlinkPaid(smartlinkId, order.userId)) {
+      throw new Error("SMARTLINK_ACTIVATION_UNCONFIRMED")
     }
     await updateOrderStatus(orderId, "paid", { paidAt, paymentId })
 

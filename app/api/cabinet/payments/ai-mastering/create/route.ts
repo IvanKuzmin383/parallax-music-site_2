@@ -150,25 +150,26 @@ export async function POST(request: NextRequest) {
       if ("response" in checkout) return checkout.response
       const displayNames = wavFiles.map((f) => f.originalFilename.trim() || "track.wav")
 
-      const order = await createOrder({
-        orderType: "ai_mastering",
-        userId: user.id,
-        tracksCount,
-        totalAmount: priced.amountRub.toFixed(2),
-        contactEmail: contactEmailRaw || undefined,
-        contactTelegram: contactTelegramRaw || undefined,
-        serviceDetails: {
-          trackTitles: displayNames,
-          originalFilenames: displayNames,
-          ...couponServiceDetailsFromPricing(priced),
-        },
-      })
-
+      let order
       try {
+        order = await createOrder({
+          orderType: "ai_mastering",
+          userId: user.id,
+          tracksCount,
+          totalAmount: priced.amountRub.toFixed(2),
+          contactEmail: contactEmailRaw || undefined,
+          contactTelegram: contactTelegramRaw || undefined,
+          serviceDetails: {
+            trackTitles: displayNames,
+            originalFilenames: displayNames,
+            ...couponServiceDetailsFromPricing(priced),
+          },
+        })
         await publishMasteringUpload(batch, order.id, wavFiles)
         published = true
       } catch (err) {
-        console.error("[payments/ai-mastering/create] Failed to save WAV files:", order.id, err)
+        await checkout.cancelBeforePayment()
+        console.error("[payments/ai-mastering/create] Failed to prepare order:", order?.id, err)
         return NextResponse.json(
           { error: "Не удалось сохранить файлы, попробуйте позже" },
           { status: 500 }

@@ -1,6 +1,7 @@
 import crypto from "crypto"
 import { promises as fs } from "fs"
 import path from "path"
+import type { PoolClient } from "pg"
 import { execute, query, queryOne } from "@/lib/database"
 import { normalizePlatformLinks, type PlatformLinks } from "@/lib/smartlink-platforms"
 import { SMARTLINK_SLUG_REGEX } from "@/lib/smartlink-track-visibility"
@@ -115,8 +116,9 @@ export async function listSmartlinksByUserId(userId: string): Promise<CabinetSma
   return rows.map(rowToSmartlink)
 }
 
-export async function getSmartlinkById(id: string): Promise<CabinetSmartlink | null> {
-  const row = await queryOne<SmartlinkRow>(`SELECT * FROM smartlinks WHERE id = ?`, [id])
+export async function getSmartlinkById(id: string, lockIn?: PoolClient): Promise<CabinetSmartlink | null> {
+  const row = await queryOne<SmartlinkRow>(
+    "SELECT * FROM smartlinks WHERE id = ?" + (lockIn ? " FOR UPDATE" : ""), [id], lockIn)
   return row ? rowToSmartlink(row) : null
 }
 
@@ -234,8 +236,8 @@ export async function updateSmartlink(
     `
     UPDATE smartlinks SET
       slug = ?, title = ?, artist_name = ?, cover_path = ?, preview_audio_path = ?,
-      platform_links = ?, theme_json = ?, mode = ?, status = ?, release_id = ?, track_id = ?,
-      paid_until = ?, updated_at = ?
+      platform_links = ?, theme_json = ?, mode = ?, status = COALESCE(?, status), release_id = ?, track_id = ?,
+      paid_until = CASE WHEN ?::boolean THEN ? ELSE paid_until END, updated_at = ?
     WHERE id = ?
     `,
     [
@@ -247,9 +249,10 @@ export async function updateSmartlink(
       JSON.stringify(next.platformLinks),
       serializeSmartlinkTheme(next.theme),
       next.mode,
-      next.status,
+      patch.status ?? null,
       next.releaseId,
       next.trackId,
+      patch.paidUntil !== undefined,
       next.paidUntil,
       next.updatedAt,
       id,
@@ -258,13 +261,15 @@ export async function updateSmartlink(
   return getSmartlinkById(id)
 }
 
-export async function activateSmartlinkPaid(id: string): Promise<CabinetSmartlink | null> {
+export async function activateSmartlinkPaid(id: string, userId: string): Promise<boolean> {
   const until = new Date()
   until.setDate(until.getDate() + TOOLS_SMARTLINK_ACTIVE_DAYS)
-  return updateSmartlink(id, {
-    status: "active",
-    paidUntil: until.toISOString(),
-  })
+  const changed = await execute(
+    `UPDATE smartlinks SET status = 'active', paid_until = ?, updated_at = NOW()
+     WHERE id = ? AND user_id = ? AND NULLIF(BTRIM(cover_path), '') IS NOT NULL
+       AND (status <> 'active' OR paid_until < clock_timestamp())`,
+    [until.toISOString(), id, userId])
+  return changed === 1
 }
 
 /** Каталог загрузок именно этого смартлинка (не файлы релиза/трека). */

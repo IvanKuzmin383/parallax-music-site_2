@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { applyWalletMovement, WalletOperationError, type WalletMovementResult } from "@/lib/cabinet-balance"
+import { getSmartlinkById, isSmartlinkPubliclyActive } from "@/lib/cabinet-smartlinks"
 import { clientExecute, clientQuery, execute, withTransaction } from "@/lib/database"
 import { fulfillWalletPaidOrder } from "@/lib/wallet-fulfillment"
 import type { Order } from "@/lib/orders"
@@ -44,9 +45,10 @@ async function claimWalletOrder(order: Order, userId: string, amount: number): P
       order_type: string
       total_amount: string
       payment_id: string | null
+      release_id: string | null
     }>(
       client,
-      "SELECT status, user_id, order_type, total_amount, payment_id FROM orders WHERE id = ? FOR UPDATE",
+      "SELECT status, user_id, order_type, total_amount, payment_id, release_id FROM orders WHERE id = ? FOR UPDATE",
       [order.id]
     )
     if (!current || current.user_id !== userId || current.order_type !== order.orderType ||
@@ -80,7 +82,33 @@ async function claimWalletOrder(order: Order, userId: string, amount: number): P
       throw new WalletOperationError("Заказ недоступен для оплаты с баланса", 409)
     }
 
+    const decline = async (error: string): Promise<WalletOrderClaim> => {
+      await clientExecute(client, "UPDATE orders SET status = 'failed' WHERE id = ?", [order.id])
+      if (order.orderType === "ai_mastering") {
+        await clientExecute(client, `UPDATE ai_mastering_uploads
+          SET reason = 'declined', cleanup_after = NOW() WHERE order_id = ? AND reason IS NULL`, [order.id])
+      }
+      return { kind: "blocked", error, status: 400 }
+    }
+
+    if (order.orderType === "tools_smartlink") {
+      // Разные запросы из двух вкладок блокируют одну ссылку. После ожидания
+      // проверяем отдельным запросом списание, для которого ещё идёт активация.
+      const linkId = current.release_id
+      if (!linkId || linkId !== order.releaseId) return decline("Смартлинк не найден.")
+      const link = await getSmartlinkById(linkId, client)
+      if (!link || link.userId !== userId || !link.coverPath) return decline("Проверьте смартлинк и обложку.")
+      if (isSmartlinkPubliclyActive(link)) return decline("Смартлинк уже активен.")
+      const [inProgress] = await clientQuery(client,
+        `SELECT 1 FROM wallet_order_fulfillments w JOIN orders o ON o.id = w.order_id
+         WHERE o.order_type = 'tools_smartlink' AND o.release_id = ? AND w.state <> 'completed' LIMIT 1`,
+        [linkId])
+      if (inProgress) return decline("Активация смартлинка уже проверяется. Не оплачивайте его повторно.")
+    }
+
     // Купон на 100% также требует ровно одной попытки выдачи.
+    const couponId = "serviceDetails" in order && order.serviceDetails?.couponId
+    if (couponId && amount > 0) await client.query("SAVEPOINT before_coupon_debit")
     let debit: WalletMovementResult | null = null
     if (amount > 0) {
       try {
@@ -90,23 +118,20 @@ async function claimWalletOrder(order: Order, userId: string, amount: number): P
         })
       } catch (error) {
         if (!(error instanceof WalletOperationError) || error.status !== 400) throw error
-        await clientExecute(client, "UPDATE orders SET status = 'failed' WHERE id = ?", [order.id])
-        if (order.orderType === "ai_mastering") {
-          await clientExecute(client, `UPDATE ai_mastering_uploads
-            SET reason = 'declined', cleanup_after = NOW() WHERE order_id = ? AND reason IS NULL`, [order.id])
-        }
-        return { kind: "blocked", error: error.message, status: error.status }
+        return decline(error.message)
       }
     }
     // Списание (включая нулевое) и погашение купона фиксируются вместе.
     // Если другой заказ уже занял купон, откатывается и движение кошелька.
-    const couponId = "serviceDetails" in order && order.serviceDetails?.couponId
     if (couponId && !debit?.reused) {
       const used = await clientExecute(client, `UPDATE cabinet_coupons
         SET used_at = NOW(), used_order_id = ?
         WHERE id = ? AND user_id = ? AND used_at IS NULL
           AND (expires_at IS NULL OR expires_at > clock_timestamp())`, [order.id, couponId, userId])
-      if (!used) throw new WalletOperationError("Купон уже использован или истёк. Списание отменено.", 400)
+      if (!used) {
+        if (debit) await client.query("ROLLBACK TO SAVEPOINT before_coupon_debit")
+        return decline("Купон уже использован или истёк. Списание отменено.")
+      }
     }
     // Старое списание без отметки выдачи нельзя автоматически исполнять заново.
     await clientExecute(
