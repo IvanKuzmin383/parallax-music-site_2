@@ -327,14 +327,18 @@ export async function ensureVideoClipFromOrder(input: {
   releaseDate?: string | null
   artist?: string
 }): Promise<void> {
-  const existing = await queryOne<{ id: string }>(
-    `SELECT id FROM video_clips WHERE order_id = ? LIMIT 1`,
+  const existing = await queryOne<{ user_id: string }>(
+    `SELECT user_id FROM video_clips WHERE order_id = ? LIMIT 1`,
     [input.orderId]
   )
-  if (existing) return
+  if (existing) {
+    if (existing.user_id !== input.userId) throw new Error("VIDEO_CLIP_ORDER_CONFLICT")
+    return
+  }
 
   const user = await getCabinetUserById(input.userId)
-  const artist = input.artist?.trim() || user?.artistName?.trim() || "Без артиста"
+  if (!user) throw new Error("VIDEO_CLIP_ORDER_USER_MISSING")
+  const artist = input.artist?.trim() || user.artistName?.trim() || "Без артиста"
   await createVideoClip({
     userId: input.userId,
     title: input.title.trim() || "Видеоклип",

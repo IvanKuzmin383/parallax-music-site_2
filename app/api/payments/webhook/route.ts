@@ -8,6 +8,8 @@ import { escapeHtml } from "@/lib/telegram"
 import { isStaffNotificationConfigured, notifyStaffInBackground } from "@/lib/form-notifications"
 import { fetchYooKassaPayment, type YooKassaPaymentObject } from "@/lib/yookassa-subscription"
 import { fulfillSubscriptionOrder } from "@/lib/fulfill-subscription-order"
+import { fulfillPaidOrder } from "@/lib/fulfill-paid-order"
+import { stageConversionsEnabled } from "@/lib/stage-conversions"
 import { markUploadDraftPaid } from "@/lib/upload-drafts"
 import { isServiceOrderType, upsertNewFulfillmentIfMissing } from "@/lib/service-fulfillments"
 
@@ -304,14 +306,35 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ received: true })
   }
 
+  if (order.orderType === "business_music" || order.orderType === "music_video") {
+    // Уведомления старых оплат не должны запускать выдачу заказа с баланса.
+    if (!order.paymentId || order.paymentId !== obj.id || order.paymentId.startsWith("wallet:")) {
+      return NextResponse.json({ error: "Payment mismatch" }, { status: 400 })
+    }
+    if (stageConversionsEnabled || process.env.YOOKASSA_LEGACY_CATALOG_ENABLED !== "1") {
+      return NextResponse.json({ error: "Payment requires review" }, { status: 409 })
+    }
+    const payment = await fetchYooKassaPayment(order.paymentId)
+    if (!payment) {
+      return NextResponse.json({ error: "Payment verification unavailable" }, { status: 503 })
+    }
+    if (payment.id !== order.paymentId || payment.metadata?.orderId !== order.id ||
+        payment.status !== "succeeded" || payment.amount?.currency !== "RUB" ||
+        !payment.amount.value || Number(payment.amount.value) !== Number(order.totalAmount)) {
+      return NextResponse.json({ error: "Payment mismatch" }, { status: 400 })
+    }
+    await fulfillPaidOrder({
+      order, paymentId: order.paymentId, paidAt, provider: "yookassa", metadata: payment.metadata,
+    })
+    return NextResponse.json({ received: true })
+  }
+
   if (
     order.orderType === "ai_cover" ||
     order.orderType === "yandex_videoshot" ||
     order.orderType === "yandex_videoshot_creation" ||
     order.orderType === "yandex_videoavatar" ||
     order.orderType === "spotify_videoshot" ||
-    order.orderType === "business_music" ||
-    order.orderType === "music_video" ||
     order.orderType === "lyrics_sync"
   ) {
     await updateOrderStatus(orderId, "paid", { paidAt })
@@ -327,46 +350,6 @@ export async function POST(request: NextRequest) {
       const trackTitle = metadata.trackTitle || "-"
       const comment = metadata.comment || "-"
 
-      if (order.orderType === "business_music") {
-        try {
-          const { ensurePublickaPlacementFromOrder } = await import("@/lib/publicka")
-          await ensurePublickaPlacementFromOrder({
-            userId: order.userId,
-            orderId,
-            title: String(trackTitle !== "-" ? trackTitle : "Трек для музыки для бизнеса"),
-          })
-        } catch (e) {
-          console.error("[payments/webhook] publicka placement failed", { orderId, e })
-        }
-      }
-      if (order.orderType === "music_video") {
-        try {
-          const { ensureVideoClipFromOrder } = await import("@/lib/video-clips")
-          const details = order.serviceDetails
-          const titleFromDetails = details?.trackTitle?.trim()
-          const commentFromDetails = details?.comment?.trim()
-          const fileUrl =
-            details?.fileUrl?.trim() ||
-            (typeof comment === "string" && comment.startsWith("http") ? comment : null)
-          await ensureVideoClipFromOrder({
-            userId: order.userId,
-            orderId,
-            title: titleFromDetails || (trackTitle !== "-" ? String(trackTitle) : "Видеоклип"),
-            fileUrl,
-            comment:
-              commentFromDetails ||
-              (comment !== "-" ? String(comment) : null),
-            releaseDate: details?.releaseDate?.trim() || null,
-            previewTimecodeSec:
-              typeof details?.previewTimecodeSec === "number"
-                ? details.previewTimecodeSec
-                : null,
-          })
-        } catch (e) {
-          console.error("[payments/webhook] video clip create failed", { orderId, e })
-        }
-      }
-
       const config = {
         ai_cover: { title: "AI обложка для трека", hashtag: "#ai_cover" },
         yandex_videoshot: { title: "Загрузка видеошота в Яндекс Музыку", hashtag: "#yandex_videoshot" },
@@ -379,8 +362,6 @@ export async function POST(request: NextRequest) {
           hashtag: "#yandex_videoavatar",
         },
         spotify_videoshot: { title: "Видеошот для Spotify", hashtag: "#spotify_videoshot" },
-        business_music: { title: "Музыка для бизнеса", hashtag: "#business_music" },
-        music_video: { title: "Загрузка видеоклипа", hashtag: "#music_video" },
         lyrics_sync: { title: "Синхронизация текста (VK, Apple Music)", hashtag: "#lyrics_sync" },
       }[order.orderType]
 

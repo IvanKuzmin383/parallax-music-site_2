@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
+import { getCatalogOrderContact } from "@/lib/cabinet/catalog-order-contact"
 import { checkKycVerifiedForDistribution } from "@/lib/cabinet-kyc-gate"
 import { respondWithWalletPayment } from "@/lib/cabinet-wallet-pay"
 import { getServicePriceRub } from "@/lib/service-prices"
@@ -9,9 +10,6 @@ import {
   couponServiceDetailsFromPricing,
   resolveCouponPricingFromBody,
 } from "@/lib/cabinet-coupon-apply"
-
-const CONTACT_TYPE_VALUES = new Set(["telegram", "vk", "max"])
-const PAYMENT_DESCRIPTION = "Загрузка видеоклипа на площадки"
 
 function isHttpUrl(value: string): boolean {
   try {
@@ -59,8 +57,6 @@ export async function POST(request: NextRequest) {
       : typeof previewRaw === "string" && previewRaw.trim()
         ? Number(previewRaw.trim())
         : NaN
-  const contactType = typeof raw.contactType === "string" ? raw.contactType.trim().toLowerCase() : ""
-  const contactValue = typeof raw.contactValue === "string" ? raw.contactValue.trim() : ""
 
   if (!trackTitle) {
     return NextResponse.json({ error: "Укажите название релиза или проекта" }, { status: 400 })
@@ -86,13 +82,6 @@ export async function POST(request: NextRequest) {
       { status: 400 }
     )
   }
-  if (!CONTACT_TYPE_VALUES.has(contactType)) {
-    return NextResponse.json({ error: "Выберите корректный контакт для связи" }, { status: 400 })
-  }
-  if (!contactValue || contactValue.length < 2) {
-    return NextResponse.json({ error: "Укажите контакт для связи" }, { status: 400 })
-  }
-
 
   const basePriceRub = await getServicePriceRub("music_video")
   const priced = await resolveCouponPricingFromBody({
@@ -109,14 +98,14 @@ export async function POST(request: NextRequest) {
   }
 
   const totalAmount = priced.amountRub.toFixed(2)
-  const isTelegramContact = contactType === "telegram"
+  const { contactEmail, contactTelegram, contactType, contactValue } = getCatalogOrderContact(user)
   const order = await createOrder({
     orderType: "music_video",
     userId: user.id,
     tracksCount: 1,
     totalAmount,
-    contactEmail: isTelegramContact ? undefined : `${contactType}: ${contactValue}`,
-    contactTelegram: isTelegramContact ? contactValue : undefined,
+    contactEmail,
+    contactTelegram,
     serviceDetails: {
       trackTitle,
       comment,

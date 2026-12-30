@@ -8,44 +8,32 @@ import {
   couponServiceDetailsFromPricing,
   resolveCouponPricingFromBody,
 } from "@/lib/cabinet-coupon-apply"
-import { getReleaseById } from "@/lib/releases"
-import { getTrackById } from "@/lib/tracks"
-import { getAlbumById } from "@/lib/albums"
+import { getCabinetReleaseDetail } from "@/lib/cabinet/release-detail"
+import { getCatalogOrderContact } from "@/lib/cabinet/catalog-order-contact"
+import { isDraftLikeStatus } from "@/lib/cabinet/adapters/map-track-to-release"
 
-const CONTACT_TYPE_VALUES = new Set(["telegram", "vk", "max"])
-
-async function resolveOwnedCatalogItem(userId: string, catalogId: string) {
-  const release = await getReleaseById(catalogId)
-  if (release && release.userId.toLowerCase() === userId.toLowerCase()) {
+async function resolveOwnedCatalogItem(ownerEmail: string, catalogId: string) {
+  const item = await getCabinetReleaseDetail(ownerEmail, catalogId, true)
+  if (!item) return null
+  if (item.release) {
+    if (isDraftLikeStatus(item.release.status)) return null
     return {
-      releaseId: release.id,
-      trackTitle: release.title,
-      artistName: release.artistName,
+      releaseId: item.release.id,
+      trackTitle: item.release.title,
+      artistName: item.release.artistName,
       source: "release" as const,
     }
   }
 
-  const track = await getTrackById(catalogId)
-  if (track && track.userId.toLowerCase() === userId.toLowerCase()) {
-    return {
-      releaseId: track.id,
-      trackTitle: track.trackName,
-      artistName: track.artistName ?? "",
-      source: "track" as const,
-    }
+  // В старом каталоге карточка альбома может существовать только по album_id треков.
+  const [track] = item.tracks
+  if (!track) return null
+  return {
+    releaseId: catalogId,
+    trackTitle: item.album?.title.trim() || track.trackName,
+    artistName: item.album?.artistName.trim() || track.artistName || "",
+    source: track.albumId ? "album" as const : "track" as const,
   }
-
-  const album = await getAlbumById(catalogId)
-  if (album && album.userId.toLowerCase() === userId.toLowerCase()) {
-    return {
-      releaseId: album.id,
-      trackTitle: album.title,
-      artistName: album.artistName,
-      source: "album" as const,
-    }
-  }
-
-  return null
 }
 
 export async function POST(request: NextRequest) {
@@ -74,8 +62,6 @@ export async function POST(request: NextRequest) {
   const raw = body as Record<string, unknown>
   const releaseIdRaw = typeof raw.releaseId === "string" ? raw.releaseId.trim() : ""
   const comment = typeof raw.comment === "string" ? raw.comment.trim() : ""
-  const contactType = typeof raw.contactType === "string" ? raw.contactType.trim().toLowerCase() : ""
-  const contactValue = typeof raw.contactValue === "string" ? raw.contactValue.trim() : ""
 
   if (!releaseIdRaw) {
     return NextResponse.json(
@@ -91,19 +77,12 @@ export async function POST(request: NextRequest) {
     )
   }
 
-  const owned = await resolveOwnedCatalogItem(user.id, releaseIdRaw)
+  const owned = await resolveOwnedCatalogItem(user.email, releaseIdRaw)
   if (!owned) {
     return NextResponse.json(
       { error: "Релиз не найден или не принадлежит вашему аккаунту" },
       { status: 400 }
     )
-  }
-
-  if (!CONTACT_TYPE_VALUES.has(contactType)) {
-    return NextResponse.json({ error: "Выберите корректный контакт для связи" }, { status: 400 })
-  }
-  if (!contactValue || contactValue.length < 2) {
-    return NextResponse.json({ error: "Укажите контакт для связи" }, { status: 400 })
   }
 
   const priceRub = await getServicePriceRub("business_music")
@@ -117,7 +96,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: priced.error }, { status: 400 })
   }
 
-  const isTelegramContact = contactType === "telegram"
+  const { contactEmail, contactTelegram, contactType, contactValue } = getCatalogOrderContact(user)
   const displayTitle = owned.artistName
     ? `${owned.artistName} - ${owned.trackTitle}`
     : owned.trackTitle
@@ -127,10 +106,11 @@ export async function POST(request: NextRequest) {
     userId: user.id,
     tracksCount: 1,
     totalAmount: priced.amountRub.toFixed(2),
-    contactEmail: isTelegramContact ? undefined : `${contactType}: ${contactValue}`,
-    contactTelegram: isTelegramContact ? contactValue : undefined,
+    contactEmail,
+    contactTelegram,
     serviceDetails: {
       trackTitle: displayTitle,
+      artistName: owned.artistName,
       releaseId: owned.releaseId,
       catalogSource: owned.source,
       contentConfirmed: true,

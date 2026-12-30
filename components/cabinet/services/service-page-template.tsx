@@ -141,8 +141,6 @@ function ServicePageTemplateInner({ service }: ServicePageTemplateProps) {
                       previewTimecodeSec: Number(previewTimecodeSec.trim()),
                     }
                   : {}),
-                contactType: "telegram",
-                contactValue: "@artist",
                 payFromBalance: true,
                 ...couponPaymentPayload(applyCoupon),
               }
@@ -292,6 +290,9 @@ function ServicePageTemplateInner({ service }: ServicePageTemplateProps) {
           />
         </div>
         <div className="space-y-2 pt-1">
+          {isMusicVideo ? (
+            <p className="text-sm text-muted-foreground">Для связи используем почту и Telegram из профиля.</p>
+          ) : null}
           {couponOrderType && couponAmountRub != null && !service.paymentStub ? (
             <CabinetApplyCouponControl
               orderType={couponOrderType}

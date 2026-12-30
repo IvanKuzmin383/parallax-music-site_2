@@ -22,7 +22,8 @@ test("наблюдение за платежами в изолированной
   t.mock.method(getPool(), "connect", async () => ({ query: run, release() {} }))
   const migrate = async (id: string) => db.exec(await readFile(`migrations/${id}.sql`, "utf8"))
   for (const id of [
-    "001_initial_schema", "003_releases", "023_wallet_balance", "034_smartlinks_standalone",
+    "001_initial_schema", "003_releases", "023_wallet_balance", "028_publicka_and_video_clips",
+    "034_smartlinks_standalone",
     "049_wallet_operation_keys", "050_subscription_renewal_period", "052_fix_fulfillment",
   ]) await migrate(id)
 
@@ -148,7 +149,7 @@ test("наблюдение за платежами в изолированной
       FROM (VALUES
         ('guest', 'subscription', NULL), ('deferred', 'fix_pack', 'pending_registration'),
         ('ok', 'fix_pack', 'granted'), ('review', 'fix_pack', 'review'),
-        ('new', 'ai_cover', NULL), ('in_progress', 'music_video', NULL), ('done', 'track_cover', NULL),
+        ('new', 'ai_cover', NULL), ('in_progress', 'vertical_video', NULL), ('done', 'track_cover', NULL),
         ('missing', 'upload_addon_bundle', NULL)
       ) AS cases(id, kind, state);
       INSERT INTO service_fulfillments (order_id, fulfillment_status, created_at, updated_at)
@@ -163,6 +164,28 @@ test("наблюдение за платежами в изолированной
       UPDATE orders SET fix_fulfillment_state = 'granted' WHERE id = 'review';
       UPDATE wallet_order_fulfillments SET state = 'completed' WHERE order_id = 'review';
     `)
+    assert.deepEqual(await health(), clear)
+  })
+
+  await scenario("проверяем клипы и размещения по заказу и владельцу, даже когда в очереди всё готово", async () => {
+    await db.exec(`
+      INSERT INTO orders (id, order_type, status, total_amount, created_at, paid_at, user_id)
+        SELECT id, id, 'paid', '100', NOW(), NOW() - INTERVAL '1 hour', 'owner'
+        FROM (VALUES ('music_video'), ('business_music')) AS cases(id);
+      INSERT INTO service_fulfillments (order_id, fulfillment_status, created_at, updated_at)
+        SELECT id, 'done', NOW(), NOW() FROM orders WHERE id IN ('music_video', 'business_music');
+      INSERT INTO video_clips (id, order_id, user_id, title, artist, created_at, updated_at)
+        VALUES ('clip', 'music_video', 'other', 'Clip', 'Artist', NOW(), NOW());
+    `)
+    assert.deepEqual(await health(), { ...clear, unfulfilled: 2 })
+    await db.exec(`
+      UPDATE video_clips SET user_id = 'owner' WHERE id = 'clip';
+      INSERT INTO publicka_placements (id, order_id, user_id, title, artist, created_at, updated_at)
+        VALUES ('one', 'business_music', 'owner', 'Title', 'Artist', NOW(), NOW()),
+               ('two', 'business_music', 'other', 'Title', 'Artist', NOW(), NOW());
+    `)
+    assert.deepEqual(await health(), { ...clear, unfulfilled: 1 })
+    await db.exec("DELETE FROM publicka_placements WHERE id = 'two'")
     assert.deepEqual(await health(), clear)
   })
 

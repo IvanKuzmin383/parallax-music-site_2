@@ -220,14 +220,20 @@ export async function ensurePublickaPlacementFromOrder(input: {
   title: string
   artist?: string
 }): Promise<void> {
-  const existing = await queryOne<{ id: string }>(
-    `SELECT id FROM publicka_placements WHERE order_id = ? LIMIT 1`,
+  const existing = await query<{ user_id: string }>(
+    `SELECT user_id FROM publicka_placements WHERE order_id = ? LIMIT 2`,
     [input.orderId]
   )
-  if (existing) return
+  if (existing.length) {
+    if (existing.length !== 1 || existing[0].user_id !== input.userId) {
+      throw new Error("PUBLICKA_ORDER_CONFLICT")
+    }
+    return
+  }
 
   const user = await getCabinetUserById(input.userId)
-  const artist = input.artist?.trim() || user?.artistName?.trim() || "Без артиста"
+  if (!user) throw new Error("PUBLICKA_ORDER_USER_MISSING")
+  const artist = input.artist?.trim() || user.artistName?.trim() || "Без артиста"
   await createPublickaPlacement({
     userId: input.userId,
     title: input.title.trim() || "Без названия",

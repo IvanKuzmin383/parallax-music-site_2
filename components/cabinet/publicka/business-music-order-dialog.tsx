@@ -99,11 +99,8 @@ export function BusinessMusicOrderDialog({
         credentials: "include",
         body: JSON.stringify({
           releaseId: selectedRelease.id,
-          trackTitle: selectedRelease.title,
           comment: comment.trim(),
           contentConfirmed,
-          contactType: "telegram",
-          contactValue: "@artist",
           returnPath: "/cabinet/publicka",
           payFromBalance: true,
           ...couponPaymentPayload(applyCoupon),
@@ -185,7 +182,7 @@ export function BusinessMusicOrderDialog({
               </p>
             ) : (
               <p className="text-xs text-muted-foreground">
-                Выберите релиз, который уже загружен в кабинет.
+                Для связи используем почту и Telegram из профиля.
               </p>
             )}
           </div>

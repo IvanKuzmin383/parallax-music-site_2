@@ -45,12 +45,10 @@ function nowIso(): string {
 
 /** Вставить строку исполнения со статусом `new`, если её ещё нет (идемпотентно). */
 export async function upsertNewFulfillmentIfMissing(orderId: string): Promise<void> {
-  const exists = await queryOne("SELECT 1 AS ok FROM service_fulfillments WHERE order_id = ?", [orderId])
-  if (exists) return
   const t = nowIso()
   await execute(
     `INSERT INTO service_fulfillments (order_id, fulfillment_status, created_at, updated_at)
-     VALUES (?, 'new', ?, ?)`,
+     VALUES (?, 'new', ?, ?) ON CONFLICT (order_id) DO NOTHING`,
     [orderId, t, t]
   )
 }

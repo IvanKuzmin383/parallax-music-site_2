@@ -84,7 +84,7 @@ const PROCESS_STEPS = [
   {
     num: "01",
     title: "Оформляете заказ",
-    body: "Указываете трек, добавляете ссылку и выбираете оплату картой или с баланса.",
+    body: "Выбираете релиз из кабинета, подтверждаете права и оплачиваете размещение с баланса.",
   },
   {
     num: "02",
@@ -121,7 +121,7 @@ const FAQ_ITEMS = [
   },
   {
     q: "Что подготовить для заявки?",
-    a: "Название трека или релиза и ссылку на композицию, если она есть. Менеджер свяжется с вами и уточнит информацию, необходимую для проверки прав и размещения.",
+    a: "Выберите загруженный релиз и проверьте контакты в профиле. Менеджер свяжется с вами и уточнит детали размещения.",
   },
   {
     q: "Сколько занимает выполнение?",
@@ -310,11 +310,8 @@ function BusinessMusicLandingInner({ service }: { service: ServiceCatalogEntry }
         credentials: "include",
         body: JSON.stringify({
           releaseId: selectedRelease!.id,
-          trackTitle: selectedRelease!.title,
           comment: comment.trim(),
           contentConfirmed,
-          contactType: "telegram",
-          contactValue: "@artist",
           returnPath: "/cabinet/promotion/business-music",
           payFromBalance: true,
           ...couponPaymentPayload(applyCoupon),
@@ -634,7 +631,7 @@ function BusinessMusicLandingInner({ service }: { service: ServiceCatalogEntry }
                 </p>
               ) : (
                 <p className="text-xs text-muted-foreground">
-                  Выберите релиз, который уже загружен в кабинет
+                  Для связи используем почту и Telegram из профиля
                 </p>
               )}
             </div>

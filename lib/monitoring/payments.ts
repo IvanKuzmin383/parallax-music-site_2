@@ -52,7 +52,12 @@ export async function readPaymentHealth(
      ), needs_review AS (
        SELECT order_id FROM started, limits WHERE started_at < delivery_before
        UNION
-       SELECT o.id FROM orders o, limits
+       SELECT o.id FROM orders o
+       LEFT JOIN (
+         SELECT order_id, MAX(user_id) AS user_id FROM publicka_placements
+         WHERE order_id IS NOT NULL GROUP BY order_id HAVING COUNT(*) = 1
+       ) p ON o.order_type = 'business_music' AND p.order_id = o.id AND p.user_id = o.user_id
+       CROSS JOIN limits
        WHERE o.status = 'paid' AND COALESCE(o.paid_at, o.status_changed_at) < delivery_before
          AND (
            (o.order_type = 'fix_pack' AND o.fix_fulfillment_state = 'review')
@@ -73,6 +78,11 @@ export async function readPaymentHealth(
            OR (o.status_changed_at IS NOT NULL AND o.order_type = ANY(?::text[]) AND NOT EXISTS (
              SELECT 1 FROM service_fulfillments s WHERE s.order_id = o.id
                AND s.fulfillment_status IN ('new', 'in_progress', 'done')
+           ))
+           -- Строка в очереди услуг сама по себе не создаёт карточку в кабинете.
+           OR (o.order_type = 'business_music' AND p.order_id IS NULL)
+           OR (o.order_type = 'music_video' AND NOT EXISTS (
+             SELECT 1 FROM video_clips v WHERE v.order_id = o.id AND v.user_id = o.user_id
            ))
            -- Удаление смартлинка и истечение оплаченного срока допустимы.
            OR (o.order_type = 'tools_smartlink' AND EXISTS (

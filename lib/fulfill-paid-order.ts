@@ -6,8 +6,8 @@ import { addToolsMasteringCredits } from "@/lib/tools-mastering-entitlement"
 import { addToolsSlowedReverbCredits } from "@/lib/tools-slowed-reverb-entitlement"
 import { addToolsStoryVideoCredits } from "@/lib/tools-story-video-entitlement"
 import { isStaffNotificationConfigured, notifyStaffInBackground } from "@/lib/form-notifications"
-import type { Order } from "@/lib/orders"
-import { updateOrderStatus } from "@/lib/orders"
+import { execute } from "@/lib/database"
+import { getOrderById, updateOrderStatus, type Order, type OrderPromotionService } from "@/lib/orders"
 import { isServiceOrderType, upsertNewFulfillmentIfMissing } from "@/lib/service-fulfillments"
 import { escapeHtml } from "@/lib/telegram"
 import { markUploadDraftPaid } from "@/lib/upload-drafts"
@@ -26,6 +26,24 @@ async function tryRecordServiceFulfillment(orderId: string, orderType: string) {
 function orderServiceDetails(order: Order): OrderServiceDetails | undefined {
   if ("serviceDetails" in order) return order.serviceDetails
   return undefined
+}
+
+// Фиксируем уже полученную оплату до создания карточки. Только победитель
+// перехода в paid запускает выдачу. При частичном сбое нужна сверка.
+async function claimCatalogPayment(order: OrderPromotionService, paymentId: string, paidAt: string) {
+  if (!paymentId || !order.userId) throw new Error("CATALOG_PAYMENT_INVALID")
+  const updated = await execute(
+    `UPDATE orders SET status = 'paid', paid_at = ?, payment_id = ?
+     WHERE id = ? AND order_type = ? AND user_id = ? AND total_amount = ?
+       AND status IN ('pending', 'failed') AND (payment_id IS NULL OR payment_id = ?)`,
+    [paidAt, paymentId, order.id, order.orderType, order.userId, order.totalAmount, paymentId]
+  )
+  if (updated === 1) return true
+  const current = await getOrderById(order.id)
+  if (current?.status === "paid" && current.paymentId === paymentId &&
+      current.orderType === order.orderType && current.userId === order.userId &&
+      current.totalAmount === order.totalAmount) return false
+  throw new Error("CATALOG_PAYMENT_CONFLICT")
 }
 
 function metaOrDetails(
@@ -463,8 +481,13 @@ export async function fulfillPaidOrder(params: FulfillPaidOrderParams): Promise<
     order.orderType === "music_video" ||
     order.orderType === "lyrics_sync"
   ) {
-    await updateOrderStatus(orderId, "paid", { paidAt, paymentId })
-    await tryRecordServiceFulfillment(orderId, order.orderType)
+    if (order.orderType === "business_music" || order.orderType === "music_video") {
+      if (!await claimCatalogPayment(order, paymentId, paidAt)) return
+      await upsertNewFulfillmentIfMissing(orderId)
+    } else {
+      await updateOrderStatus(orderId, "paid", { paidAt, paymentId })
+      await tryRecordServiceFulfillment(orderId, order.orderType)
+    }
 
     const user = await getCabinetUserById(order.userId)
     const accountEmail = user?.email ?? `userId=${order.userId}`
@@ -472,40 +495,28 @@ export async function fulfillPaidOrder(params: FulfillPaidOrderParams): Promise<
     const comment = metaOrDetails(metadata, order, "comment")
 
     if (order.orderType === "business_music") {
-      try {
-        const { ensurePublickaPlacementFromOrder } = await import("@/lib/publicka")
-        await ensurePublickaPlacementFromOrder({
-          userId: order.userId,
-          orderId,
-          title: trackTitle || "Трек для музыки для бизнеса",
-        })
-      } catch (e) {
-        console.error("[fulfill-paid-order] publicka placement failed", { orderId, e })
-      }
+      const { ensurePublickaPlacementFromOrder } = await import("@/lib/publicka")
+      await ensurePublickaPlacementFromOrder({
+        userId: order.userId,
+        orderId,
+        title: order.serviceDetails?.trackTitle?.trim() || trackTitle || "Трек для музыки для бизнеса",
+        artist: order.serviceDetails?.artistName,
+      })
     }
 
     if (order.orderType === "music_video") {
-      try {
-        const { ensureVideoClipFromOrder } = await import("@/lib/video-clips")
-        const details = orderServiceDetails(order)
-        const fileUrl =
-          details?.fileUrl?.trim() ||
-          (comment.startsWith("http") ? comment : null)
-        await ensureVideoClipFromOrder({
-          userId: order.userId,
-          orderId,
-          title: trackTitle || "Видеоклип",
-          fileUrl,
-          comment: details?.comment?.trim() || comment || null,
-          releaseDate: details?.releaseDate?.trim() || null,
-          previewTimecodeSec:
-            typeof details?.previewTimecodeSec === "number"
-              ? details.previewTimecodeSec
-              : null,
-        })
-      } catch (e) {
-        console.error("[fulfill-paid-order] video clip create failed", { orderId, e })
-      }
+      const { ensureVideoClipFromOrder } = await import("@/lib/video-clips")
+      const details = order.serviceDetails
+      await ensureVideoClipFromOrder({
+        userId: order.userId,
+        orderId,
+        title: details?.trackTitle?.trim() || trackTitle || "Видеоклип",
+        fileUrl: details?.fileUrl?.trim() || (comment.startsWith("http") ? comment : null),
+        comment: details?.comment?.trim() || comment || null,
+        releaseDate: details?.releaseDate?.trim() || null,
+        previewTimecodeSec:
+          typeof details?.previewTimecodeSec === "number" ? details.previewTimecodeSec : null,
+      })
     }
 
     const config = {
