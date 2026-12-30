@@ -181,7 +181,15 @@ export function useTrackMediaUploads({
     void handleUploadDraftAudioUpload(draftId, file)
   }
 
+  // Обе миниатюры должны обновляться при замене файла, а не при наборе текста.
+  const trackCoverUrl = selectedTrack?.coverPath?.trim()
+    ? `/api/admin/uploads/cover/${encodeURIComponent(selectedTrack.id)}?t=${encodeURIComponent(
+        coverRefreshKey[selectedTrack.id] ?? selectedTrack.updatedAt
+      )}`
+    : undefined
+
   return {
+    trackCoverUrl,
     coverRefreshKey,
     uploadingCoverId,
     uploadingDraftCoverId,

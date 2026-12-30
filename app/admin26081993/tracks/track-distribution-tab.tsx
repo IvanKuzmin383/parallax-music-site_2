@@ -74,7 +74,7 @@ export function TrackDistributionTab({
           {selectedTrack ? (
             selectedTrack.coverPath?.trim() ? (
               <img
-                src={`/api/admin/uploads/cover/${selectedTrack.id}?t=${coverRefreshKey[selectedTrack.id] || Date.now()}`}
+                src={media.trackCoverUrl}
                 alt=""
                 className="w-full h-auto"
                 onError={(e) => {

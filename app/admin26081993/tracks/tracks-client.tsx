@@ -2462,7 +2462,7 @@ export default function TracksPageClient() {
                   <div className="h-16 w-16 shrink-0 overflow-hidden rounded-md border border-border bg-muted">
                     {selectedTrack?.coverPath?.trim() ? (
                       <img
-                        src={`/api/admin/uploads/cover/${selectedTrack.id}?t=${coverRefreshKey[selectedTrack.id] || Date.now()}`}
+                        src={media.trackCoverUrl}
                         alt=""
                         className="h-full w-full object-cover"
                       />
