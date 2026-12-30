@@ -34,6 +34,7 @@ import {
 import { CabinetServiceBackButton } from "@/components/cabinet/shared/cabinet-service-back-button"
 import { useCabinetReleases } from "@/lib/cabinet/hooks/use-cabinet-releases"
 import { BusinessMusicContentCheckbox } from "@/components/cabinet/publicka/business-music-content-checkbox"
+import { BusinessMusicAlbumTrack } from "@/components/cabinet/publicka/business-music-album-track"
 import { BUSINESS_MUSIC_PRICE_RUB } from "@/lib/business-music-pricing"
 import { PUBLICKA_RATE_RUB, playsToEarningsRub } from "@/lib/publicka-shared"
 import type { ServiceCatalogEntry } from "@/lib/cabinet/services-catalog"
@@ -237,6 +238,7 @@ function BusinessMusicLandingInner({ service }: { service: ServiceCatalogEntry }
   const backLabel = getCabinetServiceHubBackLabel(backHref, "Назад к услугам")
 
   const [releaseId, setReleaseId] = useState("")
+  const [trackId, setTrackId] = useState("")
   const [comment, setComment] = useState("")
   const [contentConfirmed, setContentConfirmed] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<{
@@ -297,6 +299,7 @@ function BusinessMusicLandingInner({ service }: { service: ServiceCatalogEntry }
       scrollToId("bm-order")
       return
     }
+    if (selectedRelease?.kind === "album" && !trackId) return
     if (!contentConfirmed) {
       toast.error("Подтвердите права на размещение и отсутствие ненормативной лексики")
       return
@@ -310,6 +313,7 @@ function BusinessMusicLandingInner({ service }: { service: ServiceCatalogEntry }
         credentials: "include",
         body: JSON.stringify({
           releaseId: selectedRelease!.id,
+          trackId: trackId || undefined,
           comment: comment.trim(),
           contentConfirmed,
           returnPath: "/cabinet/promotion/business-music",
@@ -325,6 +329,7 @@ function BusinessMusicLandingInner({ service }: { service: ServiceCatalogEntry }
       if (data.paid === true) {
         toast.success("Оплата с баланса прошла успешно. Заказ принят в работу.")
         setReleaseId("")
+        setTrackId("")
         setComment("")
         setContentConfirmed(false)
         setFieldErrors({})
@@ -337,7 +342,7 @@ function BusinessMusicLandingInner({ service }: { service: ServiceCatalogEntry }
     } finally {
       setSubmitting(null)
     }
-  }, [service.paymentEndpoint, selectedRelease, comment, contentConfirmed, submitting, applyCoupon, router])
+  }, [service.paymentEndpoint, selectedRelease, trackId, comment, contentConfirmed, submitting, applyCoupon, router])
   return (
     <div className="mx-auto w-full min-w-0 max-w-[1120px] space-y-10 pb-10 md:space-y-12">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -593,6 +598,7 @@ function BusinessMusicLandingInner({ service }: { service: ServiceCatalogEntry }
                 value={releaseId || undefined}
                 onValueChange={(value) => {
                   setReleaseId(value)
+                  setTrackId("")
                   setContentConfirmed(false)
                   if (fieldErrors.releaseId) {
                     setFieldErrors((prev) => ({ ...prev, releaseId: undefined }))
@@ -636,6 +642,12 @@ function BusinessMusicLandingInner({ service }: { service: ServiceCatalogEntry }
               )}
             </div>
 
+            {selectedRelease?.kind === "album" ? (
+              <BusinessMusicAlbumTrack
+                key={releaseId} releaseId={releaseId} value={trackId} disabled={Boolean(submitting)}
+                onChange={id => { setTrackId(id); setContentConfirmed(false) }}
+              />
+            ) : null}
             <div className="space-y-1.5">
               <Label htmlFor="bm-comment">Комментарий (необязательно)</Label>
               <Textarea
@@ -662,7 +674,7 @@ function BusinessMusicLandingInner({ service }: { service: ServiceCatalogEntry }
             <BusinessMusicContentCheckbox
               checked={contentConfirmed}
               onCheckedChange={setContentConfirmed}
-              disabled={Boolean(submitting) || !selectedRelease}
+              disabled={Boolean(submitting) || !selectedRelease || (selectedRelease.kind === "album" && !trackId)}
             />
 
             <Button

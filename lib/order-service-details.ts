@@ -42,6 +42,8 @@ export type OrderServiceDetails = {
   couponDiscountRub?: number
   /** ID релиза / трека / альбома из каталога кабинета (business music и т.п.). */
   releaseId?: string
+  /** Конкретная композиция из выбранного релиза для размещения. */
+  trackId?: string
   /** Источник каталога: release | track | album */
   catalogSource?: string
   /** Подтверждение прав и содержания при заказе «Музыки для бизнеса». */
@@ -118,8 +120,10 @@ export function stringifyServiceDetails(
     out.couponDiscountRub = details.couponDiscountRub
   }
   const releaseId = details.releaseId?.trim()
+  const trackId = details.trackId?.trim()
   const catalogSource = details.catalogSource?.trim()
   if (releaseId) out.releaseId = releaseId
+  if (trackId) out.trackId = trackId
   if (catalogSource) out.catalogSource = catalogSource
   if (details.contentConfirmed === true) out.contentConfirmed = true
   if (details.subscriptionPurchaseIntent === "extra_slot") {

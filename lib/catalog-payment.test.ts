@@ -36,6 +36,7 @@ test("Оплата размещений и видеоклипов в изоли�
       VALUES ('owner', 'Owner@example.invalid', '-', NOW(), ' @real_contact ', 'Default', 100000);
     INSERT INTO releases(id, user_id, kind, title, artist_name, cover_path, status, created_at, updated_at)
       VALUES ('release', 'OWNER@example.invalid', 'single', 'Song', 'Artist', '', 'released', NOW(), NOW()),
+             ('new-album', 'owner@example.invalid', 'album', 'New Album', 'Band', '', 'released', NOW(), NOW()),
              ('foreign', 'other@example.invalid', 'single', 'Other', 'Other', '', 'released', NOW(), NOW()),
              ('draft', 'owner@example.invalid', 'single', 'Draft', 'Artist', '', 'draft', NOW(), NOW());
     INSERT INTO albums(id, user_id, title, artist_name, cover_path, created_at, updated_at)
@@ -43,8 +44,14 @@ test("Оплата размещений и видеоклипов в изоли�
     INSERT INTO tracks(id, user_id, album_id, track_name, artist_name, genre, cover_path, audio_path,
                        status, created_at, updated_at)
       VALUES ('part', 'owner@example.invalid', 'album', 'Part', 'Artist', '-', '', '', 'released', NOW(), NOW()),
+             ('part-2', 'owner@example.invalid', 'album', 'Part 2', 'Artist', '-', '', '', 'released', NOW(), NOW()),
              ('track', 'owner@example.invalid', NULL, 'Single', 'Solo', '-', '', '', 'released', NOW(), NOW()),
              ('other', 'other@example.invalid', NULL, 'Foreign', 'B', '-', '', '', 'released', NOW(), NOW());
+    INSERT INTO tracks(id, user_id, release_id, track_name, artist_name, genre, cover_path, audio_path,
+                       status, created_at, updated_at)
+      VALUES ('new-1', 'owner@example.invalid', 'new-album', 'One', 'Group', '-', '', '', 'released', NOW(), NOW()),
+             ('new-2', 'owner@example.invalid', 'new-album', 'Two', 'Group', '-', '', '', 'released', NOW(), NOW()),
+             ('not-mine', 'other@example.invalid', 'new-album', 'Foreign', 'Other', '-', '', '', 'released', NOW(), NOW());
   `)
   const cookie = CABINET_SESSION_COOKIE + "=" + createCabinetSession("owner@example.invalid")
   const pay = (releaseId: string, fields: Record<string, unknown> = {}) => businessMusic(
@@ -59,6 +66,11 @@ test("Оплата размещений и видеоклипов в изоли�
 
   await t.test("чужой проект, черновик, трек внутри альбома и отсутствие подтверждения не создают заказ", async () => {
     for (const id of ["foreign", "other", "draft", "part"]) assert.equal((await pay(id)).status, 400)
+    for (const id of ["album", "new-album"]) {
+      assert.equal((await pay(id)).status, 400)
+      assert.equal((await pay(id, { trackId: "track" })).status, 400)
+      assert.equal((await pay(id, { trackId: "not-mine" })).status, 400)
+    }
     assert.equal((await pay("release", { contentConfirmed: false })).status, 400)
     assert.equal(await queryOne("SELECT id FROM orders LIMIT 1"), undefined)
     assert.equal(await queryOne("SELECT id FROM cabinet_balance_transactions LIMIT 1"), undefined)
@@ -79,17 +91,25 @@ test("Оплата размещений и видеоклипов в изоли�
       { user_id: "owner", artist: "Artist", title: "Artist - Song" })
   })
 
-  await t.test("старый альбом и сингл доступны без Telegram, из профиля берётся почта", async () => {
+  await t.test("одна выбранная композиция из нового или старого каталога, без Telegram контакт берётся из почты", async () => {
     await execute("UPDATE cabinet_users SET telegram = NULL WHERE id = 'owner'")
-    for (const id of ["album", "track"]) {
-      const { orderId } = await (await pay(id)).json()
+    for (const [id, trackId, source, title] of [
+      ["album", "part-2", "album", "Artist - Part 2"],
+      ["track", "track", "track", "Solo - Single"],
+      ["new-album", "new-2", "release", "Group - Two"],
+    ]) {
+      const { orderId } = await (await pay(id, id === "track" ? {} : { trackId })).json()
       const order = await getOrderById(orderId)
       assert.ok(order?.orderType === "business_music" && order.status === "paid")
       assert.equal(order.contactTelegram, undefined)
       assert.equal(order.serviceDetails?.contactType, "email")
       assert.equal(order.serviceDetails?.contactValue, "Owner@example.invalid")
-      assert.equal(order.serviceDetails?.catalogSource, id)
-      assert.equal(order.serviceDetails?.trackTitle, id === "album" ? "Band - Album" : "Solo - Single")
+      assert.equal(order.tracksCount, 1)
+      assert.equal(order.serviceDetails?.catalogSource, source)
+      assert.equal(order.serviceDetails?.trackTitle, title)
+      assert.equal(order.serviceDetails?.trackId, trackId)
+      assert.equal(order.serviceDetails?.contentConfirmed, true)
+      assert.equal((await queryOne("SELECT track_id FROM publicka_placements WHERE order_id = ?", [orderId]))?.track_id, trackId)
     }
   })
 

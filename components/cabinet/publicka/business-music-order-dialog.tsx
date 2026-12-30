@@ -25,6 +25,7 @@ import {
 import { BUSINESS_MUSIC_PRICE_RUB } from "@/lib/business-music-pricing"
 import { useCabinetReleases } from "@/lib/cabinet/hooks/use-cabinet-releases"
 import { BusinessMusicContentCheckbox } from "@/components/cabinet/publicka/business-music-content-checkbox"
+import { BusinessMusicAlbumTrack } from "@/components/cabinet/publicka/business-music-album-track"
 import {
   CabinetApplyCouponControl,
   couponPaymentPayload,
@@ -48,6 +49,7 @@ export function BusinessMusicOrderDialog({
 }: BusinessMusicOrderDialogProps) {
   const [open, setOpen] = useState(false)
   const [releaseId, setReleaseId] = useState("")
+  const [trackId, setTrackId] = useState("")
   const [comment, setComment] = useState("")
   const [contentConfirmed, setContentConfirmed] = useState(false)
   const [submitting, setSubmitting] = useState<"card" | "balance" | null>(null)
@@ -76,6 +78,7 @@ export function BusinessMusicOrderDialog({
 
   const resetForm = () => {
     setReleaseId("")
+    setTrackId("")
     setComment("")
     setContentConfirmed(false)
   }
@@ -86,6 +89,7 @@ export function BusinessMusicOrderDialog({
       toast.error("Выберите релиз из загруженных в кабинете")
       return
     }
+    if (selectedRelease.kind === "album" && !trackId) return
     if (!contentConfirmed) {
       toast.error("Подтвердите права на размещение и отсутствие ненормативной лексики")
       return
@@ -99,6 +103,7 @@ export function BusinessMusicOrderDialog({
         credentials: "include",
         body: JSON.stringify({
           releaseId: selectedRelease.id,
+          trackId: trackId || undefined,
           comment: comment.trim(),
           contentConfirmed,
           returnPath: "/cabinet/publicka",
@@ -151,6 +156,7 @@ export function BusinessMusicOrderDialog({
               value={releaseId || undefined}
               onValueChange={(value) => {
                 setReleaseId(value)
+                setTrackId("")
                 setContentConfirmed(false)
               }}
               disabled={Boolean(submitting) || releasesLoading}
@@ -186,6 +192,12 @@ export function BusinessMusicOrderDialog({
               </p>
             )}
           </div>
+          {selectedRelease?.kind === "album" ? (
+            <BusinessMusicAlbumTrack
+              key={releaseId} releaseId={releaseId} value={trackId} disabled={Boolean(submitting)}
+              onChange={id => { setTrackId(id); setContentConfirmed(false) }}
+            />
+          ) : null}
           <div className="space-y-1.5">
             <Label htmlFor="publicka-comment">Комментарий (необязательно)</Label>
             <Textarea
@@ -210,7 +222,7 @@ export function BusinessMusicOrderDialog({
           <BusinessMusicContentCheckbox
             checked={contentConfirmed}
             onCheckedChange={setContentConfirmed}
-            disabled={Boolean(submitting) || !selectedRelease}
+            disabled={Boolean(submitting) || !selectedRelease || (selectedRelease.kind === "album" && !trackId)}
           />
           <Button
             onClick={() => void handlePay()}

@@ -12,27 +12,42 @@ import { getCabinetReleaseDetail } from "@/lib/cabinet/release-detail"
 import { getCatalogOrderContact } from "@/lib/cabinet/catalog-order-contact"
 import { isDraftLikeStatus } from "@/lib/cabinet/adapters/map-track-to-release"
 
-async function resolveOwnedCatalogItem(ownerEmail: string, catalogId: string) {
+async function resolveOwnedCatalogItem(ownerEmail: string, catalogId: string, trackId: string) {
   const item = await getCabinetReleaseDetail(ownerEmail, catalogId, true)
   if (!item) return null
+  if (item.release && isDraftLikeStatus(item.release.status)) return null
+  // В старом каталоге карточка альбома может существовать только по album_id треков.
+  const album = item.release ? item.release.kind === "album" : Boolean(item.tracks[0]?.albumId)
+  if (album) {
+    const track = item.tracks.find(t => t.id === trackId)
+    if (!track) return null
+    return {
+      releaseId: catalogId,
+      trackId: track.id,
+      trackTitle: track.trackName,
+      artistName: track.artistName || item.release?.artistName || item.album?.artistName || "",
+      source: item.release ? "release" : "album",
+    }
+  }
+  if (trackId || item.tracks.length > 1) return null
   if (item.release) {
-    if (isDraftLikeStatus(item.release.status)) return null
     return {
       releaseId: item.release.id,
+      trackId: item.tracks[0]?.id,
       trackTitle: item.release.title,
       artistName: item.release.artistName,
       source: "release" as const,
     }
   }
 
-  // В старом каталоге карточка альбома может существовать только по album_id треков.
   const [track] = item.tracks
   if (!track) return null
   return {
     releaseId: catalogId,
-    trackTitle: item.album?.title.trim() || track.trackName,
-    artistName: item.album?.artistName.trim() || track.artistName || "",
-    source: track.albumId ? "album" as const : "track" as const,
+    trackId: track.id,
+    trackTitle: track.trackName,
+    artistName: track.artistName || "",
+    source: "track" as const,
   }
 }
 
@@ -61,6 +76,7 @@ export async function POST(request: NextRequest) {
 
   const raw = body as Record<string, unknown>
   const releaseIdRaw = typeof raw.releaseId === "string" ? raw.releaseId.trim() : ""
+  const trackId = typeof raw.trackId === "string" ? raw.trackId.trim() : ""
   const comment = typeof raw.comment === "string" ? raw.comment.trim() : ""
 
   if (!releaseIdRaw) {
@@ -77,10 +93,10 @@ export async function POST(request: NextRequest) {
     )
   }
 
-  const owned = await resolveOwnedCatalogItem(user.email, releaseIdRaw)
+  const owned = await resolveOwnedCatalogItem(user.email, releaseIdRaw, trackId)
   if (!owned) {
     return NextResponse.json(
-      { error: "Релиз не найден или не принадлежит вашему аккаунту" },
+      { error: "Проверьте выбранный релиз и трек из вашего кабинета" },
       { status: 400 }
     )
   }
@@ -112,6 +128,7 @@ export async function POST(request: NextRequest) {
       trackTitle: displayTitle,
       artistName: owned.artistName,
       releaseId: owned.releaseId,
+      trackId: owned.trackId,
       catalogSource: owned.source,
       contentConfirmed: true,
       comment,

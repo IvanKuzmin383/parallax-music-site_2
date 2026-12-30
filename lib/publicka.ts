@@ -217,15 +217,17 @@ export async function updatePublickaPlacement(
 export async function ensurePublickaPlacementFromOrder(input: {
   userId: string
   orderId: string
+  trackId?: string
   title: string
   artist?: string
 }): Promise<void> {
-  const existing = await query<{ user_id: string }>(
-    `SELECT user_id FROM publicka_placements WHERE order_id = ? LIMIT 2`,
+  const existing = await query<{ user_id: string; track_id: string | null }>(
+    `SELECT user_id, track_id FROM publicka_placements WHERE order_id = ? LIMIT 2`,
     [input.orderId]
   )
   if (existing.length) {
-    if (existing.length !== 1 || existing[0].user_id !== input.userId) {
+    if (existing.length !== 1 || existing[0].user_id !== input.userId ||
+        (input.trackId && existing[0].track_id !== input.trackId)) {
       throw new Error("PUBLICKA_ORDER_CONFLICT")
     }
     return
@@ -236,6 +238,7 @@ export async function ensurePublickaPlacementFromOrder(input: {
   const artist = input.artist?.trim() || user.artistName?.trim() || "Без артиста"
   await createPublickaPlacement({
     userId: input.userId,
+    trackId: input.trackId,
     title: input.title.trim() || "Без названия",
     artist,
     status: "pending",

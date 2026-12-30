@@ -499,6 +499,7 @@ export async function fulfillPaidOrder(params: FulfillPaidOrderParams): Promise<
       await ensurePublickaPlacementFromOrder({
         userId: order.userId,
         orderId,
+        trackId: order.serviceDetails?.trackId,
         title: order.serviceDetails?.trackTitle?.trim() || trackTitle || "Трек для музыки для бизнеса",
         artist: order.serviceDetails?.artistName,
       })
