@@ -485,18 +485,14 @@ export async function updateCabinetUserSubscription(
 }
 
 export async function updateCabinetUserPurchasedTracks(userId: string, addTracks: number): Promise<CabinetUser | null> {
-  const user = await getCabinetUserById(userId)
-  if (!user) return null
-
-  const current = user.purchasedTracksBalance ?? 0
-  const next = Math.max(0, current + addTracks)
-  await execute("UPDATE cabinet_users SET purchased_tracks_balance = ? WHERE id = ?", [next, userId])
-
-  if (process.env.NODE_ENV === "development") {
-    console.log("[cabinet-users] Updated purchasedTracksBalance for user", { id: userId, email: user.email, addTracks, newBalance: next })
-  }
-
-  return getCabinetUserById(userId)
+  // Две независимые докупки могут завершиться одновременно.
+  const row = await queryOne<CabinetUserRow>(
+    `UPDATE cabinet_users
+     SET purchased_tracks_balance = GREATEST(0, COALESCE(purchased_tracks_balance, 0) + ?)
+     WHERE id = ? RETURNING ${USER_COLUMNS}`,
+    [addTracks, userId]
+  )
+  return row ? rowToUser(row) : null
 }
 
 export async function updateCabinetUserBalance(id: string, balance: number): Promise<CabinetUser | null> {

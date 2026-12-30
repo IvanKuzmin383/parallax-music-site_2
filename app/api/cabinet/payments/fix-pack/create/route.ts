@@ -7,7 +7,7 @@ import {
   isValidFixPackTracksCount,
   MAX_FIX_PACK_ORDER,
 } from "@/lib/fix-pack-pricing"
-import { respondWithWalletPayment } from "@/lib/cabinet-wallet-pay"
+import { beginWalletCheckout } from "@/lib/wallet-checkout"
 import { createOrder } from "@/lib/orders"
 import { recordStageVisit } from "@/lib/stage-conversion-visit"
 import {
@@ -36,17 +36,6 @@ export async function POST(request: NextRequest) {
       {
         error:
           "На аккаунте уже есть подписка. Пакет Fix доступен без календарной подписки - используйте другой email или обратитесь в поддержку.",
-      },
-      { status: 403 }
-    )
-  }
-
-  if (user.subscriptionName === "Fix" && isLegacyFixPricing(user)) {
-    return NextResponse.json(
-      {
-        error:
-          "Для вашего аккаунта действует прежняя цена докупки. Используйте форму 'Купить дополнительные треки' в кабинете.",
-        code: "legacy_fix_pricing",
       },
       { status: 403 }
     )
@@ -91,6 +80,20 @@ export async function POST(request: NextRequest) {
 
   const totalAmount = formatFixPackTotalAmount(tracksCount)
   const description = `Тариф Fix: ${tracksCount} трек(ов), ${user.email}`
+  const legacyError = user.subscriptionName === "Fix" && isLegacyFixPricing(user)
+    ? "Для вашего аккаунта действует прежняя цена докупки. Используйте форму 'Купить дополнительные треки' в кабинете."
+    : undefined
+
+  // Первая покупка в старом кабинете уже могла сменить тариф на Fix.
+  // Разрешаем вернуть её результат по тому же ключу, но не оформить новую по неверной цене.
+  const checkout = payMethod === "wallet"
+    ? await beginWalletCheckout(user.id, "fix_pack", raw, { amountRub: Number(totalAmount), error: legacyError })
+    : null
+  if (legacyError) {
+    if (checkout && "response" in checkout && checkout.response.status !== 400) return checkout.response
+    return NextResponse.json({ error: legacyError, code: "legacy_fix_pricing" }, { status: 403 })
+  }
+  if (checkout && "response" in checkout) return checkout.response
 
   if (payMethod === "card") {
     const tbankCfg = assertTbankConfigured()
@@ -109,9 +112,7 @@ export async function POST(request: NextRequest) {
   })
 
   await recordStageVisit(request, order.id)
-  if (payMethod === "wallet") {
-    return respondWithWalletPayment(order)
-  }
+  if (checkout) return checkout.pay(order)
 
   // Оплата картой через T-Bank: возврат в хаб тарифов, статус проверяется на сервере.
   const siteBase = getTbankSiteUrl()

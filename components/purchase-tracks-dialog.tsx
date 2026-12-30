@@ -24,6 +24,7 @@ import {
 import { TRACK_PRICE_RUB, MAX_TRACKS_TOPUP } from "@/lib/track-pricing"
 import { useI18n } from "@/lib/i18n-context"
 import { useCabinetSession } from "@/lib/cabinet/hooks/use-cabinet-session"
+import { walletRequest } from "@/lib/cabinet/wallet-request"
 import { trackGoal } from "@/lib/analytics"
 import { toast } from "sonner"
 
@@ -110,7 +111,8 @@ export function PurchaseTracksDialog({
       const endpoint = useFixPackPricing
         ? "/api/cabinet/payments/fix-pack/create"
         : "/api/cabinet/payments/tracks/create"
-      const res = await fetch(endpoint, {
+      const request = payMethod === "wallet" ? walletRequest : fetch
+      const res = await request(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
@@ -118,6 +120,7 @@ export function PurchaseTracksDialog({
           tracksCount,
           consentOfferLicense: true,
           ...(useFixPackPricing ? { payMethod } : {}),
+          ...(payMethod === "wallet" ? { expectedAmountRub: total } : {}),
         }),
       })
       const data = (await res.json().catch(() => ({}))) as {

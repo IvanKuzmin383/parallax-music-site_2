@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { randomUUID } from "node:crypto"
 import { EventEmitter } from "node:events"
 import https from "node:https"
 import { Socket } from "node:net"
@@ -229,15 +230,67 @@ test("Оплата подписки и Fix доступна только чер�
     }
   })
 
-  await t.test("Явный выбор баланса оплачивает Fix без обращения к банку", async () => {
+  await t.test("Повтор Fix с баланса возвращает прежний заказ без нового списания, выдачи и обращения к банку", async () => {
     const before = transport.mock.callCount()
     await db.exec("UPDATE cabinet_users SET wallet_balance = 2000 WHERE id = 'owner'")
-    const result = await cabinetFix(request(cabinetFixPath, { ...fix, payMethod: "wallet" }, session))
-    assert.equal(result.status, 200)
-    assert.equal((await result.json()).paid, true)
+    const payload = { ...fix, payMethod: "wallet", requestId: randomUUID(), expectedAmountRub: 1000 }
+    const pay = (body = payload) => cabinetFix(request(cabinetFixPath, body, session))
+    const stale = await pay({ ...payload, expectedAmountRub: 900 })
+    assert.equal(stale.status, 400)
+    assert.deepEqual((await db.query("SELECT request_id FROM wallet_checkout_requests")).rows, [])
+    const attempts = await Promise.all([pay(), pay()])
+    const result = attempts.find(r => r.status === 200)
+    assert.ok(result)
+    const paid = await result.json()
+    assert.equal(paid.paid, true)
+    const simultaneous = attempts.find(r => r !== result)!
+    if (simultaneous.status === 200) assert.deepEqual(await simultaneous.json(), paid)
+    else assert.equal(simultaneous.status, 409)
+    assert.deepEqual(await (await pay()).json(), paid)
+    assert.equal((await pay({ ...payload, tracksCount: 3, expectedAmountRub: 1500 })).status, 409)
     const user = await db.query("SELECT wallet_balance::int, purchased_tracks_balance FROM cabinet_users WHERE id = 'owner'")
     assert.deepEqual(user.rows, [{ wallet_balance: 1000, purchased_tracks_balance: 2 }])
+    assert.deepEqual((await db.query("SELECT order_id FROM wallet_checkout_requests")).rows, [{ order_id: paid.orderId }])
+    assert.deepEqual((await db.query("SELECT id FROM orders WHERE payment_id LIKE 'wallet:%'")).rows, [{ id: paid.orderId }])
+    assert.equal((await db.query("SELECT id FROM cabinet_balance_transactions WHERE user_id='owner'")).rows.length, 1)
     assert.equal(transport.mock.callCount(), before)
+  })
+
+  await t.test("Старый кабинет повторно получает результат первого пакета и докупки по своей цене", async sub => {
+    const before = transport.mock.callCount()
+    const address = "older@example.invalid"
+    await db.query(`INSERT INTO cabinet_users(id, email, password_hash, created_at, wallet_balance)
+      VALUES ('older', $1, '-', '2026-02-01', 3000)`, [address])
+    const token = createCabinetSession(address)
+    sub.after(() => destroyCabinetSession(token))
+    const first = { tracksCount: 2, consentOfferLicense: true, payMethod: "wallet", requestId: randomUUID(), expectedAmountRub: 1000 }
+    const buy = (body = first) => cabinetFix(request(cabinetFixPath, body, token))
+    const pack = await (await buy()).json()
+    assert.equal(pack.paid, true)
+    assert.deepEqual(await (await buy()).json(), pack)
+    assert.equal((await buy({ ...first, requestId: randomUUID() })).status, 403)
+    const topup = { tracksCount: 2, consentOfferLicense: true, requestId: randomUUID(), expectedAmountRub: 600 }
+    const add = (body = topup) => legacyFix(request("/api/cabinet/payments/tracks/create", body, token))
+    assert.equal((await legacyFix(request("/api/cabinet/payments/tracks/create", { ...topup, payMethod: "card" }, token))).status, 400)
+    assert.equal((await add({ ...topup, expectedAmountRub: 800 })).status, 400)
+    const extra = await (await add()).json()
+    assert.equal(extra.paid, true)
+    assert.notEqual(extra.orderId, pack.orderId)
+    assert.deepEqual(await (await add()).json(), extra)
+    assert.equal((await add({ ...topup, tracksCount: 3, expectedAmountRub: 900 })).status, 409)
+    const user = await db.query("SELECT wallet_balance::int, purchased_tracks_balance FROM cabinet_users WHERE id='older'")
+    assert.deepEqual(user.rows, [{ wallet_balance: 1400, purchased_tracks_balance: 4 }])
+    assert.equal((await db.query("SELECT id FROM orders WHERE user_id='older'")).rows.length, 2)
+    assert.equal((await db.query("SELECT id FROM cabinet_balance_transactions WHERE user_id='older'")).rows.length, 2)
+    assert.equal(transport.mock.callCount(), before)
+  })
+  await t.test("Две разные одновременные докупки сохраняют оба начисления треков", async () => {
+    const { updateCabinetUserPurchasedTracks } = await import("./cabinet-users")
+    await db.exec(`INSERT INTO cabinet_users(id, email, password_hash, created_at, subscription_name)
+      VALUES ('credits', 'credits@example.invalid', '-', '2026-02-01', 'Fix')`)
+    await Promise.all([updateCabinetUserPurchasedTracks("credits", 2), updateCabinetUserPurchasedTracks("credits", 3)])
+    const credits = await db.query("SELECT purchased_tracks_balance FROM cabinet_users WHERE id='credits'")
+    assert.deepEqual(credits.rows, [{ purchased_tracks_balance: 5 }])
   })
   await t.test("При нескольких слотах выбор обязателен, дополнительный нельзя привязать к карте", async () => {
     await db.exec(`UPDATE cabinet_users SET subscription_name='Start' WHERE id='owner';

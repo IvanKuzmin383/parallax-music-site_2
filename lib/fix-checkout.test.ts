@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { randomUUID } from "node:crypto"
 import https from "node:https"
 import test from "node:test"
 import { NextRequest } from "next/server"
@@ -7,7 +8,7 @@ import { POST as legacyFix } from "../app/api/cabinet/payments/tracks/create/rou
 import { CABINET_SESSION_COOKIE, createCabinetSession, destroyCabinetSession } from "./cabinet-auth"
 import { closePool, getPool } from "./database"
 
-test("Fix отклоняет неверное количество до создания заказа и обращения к банку", async (t) => {
+test("Fix отклоняет неверное количество, ключ или сумму до создания заказа и обращения к банку", async (t) => {
   const previous = process.env
   process.env = {
     NODE_ENV: "test",
@@ -48,6 +49,18 @@ test("Fix отклоняет неверное количество до созд
       }))
       assert.equal(result.status, 400)
       assert.match((await result.json()).error, /целое число треков/)
+    }
+    const expectedAmountRub = create === legacyFix ? 600 : 1000
+    for (const fields of [
+      { expectedAmountRub },
+      { requestId: "bad", expectedAmountRub },
+      { requestId: randomUUID() },
+      { requestId: randomUUID(), expectedAmountRub: String(expectedAmountRub) },
+      { requestId: randomUUID(), expectedAmountRub: -1 },
+    ]) {
+      const result = await create(request({ tracksCount: 2, consentOfferLicense: true, payMethod: "wallet", ...fields }))
+      assert.equal(result.status, 400)
+      assert.match((await result.json()).error, /проверьте сумму/)
     }
   }
   assert.equal(fetchCalls.mock.calls.length + httpsCalls.mock.calls.length + connections.mock.calls.length, 0)

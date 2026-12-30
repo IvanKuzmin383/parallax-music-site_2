@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
-import { respondWithWalletPayment } from "@/lib/cabinet-wallet-pay"
+import { beginWalletCheckout } from "@/lib/wallet-checkout"
 import { createOrder } from "@/lib/orders"
 import { isLegacyFixPricing } from "@/lib/fix-pricing-legacy"
 import { getTrackPriceRubByCreatedAt, MAX_TRACKS_TOPUP } from "@/lib/track-pricing"
@@ -72,7 +72,11 @@ export async function POST(request: NextRequest) {
 
   const trackPriceRub = getTrackPriceRubByCreatedAt(user.createdAt)
   const totalAmount = (tracksCount * trackPriceRub).toFixed(2)
-  const description = `Оплата услуги (тариф Fix): ${tracksCount} шт., email ${user.email}`
+  if (raw.payMethod !== undefined && raw.payMethod !== "wallet") {
+    return NextResponse.json({ error: "Дополнительные треки оплачиваются с баланса" }, { status: 400 })
+  }
+  const checkout = await beginWalletCheckout(user.id, "tracks_topup", raw, { amountRub: Number(totalAmount) })
+  if ("response" in checkout) return checkout.response
 
   const order = await createOrder({
     orderType: "tracks_topup",
@@ -81,5 +85,5 @@ export async function POST(request: NextRequest) {
     totalAmount,
   })
 
-  return respondWithWalletPayment(order)
+  return checkout.pay(order)
 }
