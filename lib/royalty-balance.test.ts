@@ -75,6 +75,24 @@ test("роялти, заявки и статусы заказов на изол�
   const withdraw = () => createWithdrawalRequest(
     "artist", snapshotWithdrawalPayout(1300, "individual"), "sbp", "Test", "000"
   )
+  await t.test("блокировка кабинета или потеря верификации не допускают новую заявку и выплату", async () => {
+    const access = (disabled: boolean, kyc: string) => db.query(
+      "UPDATE cabinet_users SET is_disabled = $1, kyc_status = $2 WHERE id = 'artist'", [disabled, kyc]
+    )
+    for (const [disabled, kyc] of [[false, "unverified"], [true, "verified"], [false, "rejected"]] as const) {
+      await access(disabled, kyc)
+      await assert.rejects(withdraw(), /активный кабинет/)
+      await access(false, "verified")
+      const held = await withdraw()
+      await access(disabled, kyc)
+      await assert.rejects(updateWithdrawalRequestStatus(held.id, "completed"), /активный кабинет/)
+      const { rows } = await db.query<{ status: string }>("SELECT status FROM withdrawal_requests WHERE id = $1", [held.id])
+      assert.equal(rows[0].status, "pending")
+      assert.equal((await updateWithdrawalRequestStatus(held.id, "rejected"))?.status, "rejected")
+      assert.equal(await balance(), 1400.75)
+    }
+    await access(false, "verified")
+  })
   const request = await withdraw()
   await assert.rejects(withdraw(), RoyaltyConflict)
   await assert.rejects(deleteReport("report"), RoyaltyConflict)

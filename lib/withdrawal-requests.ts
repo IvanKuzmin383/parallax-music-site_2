@@ -106,7 +106,7 @@ export async function createWithdrawalRequest(
   const id = crypto.randomUUID()
 
   return withTransaction(async (client) => {
-    const balance = await lockRoyaltyAccount(client, userId)
+    const balance = await lockRoyaltyAccount(client, userId, "withdrawal")
     if (!Number.isFinite(payout.amount) || payout.amount <= 0 || payout.amount > balance) {
       throw new RoyaltyConflict("Недостаточно средств на балансе")
     }
@@ -160,7 +160,7 @@ export async function updateWithdrawalRequestStatus(
       throw new RoyaltyConflict("Заявка уже закрыта. Для корректировки необходима сверка выплаты")
     }
 
-    await lockRoyaltyAccount(client, row.user_id)
+    await lockRoyaltyAccount(client, row.user_id, status === "completed" ? "withdrawal" : "balance")
     const [updated] = await clientQuery<WithdrawalRequestRow>(
       client,
       "UPDATE withdrawal_requests SET status = ?, updated_at = NOW() WHERE id = ? AND status = 'pending' RETURNING *",

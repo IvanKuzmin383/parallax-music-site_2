@@ -5,12 +5,20 @@ import { clientExecute, clientQuery } from "./database"
 export class RoyaltyConflict extends Error {}
 
 // Сначала блокируем счёт. Пока держим блокировку, новая заявка или перевод не обгонят проверку.
-export async function lockRoyaltyAccount(client: PoolClient, userId: string): Promise<number> {
+export async function lockRoyaltyAccount(
+  client: PoolClient, userId: string, purpose: "balance" | "withdrawal" = "balance"
+): Promise<number> {
+  // Для вывода проверяем право в том же запросе, который блокирует остаток.
+  // Отказ в заявке и обработка отчёта должны оставаться доступными.
+  const access = purpose === "withdrawal" ? " AND NOT is_disabled AND kyc_status = 'verified'" : ""
   const [row] = await clientQuery<{ balance: number }>(
     client,
-    "SELECT COALESCE(streaming_balance, 0) AS balance FROM cabinet_users WHERE id = ? FOR UPDATE",
+    `SELECT COALESCE(streaming_balance, 0) AS balance FROM cabinet_users WHERE id = ?${access} FOR UPDATE`,
     [userId]
   )
+  if (!row && purpose === "withdrawal") {
+    throw new RoyaltyConflict("Для вывода роялти нужен активный кабинет с пройденной верификацией")
+  }
   if (!row || !Number.isFinite(row.balance)) throw new RoyaltyConflict("Счёт роялти недоступен")
   return row.balance
 }
