@@ -196,10 +196,12 @@ export function ReleaseArtistAccounts() {
 
 export function ReleaseSmartlinkAction({
   smartlinkSlug,
+  albumSlug,
   smartlinkEditHref,
   smartlinkLabel,
 }: {
   smartlinkSlug?: string | null
+  albumSlug?: string
   smartlinkEditHref: string
   smartlinkLabel: string
 }) {
@@ -210,7 +212,7 @@ export function ReleaseSmartlinkAction({
     setSmartlinkUrl(slug ? smartlinkPublicUrl(slug) : null)
   }, [smartlinkSlug])
 
-  if (!smartlinkSlug) {
+  if (!smartlinkSlug && !albumSlug) {
     return (
       <Button asChild size="sm" className="h-auto min-h-8 max-w-full whitespace-normal py-1 text-left shadow-none hover:shadow-none">
         <Link href={smartlinkEditHref}>
@@ -231,18 +233,41 @@ export function ReleaseSmartlinkAction({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
+        {albumSlug && (
+          <>
+            <DropdownMenuItem asChild>
+              <a href={smartlinkPublicUrl(albumSlug)} target="_blank" rel="noopener noreferrer">
+                <ArrowUpRight className="size-4" aria-hidden />
+                Открыть смартлинк альбома
+              </a>
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={async () => {
+              try {
+                await navigator.clipboard.writeText(smartlinkPublicUrl(albumSlug))
+                toast.success("Ссылка скопирована")
+              } catch {
+                toast.error("Не удалось скопировать ссылку")
+              }
+            }}>
+              <Copy className="size-4" aria-hidden />
+              Скопировать ссылку на альбом
+            </DropdownMenuItem>
+          </>
+        )}
         {smartlinkUrl ? (
           <DropdownMenuItem asChild>
             <a href={smartlinkUrl} target="_blank" rel="noopener noreferrer">
               <ArrowUpRight className="size-4" aria-hidden />
-              Открыть смартлинк
+              {albumSlug ? "Открыть смартлинк трека" : "Открыть смартлинк"}
             </a>
           </DropdownMenuItem>
         ) : null}
         <DropdownMenuItem asChild>
           <Link href={smartlinkEditHref}>
             <Pencil className="size-3.5" aria-hidden />
-            Редактировать смартлинк
+            {albumSlug
+              ? smartlinkSlug ? "Редактировать смартлинк трека" : "Создать смартлинк трека"
+              : "Редактировать смартлинк"}
           </Link>
         </DropdownMenuItem>
       </DropdownMenuContent>

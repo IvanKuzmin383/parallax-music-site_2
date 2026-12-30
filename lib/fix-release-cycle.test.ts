@@ -26,6 +26,7 @@ import { recallReleaseToDraft } from "./release-recall"
 import { deleteRelease, getReleaseById, updateRelease } from "./releases"
 import { getAlbumById } from "./albums"
 import { resolveCabinetSmartlinkContext } from "./cabinet-smartlink"
+import { getReleaseCatalog } from "./cabinet/release-catalog"
 import { getCabinetReleaseDetail } from "./cabinet/release-detail"
 import { getPublicSmartlink } from "./smartlink"
 import { GENRES, TRACK_MOODS } from "./track-constants"
@@ -456,6 +457,69 @@ test("Лимиты подписок и Fix при отправке релиза"
     assert.equal((await getPublicSmartlink("Old_Track"))?.id, id + "-1")
     assert.deepEqual(await readFile(cover), oldCover)
     assert.deepEqual(await readFile(audio), wav)
+  })
+
+  await t.test("каталог и карточка показывают только свой публичный адрес альбома", async () => {
+    const id = "linked-album"
+    const { email, submit } = await setup(id, 2)
+    await submit()
+    const albumId = (await getReleaseById(id))!.albumId!
+    const getLink = async () => (await getCabinetReleaseDetail(email, id, true))?.albumLink
+    const list = async () => (await getReleaseCatalog(email, new URLSearchParams("view=catalog"))).releases
+    const slug = "Shared_Album"
+    const platformLinks = { vk: "https://example.invalid/vk" }
+    await execute("UPDATE albums SET smartlink_slug = ?, platform_links = ? WHERE id = ?",
+      [slug, JSON.stringify(platformLinks), albumId])
+    assert.equal(await getLink(), undefined)
+    assert.equal((await list())[0]?.publicSmartlinkSlug, undefined)
+    await applyReleaseModerationStatus({ releaseId: id, status: "released" })
+    assert.deepEqual(await getLink(), { slug, platformLinks })
+    assert.equal((await list())[0].publicSmartlinkSlug, slug)
+    assert.equal(await getCabinetReleaseDetail("someone@example.invalid", id, true), null)
+    await execute("UPDATE tracks SET smartlink_slug = 'Single_Link' WHERE id = ?", [id + "-1"])
+    assert.equal((await list())[0].publicSmartlinkSlug, "Single_Link")
+    assert.equal((await getLink())?.slug, slug)
+    await execute("UPDATE tracks SET smartlink_slug = NULL, release_id = NULL WHERE album_id = ?", [albumId])
+    await execute("UPDATE releases SET album_id = NULL WHERE id = ?", [id])
+    assert.equal((await list()).find(item => item.id === albumId)?.publicSmartlinkSlug, slug)
+    assert.deepEqual((await getCabinetReleaseDetail(email, albumId, true))?.albumLink, { slug, platformLinks })
+    await execute("UPDATE albums SET cover_path = '' WHERE id = ?", [albumId])
+    assert.equal((await getCabinetReleaseDetail(email, albumId, true))?.albumLink, undefined)
+    assert.equal((await list()).find(item => item.id === albumId)?.publicSmartlinkSlug, undefined)
+  })
+
+  await t.test("админ меняет ссылки старого альбома без потери отдельных адресов и частичных записей", async () => {
+    const id = "bulk-links"
+    const { email, submit } = await setup(id, 2)
+    await submit()
+    const albumId = (await getReleaseById(id))!.albumId!
+    const links = { vk: "https://example.invalid/album" }
+    await execute("UPDATE albums SET smartlink_slug = 'Old_Bulk', platform_links = ? WHERE id = ?",
+      [JSON.stringify(links), albumId])
+    await execute("UPDATE tracks SET smartlink_slug = 'Track_Bulk', platform_links = ? WHERE id = ?",
+      [JSON.stringify({ vk: "https://example.invalid/track" }), id + "-1"])
+    await applyReleaseModerationStatus({ releaseId: id, status: "released" })
+    const spotify = "https://example.invalid/spotify"
+    const tracks = await updateTracksByAlbumId(albumId, { platformLinks: { spotify } })
+    assert.deepEqual((await getPublicSmartlink("Old_Bulk"))?.platformLinks, { ...links, spotify })
+    assert.deepEqual((await getPublicSmartlink("Track_Bulk"))?.platformLinks,
+      { vk: "https://example.invalid/track", spotify })
+    assert.equal(tracks[1].smartlinkSlug, undefined)
+    await updateTracksByAlbumId(albumId, { platformLinks: { spotify: "" } })
+    assert.deepEqual((await getPublicSmartlink("Old_Bulk"))?.platformLinks, links)
+    await db.exec(`CREATE FUNCTION refuse_bulk() RETURNS TRIGGER AS $$ BEGIN RETURN NULL; END; $$ LANGUAGE plpgsql;
+      CREATE TRIGGER stop_bulk BEFORE UPDATE ON tracks FOR EACH ROW WHEN (OLD.id = 'bulk-links-2')
+      EXECUTE FUNCTION refuse_bulk()`)
+    await assert.rejects(updateTracksByAlbumId(albumId, { platformLinks: { vk: "" } }), /обновить весь альбом/)
+    await db.exec("DROP TRIGGER stop_bulk ON tracks")
+    assert.deepEqual((await getPublicSmartlink("Old_Bulk"))?.platformLinks, links)
+    assert.equal((await getPublicSmartlink("Track_Bulk"))?.platformLinks.vk, "https://example.invalid/track")
+    await execute("UPDATE tracks SET user_id = 'other@example.invalid' WHERE id = ?", [id + "-2"])
+    assert.equal(await resolveCabinetSmartlinkContext(albumId, email), null)
+    assert.equal(await resolveCabinetSmartlinkContext(id, email), null)
+    assert.equal(await resolveCabinetSmartlinkContext(id + "-1", email), null)
+    await assert.rejects(updateTracksByAlbumId(albumId, { platformLinks: { vk: "" } }), /Владелец/)
+    assert.deepEqual((await getPublicSmartlink("Old_Bulk"))?.platformLinks, links)
   })
 
   await t.test("посторонний трек в альбоме блокирует замену данных до списания Fix", async () => {

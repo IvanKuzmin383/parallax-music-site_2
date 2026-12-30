@@ -2,7 +2,8 @@ import { promises as fs } from "fs"
 import path from "path"
 import crypto from "crypto"
 import { getCoversDir, parsePlatformLinks } from "./tracks"
-import { normalizePlatformLinks } from "./smartlink-platforms"
+import { normalizePlatformLinks, type PlatformLinks } from "./smartlink-platforms"
+import { SMARTLINK_SLUG_REGEX } from "./smartlink-track-visibility"
 import type { PoolClient } from "pg"
 import { query, queryOne, execute, clientExecute } from "./database"
 
@@ -44,9 +45,35 @@ export function rowToAlbum(row: AlbumRow): Album {
   }
 }
 
-export async function getAllAlbums(): Promise<Album[]> {
-  const rows = await query<AlbumRow>("SELECT * FROM albums")
-  return rows.map(rowToAlbum)
+export type AlbumLink = { slug: string; platformLinks: PlatformLinks }
+type AlbumLinkRow = { smartlink_slug: string | null; platform_links: string | null }
+
+function albumLink(row?: AlbumLinkRow): AlbumLink | undefined {
+  if (!row?.smartlink_slug || !SMARTLINK_SLUG_REGEX.test(row.smartlink_slug)) return
+  return { slug: row.smartlink_slug, platformLinks: normalizePlatformLinks(parsePlatformLinks(row.platform_links)) }
+}
+
+// В админке ссылки редактируют и до выпуска. В кабинет передаём только публичные.
+export async function getAllAlbums() {
+  const rows = await query<AlbumRow & AlbumLinkRow>("SELECT * FROM albums")
+  return rows.map(row => ({ ...rowToAlbum(row), albumLink: albumLink(row) }))
+}
+
+const RELEASED_ALBUM = `NULLIF(trim(a.cover_path), '') IS NOT NULL AND EXISTS (
+  SELECT 1 FROM tracks t
+  WHERE t.album_id = a.id AND t.status = 'released' AND LOWER(t.user_id) = LOWER(a.user_id)
+)`
+
+// При конфликте адресов не предлагать ссылку на чужую страницу под видом альбома.
+export const CABINET_ALBUM_LINK = `a.smartlink_slug IS NOT NULL AND ${RELEASED_ALBUM}
+  AND NOT EXISTS (SELECT 1 FROM tracks other WHERE other.smartlink_slug = a.smartlink_slug)
+  AND NOT EXISTS (SELECT 1 FROM smartlinks s WHERE LOWER(s.slug) = LOWER(a.smartlink_slug))`
+
+export async function getCabinetAlbumLink(id: string, owner: string) {
+  return albumLink(await queryOne<AlbumLinkRow>(
+    `SELECT a.smartlink_slug, a.platform_links FROM albums a
+     WHERE a.id = ? AND LOWER(a.user_id) = LOWER(?) AND ${CABINET_ALBUM_LINK}`, [id, owner],
+  ))
 }
 
 export async function getAlbumById(id: string): Promise<Album | null> {
@@ -62,10 +89,7 @@ export async function getReleasedAlbumBySmartlinkSlug(slug: string) {
     `SELECT a.id, a.title, a.artist_name, a.cover_path, a.platform_links
      FROM albums a
      WHERE a.smartlink_slug = ?
-       AND EXISTS (
-         SELECT 1 FROM tracks t
-         WHERE t.album_id = a.id AND t.status = 'released' AND LOWER(t.user_id) = LOWER(a.user_id)
-       )`,
+       AND ${RELEASED_ALBUM}`,
     [slug],
   )
   if (!row?.cover_path?.trim()) return null

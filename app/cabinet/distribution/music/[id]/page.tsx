@@ -259,7 +259,7 @@ function ReleaseDetail({ id }: { id: string }) {
     promoStatuses.has(pipelineStatus!) &&
     pipelineStatus !== "released"
   const platformLinks = (() => {
-    const merged: PlatformLinks = {}
+    const merged: PlatformLinks = { ...detail?.albumLink?.platformLinks }
     for (const track of tracks) {
       const links = track.platformLinks
       if (!links) continue
@@ -315,6 +315,7 @@ function ReleaseDetail({ id }: { id: string }) {
             <div className="flex flex-wrap items-center gap-2">
               <ReleaseSmartlinkAction
                 smartlinkSlug={smartlinkSlug}
+                albumSlug={detail?.albumLink?.slug}
                 smartlinkEditHref={`/cabinet/distribution/music/${id}/smartlink`}
                 smartlinkLabel={canPromoSmartlink ? "Создать промо-смартлинк" : "Создать смартлинк"}
               />

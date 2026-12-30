@@ -6,7 +6,7 @@ import {
   type AdminTracksListQuery,
   type AdminTracksStats,
 } from "@/lib/admin-tracks-query-shared"
-import type { Album } from "@/lib/albums"
+import type { Album, AlbumLink } from "@/lib/albums"
 import type { Track } from "@/lib/tracks"
 import type { UploadDraft } from "@/lib/upload-drafts"
 
@@ -17,7 +17,7 @@ export type AdminTracksApiResponse = {
   limit: number
   offset: number
   hasMore: boolean
-  albums: Album[]
+  albums: (Album & { albumLink?: AlbumLink })[]
   /** id релиза → title (для подписи сингла, если в track_name осталось имя файла) */
   releaseTitles?: Record<string, string>
   uploadDrafts: UploadDraft[]

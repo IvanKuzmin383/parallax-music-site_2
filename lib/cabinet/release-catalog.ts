@@ -1,6 +1,8 @@
 import { normalizeArtistForPolicy } from "@/lib/artist-name-normalize"
 import { query, queryOne } from "@/lib/database"
 import type { ReleaseStatus, ReleaseKind } from "@/lib/releases"
+import { CABINET_ALBUM_LINK } from "@/lib/albums"
+import { SMARTLINK_SLUG_REGEX } from "@/lib/smartlink-track-visibility"
 import { parsePlatformLinks } from "@/lib/tracks"
 import {
   isDraftLikeStatus, mapAlbumTracksToRelease, mapReleaseEntityToView, mapTrackToRelease,
@@ -25,6 +27,7 @@ type CatalogRow = {
   cover_id: string | null
   upc: string | null
   analysis?: string | null
+  album_slug?: string | null
   tracks?: (Omit<CardTrack, "platformLinks"> & { links?: string })[]
 }
 
@@ -52,7 +55,7 @@ function catalogRows(search: boolean) {
     WHERE lower(t.user_id) = config.owner AND ${LEGACY_TRACK_CONDITION}
     GROUP BY nullif(t.album_id, ''), coalesce(nullif(t.album_id, ''), t.id)
   ), cards AS (
-    SELECT 'release' AS source, r.id, r.kind,
+    SELECT 'release' AS source, r.id, r.kind, r.album_id,
       coalesce(nullif(r.title, ''), CASE r.kind WHEN 'album' THEN 'Альбом (черновик)' ELSE 'Релиз (черновик)' END) AS title,
       coalesce(nullif(trim(r.artist_name), ''), '-') AS artist, r.release_date, r.status, r.wizard_step,
       CASE WHEN r.cover_path <> '' THEN r.id END AS cover_id, r.upc, r.updated_at,
@@ -66,7 +69,7 @@ function catalogRows(search: boolean) {
     WHERE lower(r.user_id) = config.owner
     UNION ALL
     SELECT CASE WHEN l.album_id IS NULL THEN 'track' ELSE 'album' END, l.id,
-      CASE WHEN l.album_id IS NULL THEN 'single' ELSE 'album' END,
+      CASE WHEN l.album_id IS NULL THEN 'single' ELSE 'album' END, l.album_id,
       CASE WHEN l.album_id IS NULL THEN t.track_name
         ELSE coalesce(nullif(trim(a.title), ''), nullif(trim(t.track_name), ''), 'Альбом') END,
       coalesce(nullif(trim(a.artist_name), ''), nullif(trim(t.artist_name), ''), '-'),
@@ -97,11 +100,14 @@ function pageView(row: CatalogRow): ReleaseView {
   }))
   if (row.source === "track") return mapTrackToRelease(tracks[0])
   const meta = { title: row.title, artistName: row.artist, releaseDate: row.release_date ?? undefined }
-  if (row.source === "album") return mapAlbumTracksToRelease(row.id, tracks, meta)
-  return mapReleaseEntityToView({
+  const view = row.source === "album" ? mapAlbumTracksToRelease(row.id, tracks, meta) : mapReleaseEntityToView({
     ...meta, id: row.id, status: row.status, kind: row.kind, wizardStep: row.wizard_step ?? 1,
     upc: row.upc ?? undefined, coverPath: row.cover_id ?? "", aiAnalysisText: row.analysis,
   }, tracks)
+  if (!view.publicSmartlinkSlug && row.album_slug && SMARTLINK_SLUG_REGEX.test(row.album_slug)) {
+    view.publicSmartlinkSlug = row.album_slug
+  }
+  return view
 }
 
 function artistCounts(groups: { artist: string; n: number; matched?: number }[], filtered = false): ArtistCount[] {
@@ -130,6 +136,8 @@ const statusFilters = Object.entries(RELEASE_STATUS_LABELS).map(([raw, status]) 
 // Подробности и тексты разбора нужны только для реально запрошенной страницы.
 // Дополнительная проверка владельца обязательна и для треков с совпавшим release_id.
 const cardDetails = `
+  (SELECT a.smartlink_slug FROM albums a
+    WHERE a.id = p.album_id AND lower(a.user_id) = config.owner AND ${CABINET_ALBUM_LINK}) AS album_slug,
   (SELECT r.ai_analysis_text FROM releases r
     WHERE p.source = 'release' AND r.id = p.id AND lower(r.user_id) = config.owner) AS analysis,
   (SELECT json_agg(json_strip_nulls(json_build_object(

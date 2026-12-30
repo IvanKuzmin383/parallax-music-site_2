@@ -313,19 +313,43 @@ export async function updateTracksByAlbumId(
   }
 ): Promise<Track[]> {
   return withTransaction(async client => {
-    const album = await queryOne<{ user_id: string }>("SELECT user_id FROM albums WHERE id = ?", [albumId], client)
+    const album = await queryOne<{ user_id: string; smartlink_slug: string | null }>(
+      "SELECT user_id, smartlink_slug FROM albums WHERE id = ?", [albumId], client,
+    )
     if (!album) return []
     const refundOwner = partial.status === "rejected"
       ? await getCabinetUserByEmail(album.user_id, { includeDisabled: true, lockIn: client })
       : null
     const tracks = await getTracksByAlbumId(albumId, client)
+    if (!tracks.length) return []
+    if (tracks.some(track => track.userId.toLowerCase() !== album.user_id.toLowerCase())) {
+      throw new Error("Владелец трека изменился")
+    }
+
+    // Старая публичная страница читает ссылки с альбома. Меняем только явно
+    // переданные площадки под теми же блокировками, что и у треков.
+    if (partial.platformLinks && Object.keys(partial.platformLinks).length) {
+      const current = await queryOne<{ platform_links: string | null }>(
+        `SELECT platform_links FROM albums WHERE id = ? AND LOWER(user_id) = LOWER(?)
+           AND NULLIF(trim(smartlink_slug), '') IS NOT NULL FOR UPDATE`, [albumId, album.user_id], client,
+      )
+      if (current) {
+        const links = mergePartialPlatformLinks(parsePlatformLinks(current.platform_links), partial.platformLinks)
+        const count = await clientExecute(client,
+          "UPDATE albums SET platform_links = ?, updated_at = NOW() WHERE id = ?",
+          [JSON.stringify(links), albumId])
+        if (count !== 1) throw new Error("Не удалось обновить ссылки альбома")
+      }
+    }
+
     const updated: Track[] = []
     for (const track of tracks) {
-      if (track.userId.toLowerCase() !== album.user_id.toLowerCase()) throw new Error("Владелец трека изменился")
       const patch = partial.platformLinks === undefined ? partial : {
         ...partial, platformLinks: mergePartialPlatformLinks(track.platformLinks, partial.platformLinks),
       }
-      const next = await updateLockedTrack(client, track, patch, { refundOwner })
+      const next = await updateLockedTrack(client, track, patch, {
+        refundOwner, hasAlbumLink: Boolean(album.smartlink_slug?.trim()),
+      })
       if (!next) throw new Error("Не удалось обновить весь альбом")
       updated.push(next)
     }
@@ -482,7 +506,11 @@ export async function updateLockedTrack(
   client: PoolClient,
   current: Track,
   partial: Partial<Omit<Track, "id" | "createdAt">>,
-  { expectedUpdatedAt, refundOwner }: { expectedUpdatedAt?: string; refundOwner?: CabinetUser | null } = {}
+  { expectedUpdatedAt, refundOwner, hasAlbumLink }: {
+    expectedUpdatedAt?: string
+    refundOwner?: CabinetUser | null
+    hasAlbumLink?: boolean
+  } = {}
 ): Promise<Track | null> {
   const id = current.id
   const rejected = partial.status === "rejected" && current.status !== "rejected"
@@ -512,7 +540,13 @@ export async function updateLockedTrack(
       ((partial.status ?? current.status) === "released" && hasAnyPlatformLink(current.platformLinks)))
 
   if (shouldAutoGenerateSmartlink) {
-    smartlinkSlug = await generateUniqueSmartlinkSlug(client)
+    // Обычное обновление метаданных не должно создавать конкурирующий адрес
+    // у каждого трека старого альбома. Явно заданный адрес трека сохраняется.
+    const linkedAlbum = hasAlbumLink ?? (current.albumId && await queryOne(
+      `SELECT 1 FROM albums WHERE id = ? AND LOWER(user_id) = LOWER(?)
+       AND NULLIF(trim(smartlink_slug), '') IS NOT NULL`, [current.albumId, current.userId], client,
+    ))
+    if (!linkedAlbum) smartlinkSlug = await generateUniqueSmartlinkSlug(client)
   }
 
   const lyricsChanged =

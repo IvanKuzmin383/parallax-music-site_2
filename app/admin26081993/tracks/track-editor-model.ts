@@ -7,6 +7,7 @@ import { DEFAULT_RELEASE_LABEL_NAME } from "@/lib/release-label"
 import { toReleaseDateYyyyMmDd } from "@/lib/release-date-validation"
 
 export type AdminAlbum = {
+  albumLink?: import("@/lib/albums").AlbumLink
   id: string
   title: string
   artistName: string

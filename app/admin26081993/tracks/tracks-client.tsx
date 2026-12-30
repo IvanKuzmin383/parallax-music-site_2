@@ -276,6 +276,7 @@ export default function TracksPageClient() {
     upc?: string
     catalogNumber?: string
     links: PlatformLinks
+    albumLink?: AdminAlbum["albumLink"]
   }>({ links: {} })
   const [albumBulkSaving, setAlbumBulkSaving] = useState(false)
   const [resolvingTrackLinks, setResolvingTrackLinks] = useState(false)
@@ -339,6 +340,7 @@ export default function TracksPageClient() {
           id: a.id,
           title: a.title,
           artistName: a.artistName,
+          albumLink: a.albumLink,
         }))
       )
       setReleaseTitlesById(data.releaseTitles ?? {})
@@ -1075,10 +1077,12 @@ export default function TracksPageClient() {
       const first = albumTracks[0]?.[key]?.trim() ?? ""
       return albumTracks.every((track) => (track[key]?.trim() ?? "") === first) ? first : undefined
     }
+    const albumLink = albums.find(album => album.id === albumId)?.albumLink
     const initial = {
       upc: shared("upc"),
       catalogNumber: shared("catalogNumber"),
-      links: sharedAlbumPlatformLinks(albumTracks),
+      albumLink,
+      links: sharedAlbumPlatformLinks(albumLink ? [...albumTracks, albumLink] : albumTracks),
     }
     setAlbumBulkAlbumId(albumId)
     setAlbumBulkTrackCount(albumTracks.length)
@@ -3041,11 +3045,18 @@ export default function TracksPageClient() {
               <DialogTitle>Артикул, UPC и ссылки для альбома</DialogTitle>
               <DialogDescription>
                 Только изменённые поля будут применены ко всем трекам альбома ({albumBulkTrackCount}).
-                Если значения различаются, оставьте поле пустым, чтобы сохранить их.
+                {albumBulkInitial.albumLink && " Изменения ссылок попадут и на смартлинк альбома."}
+                {" "}Если значения различаются, оставьте поле пустым, чтобы сохранить их.
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4">
               <div>
+                {albumBulkInitial.albumLink && (
+                  <Button type="button" className="mb-3 flex" variant="outline" size="sm"
+                    onClick={() => handleCopySmartlink(albumBulkInitial.albumLink!.slug)}>
+                    <Link2 className="size-4" />Скопировать смартлинк альбома
+                  </Button>
+                )}
                 <label className="text-sm font-medium text-muted-foreground">Артикул</label>
                 <Input
                   className="font-mono mt-1 max-w-xs"
@@ -3115,6 +3126,11 @@ export default function TracksPageClient() {
                           onChange={(e) => setLink(mixed && !e.target.value.trim() ? undefined : e.target.value)}
                           className="font-mono text-sm"
                         />
+                        {mixed && albumBulkInitial.albumLink?.platformLinks[key] && (
+                          <p className="break-all text-xs text-muted-foreground">
+                            Сейчас у альбома · {albumBulkInitial.albumLink.platformLinks[key]}
+                          </p>
+                        )}
                       </div>
                     )
                   })}

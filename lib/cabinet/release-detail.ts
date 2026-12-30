@@ -1,4 +1,4 @@
-import { rowToAlbum, type AlbumRow } from "@/lib/albums"
+import { getCabinetAlbumLink, rowToAlbum, type AlbumRow } from "@/lib/albums"
 import { query, queryOne } from "@/lib/database"
 import { rowToRelease, type ReleaseRow } from "@/lib/releases"
 import { rowToTrack, type Track, type TrackRow } from "@/lib/tracks"
@@ -27,7 +27,9 @@ export async function getCabinetReleaseDetail(owner: string, id: string, include
        ORDER BY track_order, created_at, id`,
       [id, owner],
     )
-    return { release: rowToRelease(release), tracks: rows.map(rowToTrack) }
+    const albumLink = includeLegacy && release.album_id
+      ? await getCabinetAlbumLink(release.album_id, owner) : undefined
+    return { release: rowToRelease(release), tracks: rows.map(rowToTrack), albumLink }
   }
   if (!includeLegacy) return null
 
@@ -48,5 +50,6 @@ export async function getCabinetReleaseDetail(owner: string, id: string, include
     : null
   // Сохраняем набор полей прежней загрузки старых треков через /api/cabinet/tracks.
   const tracks: Track[] = toCabinetTracks(rows.map(rowToTrack))
-  return { release: null, tracks, album: album ? rowToAlbum(album) : null }
+  const albumLink = album ? await getCabinetAlbumLink(album.id, owner) : undefined
+  return { release: null, tracks, album: album ? rowToAlbum(album) : null, albumLink }
 }

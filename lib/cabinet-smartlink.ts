@@ -65,8 +65,9 @@ function resolveEditablePlatformLinks(primary: Track, tracks: Track[]): Platform
   return mergePlatformLinks(tracks)
 }
 
-function pickSmartlinkTrack(tracks: Track[]): Track | null {
-  if (tracks.length === 0) return null
+function pickSmartlinkTrack(tracks: Track[], owner: string): Track | null {
+  // При нарушении связей не показываем чужие данные и не разрешаем менять чужой трек.
+  if (!tracks.length || tracks.some(track => track.userId.toLowerCase() !== owner)) return null
   const withSlug = tracks.find((t) => t.smartlinkSlug?.trim())
   if (withSlug) return withSlug
   const withLinks = tracks.find((t) =>
@@ -91,7 +92,7 @@ export async function resolveCabinetSmartlinkContext(
   const release = await getReleaseById(id)
   if (release && release.userId.toLowerCase() === email) {
     const tracks = await getTracksByReleaseId(release.id)
-    const track = pickSmartlinkTrack(tracks)
+    const track = pickSmartlinkTrack(tracks, email)
     if (!track) return null
     return {
       releaseId: release.id,
@@ -117,7 +118,7 @@ export async function resolveCabinetSmartlinkContext(
     const albumTracks = (await getTracksByAlbumId(album.id)).sort(
       (a, b) => (a.trackOrder ?? 0) - (b.trackOrder ?? 0),
     )
-    const track = pickSmartlinkTrack(albumTracks)
+    const track = pickSmartlinkTrack(albumTracks, email)
     if (!track) return null
     const releaseId = track.releaseId ?? null
     return {
@@ -147,7 +148,8 @@ export async function resolveCabinetSmartlinkContext(
     tracks = tracks.sort((a, b) => (a.trackOrder ?? 0) - (b.trackOrder ?? 0))
   }
 
-  const track = pickSmartlinkTrack(tracks) ?? single
+  const track = pickSmartlinkTrack(tracks, email)
+  if (!track) return null
   const releaseId = track.releaseId ?? single.releaseId ?? null
   return {
     releaseId,
