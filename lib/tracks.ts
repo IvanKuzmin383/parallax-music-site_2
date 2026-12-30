@@ -1,7 +1,7 @@
 import { promises as fs } from "fs"
 import path from "path"
 import crypto from "crypto"
-import { nanoid } from "nanoid"
+import { generateUniqueSmartlinkSlug } from "./smartlink-slug"
 import type { TrackGenre, TrackMood, TrackStreamingScope } from "./track-constants"
 import { normalizeStreamingScope } from "./track-constants"
 import { mergePartialPlatformLinks, type PlatformLinks } from "./smartlink-platforms"
@@ -370,28 +370,7 @@ function hasAnyPlatformLink(links?: PlatformLinks): boolean {
   return values.some((v) => typeof v === "string" && v.trim().length > 0)
 }
 
-export async function generateUniqueSmartlinkSlug(client?: PoolClient): Promise<string> {
-  const sql = "SELECT smartlink_slug FROM tracks WHERE smartlink_slug IS NOT NULL"
-  const existing = client
-    ? await clientQuery<{ smartlink_slug: string }>(client, sql)
-    : await query<{ smartlink_slug: string }>(sql)
-  const set = new Set(existing.map((r) => r.smartlink_slug))
-  for (let i = 0; i < 100; i++) {
-    const slug = nanoid(10)
-    if (!set.has(slug)) return slug
-  }
-  return nanoid(10)
-}
-
-/** Занят ли slug в tracks (без таблицы smartlinks). */
-export async function isSmartlinkSlugTaken(slug: string, excludeTrackId?: string): Promise<boolean> {
-  const trimmed = slug.trim()
-  if (!trimmed) return false
-  const row = await queryOne<{ id: string }>("SELECT id FROM tracks WHERE smartlink_slug = ?", [trimmed])
-  if (!row) return false
-  if (excludeTrackId && row.id === excludeTrackId) return false
-  return true
-}
+export { generateUniqueSmartlinkSlug }
 
 export async function setTrackSmartlinkPublic(
   trackId: string,

@@ -1,3 +1,4 @@
+import { getReleasedAlbumBySmartlinkSlug } from "@/lib/albums"
 import { getSmartlinkBySlug, isSmartlinkPubliclyActive } from "@/lib/cabinet-smartlinks"
 import type { PlatformLinks } from "@/lib/smartlink-platforms"
 import {
@@ -14,7 +15,7 @@ export function smartlinkOgImagePath(slug: string): string {
   return `/s/${slug}/opengraph-image`
 }
 
-export type PublicSmartlinkSource = "track" | "standalone"
+export type PublicSmartlinkSource = "track" | "standalone" | "album"
 
 export type PublicSmartlink = {
   source: PublicSmartlinkSource
@@ -43,7 +44,7 @@ export async function getReleasedSmartlinkTrack(slug: string): Promise<Track | n
   }
 }
 
-/** Единый резолвер публичной страницы: standalone smartlinks или трек. */
+/** Сохраняем приоритет активных standalone и публичных треков перед историческим альбомом. */
 export async function getPublicSmartlink(slug: string): Promise<PublicSmartlink | null> {
   if (!SMARTLINK_SLUG_REGEX.test(slug)) return null
 
@@ -65,18 +66,30 @@ export async function getPublicSmartlink(slug: string): Promise<PublicSmartlink 
     }
 
     const track = await getReleasedSmartlinkTrack(slug)
-    if (!track?.coverPath?.trim() || !track.smartlinkSlug?.trim()) return null
+    if (track?.smartlinkSlug?.trim()) {
+      return {
+        source: "track",
+        id: track.id,
+        slug: track.smartlinkSlug,
+        title: track.trackName,
+        artistName: track.artistName,
+        coverPath: track.coverPath,
+        audioPath: track.audioPath?.trim() || null,
+        platformLinks: track.platformLinks ?? {},
+        theme: parseSmartlinkTheme(track.smartlinkTheme ?? DEFAULT_SMARTLINK_THEME),
+        cacheKey: `tr-${track.id}`,
+      }
+    }
+
+    const album = await getReleasedAlbumBySmartlinkSlug(slug)
+    if (!album) return null
     return {
-      source: "track",
-      id: track.id,
-      slug: track.smartlinkSlug,
-      title: track.trackName,
-      artistName: track.artistName,
-      coverPath: track.coverPath,
-      audioPath: track.audioPath?.trim() || null,
-      platformLinks: track.platformLinks ?? {},
-      theme: parseSmartlinkTheme(track.smartlinkTheme ?? DEFAULT_SMARTLINK_THEME),
-      cacheKey: `tr-${track.id}`,
+      ...album,
+      source: "album",
+      slug,
+      audioPath: null,
+      theme: DEFAULT_SMARTLINK_THEME,
+      cacheKey: `al-${album.id}`,
     }
   } catch (error) {
     console.error("[smartlink] getPublicSmartlink error:", error)

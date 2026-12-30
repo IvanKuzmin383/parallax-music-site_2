@@ -183,9 +183,9 @@ export async function PATCH(
 
   if (data.smartlinkSlug !== undefined && data.smartlinkSlug && data.smartlinkSlug.trim()) {
     const slug = data.smartlinkSlug.trim()
-    if (await isAnySmartlinkSlugTaken(slug, { excludeTrackId: id })) {
+    if (slug !== current.smartlinkSlug && await isAnySmartlinkSlugTaken(slug, { excludeTrackId: id })) {
       return NextResponse.json(
-        { error: "Такой смартлинк уже занят другим треком" },
+        { error: "Такой смартлинк уже занят" },
         { status: 409 }
       )
     }

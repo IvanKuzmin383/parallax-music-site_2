@@ -20,6 +20,7 @@ export async function GET(
   const coverUrl = `${getSmartlinkPublicOrigin()}${smartlinkOgImagePath(slug)}`
 
   return NextResponse.json({
+    ...(pub.source === "album" ? { kind: "album", title: pub.title } : {}),
     trackName: pub.title,
     artistName: pub.artistName,
     links: pub.platformLinks ?? {},

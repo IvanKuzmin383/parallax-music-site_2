@@ -37,7 +37,7 @@ type RouteCtx = { params: Promise<{ slug: string }> }
 
 export async function POST(request: NextRequest, context: RouteCtx) {
   const { slug: rawSlug } = await context.params
-  const slug = rawSlug?.trim().toLowerCase() ?? ""
+  const slug = rawSlug?.trim() ?? ""
   if (!SMARTLINK_SLUG_REGEX.test(slug)) {
     return NextResponse.json({ ok: false }, { status: 400 })
   }
@@ -60,8 +60,8 @@ export async function POST(request: NextRequest, context: RouteCtx) {
   }
 
   const pub = await getPublicSmartlink(slug)
-  if (!pub) {
-    // Не светим существование - мягкий ответ
+  if (!pub || pub.source === "album") {
+    // У исторического альбома нет счётчика. Не записываем событие чужому треку.
     return NextResponse.json({ ok: true, stored: false })
   }
 

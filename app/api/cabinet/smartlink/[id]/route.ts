@@ -124,10 +124,8 @@ export async function PATCH(
         { status: 400 },
       )
     }
-    const sameAsCurrent =
-      Boolean(ctx.smartlinkSlug) && ctx.smartlinkSlug!.toLowerCase() === slug.toLowerCase()
     if (
-      !sameAsCurrent &&
+      slug !== ctx.smartlinkSlug &&
       (await isAnySmartlinkSlugTaken(slug, { excludeTrackId: ctx.track.id }))
     ) {
       return NextResponse.json({ error: "Такой смартлинк уже занят" }, { status: 409 })

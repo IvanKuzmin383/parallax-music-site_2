@@ -3,14 +3,15 @@ import { promises as fs } from "fs"
 import path from "path"
 import { execute, query, queryOne } from "@/lib/database"
 import { normalizePlatformLinks, type PlatformLinks } from "@/lib/smartlink-platforms"
-import { SMARTLINK_SLUG_REGEX } from "@/lib/smartlink"
+import { SMARTLINK_SLUG_REGEX } from "@/lib/smartlink-track-visibility"
+import { generateUniqueSmartlinkSlug, isAnySmartlinkSlugTaken } from "@/lib/smartlink-slug"
 import {
   DEFAULT_SMARTLINK_THEME,
   parseSmartlinkTheme,
   serializeSmartlinkTheme,
   type SmartlinkTheme,
 } from "@/lib/smartlink-theme"
-import { generateUniqueSmartlinkSlug, getUploadsBasePath, isSmartlinkSlugTaken } from "@/lib/tracks"
+import { getUploadsBasePath } from "@/lib/tracks"
 import {
   TOOLS_SMARTLINK_ACTIVE_DAYS,
 } from "@/lib/tools-smartlink-pricing"
@@ -104,21 +105,7 @@ export function isSmartlinkPubliclyActive(link: CabinetSmartlink): boolean {
   return true
 }
 
-export async function isAnySmartlinkSlugTaken(
-  slug: string,
-  opts?: { excludeTrackId?: string; excludeSmartlinkId?: string }
-): Promise<boolean> {
-  const trimmed = slug.trim()
-  if (!trimmed) return false
-  if (await isSmartlinkSlugTaken(trimmed, opts?.excludeTrackId)) return true
-  const row = await queryOne<{ id: string }>(
-    `SELECT id FROM smartlinks WHERE LOWER(slug) = LOWER(?)`,
-    [trimmed]
-  )
-  if (!row) return false
-  if (opts?.excludeSmartlinkId && row.id === opts.excludeSmartlinkId) return false
-  return true
-}
+export { isAnySmartlinkSlugTaken }
 
 export async function listSmartlinksByUserId(userId: string): Promise<CabinetSmartlink[]> {
   const rows = await query<SmartlinkRow>(
@@ -155,12 +142,7 @@ export async function createSmartlink(input: {
   theme?: SmartlinkTheme
 }): Promise<CabinetSmartlink> {
   const id = crypto.randomUUID()
-  let slug = await generateUniqueSmartlinkSlug()
-  // generateUniqueSmartlinkSlug only checks tracks - ensure unique in smartlinks too
-  for (let i = 0; i < 20; i++) {
-    if (!(await isAnySmartlinkSlugTaken(slug))) break
-    slug = await generateUniqueSmartlinkSlug()
-  }
+  const slug = await generateUniqueSmartlinkSlug()
   const now = new Date().toISOString()
   const theme = input.theme ?? DEFAULT_SMARTLINK_THEME
   const links = normalizePlatformLinks(input.platformLinks ?? {})
@@ -220,7 +202,7 @@ export async function updateSmartlink(
       throw new Error("invalid_slug")
     }
     // Свой текущий slug не считаем занятым
-    if (slug.toLowerCase() !== current.slug.toLowerCase()) {
+    if (slug !== current.slug) {
       if (await isAnySmartlinkSlugTaken(slug, { excludeSmartlinkId: id })) {
         throw new Error("slug_taken")
       }

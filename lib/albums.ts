@@ -1,7 +1,8 @@
 import { promises as fs } from "fs"
 import path from "path"
 import crypto from "crypto"
-import { getCoversDir } from "./tracks"
+import { getCoversDir, parsePlatformLinks } from "./tracks"
+import { normalizePlatformLinks } from "./smartlink-platforms"
 import type { PoolClient } from "pg"
 import { query, queryOne, execute, clientExecute } from "./database"
 
@@ -51,6 +52,30 @@ export async function getAllAlbums(): Promise<Album[]> {
 export async function getAlbumById(id: string): Promise<Album | null> {
   const row = await queryOne<AlbumRow>("SELECT * FROM albums WHERE id = ?", [id])
   return row ? rowToAlbum(row) : null
+}
+
+/** Исторический адрес альбома. Промо отдельного трека не открывает альбом. */
+export async function getReleasedAlbumBySmartlinkSlug(slug: string) {
+  const row = await queryOne<Pick<AlbumRow, "id" | "title" | "artist_name" | "cover_path"> & {
+    platform_links: string | null
+  }>(
+    `SELECT a.id, a.title, a.artist_name, a.cover_path, a.platform_links
+     FROM albums a
+     WHERE a.smartlink_slug = ?
+       AND EXISTS (
+         SELECT 1 FROM tracks t
+         WHERE t.album_id = a.id AND t.status = 'released' AND LOWER(t.user_id) = LOWER(a.user_id)
+       )`,
+    [slug],
+  )
+  if (!row?.cover_path?.trim()) return null
+  return {
+    id: row.id,
+    title: row.title,
+    artistName: row.artist_name,
+    coverPath: row.cover_path,
+    platformLinks: normalizePlatformLinks(parsePlatformLinks(row.platform_links)),
+  }
 }
 
 export async function getAlbumsByUserId(userId: string): Promise<Album[]> {
