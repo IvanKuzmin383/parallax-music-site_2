@@ -11,6 +11,7 @@ import {
   ensureCabinetCoverSharpConfigured,
 } from "@/lib/cover-sharp-config"
 import { getPublicSmartlink } from "@/lib/smartlink"
+import { isSmartlinkStage } from "@/lib/smartlink-public-origin"
 
 ensureCabinetCoverSharpConfigured()
 
@@ -26,10 +27,27 @@ async function renderOgJpeg(coverPath: string, width: number, quality: number): 
     .toBuffer()
 }
 
+let stageArtwork: Promise<Buffer> | undefined
+
+// На стейдже есть исторические адреса без копий исходных обложек.
+// Никогда не записывать подстановку в кэш релиза или в базу.
+function stageAlbumArtwork(): Promise<Buffer> {
+  return stageArtwork ??= sharp(path.join(process.cwd(), "public", "brand", "parallax-favicon.png"))
+    .resize(480, 480)
+    .extend({ top: 360, bottom: 360, left: 360, right: 360, background: "#151518" })
+    .flatten({ background: "#151518" })
+    .jpeg({ quality: SMARTLINK_OG_QUALITY })
+    .toBuffer()
+    .catch(error => {
+      stageArtwork = undefined
+      throw error
+    })
+}
+
 /**
  * JPEG 1200×1200 для смартлинка (кэш рядом с обложками). null - трек не найден или нет файла.
  */
-export async function renderSmartlinkOgCoverBuffer(slug: string): Promise<Buffer | null> {
+export async function renderSmartlinkOgCover(slug: string): Promise<{ buffer: Buffer; placeholder: boolean } | null> {
   const pub = await getPublicSmartlink(slug)
   if (!pub?.coverPath) return null
 
@@ -52,12 +70,15 @@ export async function renderSmartlinkOgCoverBuffer(slug: string): Promise<Buffer
       )
       await writeCoverDerivativeCacheAtomically(cachePath, buffer)
     }
-    return buffer
+    return { buffer, placeholder: false }
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      if (pub.source === "album" && isSmartlinkStage()) {
+        return { buffer: await stageAlbumArtwork(), placeholder: true }
+      }
       return null
     }
-    console.error("[smartlink] renderSmartlinkOgCoverBuffer error:", error)
+    console.error("[smartlink] renderSmartlinkOgCover error:", error)
     return null
   }
 }

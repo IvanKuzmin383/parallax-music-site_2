@@ -8,6 +8,7 @@ import { NextRequest } from "next/server"
 import { renderToStaticMarkup } from "react-dom/server"
 import { PATCH as patchAdmin } from "../app/api/admin/tracks/[id]/route"
 import { PATCH as patchCabinet } from "../app/api/cabinet/smartlink/[id]/route"
+import { GET as getCover } from "../app/api/smartlink/[slug]/cover/route"
 import { GET as getAudio } from "../app/api/smartlink/[slug]/audio/route"
 import { POST as postEvent } from "../app/api/smartlink/[slug]/event/route"
 import { GET } from "../app/api/smartlink/[slug]/route"
@@ -133,6 +134,28 @@ test("081 после 013 из main сохраняет старый адрес и
     const track = await getPublicSmartlink("New_Track")
     assert.equal(track?.source, "track")
     assert.equal(track?.platformLinks.spotify, "https://example.invalid/track")
+  })
+
+  await t.test("только стейдж подставляет знак для альбома без файла, оригинал сразу имеет приоритет", async () => {
+    await db.query("UPDATE albums SET cover_path = $1", [path.join(dir, "missing.jpg")])
+    assert.equal((await getImage(context(slug))).status, 404)
+    process.env.NEXT_PUBLIC_SITE_URL = "https://radioy.ru"
+    try {
+      for (const result of [await getImage(context(slug)), await getCover(new NextRequest("https://example.invalid"), context(slug))]) {
+        assert.equal(result.status, 200)
+        assert.equal(result.headers.get("cache-control"), "no-store")
+        assert.equal(result.headers.get("x-smartlink-artwork"), "placeholder")
+        assert.ok((await result.arrayBuffer()).byteLength > 100)
+      }
+      assert.equal((await getImage(context("New_Track"))).status, 404)
+      assert.equal((await getImage(context("NotFound"))).status, 404)
+      await db.query("UPDATE albums SET cover_path = $1", [cover])
+      const original = await getImage(context(slug))
+      assert.equal(original.status, 200)
+      assert.equal(original.headers.has("x-smartlink-artwork"), false)
+    } finally {
+      delete process.env.NEXT_PUBLIC_SITE_URL
+    }
   })
 
   await t.test("события исторического адреса не попадают в аналитику треков", async () => {

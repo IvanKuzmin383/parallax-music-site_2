@@ -1,4 +1,4 @@
-import { renderSmartlinkOgCoverBuffer, SMARTLINK_COVER_CACHE_CONTROL } from "@/lib/smartlink-cover"
+import { renderSmartlinkOgCover, SMARTLINK_COVER_CACHE_CONTROL } from "@/lib/smartlink-cover"
 
 export const runtime = "nodejs"
 export const alt = "Обложка релиза"
@@ -11,16 +11,17 @@ interface Props {
 
 export default async function Image({ params }: Props) {
   const { slug } = await params
-  const buffer = await renderSmartlinkOgCoverBuffer(slug)
-  if (!buffer) {
+  const image = await renderSmartlinkOgCover(slug)
+  if (!image) {
     return new Response(null, { status: 404 })
   }
 
-  return new Response(new Uint8Array(buffer), {
+  return new Response(new Uint8Array(image.buffer), {
     headers: {
       "Content-Type": "image/jpeg",
-      "Content-Length": String(buffer.byteLength),
-      "Cache-Control": SMARTLINK_COVER_CACHE_CONTROL,
+      "Content-Length": String(image.buffer.byteLength),
+      "Cache-Control": image.placeholder ? "no-store" : SMARTLINK_COVER_CACHE_CONTROL,
+      ...(image.placeholder ? { "X-Smartlink-Artwork": "placeholder" } : {}),
     },
   })
 }

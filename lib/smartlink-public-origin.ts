@@ -38,6 +38,10 @@ export function getSiteOrigin(): string {
   return stripTrailingSlash(process.env.NEXT_PUBLIC_SITE_URL || DEFAULT_SITE_ORIGIN)
 }
 
+export function isSmartlinkStage(): boolean {
+  return /^https:\/\/(www\.)?radioy\.ru$/i.test(getSiteOrigin())
+}
+
 const DEFAULT_SMARTLINK_ORIGIN = "https://prllx.link"
 
 /**
@@ -48,7 +52,7 @@ const DEFAULT_SMARTLINK_ORIGIN = "https://prllx.link"
 export function getConfiguredSmartlinkOrigin(): string | null {
   // Сборка стейджа тоже запускается с NODE_ENV=production. Ссылки на его
   // тестовые данные должны открываться на том же сайте, включая /s/ и OG.
-  if (/^https:\/\/(www\.)?radioy\.ru$/i.test(getSiteOrigin())) return null
+  if (isSmartlinkStage()) return null
   const raw =
     process.env.NEXT_PUBLIC_SMARTLINK_PUBLIC_ORIGIN?.trim() ||
     process.env.SMARTLINK_PUBLIC_ORIGIN?.trim() ||
