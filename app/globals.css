@@ -3,6 +3,11 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Не перекрывать кнопку закрытия баннера при прокрутке и увеличении текста. */
+[data-cookie-banner] ~ [data-scroll-top] {
+  display: none;
+}
+
 /* Фон/зерно в духе prllx, акцент - фирменный красный Parallax */
 :root {
   --background: #070708;

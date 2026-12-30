@@ -39,6 +39,8 @@ export function ScrollToTop() {
 
   return (
     <Button
+      data-scroll-top=""
+      inert={!isVisible}
       onClick={scrollToTop}
       size="icon"
       className={cn(
