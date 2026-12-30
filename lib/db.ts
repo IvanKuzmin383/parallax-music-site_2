@@ -6,7 +6,7 @@ import { backfillTrackAcceptancesWithCurrentOffer } from "./legal-acceptance"
 let initPromise: Promise<void> | null = null
 
 /**
- * При старте сервера: применить SQL-миграции и однократный backfill юридических акцептов.
+ * В режиме verify веб-процесс только проверяет версии схемы. Изменения выполняет db:migrate.
  */
 export function initDatabase(): Promise<void> {
   if (!initPromise) {
@@ -23,7 +23,7 @@ async function runInit(): Promise<void> {
     throw new Error("[db] DATABASE_URL is required (PostgreSQL)")
   }
 
-  await applyMigrations()
+  await checkOrApplyMigrations()
 
   try {
     const n = await withTransaction(async (client) => backfillTrackAcceptancesWithCurrentOffer(client))
@@ -39,25 +39,33 @@ async function runInit(): Promise<void> {
   }
 }
 
-async function applyMigrations(): Promise<void> {
+async function checkOrApplyMigrations(): Promise<void> {
+  const mode = process.env.DB_MIGRATION_MODE ?? "apply"
+  if (mode !== "verify" && mode !== "apply") throw new Error("[db] Invalid DB_MIGRATION_MODE")
   const migrationsDir = path.join(process.cwd(), "migrations")
   if (!fs.existsSync(migrationsDir)) {
+    if (mode === "verify") throw new Error("[db] Missing migrations directory")
     console.warn("[db] migrations/ not found, skipping schema apply")
     return
   }
 
   const pool = getPool()
+  const files = fs.readdirSync(migrationsDir).filter((f) => f.endsWith(".sql")).sort()
+  if (mode === "verify") {
+    if (!files.length) throw new Error("[db] No SQL migrations found")
+    const result = await pool.query<{ id: string }>("SELECT id FROM public.schema_migrations")
+    const applied = new Set(result.rows.map((row) => row.id))
+    const pending = files.filter((file) => !applied.has(file.slice(0, -4)))
+    if (pending.length) throw new Error(`[db] Run db:migrate before starting: ${pending.join(", ")}`)
+    return
+  }
+
   await pool.query(`
     CREATE TABLE IF NOT EXISTS schema_migrations (
       id TEXT PRIMARY KEY,
       applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `)
-
-  const files = fs
-    .readdirSync(migrationsDir)
-    .filter((f) => f.endsWith(".sql"))
-    .sort()
 
   for (const file of files) {
     const id = file.replace(/\.sql$/, "")

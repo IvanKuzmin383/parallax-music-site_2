@@ -1,0 +1,38 @@
+[Unit]
+Description=Parallax Music - production web (PM2)
+After=network.target postgresql@16-main.service
+Wants=postgresql@16-main.service
+
+[Service]
+Type=simple
+User=parallax-web
+Group=parallax-web
+WorkingDirectory=/var/www/parallaxmusic
+StateDirectory=parallax-web
+StateDirectoryMode=0700
+Environment=HOME=/var/lib/parallax-web
+Environment=PM2_HOME=/var/lib/parallax-web/.pm2
+Environment=NODE_ENV=production
+Environment=NEXT_TELEMETRY_DISABLED=1
+Environment=DB_MIGRATION_MODE=verify
+Environment=PARALLAX_BUILD_SLOT=green
+Environment=REVIEWS_JSON_PATH=/data/site-reviews/reviews.json
+ExecStart=/usr/bin/pm2-runtime start deploy/production/ecosystem.config.cjs
+Restart=always
+RestartSec=5
+TimeoutStopSec=45
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+ReadWritePaths=/data/uploads /data/site-reviews /var/www/parallaxmusic/.next-green/cache
+InaccessiblePaths=-/var/backups -/run/postgresql -/etc/parallax -/var/lib/parallax-pgdump
+
+[Install]
+WantedBy=multi-user.target

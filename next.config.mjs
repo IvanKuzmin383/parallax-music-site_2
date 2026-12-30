@@ -75,6 +75,8 @@ const htmlLimitedBots =
   /Googlebot|Google-InspectionTool|Bingbot|Slackbot|Twitterbot|facebookexternalhit|LinkedInBot|Discordbot|TelegramBot|WhatsApp|vkShare|Applebot|Pinterest|redditbot|SkypeUriPreview|ia_archiver|Viber|YandexBot|YandexImages/i
 
 const nextConfig = {
+  // На проде собираем новую версию отдельно от каталога работающего процесса.
+  distDir: process.env.PARALLAX_BUILD_SLOT === 'green' ? '.next-green' : '.next',
   // Удалено ignoreBuildErrors для безопасности типов
   reactStrictMode: true,
   htmlLimitedBots,

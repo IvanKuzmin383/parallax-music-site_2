@@ -1,0 +1,10 @@
+[Unit]
+Description=Parallax Music - twice daily database backup
+
+[Timer]
+OnCalendar=*-*-* 00,12:30:00 UTC
+Persistent=true
+RandomizedDelaySec=120
+
+[Install]
+WantedBy=timers.target
