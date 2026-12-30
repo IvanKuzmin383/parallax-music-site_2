@@ -1,11 +1,11 @@
 import crypto from "crypto"
 import https from "https"
+import { tbankAgent } from "./tbank-tls"
 import { getTbankNotificationUrl, isTbankAutopayAllowed, TBANK_AUTOPAY_DISABLED, tbankSiteOrigin } from "./tbank-urls"
 import type { TbankReceiptPayload } from "./tbank-receipt"
 
 const TBANK_API_BASE = (process.env.TBANK_API_URL || "https://securepay.tinkoff.ru/v2").replace(/\/$/, "")
 
-/** Node fetch/undici на проде с CA Минцифры ломается (timeout :81); https.request - ок. */
 function postJsonHttps(
   url: string,
   body: string
@@ -16,6 +16,7 @@ function postJsonHttps(
       {
         protocol: parsed.protocol,
         hostname: parsed.hostname,
+        agent: tbankAgent(parsed),
         port: parsed.port || 443,
         path: `${parsed.pathname}${parsed.search}`,
         method: "POST",
