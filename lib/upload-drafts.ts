@@ -3,7 +3,7 @@ import type { PoolClient } from "pg"
 import { promises as fs } from "fs"
 import path from "path"
 import { query, queryOne, clientQuery, withTransaction } from "./database"
-import { getAudioDir } from "./tracks"
+import { getAudioDir, getUploadsBasePath } from "./tracks"
 
 export type UploadDraftKind = "single" | "album"
 export type UploadDraftStatus = "collecting" | "awaiting_payment" | "paid" | "finalized" | "expired" | "cancelled"
@@ -287,7 +287,11 @@ export async function updateUploadDraft(
 
 export async function deleteUploadDraft(id: string): Promise<boolean> {
   // Пока DELETE не подтверждён, файлы должны оставаться пригодными для повтора.
-  const row = await queryOne<UploadDraftRow>("DELETE FROM upload_drafts WHERE id = ? RETURNING *", [id])
+  const row = await withTransaction(async client => {
+    const deleted = await queryOne<UploadDraftRow>("DELETE FROM upload_drafts WHERE id = ? RETURNING *", [id], client)
+    if (deleted) await checkedDraftDirectory()
+    return deleted
+  })
   if (!row) return false
   await removeUploadDraftFiles(rowToDraft(row))
   return true
@@ -397,8 +401,7 @@ function collectDraftAudioRelPaths(draft: UploadDraft): string[] {
   return [...relPaths]
 }
 
-export async function removeUploadDraftAudioFiles(draft: UploadDraft, strict = false, client?: PoolClient): Promise<void> {
-  const draftsDir = await getUploadDraftsDir()
+async function removeDraftAudio(draftsDir: string, draft: UploadDraft, strict: boolean, client?: PoolClient) {
   const relPaths = collectDraftAudioRelPaths(draft)
   for (const relPath of relPaths) {
     const safeName = path.basename(relPath)
@@ -407,22 +410,40 @@ export async function removeUploadDraftAudioFiles(draft: UploadDraft, strict = f
   }
 }
 
+export async function removeUploadDraftAudioFiles(draft: UploadDraft, strict = false, client?: PoolClient): Promise<void> {
+  const { dir } = await checkedDraftDirectory()
+  await removeDraftAudio(dir, draft, strict, client)
+}
+
+async function checkedDraftDirectory() {
+  // Очистка не создаёт каталоги. Иначе при потере тома можно принять
+  // пустую новую папку за уже очищенную и зафиксировать expired.
+  const dir = path.join(await getUploadsBasePath(true), "upload-drafts")
+  const stat = await fs.lstat(dir, { bigint: true })
+  if (!stat.isDirectory()) throw new Error("Upload drafts directory unavailable")
+  await fs.access(dir, fs.constants.W_OK | fs.constants.X_OK)
+  return { dir, stat }
+}
+
 export async function removeUploadDraftFiles(draft: UploadDraft, strict = false, client?: PoolClient): Promise<void> {
+  const { dir: draftsDir, stat: before } = await checkedDraftDirectory()
   if (draft.audioRelPath || draft.coverRelPath || Array.isArray((draft.payload as Record<string, unknown>).albumTracks)) {
-    const draftsDir = await getUploadDraftsDir()
-    await removeUploadDraftAudioFiles(draft, strict, client)
+    await removeDraftAudio(draftsDir, draft, strict, client)
     if (draft.coverRelPath && path.basename(draft.coverRelPath) === draft.coverRelPath) {
       await unlinkUnusedDraftFile(draftsDir, draft.coverRelPath, draft.id, strict, client)
     }
-    return
+  } else if (/^[a-zA-Z0-9_-]+$/.test(draft.id)) {
+    try {
+      await fs.rm(path.join(draftsDir, draft.id), { recursive: true, force: true })
+    } catch (error) {
+      if (strict) throw error
+    }
   }
-  const draftsDir = await getUploadDraftsDir()
-  if (!/^[a-zA-Z0-9_-]+$/.test(draft.id)) return
-  const legacyDir = path.join(draftsDir, draft.id)
-  try {
-    await fs.rm(legacyDir, { recursive: true, force: true })
-  } catch (error) {
-    if (strict) throw error
+  if (strict) {
+    const { stat: after } = await checkedDraftDirectory()
+    if (before.ino !== after.ino || before.dev !== after.dev) {
+      throw new Error("Upload drafts directory changed")
+    }
   }
 }
 

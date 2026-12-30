@@ -48,7 +48,9 @@ test("Повторное скачивание WAV онлайн-мастерин�
   })
   const mkdir = t.mock.method(fs, "mkdir", async () => {})
   const unlink = t.mock.method(fs, "unlink", async () => {})
-  t.mock.method(fs, "access", async () => {})
+  t.mock.method(fs, "access", async (file: string) => {
+    if (file === "/data") throw Object.assign(new Error("no shared data"), { code: "ENOENT" })
+  })
   const realpath = t.mock.method(fs, "realpath", async () => "fixture")
   const entry = {
     isFile: () => true,

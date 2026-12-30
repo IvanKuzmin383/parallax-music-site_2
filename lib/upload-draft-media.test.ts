@@ -54,7 +54,7 @@ test("Откат WAV в upload_drafts", async t => {
   t.mock.method(globalThis, "fetch", async () => { throw new Error("Сеть в тесте отключена") })
   await applyMigrations()
   const cwd = t.mock.method(process, "cwd", () => dir)
-  const access = t.mock.method(fs, "access", async () => { throw new Error("Нет общего хранилища") })
+  const access = t.mock.method(fs, "access", async () => { throw Object.assign(new Error("Нет общего хранилища"), { code: "ENOENT" }) })
   const uploads = await getUploadsBasePath()
   access.mock.restore()
   cwd.mock.restore()

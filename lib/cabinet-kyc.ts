@@ -201,27 +201,47 @@ export async function resolveKycDocumentAbsolutePath(storageKey: string): Promis
 async function writeKycDocumentFile(storageKey: string, buffer: Buffer): Promise<void> {
   const filePath = await resolveKycDocumentAbsolutePath(storageKey)
   await fs.mkdir(path.dirname(filePath), { recursive: true, mode: 0o700 })
+  await getKycBasePath(true)
   await fs.writeFile(filePath, buffer, { mode: 0o600, flag: "wx" })
+  await getKycBasePath(true)
 }
 
 export async function deleteKycDocumentFile(storageKey: string): Promise<boolean> {
   try {
     const absolute = await resolveKycDocumentAbsolutePath(storageKey)
     const dir = path.dirname(absolute)
-    const parent = path.dirname(dir)
+    if (!(await fs.lstat(path.dirname(dir))).isDirectory()) return false
+    const before = await fs.lstat(dir, { bigint: true })
+    if (!before.isDirectory()) return false
     try {
       await fs.unlink(absolute)
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error
-      // Не принимаем отвалившееся хранилище за уже удалённый файл.
-      if (!(await fs.stat(path.dirname(parent))).isDirectory()) throw new Error("KYC storage is unavailable")
+      const entry = await fs.lstat(absolute).catch((check: NodeJS.ErrnoException) => {
+        if (check.code !== "ENOENT") throw check
+        return null
+      })
+      if (entry) return false
     }
-    await fs.rmdir(dir).catch(() => undefined)
-    await fs.rmdir(parent).catch(() => undefined)
-    return true
+    // ENOENT допустим после прошлого unlink и сбоя БД, пока на месте
+    // именно каталог этой заявки. Одного существования корня недостаточно.
+    await getKycBasePath(true)
+    const after = await fs.lstat(dir, { bigint: true })
+    return after.isDirectory() && before.dev === after.dev && before.ino === after.ino
   } catch {
     console.error("[cabinet-kyc] document cleanup deferred")
     return false
+  }
+}
+
+// Сохраняем пустую папку до подтверждения записи в БД для безопасного повтора.
+async function removeEmptyKycDirectories(storageKey: string) {
+  try {
+    const dir = path.dirname(await resolveKycDocumentAbsolutePath(storageKey))
+    await fs.rmdir(dir)
+    await fs.rmdir(path.dirname(dir))
+  } catch {
+    // В родительской папке могут оставаться другие заявки.
   }
 }
 
@@ -381,6 +401,7 @@ export async function submitKycApplication(params: {
   const storageKey = path.posix.join(params.user.id, id, "document.bin")
   const sha256 = crypto.createHash("sha256").update(params.documentBuffer).digest("hex")
   try {
+    await getKycBasePath()
     // При сбое записи или откате транзакции ключ останется у фоновой очистки.
     await execute(
       "INSERT INTO cabinet_kyc_document_cleanup (storage_key, retry_at) VALUES (?, NOW() + INTERVAL '1 hour')",
@@ -516,6 +537,7 @@ async function clearDocumentFieldsAndDelete(id: string, storageKey: string): Pro
     [removed, removed, id, storageKey]
   )
   if (!changed) return "skipped"
+  if (removed) await removeEmptyKycDirectories(storageKey)
   return removed ? "cleaned" : "failed"
 }
 
@@ -639,7 +661,9 @@ export async function cleanupSettledKycDocuments(options?: {
   `)
   for (const { storage_key: key } of jobs) {
     if (await deleteKycDocumentFile(key)) {
-      cleaned += await execute("DELETE FROM cabinet_kyc_document_cleanup WHERE storage_key = ?", [key])
+      const changed = await execute("DELETE FROM cabinet_kyc_document_cleanup WHERE storage_key = ?", [key])
+      if (changed) await removeEmptyKycDirectories(key)
+      cleaned += changed
     } else {
       failed++
     }

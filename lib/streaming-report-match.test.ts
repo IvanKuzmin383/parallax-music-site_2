@@ -77,7 +77,7 @@ test("массовая загрузка проверяет получателя 
   t.mock.method(pool, "query", run)
   t.mock.method(pool, "connect", async () => ({ query: run, release() {} }))
   await applyMigrations()
-  const access = t.mock.method(fs, "access", async () => { throw new Error("Тестовая папка") })
+  const access = t.mock.method(fs, "access", async () => { throw Object.assign(new Error("Тестовая папка"), { code: "ENOENT" }) })
   const cwd = t.mock.method(process, "cwd", () => folder)
   const reportsDir = await getReportsDir()
   cwd.mock.restore()

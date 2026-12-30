@@ -84,7 +84,7 @@ test("Откат WAV в мастере релизов после ошибки з
   await applyMigrations()
 
   const cwd = t.mock.method(process, "cwd", () => dir)
-  const access = t.mock.method(fs, "access", async () => { throw new Error("Нет общего хранилища") })
+  const access = t.mock.method(fs, "access", async () => { throw Object.assign(new Error("Нет общего хранилища"), { code: "ENOENT" }) })
   const uploads = await getUploadsBasePath()
   access.mock.restore()
   cwd.mock.restore()

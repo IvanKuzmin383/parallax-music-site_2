@@ -56,7 +56,7 @@ test("WAV и списание скачивания онлайн-мастерин
   await applyMigrations()
   const access = fs.access.bind(fs)
   t.mock.method(fs, "access", async (file: string) => {
-    if (file === "/data") throw new Error("no shared data")
+    if (file === "/data") throw Object.assign(new Error("no shared data"), { code: "ENOENT" })
     return access(file)
   })
   const mockCwd = t.mock.method(process, "cwd", () => dir)

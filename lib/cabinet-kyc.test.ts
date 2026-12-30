@@ -35,6 +35,10 @@ test("KYC only acknowledges a removed file or verified absence on available stor
 
   const logs = t.mock.method(console, "error", () => {})
   const stat = t.mock.method(fs, "stat", async () => ({ isDirectory: () => true }))
+  t.mock.method(fs, "lstat", async (file: string) => {
+    if (file === path.join(base, key)) throw Object.assign(new Error(), { code: "ENOENT" })
+    return { isDirectory: () => true, dev: 1, ino: 2 }
+  })
   const removeDir = t.mock.method(fs, "rmdir", async () => {})
   const unlink = t.mock.method(fs, "unlink", async () => {
     throw Object.assign(new Error(key), { code: "EACCES" })

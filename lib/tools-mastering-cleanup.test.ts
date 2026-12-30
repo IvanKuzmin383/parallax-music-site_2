@@ -36,14 +36,27 @@ test("Очистка просроченного WAV онлайн-мастери�
     return { rows: result.rows, rowCount: result.affectedRows || result.rows.length }
   }
   const pool = getPool()
-  t.mock.method(pool, "query", run)
-  t.mock.method(pool, "connect", async () => ({ query: run, release() {} }))
+  // Две параллельные проверки cron не должны делить открытую транзакцию
+  // единственного подключения PGlite при изменении порядка ответов диска.
+  let tail = Promise.resolve()
+  const acquire = async () => {
+    const previous = tail
+    let release!: () => void
+    tail = new Promise<void>(resolve => { release = resolve })
+    await previous
+    return release
+  }
+  t.mock.method(pool, "query", async (sql: string, values: unknown[] = []) => {
+    const release = await acquire()
+    try { return await run(sql, values) } finally { release() }
+  })
+  t.mock.method(pool, "connect", async () => ({ query: run, release: await acquire() }))
   t.mock.method(globalThis, "fetch", async () => { throw new Error("Внешние запросы запрещены в тесте") })
   await applyMigrations()
 
   // Не используем существующий каталог загрузок, даже если на машине смонтирован /data.
   const cwd = t.mock.method(process, "cwd", () => tmp)
-  const access = t.mock.method(fs, "access", async () => { throw new Error("test storage") })
+  const access = t.mock.method(fs, "access", async () => { throw Object.assign(new Error("test storage"), { code: "ENOENT" }) })
   const dir = await getMasteringStorageDir("artist")
   access.mock.restore()
   cwd.mock.restore()

@@ -1,6 +1,7 @@
 import { promises as fs } from "fs"
 import path from "path"
 import crypto from "crypto"
+import { storageRoot } from "./storage-root"
 import { generateUniqueSmartlinkSlug } from "./smartlink-slug"
 import type { TrackGenre, TrackMood, TrackStreamingScope } from "./track-constants"
 import { normalizeStreamingScope } from "./track-constants"
@@ -241,46 +242,26 @@ export function rowToTrack(row: TrackRow): Track {
   }
 }
 
-let cachedUploadsBasePath: string | null = null
+export const getUploadsBasePath = storageRoot("uploads")
 
-export async function getUploadsBasePath(): Promise<string> {
-  if (cachedUploadsBasePath) return cachedUploadsBasePath
-
-  if (process.env.AMVERA_DATA_PATH === "true" || process.env.USE_AMVERA_DATA === "true") {
-    cachedUploadsBasePath = path.posix.join("/data", "uploads")
-    return cachedUploadsBasePath
-  }
-
+async function mediaDirectory(name: "audio" | "covers"): Promise<string> {
+  const dir = path.join(await getUploadsBasePath(), name)
   try {
-    await fs.access("/data")
-    cachedUploadsBasePath = path.posix.join("/data", "uploads")
-    return cachedUploadsBasePath
-  } catch {
-    cachedUploadsBasePath = path.join(process.cwd(), "data", "uploads")
-    return cachedUploadsBasePath
+    if (!(await fs.stat(dir)).isDirectory()) throw new Error("Invalid media directory")
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error
+    await fs.mkdir(dir, { recursive: true })
+    await getUploadsBasePath(true)
   }
+  return dir
 }
 
 export async function getAudioDir(): Promise<string> {
-  const base = await getUploadsBasePath()
-  const dir = path.join(base, "audio")
-  try {
-    await fs.access(dir)
-  } catch {
-    await fs.mkdir(dir, { recursive: true })
-  }
-  return dir
+  return mediaDirectory("audio")
 }
 
 export async function getCoversDir(): Promise<string> {
-  const base = await getUploadsBasePath()
-  const dir = path.join(base, "covers")
-  try {
-    await fs.access(dir)
-  } catch {
-    await fs.mkdir(dir, { recursive: true })
-  }
-  return dir
+  return mediaDirectory("covers")
 }
 
 export async function getAllTracks(): Promise<Track[]> {
@@ -628,6 +609,18 @@ export function getUnownedTrackFileCandidates(deleted: DeletedTrackFiles): strin
   return paths.filter(Boolean)
 }
 
+// Если диск пропал, откатываем удаление записи и возврат слота вместе.
+// Старые установки хранят абсолютные пути вне текущего корня загрузок.
+async function checkTrackStorage(rows: DeletedTrackFiles[]) {
+  const directories = new Set(rows.flatMap(getUnownedTrackFileCandidates).map(file => path.dirname(file)))
+  if (!directories.size) return
+  await getUploadsBasePath()
+  for (const dir of directories) {
+    if (!(await fs.stat(dir)).isDirectory()) throw new Error("Track storage is unavailable")
+    await fs.access(dir, fs.constants.W_OK | fs.constants.X_OK)
+  }
+}
+
 /** Владелец и редактируемый релиз заблокированы. При удалении всего черновика
  * возвращаем только занятые слоты, включая треки после отзыва с модерации. */
 export async function deleteLockedReleaseTracks(
@@ -638,6 +631,7 @@ export async function deleteLockedReleaseTracks(
      AND status IN ('draft', 'upload_pending', 'rejected')${trackId === undefined ? "" : " AND id = ?"}
      RETURNING audio_path, cover_path, release_id, album_id, fix_pack_credits_charged`,
     trackId === undefined ? [releaseId, owner.email] : [releaseId, owner.email, trackId])
+  await checkTrackStorage(deleted)
   const charged = deleted.filter(track => track.fix_pack_credits_charged).length
   if (charged && shouldDeductFixPackCreditsOnUpload(owner)) await returnFixPackCredits(client, owner.id, charged)
   return deleted
@@ -660,9 +654,13 @@ async function deleteEditableTrack(id: string, releaseId: string) {
 export async function deleteTrack(id: string, editableReleaseId?: string): Promise<boolean> {
   const deleted = editableReleaseId
     ? await deleteEditableTrack(id, editableReleaseId)
-    : await queryOne<DeletedTrackFiles>(
-        "DELETE FROM tracks WHERE id = ? RETURNING audio_path, cover_path, release_id, album_id", [id]
-      )
+    : await withTransaction(async client => {
+        const row = await queryOne<DeletedTrackFiles>(
+          "DELETE FROM tracks WHERE id = ? RETURNING audio_path, cover_path, release_id, album_id", [id], client
+        )
+        if (row) await checkTrackStorage([row])
+        return row
+      })
   if (!deleted) return false
 
   // Файлы чистим только после успешного DELETE. Обложкой релиза или альбома
