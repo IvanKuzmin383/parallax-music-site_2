@@ -5,11 +5,56 @@ export const WAV_MONO_NOT_ALLOWED_ERROR =
   "Аудиофайл монофонический (mono, 1 канал). Загружайте WAV со стерео или многоканальной разводкой (от 2 каналов: стерео, 5.1 и т.д.)."
 
 export type ParsedWavFmt = {
+  /** Код кодека. Для подтверждённого PCM в WAVE_FORMAT_EXTENSIBLE тоже равен 1. */
   audioFormat: number
   numChannels: number
   sampleRate: number
   bitsPerSample: number
   blockAlign: number
+  validBitsPerSample?: number
+}
+
+// KSDATAFORMAT_SUBTYPE_PCM в порядке байтов WAV. Первый DWORD не определяет весь GUID.
+const PCM_SUBTYPE = [1, 0, 0, 0, 0, 0, 0x10, 0, 0x80, 0, 0, 0xaa, 0, 0x38, 0x9b, 0x71]
+
+/** Первые 16 или 40 байт тела fmt. size - полный размер блока из заголовка RIFF. */
+export function parseWavFmtBody(data: Uint8Array, size: number): ParsedWavFmt | null {
+  if (size < 16 || data.length < 16) return null
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength)
+  const fmt = {
+    audioFormat: view.getUint16(0, true),
+    numChannels: view.getUint16(2, true),
+    sampleRate: view.getUint32(4, true),
+    blockAlign: view.getUint16(12, true),
+    bitsPerSample: view.getUint16(14, true),
+  }
+  if (fmt.audioFormat !== 0xfffe) return fmt
+  if (size < 40 || data.length < 40 || view.getUint16(16, true) !== size - 18) return null
+  if (!PCM_SUBTYPE.every((byte, i) => data[24 + i] === byte)) return fmt
+
+  const validBitsPerSample = view.getUint16(18, true)
+  if (!validBitsPerSample || validBitsPerSample > fmt.bitsPerSample || fmt.bitsPerSample % 8 ||
+      !fmt.sampleRate || !fmt.numChannels || fmt.blockAlign !== fmt.numChannels * fmt.bitsPerSample / 8 ||
+      view.getUint32(8, true) !== fmt.sampleRate * fmt.blockAlign) return null
+
+  // Нулевая маска означает, что расположение каналов не задано.
+  let mask = view.getUint32(20, true)
+  if (mask) {
+    let channels = 0
+    for (; mask; mask &= mask - 1) channels++
+    if (channels !== fmt.numChannels) return null
+  }
+  return { ...fmt, audioFormat: 1, validBitsPerSample }
+}
+
+export function isReleaseWavDepth(fmt: ParsedWavFmt): boolean {
+  const supported = (bits: number) => bits === 16 || bits === 24
+  return supported(fmt.bitsPerSample) && supported(fmt.validBitsPerSample ?? fmt.bitsPerSample)
+}
+
+export function hasWholePcmFrames(format: ParsedWavFmt, size: number): boolean {
+  const expected = format.numChannels * Math.ceil(format.bitsPerSample / 8)
+  return expected > 0 && format.blockAlign === expected && size > 0 && size % expected === 0
 }
 
 function isWave(view: DataView): boolean {
@@ -32,14 +77,8 @@ export function parseWavFmtChunk(data: Uint8Array): ParsedWavFmt | null {
   if (!isWave(view)) return null
   for (const { id, start, size } of chunks(view)) {
     if (id !== 0x666d7420) continue // fmt
-    if (size < 16 || start + 16 > data.byteLength) return null
-    return {
-      audioFormat: view.getUint16(start, true),
-      numChannels: view.getUint16(start + 2, true),
-      sampleRate: view.getUint32(start + 4, true),
-      blockAlign: view.getUint16(start + 12, true),
-      bitsPerSample: view.getUint16(start + 14, true),
-    }
+    if (start + size + (size & 1) > view.getUint32(4, true) + 8) return null
+    return parseWavFmtBody(data.subarray(start, start + size), size)
   }
   return null
 }
@@ -56,15 +95,18 @@ export function checkWavData(
   if (!isWave(view)) return INVALID_WAV_DATA
   const end = view.getUint32(4, true) + 8
   if (end > fileSize) return "WAV обрывается до конца записи. Проверьте исходный файл."
+  let seenFormat = false
   for (const { id, start, size } of chunks(view)) {
     if (start + size + (size & 1) > end) return INVALID_WAV_DATA
+    if (id === 0x666d7420) { // fmt
+      if (seenFormat) return INVALID_WAV_DATA
+      seenFormat = true
+    }
     if (id !== 0x64617461) continue // data
+    if (!seenFormat) return INVALID_WAV_DATA
     if (!size) return "Файл WAV не содержит аудио."
-    if (format.audioFormat === 1) {
-      const expected = format.numChannels * Math.ceil(format.bitsPerSample / 8)
-      if (!expected || format.blockAlign !== expected || size % expected !== 0) {
-        return "Некорректный размер аудиокадра или неполный кадр в WAV."
-      }
+    if (format.audioFormat === 1 && !hasWholePcmFrames(format, size)) {
+      return "Некорректный размер аудиокадра или неполный кадр в WAV."
     }
     return null
   }

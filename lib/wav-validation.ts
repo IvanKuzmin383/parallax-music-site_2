@@ -1,4 +1,6 @@
-import { checkWavData, INVALID_WAV_DATA, parseWavFmtChunk, validateWavChannels, WAV_MONO_NOT_ALLOWED_ERROR } from "@/lib/wav-parse-stereo"
+import {
+  checkWavData, INVALID_WAV_DATA, isReleaseWavDepth, parseWavFmtChunk, validateWavChannels, WAV_MONO_NOT_ALLOWED_ERROR,
+} from "@/lib/wav-parse-stereo"
 
 /** Допустима только частота CD: 44100 Hz */
 export const ALLOWED_WAV_SAMPLE_RATES = new Set([44100])
@@ -38,7 +40,9 @@ export function validateWavFormatPrefix(
 
   // Браузер кодирует PCM с частотой AudioContext и сохраняет каналы исходника, включая моно.
   if (profile === "online-mastering") {
-    if (audioFormat !== 1 || !sampleRate || !numChannels || ![8, 16, 24, 32].includes(bitsPerSample)) {
+    const depths = [8, 16, 24, 32]
+    if (audioFormat !== 1 || !sampleRate || !numChannels || !depths.includes(bitsPerSample) ||
+        !depths.includes(parsed.validBitsPerSample ?? bitsPerSample)) {
       return INVALID_WAV_DATA
     }
     return checkWavData(audioBuffer, fileSize, parsed)
@@ -59,7 +63,7 @@ export function validateWavFormatPrefix(
   }
 
   const badRate = !ALLOWED_WAV_SAMPLE_RATES.has(sampleRate)
-  const badBits = bitsPerSample !== 16 && bitsPerSample !== 24
+  const badBits = !isReleaseWavDepth(parsed)
 
   if (badRate || badBits) {
     const actual: string[] = []
@@ -69,7 +73,9 @@ export function validateWavFormatPrefix(
       needed.push("44.1 kHz (44100 Hz)")
     }
     if (badBits) {
-      actual.push(`разрядность ${bitsPerSample} bit`)
+      actual.push(parsed.validBitsPerSample && parsed.validBitsPerSample !== bitsPerSample
+        ? `значащих бит ${parsed.validBitsPerSample} из ${bitsPerSample}`
+        : `разрядность ${bitsPerSample} bit`)
       needed.push("16 или 24 bit")
     }
     return `Параметры файла не подходят. В файле: ${actual.join(", ")}. Нужно: ${needed.join(", ")}.`

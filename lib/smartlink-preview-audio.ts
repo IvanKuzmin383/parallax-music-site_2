@@ -1,10 +1,11 @@
 import { execFile } from "node:child_process"
 import { createReadStream, createWriteStream } from "node:fs"
-import { access, mkdir, open, rename, stat, unlink } from "node:fs/promises"
+import { access, appendFile, mkdir, open, rename, stat, unlink } from "node:fs/promises"
 import path from "node:path"
 import { pipeline } from "node:stream/promises"
 import { promisify } from "node:util"
 import { getUploadsBasePath } from "@/lib/tracks"
+import { hasWholePcmFrames, isReleaseWavDepth, parseWavFmtBody, type ParsedWavFmt } from "@/lib/wav-parse-stereo"
 import {
   SMARTLINK_PREVIEW_AUDIO_DURATION_SEC,
   SMARTLINK_PREVIEW_AUDIO_START_MAX,
@@ -39,14 +40,10 @@ function cacheBase(trackId: string, startSec: number): string {
   return `${trackId}-s${clampStart(startSec)}-d${SMARTLINK_PREVIEW_AUDIO_DURATION_SEC}`
 }
 
-type WavLayout = {
-  audioFormat: number
-  numChannels: number
-  sampleRate: number
-  bitsPerSample: number
+type WavLayout = ParsedWavFmt & {
+  fmtBody: Buffer
   dataOffset: number
   dataSize: number
-  blockAlign: number
 }
 
 async function readWavLayout(filePath: string): Promise<WavLayout | null> {
@@ -54,82 +51,64 @@ async function readWavLayout(filePath: string): Promise<WavLayout | null> {
   try {
     const header = Buffer.alloc(12)
     await fh.read(header, 0, 12, 0)
-    if (header.toString("ascii", 0, 4) !== "RIFF" || header.toString("ascii", 8, 12) !== "WAVE") {
+    if (header.toString("latin1", 0, 4) !== "RIFF" || header.toString("latin1", 8, 12) !== "WAVE") {
       return null
     }
 
+    const end = header.readUInt32LE(4) + 8
+    if (end > (await fh.stat()).size) return null
     let offset = 12
-    let fmt: Omit<WavLayout, "dataOffset" | "dataSize" | "blockAlign"> | null = null
-    let dataOffset = -1
-    let dataSize = 0
+    let fmt: ParsedWavFmt | null = null
+    let fmtBody: Buffer | undefined
     const chunkHead = Buffer.alloc(8)
 
     // Читаем чанки пока не найдём data (лимит - первые 8MB метаданных)
-    while (offset < 8 * 1024 * 1024) {
+    while (offset < 8 * 1024 * 1024 && offset + 8 <= end) {
       const { bytesRead } = await fh.read(chunkHead, 0, 8, offset)
       if (bytesRead < 8) break
-      const id = chunkHead.toString("ascii", 0, 4)
+      const id = chunkHead.toString("latin1", 0, 4)
       const size = chunkHead.readUInt32LE(4)
       const bodyStart = offset + 8
 
-      if (id === "fmt " && size >= 16) {
-        const fmtBuf = Buffer.alloc(Math.min(size, 32))
-        await fh.read(fmtBuf, 0, fmtBuf.length, bodyStart)
-        fmt = {
-          audioFormat: fmtBuf.readUInt16LE(0),
-          numChannels: fmtBuf.readUInt16LE(2),
-          sampleRate: fmtBuf.readUInt32LE(4),
-          bitsPerSample: fmtBuf.readUInt16LE(14),
-        }
+      if (bodyStart + size + (size & 1) > end) return null
+      if (id === "fmt ") {
+        if (fmt) return null
+        const buf = Buffer.alloc(Math.min(size, 40))
+        if ((await fh.read(buf, 0, buf.length, bodyStart)).bytesRead !== buf.length) return null
+        fmt = parseWavFmtBody(buf, size)
+        if (!fmt || fmt.audioFormat !== 1 || !fmt.sampleRate || !isReleaseWavDepth(fmt)) return null
+        // Сохраняем маску каналов и значащие биты PCM, но не посторонние метаданные.
+        fmtBody = buf.subarray(0, fmt.validBitsPerSample === undefined ? 16 : 40)
+        if (fmtBody.length === 40) fmtBody.writeUInt16LE(22, 16)
       } else if (id === "data") {
-        dataOffset = bodyStart
-        dataSize = size
-        break
+        if (!fmt || !fmtBody || !hasWholePcmFrames(fmt, size)) return null
+        return { ...fmt, fmtBody, dataOffset: bodyStart, dataSize: size }
       }
 
       offset = bodyStart + size + (size % 2)
     }
 
-    if (!fmt || dataOffset < 0 || dataSize <= 0) return null
-    if (fmt.audioFormat !== 1) return null // только PCM
-    if (fmt.bitsPerSample !== 16 && fmt.bitsPerSample !== 24) return null
-    const blockAlign = (fmt.numChannels * fmt.bitsPerSample) / 8
-    if (!Number.isInteger(blockAlign) || blockAlign <= 0) return null
-
-    return { ...fmt, dataOffset, dataSize, blockAlign }
+    return null
   } finally {
     await fh.close()
   }
 }
 
-function buildWavHeader(params: {
-  dataSize: number
-  numChannels: number
-  sampleRate: number
-  bitsPerSample: number
-}): Buffer {
-  const { dataSize, numChannels, sampleRate, bitsPerSample } = params
-  const blockAlign = (numChannels * bitsPerSample) / 8
-  const byteRate = sampleRate * blockAlign
-  const buf = Buffer.alloc(44)
+function buildWavHeader({ fmtBody, sampleRate, blockAlign }: WavLayout, dataSize: number): Buffer {
+  const buf = Buffer.alloc(28 + fmtBody.length)
   buf.write("RIFF", 0)
-  buf.writeUInt32LE(36 + dataSize, 4)
-  buf.write("WAVE", 8)
-  buf.write("fmt ", 12)
-  buf.writeUInt32LE(16, 16)
-  buf.writeUInt16LE(1, 20)
-  buf.writeUInt16LE(numChannels, 22)
-  buf.writeUInt32LE(sampleRate, 24)
-  buf.writeUInt32LE(byteRate, 28)
-  buf.writeUInt16LE(blockAlign, 32)
-  buf.writeUInt16LE(bitsPerSample, 34)
-  buf.write("data", 36)
-  buf.writeUInt32LE(dataSize, 40)
+  buf.writeUInt32LE(buf.length - 8 + dataSize + (dataSize & 1), 4)
+  buf.write("WAVEfmt ", 8)
+  buf.writeUInt32LE(fmtBody.length, 16)
+  fmtBody.copy(buf, 20)
+  buf.writeUInt32LE(sampleRate * blockAlign, 28)
+  buf.write("data", buf.length - 8)
+  buf.writeUInt32LE(dataSize, buf.length - 4)
   return buf
 }
 
 /** Нарезка PCM WAV без ffmpeg - надёжный fallback. */
-async function sliceWavPreview(params: {
+export async function sliceWavPreview(params: {
   sourceWavPath: string
   destPath: string
   startSec: number
@@ -152,12 +131,7 @@ async function sliceWavPreview(params: {
 
   const absStart = layout.dataOffset + startByte
   const tmpPath = `${params.destPath}.${process.pid}.${Date.now()}.tmp.wav`
-  const header = buildWavHeader({
-    dataSize,
-    numChannels: layout.numChannels,
-    sampleRate: layout.sampleRate,
-    bitsPerSample: layout.bitsPerSample,
-  })
+  const header = buildWavHeader(layout, dataSize)
   const out = createWriteStream(tmpPath)
   const rs = createReadStream(params.sourceWavPath, {
     start: absStart,
@@ -168,8 +142,11 @@ async function sliceWavPreview(params: {
       out.write(header, (err) => (err ? reject(err) : resolve()))
     })
     await pipeline(rs, out)
+    if (dataSize & 1) await appendFile(tmpPath, Buffer.alloc(1))
     const info = await stat(tmpPath)
-    if (info.size < 1024) throw new Error("preview wav too small")
+    if (info.size < 1024 || info.size !== header.length + dataSize + (dataSize & 1)) {
+      throw new Error("incomplete preview wav")
+    }
     await rename(tmpPath, params.destPath)
   } catch (err) {
     await unlink(tmpPath).catch(() => undefined)

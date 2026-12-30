@@ -1,7 +1,11 @@
 import assert from "node:assert/strict"
+import { mkdtemp, readFile, readdir, rmdir, unlink, writeFile } from "node:fs/promises"
+import path from "node:path"
 import test from "node:test"
+import { validateWavFormatFromFilePath } from "./node-wav-validation"
+import { sliceWavPreview } from "./smartlink-preview-audio"
 import { validateWavFormat, validateWavFormatPrefix } from "./wav-validation"
-import { parseWavFmtChunk, validateWavStereoFromPrefix } from "./wav-parse-stereo"
+import { checkWavFileIsStereo, parseWavFmtChunk, validateWavStereoFromPrefix } from "./wav-parse-stereo"
 
 function wav(dataBytes = 4, bits = 16, channels = 2, sampleRate = 44100) {
   const blockAlign = channels * bits / 8
@@ -20,6 +24,95 @@ function wav(dataBytes = 4, bits = 16, channels = 2, sampleRate = 44100) {
   bytes.writeUInt32LE(dataBytes, 40)
   return bytes
 }
+
+// Несколько кадров тишины, расширенный заголовок WAVEFORMATEXTENSIBLE.
+function extensible(dataBytes = 4, bits = 16, channels = 2, sampleRate = 44100) {
+  const pcm = wav(dataBytes, bits, channels, sampleRate)
+  const bytes = Buffer.concat([pcm.subarray(0, 36), Buffer.alloc(24), pcm.subarray(36)])
+  bytes.writeUInt32LE(bytes.length - 8, 4)
+  bytes.writeUInt32LE(40, 16)
+  bytes.writeUInt16LE(0xfffe, 20)
+  bytes.writeUInt16LE(22, 36)
+  bytes.writeUInt16LE(bits, 38)
+  bytes.writeUInt32LE((1 << channels) - 1, 40)
+  Buffer.from("0100000000001000800000aa00389b71", "hex").copy(bytes, 44)
+  return bytes
+}
+
+test("PCM EXTENSIBLE распознаётся по полному GUID на границах префикса", async () => {
+  for (const bytes of [extensible(), extensible(6, 24), extensible(18, 24, 6)]) {
+    assert.equal(parseWavFmtChunk(bytes)?.audioFormat, 1)
+    assert.equal(validateWavFormatPrefix(bytes.subarray(0, 59), bytes.length), undefined)
+    assert.equal(validateWavFormatPrefix(bytes.subarray(0, 67), bytes.length), undefined)
+    assert.equal(validateWavFormatPrefix(bytes.subarray(0, 68), bytes.length), null)
+    assert.equal(validateWavFormat(bytes), null)
+    const file = new File([Uint8Array.from(bytes)], "silence.wav")
+    assert.equal(await checkWavFileIsStereo(file), null)
+  }
+  const mono = extensible(2, 16, 1)
+  assert.ok(validateWavStereoFromPrefix(mono))
+  assert.ok(validateWavFormat(mono))
+  assert.ok(validateWavFormatPrefix(mono, mono.length, "mastering"))
+  assert.equal(validateWavFormatPrefix(mono, mono.length, "online-mastering"), null)
+  const otherRate = extensible(4, 16, 2, 48000)
+  assert.ok(validateWavFormat(otherRate))
+  assert.equal(validateWavFormatPrefix(otherRate, otherRate.length, "mastering"), null)
+  const packed = extensible(6, 24)
+  packed.writeUInt32LE(0, 40) // расположение каналов не задано
+  packed.writeUInt16LE(16, 38)
+  assert.equal(validateWavFormat(packed), null)
+  packed.writeUInt16LE(20, 38)
+  assert.ok(validateWavFormat(packed))
+  assert.ok(validateWavFormatPrefix(packed, packed.length, "online-mastering"))
+})
+
+test("чужой кодек, поддельный GUID и некорректные поля EXTENSIBLE не проходят проверку релиза", () => {
+  for (const [offset, value] of [
+    [16, 38], [20, 999], [28, 1], [32, 2], [36, 21], [36, 23], [38, 0], [38, 24],
+    [40, 1], [44, 3], [44, 999], [58, 0], [64, 8],
+  ]) {
+    const bytes = extensible()
+    bytes.writeUInt16LE(value, offset)
+    assert.ok(validateWavFormat(bytes), "поле WAV " + offset + " = " + value)
+  }
+  for (const bytes of [extensible(0), extensible(2), extensible(8, 32), extensible().subarray(0, -1)]) {
+    assert.ok(validateWavFormat(bytes))
+  }
+  const second = extensible()
+  second.writeUInt32LE(3, 44)
+  const duplicate = Buffer.concat([extensible().subarray(0, 60), second.subarray(12)])
+  duplicate.writeUInt32LE(duplicate.length - 8, 4)
+  assert.ok(validateWavFormat(duplicate))
+})
+
+test("сервер и WAV-превью без FFmpeg читают одинаковый формат, сохраняют маску и выравнивание", async t => {
+  const dir = await mkdtemp(path.join(process.cwd(), "_tmp_wav_ext_"))
+  t.after(async () => {
+    for (const name of await readdir(dir)) await unlink(path.join(dir, name))
+    await rmdir(dir)
+  })
+  const sourceWavPath = path.join(dir, "source.wav")
+  const slice = (name: string) => sliceWavPreview({ sourceWavPath, destPath: path.join(dir, name), startSec: 1 })
+  for (const [name, bytes, header, frame] of [
+    ["classic.wav", wav(88200 * 4), 44, 4],
+    ["extended.wav", extensible(88201 * 9, 24, 3), 68, 9],
+  ] as const) {
+    await writeFile(sourceWavPath, bytes)
+    assert.equal(await validateWavFormatFromFilePath(sourceWavPath, [44, 59, 68]), null)
+    await slice(name)
+    const result = await readFile(path.join(dir, name))
+    assert.equal(validateWavFormat(result), null)
+    assert.equal(result.readUInt32LE(header - 4), bytes.readUInt32LE(header - 4) - 44100 * frame)
+    assert.deepEqual(result.subarray(12, header - 8), bytes.subarray(12, header - 8))
+    assert.deepEqual(await readFile(sourceWavPath), bytes)
+  }
+  const bad = extensible(88200 * 4)
+  bad[59] ^= 1
+  await writeFile(sourceWavPath, bad)
+  assert.ok(await validateWavFormatFromFilePath(sourceWavPath))
+  await assert.rejects(slice("invalid.wav"), /unsupported wav/)
+  assert.deepEqual((await readdir(dir)).sort(), ["classic.wav", "extended.wav", "source.wav"])
+})
 
 test("PCM требует непустой data и целые кадры с корректной шириной", () => {
   for (const bytes of [wav(0), wav(2), wav(5), wav(8, 24)]) {
