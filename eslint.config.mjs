@@ -38,6 +38,17 @@ export default defineConfig([
     ".next-green/**",
     ".pnpm-store/**",
     "_tmp_*/**",
+    // Локальные резервные копии, файлы пользователей и временные скрипты
+    // не входят в Git. data/cases.ts и серверные скрипты проверяем.
+    "BACKUP/**",
+    "backups/**",
+    "data/{kyc,uploads,visualizer-jobs}/**",
+    "tsx-Admin/**",
+    "tools/bandlink-upc-lookup/**",
+    "scripts/yoga-transfer/**",
+    "scripts/{_tmp-*,bandlink-tool-server,bandlink-fill-track-links,bandlink-cleanup}.ts",
+    "lib/{bandlink-playwright,parallax-admin-api,parallax-admin-playwright}.ts",
+    "tmp-*.ts",
     "outputs/**",
     "seo-research/**",
     "public/partner-api/swagger-ui/**",
