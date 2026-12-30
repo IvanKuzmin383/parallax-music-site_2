@@ -31,7 +31,7 @@ export function SiteShell({ children, bareShell = false }: SiteShellProps) {
 
   const section = pathname?.split("/")[1] ?? ""
   const legal = ["terms", "offer", "privacy", "personal-data-consent", "cookies"].includes(section)
-  const marketing = legal || ["distribution", "pricing", "features", "promotion", "cases", "blog", "tools", "stihi"].includes(section)
+  const marketing = legal || pathname === "/partners/api" || ["distribution", "pricing", "features", "promotion", "cases", "blog", "tools", "stihi"].includes(section)
   const icon = serviceIcons[pathname ?? ""]
 
   const referral = (

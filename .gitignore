@@ -6,6 +6,7 @@
 
 # next.js
 /.next/
+/.next-green/
 /out/
 
 # production
@@ -49,6 +50,9 @@ scripts/_tmp-*.ts
 
 # Разовые серверные/диагностические скрипты (не часть приложения)
 tmp-*.py
+tmp-*.ts
+tmp-*.sql
+docs/manual-db-recovery-log.md
 
 # Локальные выгрузки стримингов (Excel/CSV)
 streaming-releases*
