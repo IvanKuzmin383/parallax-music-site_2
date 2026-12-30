@@ -46,6 +46,9 @@ const DEFAULT_SMARTLINK_ORIGIN = "https://prllx.link"
  * В production по умолчанию https://prllx.link; локально без env - null (остаётся /s/...).
  */
 export function getConfiguredSmartlinkOrigin(): string | null {
+  // Сборка стейджа тоже запускается с NODE_ENV=production. Ссылки на его
+  // тестовые данные должны открываться на том же сайте, включая /s/ и OG.
+  if (/^https:\/\/(www\.)?radioy\.ru$/i.test(getSiteOrigin())) return null
   const raw =
     process.env.NEXT_PUBLIC_SMARTLINK_PUBLIC_ORIGIN?.trim() ||
     process.env.SMARTLINK_PUBLIC_ORIGIN?.trim() ||

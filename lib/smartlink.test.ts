@@ -18,9 +18,25 @@ import { CABINET_SESSION_COOKIE, createCabinetSession, destroyCabinetSession } f
 import { isAnySmartlinkSlugTaken, updateSmartlink } from "./cabinet-smartlinks"
 import { closePool, getPool } from "./database"
 import { getPublicSmartlink } from "./smartlink"
+import { getSmartlinkPublicOrigin, smartlinkPublicUrl, usesDedicatedSmartlinkHost } from "./smartlink-public-origin"
 import { generateUniqueSmartlinkSlug } from "./smartlink-slug"
 
 const context = (slug: string) => ({ params: Promise.resolve({ slug }) })
+test("production-сборка стейджа не отправляет ссылки и обложки на рабочий короткий домен", () => {
+  const saved = process.env
+  try {
+    process.env = { NODE_ENV: "production", NEXT_PUBLIC_SITE_URL: "https://radioy.ru/" }
+    assert.equal(usesDedicatedSmartlinkHost(), false)
+    assert.equal(smartlinkPublicUrl("album01"), "https://radioy.ru/s/album01")
+    process.env.SMARTLINK_PUBLIC_ORIGIN = "https://short.example.invalid"
+    assert.equal(getSmartlinkPublicOrigin(), "https://radioy.ru")
+    process.env.NEXT_PUBLIC_SITE_URL = "https://other.example.invalid"
+    assert.equal(smartlinkPublicUrl("album01"), "https://short.example.invalid/album01")
+  } finally {
+    process.env = saved
+  }
+})
+
 const api = (slug: string) => GET(new NextRequest("https://example.invalid/api/smartlink/" + slug), context(slug))
 
 async function fixture(t: TestContext, legacy: boolean) {
