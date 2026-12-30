@@ -6,12 +6,14 @@ import {
 import { calculateTotalAmount, isPlanId, normalizePeriodsCount, planIdToSubscriptionName } from "@/lib/plan-pricing"
 import { claimRecurringSubscriptionOrder } from "@/lib/orders"
 import { assertTbankConfigured } from "@/lib/tbank-cabinet-payment"
+import { isTbankAutopayAllowed, TBANK_AUTOPAY_DISABLED } from "@/lib/tbank-urls"
 import { createTbankSubscriptionRenewal } from "@/lib/tbank-subscription"
 import { subscriptionBillingAction } from "@/lib/subscription-notification-config"
 import { isEmailConfigured, sendAutopayReminderEmail } from "@/lib/email"
 
 export type SubscriptionBillingRunResult = {
-  ok: true
+  ok: boolean
+  error?: string
   usersConsidered: number
   remindersSent: number
   remindersQueued: number
@@ -19,7 +21,17 @@ export type SubscriptionBillingRunResult = {
   errors?: string[]
 }
 
+export function subscriptionBillingBlock(): SubscriptionBillingRunResult | null {
+  if (isTbankAutopayAllowed()) return null
+  return {
+    ok: false, error: TBANK_AUTOPAY_DISABLED, errors: [TBANK_AUTOPAY_DISABLED],
+    usersConsidered: 0, remindersSent: 0, remindersQueued: 0, chargesInitiated: 0,
+  }
+}
+
 export async function runSubscriptionBilling(): Promise<SubscriptionBillingRunResult> {
+  const blocked = subscriptionBillingBlock()
+  if (blocked) return blocked
   const users = await listCabinetUsersWithActiveAutopay()
   let remindersSent = 0
   let remindersQueued = 0

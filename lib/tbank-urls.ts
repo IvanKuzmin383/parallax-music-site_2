@@ -13,6 +13,16 @@ export function tbankSiteOrigin(env = process.env): string | null {
   }
 }
 
+/** Проверяем адрес текущего приложения при каждом запуске, независимо от Host и ключей терминала. */
+export function isTbankAutopayAllowed(): boolean {
+  const origin = tbankSiteOrigin()
+  if (!origin) return false
+  const host = new URL(origin).hostname.replace(/\.+$/, "")
+  return host !== "radioy.ru" && !host.endsWith(".radioy.ru")
+}
+
+export const TBANK_AUTOPAY_DISABLED = "Автопродление отключено для этого окружения"
+
 /** Проверяется перед резервом заказа. Не подставлять основной домен при ошибке настройки. */
 export function getTbankSiteUrl(): string {
   const origin = tbankSiteOrigin()

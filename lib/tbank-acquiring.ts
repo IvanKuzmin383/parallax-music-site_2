@@ -1,6 +1,6 @@
 import crypto from "crypto"
 import https from "https"
-import { getTbankNotificationUrl, tbankSiteOrigin } from "./tbank-urls"
+import { getTbankNotificationUrl, isTbankAutopayAllowed, TBANK_AUTOPAY_DISABLED, tbankSiteOrigin } from "./tbank-urls"
 import type { TbankReceiptPayload } from "./tbank-receipt"
 
 const TBANK_API_BASE = (process.env.TBANK_API_URL || "https://securepay.tinkoff.ru/v2").replace(/\/$/, "")
@@ -62,7 +62,7 @@ export function buildTbankToken(params: Record<string, unknown>, password: strin
   const flat: Record<string, string> = { Password: password }
 
   for (const [key, value] of Object.entries(params)) {
-    if (key === "Token") continue
+    if (key === "Token" || key === "Password") continue
     if (value === null || value === undefined) continue
     if (typeof value === "object") continue
     flat[key] = String(value)
@@ -77,6 +77,7 @@ export function buildTbankToken(params: Record<string, unknown>, password: strin
 }
 
 export function verifyTbankNotification(body: Record<string, unknown>, password: string): boolean {
+  if (Object.hasOwn(body, "Password")) return false
   const received = body.Token
   if (typeof received !== "string" || !received) return false
   const expected = buildTbankToken(body, password)
@@ -237,7 +238,12 @@ export type TbankInitPaymentResult =
   | { ok: true; paymentId: string; paymentUrl: string }
   | { ok: false; status: number; errorCode?: string; message?: string; body: unknown }
 
+function autopayBlocked() {
+  return { ok: false, status: 403, message: TBANK_AUTOPAY_DISABLED, body: { error: "autopay_disabled" } } as const
+}
+
 export async function initTbankPayment(params: TbankInitPaymentParams): Promise<TbankInitPaymentResult> {
+  if (params.operationInitiatorType === "R" && !isTbankAutopayAllowed()) return autopayBlocked()
   if (!getTbankConfig() || !validReturnUrls(params)) {
     return { ok: false, status: 500, message: "T-Bank not configured", body: { error: "no_config" } }
   }
@@ -270,6 +276,7 @@ export async function chargeTbankRecurrentPayment(params: {
   paymentId: string
   rebillId: string
 }): Promise<TbankChargeResult> {
+  if (!isTbankAutopayAllowed()) return autopayBlocked()
   const config = getTbankConfig()
   if (!config) {
     return { ok: false, status: 500, message: "T-Bank not configured", body: { error: "no_config" } }
@@ -312,6 +319,7 @@ export async function initTbankRecurrentChildPayment(params: {
   data?: Record<string, string>
   receipt?: TbankReceiptPayload
 }): Promise<TbankInitPaymentResult> {
+  if (!isTbankAutopayAllowed()) return autopayBlocked()
   if (!getTbankConfig() || !validReturnUrls(params)) {
     return { ok: false, status: 500, message: "T-Bank not configured", body: { error: "no_config" } }
   }

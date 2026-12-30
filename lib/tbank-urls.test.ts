@@ -3,12 +3,21 @@ import https from "node:https"
 import { EventEmitter } from "node:events"
 import { Readable } from "node:stream"
 import test from "node:test"
-import { initTbankPayment, initTbankRecurrentChildPayment, verifyTbankNotification } from "./tbank-acquiring"
+import { buildTbankToken, initTbankPayment, initTbankRecurrentChildPayment, verifyTbankNotification } from "./tbank-acquiring"
 import { assertTbankConfigured } from "./tbank-cabinet-payment"
 import { getTbankNotificationUrl, subscriptionReturnUrls } from "./tbank-urls"
 
 const site = "https://stage.example.invalid"
 const id = "9548bd52-6f74-471b-a170-228af05ac810"
+
+test("Уведомление с полем Password отклоняется независимо от его значения", () => {
+  const fields = { OrderId: id, PaymentId: "fixture", Status: "CONFIRMED" }
+  const body = { ...fields, Token: buildTbankToken(fields, "synthetic") }
+  assert.equal(verifyTbankNotification(body, "synthetic"), true)
+  for (const Password of ["synthetic", "", null, undefined, {}]) {
+    assert.equal(verifyTbankNotification({ ...body, Password }, "synthetic"), false)
+  }
+})
 
 test("Т-Банк использует одно окружение для заказа, возврата и уведомления", async t => {
   const saved = process.env

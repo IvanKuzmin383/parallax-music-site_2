@@ -93,7 +93,10 @@ test("даты отключения и писем учитывают новог�
 
 test("автопродление и смена тарифа на изолированной БД", async (t) => {
   const saved = process.env
-  process.env = { NODE_ENV: "test", DATABASE_URL: "postgresql://test@127.0.0.1:1/isolated" }
+  process.env = {
+    NODE_ENV: "test", DATABASE_URL: "postgresql://test@127.0.0.1:1/isolated",
+    NEXT_PUBLIC_SITE_URL: "https://music.example.invalid",
+  }
   const db = await PGlite.create({ extensions: { citext } })
   t.after(async () => {
     await closePool()
@@ -276,9 +279,28 @@ test("автопродление и смена тарифа на изолиро�
     assert.ok(recurring)
     await execute("UPDATE cabinet_user_artist_subscriptions SET id='replacement' WHERE id='no-swap'")
     const replacement = await f.state()
+    assert.equal(await claimRenewalCharge(recurring, "bank-replacement", "390.00", "old", f.dueAt), false)
+    assert.equal((await getOrderById(recurring))?.paymentId, undefined)
     await f.confirm(recurring)
     assert.equal((await getOrderById(recurring))?.status, "pending")
     assert.deepEqual(await f.state(), replacement)
+  })
+
+  await t.test("между резервом и Charge повторно проверяются владелец, тариф и точный срок слота", async () => {
+    const f = await setup("slot-change")
+    const orderId = await f.reserve()
+    assert.ok(orderId)
+    const claim = () => claimRenewalCharge(orderId, "bank-slot", "390.00", "old", f.dueAt)
+    await execute("UPDATE cabinet_user_artist_subscriptions SET user_id='other-slot' WHERE id='slot-change'")
+    assert.equal(await claim(), false)
+    await execute("UPDATE cabinet_user_artist_subscriptions SET user_id='slot-change', subscription_name='Pro' WHERE id='slot-change'")
+    assert.equal(await claim(), false)
+    await execute(`UPDATE cabinet_user_artist_subscriptions SET subscription_name='Start',
+      subscription_expires_at=subscription_expires_at+INTERVAL '1 second' WHERE id='slot-change'`)
+    assert.equal(await claim(), false)
+    assert.equal((await getOrderById(orderId))?.paymentId, undefined)
+    await execute("UPDATE cabinet_user_artist_subscriptions SET subscription_expires_at=? WHERE id='slot-change'", [f.dueAt])
+    assert.equal(await claim(), true)
   })
 
   await t.test("БД не резервирует будущий платёж и не даёт выполнить Charge до срока", async () => {

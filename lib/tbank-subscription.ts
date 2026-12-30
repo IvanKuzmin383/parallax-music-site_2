@@ -9,7 +9,7 @@ import {
 } from "@/lib/tbank-acquiring"
 import { buildTbankTestReceipt, shouldSendTbankReceipt } from "@/lib/tbank-receipt"
 import { assertTbankConfigured } from "./tbank-cabinet-payment"
-import { subscriptionReturnUrls } from "./tbank-urls"
+import { isTbankAutopayAllowed, subscriptionReturnUrls, TBANK_AUTOPAY_DISABLED } from "./tbank-urls"
 import { updateOrderStatus } from "@/lib/orders"
 import { execute } from "@/lib/database"
 import { recordPaymentSignal } from "@/lib/monitoring/payment-signal"
@@ -127,6 +127,7 @@ export async function createTbankSubscriptionRenewal(params: {
   rebillId: string
   telegram?: string
 }): Promise<{ ok: true; paymentId: string } | { ok: false; error: string; details?: unknown }> {
+  if (!isTbankAutopayAllowed()) return { ok: false, error: TBANK_AUTOPAY_DISABLED }
   if (!assertTbankConfigured().ok) {
     return { ok: false, error: "T-Bank not configured" }
   }
@@ -201,13 +202,19 @@ export async function createTbankSubscriptionRenewal(params: {
   return { ok: true, paymentId: childInit.paymentId }
 }
 
-// После Init повторно проверяем график, включая перенос времени внутри одного дня.
+// После Init повторно проверяем слот и график. Старый кабинет без привязки
+// может получить первый слот только если с момента резерва не появился другой.
 export async function claimRenewalCharge(
   orderId: string, paymentId: string, totalAmount: string, rebillId: string, dueAt: string
 ): Promise<boolean> {
+  if (!isTbankAutopayAllowed()) return false
   const claimed = await execute(
     `WITH active AS (
        SELECT * FROM cabinet_users WHERE id = (SELECT user_id FROM orders WHERE id = ?) FOR UPDATE
+     ), slots AS (
+       SELECT s.id, s.subscription_name, s.subscription_expires_at
+       FROM cabinet_user_artist_subscriptions s JOIN active u ON u.id = s.user_id
+       ORDER BY s.created_at, s.id FOR UPDATE OF s
      )
      UPDATE orders o SET payment_id = ?
      FROM active u
@@ -219,6 +226,16 @@ export async function claimRenewalCharge(
        AND LOWER(u.subscription_name) = o.plan_id
        AND u.autopay_plan_id = o.plan_id AND u.autopay_period = o.period
        AND u.autopay_periods_count = o.periods_count
+       AND (
+         (o.service_details_json IS NULL AND u.primary_artist_slot_id IS NULL AND NOT EXISTS (SELECT 1 FROM slots))
+         OR o.service_details_json::jsonb->>'slotId' = (
+           SELECT MIN(s.id) FROM slots s
+           WHERE (u.primary_artist_slot_id IS NULL OR s.id = u.primary_artist_slot_id)
+             AND s.subscription_name = u.subscription_name
+             AND date_trunc('milliseconds', s.subscription_expires_at) = date_trunc('milliseconds', u.autopay_next_charge_at)
+           HAVING COUNT(*) = 1
+         )
+       )
        AND date_trunc('milliseconds', u.autopay_next_charge_at) = ?::timestamptz
        AND u.autopay_next_charge_at <= NOW()
        AND (u.autopay_next_charge_at AT TIME ZONE 'Europe/Moscow')::date = o.renewal_due_day`,

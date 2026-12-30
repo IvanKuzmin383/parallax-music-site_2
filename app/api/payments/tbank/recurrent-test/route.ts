@@ -1,5 +1,5 @@
 import crypto from "crypto"
-import { getTbankSiteUrl, tbankSiteOrigin } from "@/lib/tbank-urls"
+import { getTbankSiteUrl, isTbankAutopayAllowed, TBANK_AUTOPAY_DISABLED, tbankSiteOrigin } from "@/lib/tbank-urls"
 import { NextRequest, NextResponse } from "next/server"
 import {
   getTbankConfig,
@@ -117,6 +117,9 @@ export async function POST(request: NextRequest) {
 export async function PUT(request: NextRequest) {
   if (!isTbankRecurrentTestEnabled()) return disabledResponse()
   if (!verifyTbankRecurrentTestAccess(request)) return unauthorizedResponse()
+  if (!isTbankAutopayAllowed()) {
+    return NextResponse.json({ ok: false, error: TBANK_AUTOPAY_DISABLED }, { status: 403 })
+  }
   if (!getTbankConfig() || !tbankSiteOrigin()) {
     return NextResponse.json({ error: "T-Bank not configured" }, { status: 500 })
   }
