@@ -1,3 +1,4 @@
+import type { PoolClient } from "pg"
 import { getLastCabinetUserDeletionAt } from "@/lib/cabinet-users"
 import { getPaidFixPackOrdersByEmail, getPaidOrdersByEmail, type Order, type OrderFixPack } from "@/lib/orders"
 import { isPlanId, type PlanId } from "@/lib/plan-pricing"
@@ -43,15 +44,15 @@ export type RegisterEligibility =
  * Регистрация свободна. Если на email уже есть оплата - привяжем при создании аккаунта.
  * Конфликт только если одновременно и подписка, и Fix.
  */
-export async function checkCabinetRegisterEligibility(email: string): Promise<RegisterEligibility> {
+export async function checkCabinetRegisterEligibility(email: string, client?: PoolClient): Promise<RegisterEligibility> {
   const normalized = email.trim().toLowerCase()
-  const deletedAt = await getLastCabinetUserDeletionAt(normalized)
+  const deletedAt = await getLastCabinetUserDeletionAt(normalized, client)
   const eligiblePaidSubscriptions = filterOrdersAfterDeletion(
-    await getPaidOrdersByEmail(normalized),
+    (await getPaidOrdersByEmail(normalized, client)).filter(o => o.orderType === "subscription" && !o.userId),
     deletedAt
   )
   const eligiblePaidFixPacks = filterOrdersAfterDeletion(
-    await getPaidFixPackOrdersByEmail(normalized),
+    await getPaidFixPackOrdersByEmail(normalized, client),
     deletedAt
   ) as OrderFixPack[]
 

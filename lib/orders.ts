@@ -781,22 +781,18 @@ export async function updateOrderStatus(
   return getOrderById(id)
 }
 
-export async function getPaidOrdersByEmail(email: string): Promise<Order[]> {
-  const rows = await query<OrderRow>(
-    "SELECT * FROM orders WHERE status = 'paid' AND order_type = 'subscription' AND LOWER(user_email) = LOWER(?)",
-    [email]
-  )
+export async function getPaidOrdersByEmail(email: string, client?: PoolClient): Promise<Order[]> {
+  const sql = "SELECT * FROM orders WHERE status = 'paid' AND order_type = 'subscription' AND LOWER(user_email) = LOWER(?)"
+  const rows = client ? await clientQuery<OrderRow>(client, sql, [email]) : await query<OrderRow>(sql, [email])
   return rows.map(rowToOrder)
 }
 
-export async function getPaidFixPackOrdersByEmail(email: string): Promise<OrderFixPack[]> {
-  const rows = await query<OrderRow>(
-    `SELECT * FROM orders WHERE status = 'paid' AND order_type = 'fix_pack'
+export async function getPaidFixPackOrdersByEmail(email: string, client?: PoolClient): Promise<OrderFixPack[]> {
+  const sql = `SELECT * FROM orders WHERE status = 'paid' AND order_type = 'fix_pack'
        AND user_id IS NULL
        AND (fix_fulfillment_state IS NULL OR fix_fulfillment_state = 'pending_registration')
-       AND LOWER(user_email) = LOWER(?) ORDER BY paid_at ASC, created_at ASC`,
-    [email]
-  )
+       AND LOWER(user_email) = LOWER(?) ORDER BY paid_at ASC, created_at ASC`
+  const rows = client ? await clientQuery<OrderRow>(client, sql, [email]) : await query<OrderRow>(sql, [email])
   return rows.map((row) => rowToOrder(row) as OrderFixPack)
 }
 

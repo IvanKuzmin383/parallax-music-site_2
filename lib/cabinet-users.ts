@@ -305,14 +305,14 @@ export async function getCabinetUserById(id: string): Promise<CabinetUser | null
   return row ? rowToUser(row) : null
 }
 
-export async function getLastCabinetUserDeletionAt(email: string): Promise<string | null> {
+export async function getLastCabinetUserDeletionAt(email: string, client?: PoolClient): Promise<string | null> {
   const row = await queryOne<CabinetUserDeletionRow>(
     `SELECT deleted_at
      FROM cabinet_user_deletions
      WHERE LOWER(email) = LOWER(?)
      ORDER BY deleted_at DESC
      LIMIT 1`,
-    [email]
+    [email], client
   )
   return row?.deleted_at ?? null
 }
@@ -322,8 +322,8 @@ export async function createCabinetUser(params: {
   password: string
   artistName?: string
   telegram?: string
-}): Promise<CabinetUser> {
-  const existing = await getCabinetUserByEmail(params.email, { includeDisabled: true })
+}, client?: PoolClient): Promise<CabinetUser> {
+  const existing = await getCabinetUserByEmail(params.email, { includeDisabled: true, lockIn: client })
   if (existing) {
     throw new Error("Cabinet user with this email already exists")
   }
@@ -339,7 +339,8 @@ export async function createCabinetUser(params: {
     counterpartyType: "individual",
   }
 
-  await execute(
+  const write = client ? clientExecute.bind(null, client) : execute
+  await write(
     `
     INSERT INTO cabinet_users (
       id, email, password_hash, is_disabled, created_at, artist_name, telegram,
@@ -365,6 +366,8 @@ export async function createCabinetUser(params: {
     ]
   )
 
+  // В регистрации партнёрский код создаётся уже после фиксации пользователя и его прав.
+  if (client) return user
   if (process.env.NODE_ENV === "development") {
     console.log("[cabinet-users] Created user", { id: user.id, email: user.email })
   }
@@ -380,18 +383,17 @@ export async function createCabinetUser(params: {
   return user
 }
 
-export async function updateCabinetUserPassword(id: string, newPassword: string): Promise<CabinetUser | null> {
-  const user = await getCabinetUserById(id)
-  if (!user) return null
-
+export async function updateCabinetUserPassword(
+  id: string, newPassword: string, client?: PoolClient
+): Promise<CabinetUser | null> {
+  if (!client) return withTransaction(tx => updateCabinetUserPassword(id, newPassword, tx))
   const passwordHash = await bcrypt.hash(newPassword, 10)
-  await execute("UPDATE cabinet_users SET password_hash = ? WHERE id = ?", [passwordHash, id])
-
-  if (process.env.NODE_ENV === "development") {
-    console.log("[cabinet-users] Updated password for user", { id, email: user.email })
-  }
-
-  return getCabinetUserById(id)
+  const row = await queryOne<CabinetUserRow>(
+    `UPDATE cabinet_users SET password_hash = ? WHERE id = ? RETURNING ${USER_COLUMNS}`, [passwordHash, id], client
+  )
+  if (!row) return null
+  await clientExecute(client, "DELETE FROM password_reset_tokens WHERE user_id = ?", [id])
+  return rowToUser(row)
 }
 
 export async function touchAutopayReminderSent(userId: string, dueAt: string): Promise<void> {

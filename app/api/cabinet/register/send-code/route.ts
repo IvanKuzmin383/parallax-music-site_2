@@ -58,35 +58,9 @@ export async function POST(request: NextRequest) {
     )
   }
 
-  if (!isEmailConfigured()) {
-    // Локальная/тестовая среда без Resend - пропускаем отправку, регистрация примет любой 6-значный код? 
-    // Нет: без письма регистрация всё равно потребует код. Разрешаем "dev"-код только если явно задано.
-    if (process.env.EMAIL_VERIFICATION_DEV_BYPASS === "1") {
-      const created = await createEmailVerificationCode(email)
-      if (!created.ok) {
-        return NextResponse.json(
-          {
-            error:
-              created.error === "cooldown"
-                ? `Подождите ${created.retryAfterSec ?? 60} сек. перед повторной отправкой`
-                : "Слишком много запросов. Попробуйте позже.",
-            retryAfterSec: created.retryAfterSec,
-          },
-          { status: 429 }
-        )
-      }
-      console.warn(
-        "[register/send-code] DEV bypass: code for",
-        email,
-        "=",
-        created.code
-      )
-      return NextResponse.json({
-        ok: true,
-        ttlMinutes: created.ttlMinutes,
-        devCode: created.code,
-      })
-    }
+  const localCode = !isEmailConfigured() && process.env.NODE_ENV === "development" &&
+    process.env.EMAIL_VERIFICATION_DEV_BYPASS === "1"
+  if (!isEmailConfigured() && !localCode) {
     return NextResponse.json(
       { error: "Отправка писем временно недоступна. Обратитесь в поддержку." },
       { status: 503 }
@@ -100,13 +74,16 @@ export async function POST(request: NextRequest) {
         error:
           created.error === "cooldown"
             ? `Подождите ${created.retryAfterSec ?? 60} сек. перед повторной отправкой`
-            : "Слишком много запросов кода. Попробуйте через час.",
+            : `Слишком много запросов кода. Повторите через ${created.retryAfterSec ?? 3600} сек.`,
         retryAfterSec: created.retryAfterSec,
       },
       { status: 429 }
     )
   }
 
+  if (localCode) {
+    return NextResponse.json({ ok: true, ttlMinutes: created.ttlMinutes, devCode: created.code })
+  }
   const sent = await sendRegistrationVerificationEmail({
     to: email,
     code: created.code,

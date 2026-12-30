@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server"
 import { z } from "zod"
 import { consumePasswordResetToken } from "@/lib/password-reset-tokens"
 import { updateCabinetUserPassword } from "@/lib/cabinet-users"
+import { destroyCabinetSessionsForEmail } from "@/lib/cabinet-auth"
+import { withTransaction } from "@/lib/database"
 
 const resetSchema = z.object({
   token: z.string().min(1, "Токен обязателен"),
@@ -24,16 +26,22 @@ export async function POST(request: NextRequest) {
     )
   }
 
-  const payload = await consumePasswordResetToken(parsed.data.token)
-  if (!payload) {
-    return NextResponse.json(
-      { error: "Ссылка недействительна или истекла. Запросите восстановление пароля снова." },
-      { status: 400 }
-    )
-  }
-
-  const updated = await updateCabinetUserPassword(payload.userId, parsed.data.newPassword)
-  if (!updated) {
+  try {
+    const email = await withTransaction(async client => {
+      const payload = await consumePasswordResetToken(parsed.data.token, client)
+      if (!payload) return null
+      const updated = await updateCabinetUserPassword(payload.userId, parsed.data.newPassword, client)
+      if (!updated) throw new Error("USER_NOT_UPDATED")
+      return updated.email
+    })
+    if (!email) {
+      return NextResponse.json(
+        { error: "Ссылка недействительна или истекла. Запросите восстановление пароля снова." },
+        { status: 400 }
+      )
+    }
+    destroyCabinetSessionsForEmail(email)
+  } catch {
     return NextResponse.json(
       { error: "Не удалось обновить пароль." },
       { status: 500 }

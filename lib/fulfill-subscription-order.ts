@@ -1,4 +1,5 @@
 import type { PoolClient } from "pg"
+import { lockCabinetRegistration } from "./cabinet-registration-lock"
 import {
   getCabinetUserByEmail,
   setCabinetUserAutopay,
@@ -37,11 +38,6 @@ export type FulfillSubscriptionOrderParams = {
   yookassaPaymentMethodId?: string | null
 }
 
-// До регистрации у одного email ещё нет строки кабинета для FOR UPDATE.
-async function lockGuestSubscription(client: PoolClient, email: string) {
-  await clientQuery(client, "SELECT pg_advisory_xact_lock(706155, hashtext(?))", [email.trim().toLowerCase()])
-}
-
 export async function fulfillSubscriptionOrder(params: FulfillSubscriptionOrderParams): Promise<void> {
   const { order, paymentId, paidAt } = params
   const orderId = order.id
@@ -68,7 +64,7 @@ export async function fulfillSubscriptionOrder(params: FulfillSubscriptionOrderP
 
   const result = await withTransaction(async (client) => {
     // Все выдачи одного кабинета сериализуются до расчёта срока и выбора слота.
-    if (!order.userId) await lockGuestSubscription(client, email)
+    if (!order.userId) await lockCabinetRegistration(client, email)
     const user = await getCabinetUserByEmail(email, { lockIn: client })
     const claim = await queryOne<{ autopay_requested: boolean; due: string | null }>(
       `UPDATE orders SET subscription_fulfillment_started_at = NOW()
@@ -291,9 +287,11 @@ export async function fulfillSubscriptionOrder(params: FulfillSubscriptionOrderP
 }
 
 /** При регистрации: применить отложенную привязку RebillId. */
-export async function applyPendingSubscriptionAutopayOnRegister(userId: string, email: string): Promise<void> {
-  await withTransaction(async (client) => {
-    await lockGuestSubscription(client, email)
+export async function applyPendingSubscriptionAutopayOnRegister(
+  userId: string, email: string, registrationClient?: PoolClient
+): Promise<void> {
+  const apply = async (client: PoolClient) => {
+    await lockCabinetRegistration(client, email)
     const user = await getCabinetUserByEmail(email, { lockIn: client })
     if (!user?.subscriptionExpiresAt || user.id !== userId) return
     const pend = await getPendingSubscriptionAutopay(email, client)
@@ -311,5 +309,6 @@ export async function applyPendingSubscriptionAutopayOnRegister(userId: string, 
       }, client)
     }
     await deletePendingSubscriptionAutopay(email, client)
-  })
+  }
+  return registrationClient ? apply(registrationClient) : withTransaction(apply)
 }

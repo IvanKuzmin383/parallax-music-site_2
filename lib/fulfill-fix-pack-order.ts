@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg"
 import { clientExecute, clientQuery, withTransaction } from "@/lib/database"
 import { isValidFixPackTracksCount } from "@/lib/fix-pack-pricing"
+import { lockCabinetRegistration } from "./cabinet-registration-lock"
 import { isEmailConfigured, sendFixPackRegistrationEmail } from "@/lib/email"
 import { isStaffNotificationConfigured, notifyStaffInBackground } from "@/lib/form-notifications"
 import type { OrderFixPack } from "@/lib/orders"
@@ -35,6 +36,7 @@ export async function fulfillFixPackOrder(params: FulfillFixPackOrderParams): Pr
 
   const email = order.userEmail?.trim().toLowerCase()
   const result = await withTransaction(async (client) => {
+    if (!order.userId && email) await lockCabinetRegistration(client, email)
     const [current] = await clientQuery<{
       status: string; user_id: string | null; user_email: string | null; tracks_count: number; total_amount: string
     }>(client, `SELECT status, user_id, user_email, tracks_count, total_amount
@@ -135,9 +137,10 @@ export async function fulfillFixPackOrder(params: FulfillFixPackOrderParams): Pr
 export async function applyFixPackCreditsOnRegister(
   userId: string,
   email: string,
-  paidFixPackOrders: OrderFixPack[]
+  paidFixPackOrders: OrderFixPack[],
+  registrationClient?: PoolClient
 ): Promise<void> {
-  await withTransaction(async (client) => {
+  const apply = async (client: PoolClient) => {
     const eligible = paidFixPackOrders.map((o) => o.id)
     const rows = await clientQuery<{ id: string; count: number }>(client,
       `SELECT o.id, COALESCE(NULLIF(o.tracks_count, 0), (
@@ -166,5 +169,6 @@ export async function applyFixPackCreditsOnRegister(
         [row.id, email.trim()])
     }
     if (total) await grantFixCredits(client, userId, total)
-  })
+  }
+  return registrationClient ? apply(registrationClient) : withTransaction(apply)
 }

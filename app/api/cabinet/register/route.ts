@@ -1,25 +1,11 @@
 import { NextRequest, NextResponse } from "next/server"
 import { z } from "zod"
-import { addMonths } from "date-fns"
-import {
-  createCabinetUser,
-  getCabinetUserByEmail,
-  updateCabinetUserSubscription,
-} from "@/lib/cabinet-users"
+import { getCabinetUserByEmail } from "@/lib/cabinet-users"
+import { registerCabinetUser } from "@/lib/register-cabinet-user"
 import { escapeHtml } from "@/lib/telegram"
 import { notifyStaffInBackground } from "@/lib/form-notifications"
-import { applyFixPackCreditsOnRegister } from "@/lib/fulfill-fix-pack-order"
-import {
-  checkCabinetRegisterEligibility,
-  isPaidSubscriptionOrder,
-} from "@/lib/cabinet-register-eligibility"
 import { createCabinetSession, CABINET_SESSION_COOKIE } from "@/lib/cabinet-auth"
 import { verifyTurnstileToken } from "@/lib/turnstile"
-import { applyPendingSubscriptionAutopayOnRegister } from "@/lib/fulfill-subscription-order"
-import { createCabinetArtistSubscriptionSlot } from "@/lib/cabinet-artist-subscriptions"
-import { planIdToSubscriptionName } from "@/lib/plan-pricing"
-import { consumeEmailVerificationCode } from "@/lib/email-verification"
-import { isEmailConfigured } from "@/lib/email"
 
 const registerSchema = z.object({
   email: z.string().email("Неверный формат email"),
@@ -88,53 +74,25 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const email = parsed.data.email.trim().toLowerCase()
-
-    const skipVerify =
-      !isEmailConfigured() && process.env.EMAIL_VERIFICATION_DEV_BYPASS === "1"
-    if (!skipVerify) {
-      const verified = await consumeEmailVerificationCode(email, parsed.data.emailCode)
-      if (!verified.ok) {
-        const message =
-          verified.error === "expired"
-            ? "Срок действия кода истёк. Запросите новый."
-            : verified.error === "too_many_attempts"
-              ? "Слишком много неверных попыток. Запросите новый код."
-              : "Неверный код подтверждения"
-        return NextResponse.json({ error: message, code: "EMAIL_CODE_INVALID" as const }, { status: 400 })
-      }
-    }
-
-    const eligibility = await checkCabinetRegisterEligibility(email)
-    if (!eligibility.ok) {
+    const result = await registerCabinetUser(parsed.data)
+    if (!result.ok) {
       return NextResponse.json(
-        { error: eligibility.error, code: eligibility.code },
-        { status: eligibility.status }
+        { error: result.error, code: result.code },
+        { status: result.status }
       )
     }
-
-    const { eligiblePaidSubscriptions, eligiblePaidFixPacks, hasPaidFixPack } = eligibility
-
-    const user = await createCabinetUser({
-      email,
-      password: parsed.data.password,
-      artistName: parsed.data.artistName,
-      telegram: parsed.data.telegram,
-    })
+    const { user, paidOrders } = result
 
     try {
-      const { attachReferrerOnRegister, tryGrantReferralPaymentBonus } = await import(
+      const { attachReferrerOnRegister, ensureReferralCode, tryGrantReferralPaymentBonus } = await import(
         "@/lib/cabinet-referrals"
       )
+      await ensureReferralCode(user.id, user.email)
       await attachReferrerOnRegister({
         userId: user.id,
         referralCode: parsed.data.referralCode,
       })
-      const paidEligible = [
-        ...eligiblePaidFixPacks,
-        ...eligiblePaidSubscriptions.filter(isPaidSubscriptionOrder),
-      ].sort((a, b) => (a.paidAt ?? "").localeCompare(b.paidAt ?? ""))
-      for (const paidOrder of paidEligible) {
+      for (const paidOrder of paidOrders) {
         await tryGrantReferralPaymentBonus({
           referredUserId: user.id,
           order: paidOrder,
@@ -147,50 +105,10 @@ export async function POST(request: NextRequest) {
       console.error("[cabinet/register] gamification hook failed", e)
     }
 
-    if (hasPaidFixPack) {
-      await applyFixPackCreditsOnRegister(user.id, email, eligiblePaidFixPacks)
-    } else if (eligiblePaidSubscriptions.length > 0) {
-      const subscriptionOrders = eligiblePaidSubscriptions
-        .filter(isPaidSubscriptionOrder)
-        .sort((a, b) => (a.paidAt ?? "").localeCompare(b.paidAt ?? ""))
-      if (subscriptionOrders.length > 0) {
-        let latestExpiresAt: string | null = null
-        let latestSubscriptionName: string | null = null
-        for (const order of subscriptionOrders) {
-          const subscriptionName = planIdToSubscriptionName(order.planId)
-          const baseDate = order.paidAt ? new Date(order.paidAt) : new Date()
-          const monthsToAdd =
-            order.period === "year" ? 12 * (order.periodsCount ?? 1) : order.periodsCount ?? 1
-          const expiresAt = addMonths(baseDate, monthsToAdd).toISOString()
-          await createCabinetArtistSubscriptionSlot({
-            userId: user.id,
-            artistName: parsed.data.artistName,
-            subscriptionName,
-            subscriptionExpiresAt: expiresAt,
-            subscriptionTrackLimit: user.subscriptionTrackLimit ?? null,
-          })
-          latestExpiresAt = expiresAt
-          latestSubscriptionName = subscriptionName
-        }
-        if (latestSubscriptionName && latestExpiresAt) {
-          await updateCabinetUserSubscription(
-            user.id,
-            latestSubscriptionName,
-            latestExpiresAt,
-            user.subscriptionTrackLimit ?? null
-          )
-        }
-      }
-    }
-
-    await applyPendingSubscriptionAutopayOnRegister(user.id, email)
-
     const token = createCabinetSession(user.email, {
       userAgent: request.headers.get("user-agent"),
       ip: clientIp,
     })
-
-    const userOut = (await getCabinetUserByEmail(email, { includeDisabled: true })) ?? user
 
     const messageLines = [
       "<b>Новая регистрация в кабинете</b>",
@@ -211,12 +129,12 @@ export async function POST(request: NextRequest) {
     const response = NextResponse.json(
       {
         user: {
-          id: userOut.id,
-          email: userOut.email,
-          artistName: userOut.artistName,
-          createdAt: userOut.createdAt,
-          subscriptionName: userOut.subscriptionName,
-          subscriptionExpiresAt: userOut.subscriptionExpiresAt,
+          id: user.id,
+          email: user.email,
+          artistName: user.artistName,
+          createdAt: user.createdAt,
+          subscriptionName: user.subscriptionName,
+          subscriptionExpiresAt: user.subscriptionExpiresAt,
         },
       },
       { status: 201 }
