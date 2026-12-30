@@ -18,7 +18,7 @@ export type AdminDateEdit = {
   expectedDate?: string | null
 }
 
-export async function setAlbumDate(client: PoolClient, id: string, owner: string, date: string | null) {
+async function setAlbumDate(client: PoolClient, id: string, owner: string, date: string | null) {
   const changed = await clientExecute(client,
     `UPDATE albums SET release_date = ?, updated_at = NOW()
      WHERE id = ? AND LOWER(user_id) = LOWER(?)`, [date, id, owner])

@@ -23,8 +23,11 @@ import { addWorkingDays, parseLocalDateFromYyyyMmDd, toReleaseDateYyyyMmDd } fro
 import { upsertServicePrice } from "./service-prices"
 import { resubmitLegacyTrackFiles, resubmitLegacyTracks, submitNewLegacyTracks } from "./legacy-track-submission"
 import { recallReleaseToDraft } from "./release-recall"
-import { deleteRelease, getReleaseById } from "./releases"
+import { deleteRelease, getReleaseById, updateRelease } from "./releases"
 import { getAlbumById } from "./albums"
+import { resolveCabinetSmartlinkContext } from "./cabinet-smartlink"
+import { getCabinetReleaseDetail } from "./cabinet/release-detail"
+import { getPublicSmartlink } from "./smartlink"
 import { GENRES, TRACK_MOODS } from "./track-constants"
 import { deleteTrack, getTrackById, getTracksByReleaseId, updateTrack, updateTracksByAlbumId } from "./tracks"
 import { createUploadDraft, getUploadDraftById } from "./upload-drafts"
@@ -381,24 +384,93 @@ test("Лимиты подписок и Fix при отправке релиза"
     const { submit, moderate, check, price } = await setup(id, 2)
     await submit()
     const albumId = (await getReleaseById(id))!.albumId!
-    const original = (await getAlbumById(albumId))!.releaseDate
+    const original = (await getAlbumById(albumId))!
     await moderate("upload_pending")
     const next = day(18)
-    assert.notEqual(original, next)
-    await execute("UPDATE releases SET release_date = ? WHERE id = ?", [next, id])
+    assert.notEqual(original.releaseDate, next)
+    await updateRelease(id, { title: "Новая версия", releaseDate: next })
     await db.exec(`CREATE FUNCTION refuse_move() RETURNS TRIGGER AS $$ BEGIN RETURN NULL; END; $$ LANGUAGE plpgsql;
       CREATE TRIGGER stop_move BEFORE UPDATE ON tracks FOR EACH ROW WHEN (OLD.id = 'album-move-2')
       EXECUTE FUNCTION refuse_move()`)
     await assert.rejects(submit(), /Не удалось обновить трек/)
     await check("upload_pending", 0, [true, true])
-    assert.equal((await getAlbumById(albumId))?.releaseDate, original)
-    assert.equal((await price()).coverage.date, original)
+    assert.deepEqual(await getAlbumById(albumId), original)
+    assert.equal((await price()).coverage.date, original.releaseDate)
     await db.exec("DROP TRIGGER stop_move ON tracks")
     await submit()
     await check("on_moderation", 0, [true, true])
+    assert.equal((await getAlbumById(albumId))?.title, "Новая версия")
     assert.equal((await getAlbumById(albumId))?.releaseDate, next)
     assert.equal((await price()).coverage.date, next)
     assert.ok((await getTracksByReleaseId(id)).every(track => track.releaseDate === next))
+  })
+
+  await t.test("после отказа данные альбома обновляются вместе с треками, старые ссылки и файлы остаются", async t => {
+    const id = "album-revision"
+    const { email, submit, moderate, check } = await setup(id, 2, 0, undefined, "Label")
+    await slot(id, "Label", null)
+    await submit()
+    const albumId = (await getReleaseById(id))!.albumId!
+    const links = { spotify: "https://example.invalid/album" }
+    await execute("UPDATE albums SET smartlink_slug = 'Old_Album', platform_links = ? WHERE id = ?",
+      [JSON.stringify(links), albumId])
+    await execute("UPDATE tracks SET smartlink_slug = 'Old_Track' WHERE id = ?", [id + "-1"])
+    await moderate("rejected")
+    const previous = (await getAlbumById(albumId))!
+    const oldCover = await readFile(cover)
+    const coverPath = path.join(dir, "revision.png")
+    await sharp({ create: { width: 3000, height: 3000, channels: 3, background: "#137" } }).png().toFile(coverPath)
+    t.after(() => unlink(coverPath))
+    const revised = { title: "Новое название", artistName: "Другой артист", labelName: "Мой лейбл",
+      coverPath, releaseDate: day(19) }
+    assert.ok(await updateRelease(id, revised))
+    await submit(200, true)
+    assert.deepEqual(await getAlbumById(albumId), previous)
+    await submit()
+    await check("on_moderation", 0, [false, false])
+    const album = (await getAlbumById(albumId))!
+    assert.deepEqual(album, { ...previous, ...revised, updatedAt: album.updatedAt })
+    const detail = await getCabinetReleaseDetail(email, id, true)
+    assert.equal(detail?.release?.albumId, albumId)
+    assert.equal(detail?.release?.title, revised.title)
+    assert.equal(detail?.tracks.length, 2)
+    for (const track of detail!.tracks) {
+      assert.equal(track.albumId, albumId)
+      assert.equal(track.artistName, revised.artistName)
+      assert.equal(track.labelName, revised.labelName)
+      assert.equal(track.coverPath, coverPath)
+      assert.equal(track.releaseDate, revised.releaseDate)
+      assert.equal(track.audioPath, audio)
+    }
+    const editor = await resolveCabinetSmartlinkContext(albumId, email)
+    assert.equal(editor?.title, revised.title)
+    assert.equal(editor?.artist, revised.artistName)
+    assert.equal(await getPublicSmartlink("Old_Album"), null)
+    await applyReleaseModerationStatus({ releaseId: id, status: "released" })
+    const link = await getPublicSmartlink("Old_Album")
+    assert.equal(link?.id, albumId)
+    assert.equal(link?.title, revised.title)
+    assert.equal(link?.artistName, revised.artistName)
+    assert.equal(link?.coverPath, coverPath)
+    assert.deepEqual(link?.platformLinks, links)
+    assert.equal((await getPublicSmartlink("Old_Track"))?.id, id + "-1")
+    assert.deepEqual(await readFile(cover), oldCover)
+    assert.deepEqual(await readFile(audio), wav)
+  })
+
+  await t.test("посторонний трек в альбоме блокирует замену данных до списания Fix", async () => {
+    const id = "album-mixed"
+    const { submit, moderate, check } = await setup(id, 2)
+    await submit()
+    await moderate("rejected")
+    const albumId = (await getReleaseById(id))!.albumId!
+    const original = await getAlbumById(albumId)
+    await addExisting(id, "Artist", "released", 3)
+    await execute("UPDATE tracks SET album_id = ? WHERE id = ?", [albumId, id + "-3"])
+    await updateRelease(id, { title: "Не публиковать" })
+    await submit(409)
+    await check("rejected", 2, [false, false])
+    assert.deepEqual(await getAlbumById(albumId), original)
   })
 
   await t.test("замена WAV не теряет оплаченный слот и не дублирует возврат", async () => {

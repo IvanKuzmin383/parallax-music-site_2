@@ -6,8 +6,7 @@ import { checkUploadArtistSlots, getUploadArtistPolicyViolationWithSlots } from 
 import { checkSubscriptionTrackLimit, type TrackLimitFailure } from "@/lib/subscription-track-limit-server"
 import { getReleasePricing } from "@/lib/release-pricing-server"
 import { validateCabinetCoverImageFromFilePath } from "@/lib/cabinet-cover-validation"
-import { createAlbum } from "@/lib/albums"
-import { setAlbumDate } from "@/lib/album-release-date-sync"
+import { saveSubmittedAlbum } from "@/lib/albums"
 import { getEffectiveReleaseLabelName } from "@/lib/release-label"
 import { parseCoverAiLevel } from "@/lib/cover-ai-level"
 import { releaseDateError } from "@/lib/release-pricing"
@@ -194,20 +193,26 @@ export async function submitReleaseToModeration(
     if (!account || (account.subscription_name ?? undefined) !== user.subscriptionName) return conflict
     const saved = await getReleaseById(releaseId, client)
     if (!saved || saved.userId !== release.userId) return conflict
-    // Тот же порядок, что у модератора. Не переносим дату чужого или общего альбома.
+    // Тот же порядок, что у модератора. Не меняем чужой альбом или альбом с треками вне релиза.
     if (saved.kind === "album" && saved.albumId && saved.status !== "on_moderation") {
       const [album] = await clientQuery(client,
         `SELECT id FROM albums WHERE id = ? AND LOWER(user_id) = LOWER(?)
-         AND NOT EXISTS (SELECT 1 FROM releases WHERE album_id = ? AND id <> ?) FOR UPDATE`,
-        [saved.albumId, saved.userId, saved.albumId, saved.id])
+         AND NOT EXISTS (SELECT 1 FROM releases WHERE album_id = ? AND id <> ?)
+         AND NOT EXISTS (SELECT 1 FROM tracks WHERE album_id = ? AND release_id IS DISTINCT FROM ?::text)
+         FOR UPDATE`,
+        [saved.albumId, saved.userId, saved.albumId, saved.id, saved.albumId, saved.id])
       if (!album) return conflict
     }
     const lockedTracks = await getTracksByReleaseId(releaseId, client)
     if (saved.status === "on_moderation") return { ok: true, release: saved, tracks: lockedTracks }
     if (
       saved.updatedAt !== release.updatedAt || saved.status !== release.status ||
+      saved.kind !== release.kind || saved.albumId !== release.albumId ||
       saved.bundleOrderId !== release.bundleOrderId || lockedTracks.length !== tracks.length ||
       lockedTracks.some((t, i) => t.id !== tracks[i].id || t.updatedAt !== tracks[i].updatedAt)
+    ) return conflict
+    if (saved.kind === "album" && lockedTracks.some(t =>
+      t.userId.toLowerCase() !== saved.userId.toLowerCase() || (t.albumId && t.albumId !== saved.albumId))
     ) return conflict
 
     if (await findUserReleaseOccupyingDate(saved.userId, saved.releaseDate!, releaseId, artistName, client)) {
@@ -232,16 +237,12 @@ export async function submitReleaseToModeration(
       return { ok: false, error: "Недостаточно оплаченных треков Fix", status: 403 }
     }
     // После первого изменения все ошибки должны приводить к откату.
-    let albumId = release.albumId
-    if (release.kind === "album" && !albumId) {
-      const album = await createAlbum({
-        userId: release.userId, title, artistName, labelName: releaseLabelName,
+    const albumId = saved.kind === "album"
+      ? await saveSubmittedAlbum(client, saved.albumId, {
+        userId: saved.userId, title, artistName, labelName: releaseLabelName,
         coverPath: release.coverPath, releaseDate: release.releaseDate,
-      }, client)
-      albumId = album.id
-    } else if (saved.kind === "album" && saved.albumId) {
-      await setAlbumDate(client, saved.albumId, saved.userId, saved.releaseDate!)
-    }
+      })
+      : saved.albumId
 
     const occurredAtIso = new Date().toISOString()
     for (const track of lockedTracks) {

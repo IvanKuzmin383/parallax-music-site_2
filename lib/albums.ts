@@ -121,6 +121,22 @@ export async function createAlbum(
   return album
 }
 
+/** При повторной отправке альбом уже заблокирован. Адрес, ссылки площадок и файлы сохраняются. */
+export async function saveSubmittedAlbum(
+  client: PoolClient,
+  albumId: string | undefined,
+  data: Omit<Album, "id" | "createdAt" | "updatedAt">
+): Promise<string> {
+  if (!albumId) return (await createAlbum(data, client)).id
+  const changed = await clientExecute(client,
+    `UPDATE albums SET title = ?, artist_name = ?, label_name = ?, cover_path = ?,
+       release_date = ?, updated_at = NOW()
+     WHERE id = ? AND LOWER(user_id) = LOWER(?)`,
+    [data.title, data.artistName, data.labelName, data.coverPath, data.releaseDate ?? null, albumId, data.userId])
+  if (changed !== 1) throw new Error("Не удалось обновить альбом")
+  return albumId
+}
+
 export async function updateAlbum(
   id: string,
   partial: Partial<Omit<Album, "id" | "userId" | "createdAt">>
