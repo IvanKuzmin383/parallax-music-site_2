@@ -130,7 +130,7 @@ export type SmartlinkExtraLink = {
 }
 
 /** Длина публичного хука на смартлинке (секунды). Не полный трек. */
-export const SMARTLINK_PREVIEW_AUDIO_DURATION_SEC = 25
+export const SMARTLINK_PREVIEW_AUDIO_DURATION_SEC = 40
 export const SMARTLINK_PREVIEW_AUDIO_START_MAX = 600
 
 export type SmartlinkTheme = {

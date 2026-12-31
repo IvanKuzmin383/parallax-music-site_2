@@ -22,6 +22,9 @@ import {
 } from "@/lib/smartlink-theme"
 import { isAnySmartlinkSlugTaken } from "@/lib/cabinet-smartlinks"
 import { setTrackSmartlinkPublic, updateTrack } from "@/lib/tracks"
+import {
+  ensureSmartlinkPreviewAudio, findSmartlinkPreview, previewErrorMessage, PreviewError,
+} from "@/lib/smartlink-preview-audio"
 
 const optionalUrl = z.string().trim().max(2000).optional().nullable()
 
@@ -42,7 +45,10 @@ const patchSchema = z.object({
   smartlinkPublic: z.boolean().optional(),
 })
 
-function toResponse(ctx: NonNullable<Awaited<ReturnType<typeof resolveCabinetSmartlinkContext>>>) {
+async function toResponse(ctx: NonNullable<Awaited<ReturnType<typeof resolveCabinetSmartlinkContext>>>, id: string) {
+  const clip = await findSmartlinkPreview({
+    trackId: "tr-" + ctx.track.id, startSec: ctx.theme.previewAudioStartSec,
+  }).catch(() => null)
   const tiktokStart =
     typeof ctx.track.tiktokSoundStartSec === "number" && Number.isFinite(ctx.track.tiktokSoundStartSec)
       ? Math.max(0, Math.trunc(ctx.track.tiktokSoundStartSec))
@@ -65,6 +71,8 @@ function toResponse(ctx: NonNullable<Awaited<ReturnType<typeof resolveCabinetSma
     canEnablePromo: ctx.canEnablePromo,
     /** Подсказка для хука смартлинка - секунда из карточки релиза (TikTok). */
     defaultPreviewStartSec: tiktokStart,
+    hasPreviewAudio: Boolean(clip),
+    previewAudioUrl: clip ? `/api/cabinet/smartlink/${encodeURIComponent(id)}/audio` : null,
   }
 }
 
@@ -80,7 +88,7 @@ export async function GET(
   const ctx = await resolveCabinetSmartlinkContext(id, session.email)
   if (!ctx) return NextResponse.json({ error: "Релиз не найден" }, { status: 404 })
 
-  return NextResponse.json(toResponse(ctx))
+  return NextResponse.json(await toResponse(ctx, id))
 }
 
 export async function PATCH(
@@ -131,8 +139,6 @@ export async function PATCH(
       return NextResponse.json({ error: "Такой смартлинк уже занят" }, { status: 409 })
     }
     nextSlug = slug
-  } else if (payload.ensureSlug || !nextSlug) {
-    nextSlug = await ensureSmartlinkSlugOnTrack(ctx.track)
   }
 
   let nextTheme = ctx.theme
@@ -156,6 +162,24 @@ export async function PATCH(
       cleaned[key] = typeof value === "string" ? value : undefined
     }
     nextPlatformLinks = normalizePlatformLinks(cleaned)
+  }
+
+  if (nextTheme.previewAudioEnabled || !ctx.smartlinkSlug) {
+    try {
+      await ensureSmartlinkPreviewAudio({
+        trackId: "tr-" + ctx.track.id,
+        sourceWavPath: ctx.track.audioPath,
+        startSec: nextTheme.previewAudioStartSec,
+      })
+    } catch (error) {
+      // Тихий смартлинк можно создать и для архивного трека.
+      if (nextTheme.previewAudioEnabled) {
+        return NextResponse.json({ error: previewErrorMessage(error) }, { status: error instanceof PreviewError ? 400 : 503 })
+      }
+    }
+  }
+  if (payload.smartlinkSlug === undefined && (payload.ensureSlug || !nextSlug)) {
+    nextSlug = await ensureSmartlinkSlugOnTrack(ctx.track)
   }
 
   const updated = await updateTrack(ctx.track.id, {
@@ -188,5 +212,5 @@ export async function PATCH(
     return NextResponse.json({ error: "Не удалось сохранить" }, { status: 500 })
   }
 
-  return NextResponse.json(toResponse(refreshed))
+  return NextResponse.json(await toResponse(refreshed, id))
 }

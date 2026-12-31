@@ -1,10 +1,13 @@
 import { execFile } from "node:child_process"
+import { randomUUID } from "node:crypto"
 import { createReadStream, createWriteStream } from "node:fs"
-import { access, appendFile, mkdir, open, rename, stat, unlink } from "node:fs/promises"
+import { lstat, appendFile, mkdir, open, rename, stat, unlink } from "node:fs/promises"
 import path from "node:path"
 import { pipeline } from "node:stream/promises"
 import { promisify } from "node:util"
+import { createFileRangeResponse } from "@/lib/node-file-range-response"
 import { getUploadsBasePath } from "@/lib/tracks"
+import type { CabinetSmartlink } from "@/lib/cabinet-smartlinks"
 import { hasWholePcmFrames, isReleaseWavDepth, parseWavFmtBody, type ParsedWavFmt } from "@/lib/wav-parse-stereo"
 import {
   SMARTLINK_PREVIEW_AUDIO_DURATION_SEC,
@@ -13,31 +16,31 @@ import {
 
 const execFileAsync = promisify(execFile)
 
-/** Параллельная генерация одного и того же файла - одна промиса. */
-const inflight = new Map<string, Promise<SmartlinkPreviewFile>>()
+const inflight = new Map<string, Promise<string>>()
+const seconds = SMARTLINK_PREVIEW_AUDIO_DURATION_SEC
+const pcmBytesPerSecond = 44100 * 2 * 2
 
-export const SMARTLINK_PREVIEW_AUDIO_CACHE_CONTROL =
-  "public, max-age=86400, stale-while-revalidate=604800"
-
-export type SmartlinkPreviewFile = {
-  path: string
-  contentType: "audio/mpeg" | "audio/wav"
+export type PreviewInput = {
+  /** Ключ трека tr-... или самостоятельного смартлинка sl-..., никогда не slug. */
+  trackId: string
+  sourceWavPath?: string | null
+  startSec: number
 }
 
-function clampStart(sec: number): number {
-  if (!Number.isFinite(sec)) return 0
-  return Math.min(SMARTLINK_PREVIEW_AUDIO_START_MAX, Math.max(0, Math.trunc(sec)))
+export class PreviewError extends Error {}
+
+export function previewErrorMessage(error: unknown) {
+  return error instanceof PreviewError ? error.message : "Не удалось создать MP3. Попробуйте позже или обратитесь в поддержку."
 }
 
-async function getPreviewDir(): Promise<string> {
-  const base = await getUploadsBasePath()
-  const dir = path.join(base, "smartlink-previews")
-  await mkdir(dir, { recursive: true })
-  return dir
+function validKey(key: string) {
+  if (!/^(tr|sl)-[a-zA-Z0-9_-]+$/.test(key)) throw new Error("Invalid preview key")
 }
 
-function cacheBase(trackId: string, startSec: number): string {
-  return `${trackId}-s${clampStart(startSec)}-d${SMARTLINK_PREVIEW_AUDIO_DURATION_SEC}`
+function validateStart(start: number) {
+  if (!Number.isInteger(start) || start < 0 || start > SMARTLINK_PREVIEW_AUDIO_START_MAX) {
+    throw new PreviewError("Укажите начало отрывка в секундах от 0 до " + SMARTLINK_PREVIEW_AUDIO_START_MAX)
+  }
 }
 
 type WavLayout = ParsedWavFmt & {
@@ -107,7 +110,7 @@ function buildWavHeader({ fmtBody, sampleRate, blockAlign }: WavLayout, dataSize
   return buf
 }
 
-/** Нарезка PCM WAV без ffmpeg - надёжный fallback. */
+/** Нарезка PCM WAV для внутренних задач. Публично WAV не отдаём. */
 export async function sliceWavPreview(params: {
   sourceWavPath: string
   destPath: string
@@ -154,116 +157,149 @@ export async function sliceWavPreview(params: {
   }
 }
 
-async function tryFfmpegMp3(params: {
-  sourcePath: string
-  destPath: string
-  startSec?: number
-  durationSec?: number
-}): Promise<void> {
-  const tmpPath = `${params.destPath}.${process.pid}.${Date.now()}.tmp.mp3`
-  const args = ["-y"]
-  if (params.startSec != null && params.startSec > 0) {
-    args.push("-ss", String(params.startSec))
-  }
-  if (params.durationSec != null && params.durationSec > 0) {
-    args.push("-t", String(params.durationSec))
-  }
-  args.push(
-    "-i",
-    params.sourcePath,
-    "-vn",
-    "-acodec",
-    "libmp3lame",
-    "-b:a",
-    "128k",
-    "-ac",
-    "2",
-    "-ar",
-    "44100",
-    tmpPath,
-  )
-  try {
-    await execFileAsync("ffmpeg", args, {
-      timeout: 180_000,
-      maxBuffer: 2 * 1024 * 1024,
-    })
-    const info = await stat(tmpPath)
-    if (info.size < 1024) throw new Error("preview mp3 too small")
-    await rename(tmpPath, params.destPath)
-  } catch (err) {
-    await unlink(tmpPath).catch(() => undefined)
-    throw err
-  }
-}
-
-/**
- * Перекодирует загруженный preview (wav/mp3) в единый preview.mp3 128k.
- * Полный файл без нарезки - старт хука берётся из theme на публичной отдаче.
- */
+/** Декодируем только запрошенное окно с небольшим запасом. Не доверяем заголовку загрузки.
+ * На коротком треке от нулевой секунды оставляем за пределами отрывка последнюю пятую часть. */
 export async function transcodeSmartlinkUploadToMp3(params: {
   sourcePath: string
   destPath: string
+  startSec: number
+  legacyStartSec?: number
 }): Promise<void> {
-  await tryFfmpegMp3({
-    sourcePath: params.sourcePath,
-    destPath: params.destPath,
-  })
+  const { sourcePath, destPath, startSec } = params
+  validateStart(startSec)
+  const format = path.extname(sourcePath).toLowerCase().slice(1)
+  if (format !== "wav" && format !== "mp3") throw new PreviewError("Нужен WAV или MP3")
+  const common = ["-nostdin", "-v", "error", "-xerror", "-threads", "1"]
+  const options = { timeout: 60_000, windowsHide: true, maxBuffer: pcmBytesPerSecond * (seconds + 1) }
+  const { stdout } = await execFileAsync("ffmpeg", [
+    ...common, "-protocol_whitelist", "file,pipe", "-f", format, "-ss", String(startSec),
+    "-i", sourcePath, "-map", "0:a:0", "-vn", "-t", String(seconds + 0.25),
+    "-ac", "2", "-ar", "44100", "-f", "s16le", "pipe:1",
+  ], { ...options, encoding: "buffer" })
+  const duration = stdout.byteLength / pcmBytesPerSecond
+  if (duration < 1) throw new PreviewError("От выбранной секунды осталось меньше секунды звука. Выберите начало раньше.")
+  // Запас на задержку кодека и служебный кадр, чтобы даже контейнер укладывался в лимит.
+  const limit = params.legacyStartSec == null ? seconds : 25
+  const fromBeginning = (params.legacyStartSec ?? startSec) === 0
+  const length = Math.min(limit - 0.08, fromBeginning && duration < limit ? duration * 0.8 : duration)
+  const samples = stdout.subarray(0, Math.floor(length * 44100) * 4)
+  const tmp = destPath + "." + randomUUID() + ".tmp.mp3"
+  try {
+    const job = execFileAsync("ffmpeg", [
+      ...common, "-f", "s16le", "-ac", "2", "-ar", "44100", "-i", "pipe:0",
+      "-map_metadata", "-1", "-c:a", "libmp3lame", "-b:a", "128k", "-n", tmp,
+    ], options)
+    // При раннем завершении кодека ошибку возвращает сам execFile.
+    job.child.stdin?.on("error", () => {}).end(samples)
+    await job
+    if (!(await isClip(tmp))) throw new Error("Invalid encoded preview")
+    await rename(tmp, destPath)
+  } finally {
+    await unlink(tmp).catch(() => undefined)
+  }
 }
 
-/**
- * Готовит короткий хук (mp3 через ffmpeg, иначе WAV-срез) и возвращает путь + content-type.
- */
-export async function ensureSmartlinkPreviewAudio(params: {
-  trackId: string
-  sourceWavPath: string
-  startSec: number
-}): Promise<SmartlinkPreviewFile> {
-  const startSec = clampStart(params.startSec)
-  const base = cacheBase(params.trackId, startSec)
-  const dir = await getPreviewDir()
-  const mp3Path = path.join(dir, `${base}.mp3`)
-  const wavPath = path.join(dir, `${base}.wav`)
-  const lockKey = path.join(dir, base)
+async function isClip(file: string) {
+  const info = await lstat(file).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return null
+    throw error
+  })
+  return Boolean(info?.isFile() && info.size > 1024 && info.size <= 16_000 * seconds)
+}
 
-  try {
-    const info = await stat(mp3Path)
-    if (info.size > 1024) return { path: mp3Path, contentType: "audio/mpeg" }
-  } catch {
-    // continue
+function locations(root: string, input: PreviewInput) {
+  validKey(input.trackId)
+  validateStart(input.startSec)
+  const dir = path.join(root, "smartlink-previews")
+  const base = path.join(dir, input.trackId + "-s" + input.startSec + "-d" + seconds)
+  return { dir, base, file: base + "-v2.mp3" }
+}
+
+export function isUploadedClip(file: string | null | undefined) {
+  return Boolean(file && /^clip-s\d+-[a-f0-9-]{36}\.mp3$/.test(path.basename(file)))
+}
+
+export function standalonePreviewInput(link: CabinetSmartlink): PreviewInput {
+  // Импорт из релиза использует уже готовый отрывок трека. У прежних ссылок
+  // с путём к WAV ключ sl- сохраняем, чтобы найти их собственный старый кэш.
+  const file = link.previewAudioPath
+  const shared = link.trackId && (!file || path.basename(file).startsWith("tr-" + link.trackId + "-s"))
+  return {
+    trackId: shared ? "tr-" + link.trackId : "sl-" + link.id,
+    sourceWavPath: file,
+    startSec: link.theme.previewAudioStartSec,
   }
-  try {
-    const info = await stat(wavPath)
-    if (info.size > 1024) return { path: wavPath, contentType: "audio/wav" }
-  } catch {
-    // continue
+}
+
+/** Загруженный вручную MP3 уже нарезан. Повторно смещать начало нельзя. */
+export async function findSmartlinkPreview(input: PreviewInput): Promise<string | null> {
+  const root = await getUploadsBasePath(true)
+  const { file } = locations(root, input)
+  const src = input.sourceWavPath
+  if (src && isUploadedClip(src)) {
+    if (!input.trackId.startsWith("sl-") ||
+      path.dirname(src) !== path.join(root, "smartlinks", input.trackId.slice(3)) ||
+      !path.basename(src).startsWith("clip-s" + input.startSec + "-")) return null
+    return await isClip(src) ? src : null
   }
+  return await isClip(file) ? file : null
+}
 
-  const existing = inflight.get(lockKey)
-  if (existing) return existing
+async function makeClip(input: PreviewInput) {
+  const root = await getUploadsBasePath(true)
+  const { dir, file } = locations(root, input)
+  const missing = new PreviewError("Исходный файл недоступен. Для нового отрывка обратитесь в поддержку.")
+  if (isUploadedClip(input.sourceWavPath)) throw new PreviewError("Для другого начала выберите и загрузите файл заново.")
+  let source = input.sourceWavPath
+  let startSec = input.startSec
+  let legacyStartSec: number | undefined
+  // Не отдаём ранее загруженный полный MP3 и не режем уже подготовленный MP3 второй раз.
+  const originalDir = source ? path.dirname(source) : null
+  const allowed = originalDir === path.join(root, "audio") ||
+    (input.trackId.startsWith("sl-") && originalDir === path.join(root, "smartlinks", input.trackId.slice(3)))
+  if (!source || !allowed || !(await lstat(source).catch(() => null))?.isFile()) {
+    // Старый кэш мог пережить оригинал. Он уже начинается с выбранной секунды.
+    const old = path.join(dir, input.trackId + "-s" + input.startSec + "-d25")
+    const mp3 = old + ".mp3"
+    const wav = old + ".wav"
+    source = (await lstat(mp3).catch(() => null))?.isFile() ? mp3 : wav
+    if (!(await lstat(source).catch(() => null))?.isFile()) throw missing
+    startSec = 0
+    legacyStartSec = input.startSec
+  }
+  await mkdir(dir, { recursive: true })
+  await transcodeSmartlinkUploadToMp3({ sourcePath: source, destPath: file, startSec, legacyStartSec })
+  return file
+}
 
-  const job = (async (): Promise<SmartlinkPreviewFile> => {
-    await access(params.sourceWavPath)
-    try {
-      await tryFfmpegMp3({
-        sourcePath: params.sourceWavPath,
-        destPath: mp3Path,
-        startSec,
-        durationSec: SMARTLINK_PREVIEW_AUDIO_DURATION_SEC,
-      })
-      return { path: mp3Path, contentType: "audio/mpeg" }
-    } catch (ffmpegErr) {
-      console.warn("[smartlink-preview] ffmpeg mp3 failed, falling back to wav slice", ffmpegErr)
-      await sliceWavPreview({
-        sourceWavPath: params.sourceWavPath,
-        destPath: wavPath,
-        startSec,
-      })
-      return { path: wavPath, contentType: "audio/wav" }
-    } finally {
-      inflight.delete(lockKey)
-    }
-  })()
-
-  inflight.set(lockKey, job)
+export async function ensureSmartlinkPreviewAudio(input: PreviewInput): Promise<string> {
+  const ready = await findSmartlinkPreview(input)
+  if (ready) return ready
+  const key = input.trackId + ":" + input.startSec
+  const pending = inflight.get(key)
+  if (pending) return pending
+  const job = makeClip(input).finally(() => inflight.delete(key))
+  inflight.set(key, job)
   return job
+}
+
+/** До пакетной подготовки старые ссылки продолжают работать при первом обращении. */
+export async function publishedPreview(input: PreviewInput | null) {
+  if (!input) return null
+  try {
+    return await ensureSmartlinkPreviewAudio(input)
+  } catch (error) {
+    if (!(error instanceof PreviewError)) console.error("[smartlink] MP3 unavailable", input.trackId)
+    return null
+  }
+}
+
+export async function previewResponse(file: string, request: Request) {
+  const result = createFileRangeResponse({
+    contentType: "audio/mpeg", absPath: file, fileSize: (await stat(file)).size,
+    rangeHeader: request.headers.get("range"),
+    contentDisposition: 'inline; filename="preview.mp3"',
+  })
+  result.headers.set("X-Content-Type-Options", "nosniff")
+  return result
 }

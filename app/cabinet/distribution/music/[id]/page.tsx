@@ -86,7 +86,10 @@ export default function ReleaseDetailPage({ params }: { params: Promise<{ id: st
   return <ReleaseDetail key={id} id={id} />
 }
 
-type Detail = NonNullable<Awaited<ReturnType<typeof getCabinetReleaseDetail>>> & { stageDates?: ReleaseStageDates }
+type Detail = NonNullable<Awaited<ReturnType<typeof getCabinetReleaseDetail>>> & {
+  stageDates?: ReleaseStageDates
+  audio?: Record<string, import("@/lib/cabinet/release-audio").ReleaseAudioState>
+}
 
 function ReleaseDetail({ id }: { id: string }) {
   const searchParams = useSearchParams()
@@ -378,7 +381,13 @@ function ReleaseDetail({ id }: { id: string }) {
                 <span className="text-sm text-muted-foreground">{trackCountLabel}</span>
               </div>
               {tracks.length > 0 ? (
-                <ReleaseTrackListPlayer releaseId={audioReleaseId} tracks={tracks} isAlbum={isAlbum} />
+                <ReleaseTrackListPlayer
+                  key={tracks.map(t => t.id + detail.audio?.[t.id]?.state).join("|")}
+                  releaseId={audioReleaseId}
+                  tracks={tracks}
+                  isAlbum={isAlbum}
+                  availability={detail.audio}
+                />
               ) : (
                 <p className="text-sm text-muted-foreground">Треки пока недоступны</p>
               )}

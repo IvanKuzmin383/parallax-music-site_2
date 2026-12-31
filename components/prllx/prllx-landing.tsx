@@ -3,7 +3,7 @@
 import { type ReactNode } from "react"
 import { SmartlinkLivePreview } from "@/components/smartlink/smartlink-live-preview"
 import { getSiteOrigin } from "@/lib/smartlink-public-origin"
-import { SMARTLINK_ANIMATION_META, SMARTLINK_BUTTON_STYLES } from "@/lib/smartlink-theme"
+import { SMARTLINK_ANIMATION_META, SMARTLINK_BUTTON_STYLES, SMARTLINK_PREVIEW_AUDIO_DURATION_SEC } from "@/lib/smartlink-theme"
 import { TOOLS_SMARTLINK_ACTIVE_DAYS, TOOLS_SMARTLINK_PRICE_RUB } from "@/lib/tools-smartlink-pricing"
 import { cn } from "@/lib/utils"
 
@@ -17,7 +17,7 @@ const FEATURES = [
     text: "Кнопки с названиями площадок или только значки. Свои ссылки и соцсети рядом.",
   },
   {
-    title: "Хук 25 секунд",
+    title: `Отрывок до ${SMARTLINK_PREVIEW_AUDIO_DURATION_SEC} секунд`,
     text: "Короткое превью прямо на странице - слушатель слышит трек до клика в стриминг.",
   },
   {

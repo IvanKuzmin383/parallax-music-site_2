@@ -114,6 +114,7 @@ import {
 } from "./track-editor-model"
 import { useTrackMediaUploads } from "./use-track-media-uploads"
 import { TrackAudioPlayer } from "./track-audio-player"
+import { AudioReadinessCheck } from "./audio-readiness"
 import { TrackContentTab } from "./track-content-tab"
 import { TrackDistributionTab } from "./track-distribution-tab"
 import { TrackReleaseTab } from "./track-release-tab"
@@ -2548,6 +2549,9 @@ export default function TracksPageClient() {
                   </div>
                 </div>
 
+                {selectedTrack?.status === "released" && !trackEditorDirty ? (
+                  <AudioReadinessCheck key={selectedTrack.id} id={selectedTrack.id} />
+                ) : null}
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {selectedTrack ? (
                     <div className="space-y-1">

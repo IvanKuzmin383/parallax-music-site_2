@@ -7,6 +7,7 @@ import {
   type SmartlinkTheme,
 } from "@/lib/smartlink-theme"
 import { getTrackBySmartlinkSlug, type Track } from "@/lib/tracks"
+import { standalonePreviewInput, type PreviewInput } from "@/lib/smartlink-preview-audio"
 import { isTrackSmartlinkPublic, SMARTLINK_SLUG_REGEX } from "@/lib/smartlink-track-visibility"
 
 export { SMARTLINK_PROMO_TRACK_STATUSES, SMARTLINK_SLUG_REGEX } from "@/lib/smartlink-track-visibility"
@@ -24,7 +25,7 @@ export type PublicSmartlink = {
   title: string
   artistName: string
   coverPath: string
-  audioPath: string | null
+  preview: PreviewInput | null
   platformLinks: PlatformLinks
   theme: SmartlinkTheme
   /** Для кэша OG */
@@ -58,7 +59,7 @@ export async function getPublicSmartlink(slug: string): Promise<PublicSmartlink 
         title: standalone.title,
         artistName: standalone.artistName,
         coverPath: standalone.coverPath,
-        audioPath: standalone.previewAudioPath,
+        preview: standalone.theme.previewAudioEnabled ? standalonePreviewInput(standalone) : null,
         platformLinks: standalone.platformLinks,
         theme: standalone.theme,
         cacheKey: `sl-${standalone.id}`,
@@ -67,6 +68,7 @@ export async function getPublicSmartlink(slug: string): Promise<PublicSmartlink 
 
     const track = await getReleasedSmartlinkTrack(slug)
     if (track?.smartlinkSlug?.trim()) {
+      const theme = parseSmartlinkTheme(track.smartlinkTheme ?? DEFAULT_SMARTLINK_THEME)
       return {
         source: "track",
         id: track.id,
@@ -74,9 +76,11 @@ export async function getPublicSmartlink(slug: string): Promise<PublicSmartlink 
         title: track.trackName,
         artistName: track.artistName,
         coverPath: track.coverPath,
-        audioPath: track.audioPath?.trim() || null,
+        preview: theme.previewAudioEnabled
+          ? { trackId: "tr-" + track.id, sourceWavPath: track.audioPath, startSec: theme.previewAudioStartSec }
+          : null,
         platformLinks: track.platformLinks ?? {},
-        theme: parseSmartlinkTheme(track.smartlinkTheme ?? DEFAULT_SMARTLINK_THEME),
+        theme,
         cacheKey: `tr-${track.id}`,
       }
     }
@@ -87,7 +91,7 @@ export async function getPublicSmartlink(slug: string): Promise<PublicSmartlink 
       ...album,
       source: "album",
       slug,
-      audioPath: null,
+      preview: null,
       theme: DEFAULT_SMARTLINK_THEME,
       cacheKey: `al-${album.id}`,
     }

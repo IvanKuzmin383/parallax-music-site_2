@@ -12,6 +12,8 @@ import {
 import { format } from "date-fns"
 import { ru } from "date-fns/locale"
 import { Info, Pause, Play } from "lucide-react"
+import { openCabinetSupportChat } from "@/components/cabinet/support/cabinet-support-chat"
+import type { ReleaseAudioState } from "@/lib/cabinet/release-audio"
 import { Button } from "@/components/ui/button"
 import { Slider } from "@/components/ui/slider"
 import {
@@ -276,12 +278,17 @@ export function ReleaseTrackListPlayer({
   releaseId,
   tracks,
   isAlbum,
+  availability,
 }: {
   /** Если есть сущность релиза - используем её audio URL. */
   releaseId?: string | null
   tracks: Track[]
   isAlbum: boolean
+  availability?: Record<string, ReleaseAudioState>
 }) {
+  const [failure, setFailure] = useState<{ id: string; snapshot: typeof availability } | null>(null)
+  const failedId = failure && failure.snapshot === availability ? failure.id : null
+  const [openedAt] = useState(Date.now)
   const [playingTrackId, setPlayingTrackId] = useState<string | null>(null)
   const [isPlaying, setIsPlaying] = useState(false)
   const [audioTime, setAudioTime] = useState(0)
@@ -310,6 +317,7 @@ export function ReleaseTrackListPlayer({
 
   const stopAudio = useCallback(() => {
     if (audioRef.current) {
+      audioRef.current.onerror = null
       audioRef.current.pause()
       audioRef.current.src = ""
       audioRef.current = null
@@ -338,6 +346,7 @@ export function ReleaseTrackListPlayer({
       audioRef.current.src = ""
     }
 
+    setFailure(null)
     const audio = new Audio(audioSrcFor(trackId))
     audio.preload = "auto"
     audioRef.current = audio
@@ -369,9 +378,13 @@ export function ReleaseTrackListPlayer({
     audio.onplay = () => setIsPlaying(true)
     audio.onpause = () => setIsPlaying(false)
 
-    void audio.play().catch(() => {
+    const fail = () => {
+      if (audioRef.current !== audio) return
       stopAudio()
-    })
+      setFailure({ id: trackId, snapshot: availability })
+    }
+    audio.onerror = fail
+    void audio.play().catch(fail)
   }
 
   const seekTo = (nextTime: number) => {
@@ -395,6 +408,7 @@ export function ReleaseTrackListPlayer({
   useEffect(() => {
     const loaders: HTMLAudioElement[] = []
     for (const track of ordered) {
+      if (availability && availability[track.id]?.state !== "available") continue
       const audio = new Audio()
       audio.preload = "metadata"
       const apply = () => rememberDuration(track.id, readAudioDuration(audio))
@@ -409,15 +423,21 @@ export function ReleaseTrackListPlayer({
         audio.load()
       }
     }
-  }, [ordered, audioSrcFor, rememberDuration])
+  }, [ordered, availability, audioSrcFor, rememberDuration])
 
   if (ordered.length === 0) return null
+  const states = ordered.map(track => availability?.[track.id])
+  const archived = states.filter(item => item?.state === "archived").length
+  const unavailable = failedId || states.some(item => item?.state === "unavailable")
+  const until = states.find(item => item?.retainUntil)?.retainUntil
 
   return (
     <>
       <ol className="divide-y divide-border/40 overflow-hidden rounded-xl bg-muted/15">
         {ordered.map((track, i) => {
           const active = playingTrackId === track.id
+          const state = states[i]?.state
+          const disabled = Boolean(availability && state !== "available")
           const title = track.trackName.trim() || "Без названия"
           const version = track.trackVersion?.trim()
           const duration = (active ? audioDuration : 0) || trackDurations[track.id] || 0
@@ -433,8 +453,9 @@ export function ReleaseTrackListPlayer({
                   size="icon"
                   variant="ghost"
                   className="shrink-0 h-8 w-8"
+                  disabled={disabled}
                   onClick={() => togglePlay(track.id)}
-                  aria-label={active && isPlaying ? "Пауза" : "Слушать"}
+                  aria-label={disabled ? "Прослушивание недоступно" : active && isPlaying ? "Пауза" : "Слушать"}
                 >
                   {active && isPlaying ? (
                     <Pause className="h-4 w-4" />
@@ -449,6 +470,11 @@ export function ReleaseTrackListPlayer({
                       <span className="text-muted-foreground font-normal"> · {version}</span>
                     ) : null}
                   </p>
+                  {state === "archived" && archived < ordered.length ? (
+                    <span className="text-xs text-muted-foreground">В архиве</span>
+                  ) : state === "unavailable" || failedId === track.id ? (
+                    <span className="text-xs text-muted-foreground">Аудиофайл временно недоступен</span>
+                  ) : null}
                 </div>
                 {active ? (
                   <div className="flex min-w-0 flex-1 items-center gap-2 sm:ml-2">
@@ -472,7 +498,7 @@ export function ReleaseTrackListPlayer({
                     />
                   </div>
                 ) : null}
-                {duration > 0 ? (
+                {!disabled && duration > 0 ? (
                   <span className="min-w-[4ch] shrink-0 text-right text-xs tabular-nums text-muted-foreground">
                     {formatAudioClock(duration)}
                   </span>
@@ -494,6 +520,22 @@ export function ReleaseTrackListPlayer({
           )
         })}
       </ol>
+      {until && Date.parse(until) > openedAt ? (
+        <p className="mt-2 text-xs text-muted-foreground">
+          После выхода релиза аудио доступно в кабинете минимум 7 дней, до{" "}
+          {new Date(until).toLocaleString("ru-RU", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Moscow" })} МСК
+        </p>
+      ) : null}
+      {archived > 0 || unavailable ? (
+        <p className="mt-2 text-sm leading-relaxed text-muted-foreground" role="status">
+          {archived > 0
+            ? (archived === 1 ? "Аудиофайл перенесён в архив. " : "Аудиофайлы перенесены в архив. ") +
+              "Чтобы послушать запись, обратитесь к администратору. "
+            : "Если запись не воспроизводится, обратитесь к администратору. "}
+          <button type="button" className="font-medium text-foreground underline underline-offset-4 hover:text-primary"
+            onClick={() => openCabinetSupportChat()}>Написать в поддержку</button>
+        </p>
+      ) : null}
 
       <Dialog open={Boolean(infoTrack)} onOpenChange={(open) => !open && setInfoTrack(null)}>
         <DialogContent className="cabinet-scroll max-h-[85vh] overflow-y-auto sm:max-w-2xl">

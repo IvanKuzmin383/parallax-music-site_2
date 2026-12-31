@@ -10,6 +10,7 @@ import {
   updateSmartlink,
 } from "@/lib/cabinet-smartlinks"
 import { resolveCabinetSmartlinkContext } from "@/lib/cabinet-smartlink"
+import { ensureSmartlinkPreviewAudio, previewErrorMessage, PreviewError } from "@/lib/smartlink-preview-audio"
 import {
   getSmartlinkListStatsByKeys,
   smartlinkKeyForStandalone,
@@ -89,7 +90,18 @@ export async function POST(request: NextRequest) {
 
     // cover: physical path from track/release
     const coverPath = ctx.track.coverPath?.trim() || null
-    const audioPath = ctx.track.audioPath?.trim() || null
+    let previewAudioPath: string | null = null
+    try {
+      previewAudioPath = await ensureSmartlinkPreviewAudio({
+        trackId: "tr-" + ctx.track.id,
+        sourceWavPath: ctx.track.audioPath,
+        startSec: ctx.theme.previewAudioStartSec,
+      })
+    } catch (error) {
+      if (ctx.theme.previewAudioEnabled) {
+        return NextResponse.json({ error: previewErrorMessage(error) }, { status: error instanceof PreviewError ? 400 : 503 })
+      }
+    }
     const created = await createSmartlink({
       userId: user.id,
       title: ctx.title,
@@ -98,7 +110,7 @@ export async function POST(request: NextRequest) {
       releaseId: ctx.releaseId,
       trackId: ctx.track.id,
       coverPath,
-      previewAudioPath: audioPath,
+      previewAudioPath,
       platformLinks: ctx.platformLinks,
       theme: ctx.theme,
     })

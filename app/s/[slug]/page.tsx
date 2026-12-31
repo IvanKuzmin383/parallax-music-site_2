@@ -5,6 +5,7 @@ import { SmartlinkTrackRoot } from "@/components/smartlink/smartlink-track-root"
 import { getPublicSmartlink, smartlinkOgImagePath } from "@/lib/smartlink"
 import { getSiteOrigin } from "@/lib/smartlink-public-origin"
 import { getOrderedSmartlinkLinks } from "@/lib/smartlink-theme"
+import { publishedPreview } from "@/lib/smartlink-preview-audio"
 
 interface SmartlinkPageProps {
   params: Promise<{ slug: string }>
@@ -18,10 +19,9 @@ export default async function SmartlinkPage({ params }: SmartlinkPageProps) {
   const coverUrl = smartlinkOgImagePath(slug)
   const linksList = getOrderedSmartlinkLinks(pub.platformLinks, pub.theme)
 
-  const previewAudioSrc =
-    pub.theme.previewAudioEnabled && pub.audioPath?.trim()
-      ? `/api/smartlink/${encodeURIComponent(slug)}/audio`
-      : null
+  const previewAudioSrc = (await publishedPreview(pub.preview))
+    ? `/api/smartlink/${encodeURIComponent(slug)}/audio?v=2`
+    : null
 
   const brandParams = new URLSearchParams({
     utm_source: "smartlink",
