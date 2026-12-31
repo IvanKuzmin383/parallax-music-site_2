@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { AdminSectionNav } from "@/components/admin-section-nav"
@@ -84,13 +84,14 @@ export default function AdminMusicTrackMapPage() {
   const currentPage = Math.floor(offset / PAGE_SIZE) + 1
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
 
-  const loadAliases = async () => {
+  const loadAliases = async (signal?: AbortSignal) => {
     const response = await fetch("/api/admin/music-stats/artist-aliases", {
+      signal,
       credentials: "include",
     })
     if (!response.ok) return
     const data = await response.json()
-    setAliases(Array.isArray(data.aliases) ? data.aliases : [])
+    if (!signal?.aborted) setAliases(Array.isArray(data.aliases) ? data.aliases : [])
   }
 
   const addAlias = async () => {
@@ -177,11 +178,13 @@ export default function AdminMusicTrackMapPage() {
     return params.toString()
   }, [appliedFilters, offset])
 
-  const loadPage = async () => {
+  const loadPage = useCallback(async (signal?: AbortSignal) => {
     const response = await fetch(`/api/admin/music-stats/track-map?${apiQuery}`, {
+      signal,
       credentials: "include",
     })
 
+    if (signal?.aborted) return
     if (response.status === 401) {
       setIsAuthenticated(false)
       return
@@ -191,32 +194,32 @@ export default function AdminMusicTrackMapPage() {
     }
 
     const data = (await response.json()) as PageResponse
+    if (signal?.aborted) return
     setRows(data.rows ?? [])
     setTotal(data.total ?? 0)
     setHasMore(Boolean(data.hasMore))
     setIsAuthenticated(true)
-  }
+  }, [apiQuery])
 
   useEffect(() => {
-    let cancelled = false
+    const controller = new AbortController()
+    const { signal } = controller
 
     const run = async () => {
       setLoading(true)
       try {
-        await loadPage()
-        if (!cancelled) await loadAliases()
+        await loadPage(signal)
+        if (!signal.aborted) await loadAliases(signal)
       } catch {
-        if (!cancelled) toast.error("Не удалось загрузить таблицу сопоставлений")
+        if (!signal.aborted) toast.error("Не удалось загрузить таблицу сопоставлений")
       } finally {
-        if (!cancelled) setLoading(false)
+        if (!signal.aborted) setLoading(false)
       }
     }
 
     void run()
-    return () => {
-      cancelled = true
-    }
-  }, [apiQuery])
+    return () => controller.abort()
+  }, [loadPage])
 
   const applyFilters = () => {
     setOffset(0)

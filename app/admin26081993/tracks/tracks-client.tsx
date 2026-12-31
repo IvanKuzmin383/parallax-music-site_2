@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useMemo, useCallback } from "react"
+import { useState, useEffect, useEffectEvent, useMemo, useCallback } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import {
@@ -386,19 +386,6 @@ export default function TracksPageClient() {
     trackDraft?.transferFromOtherDistributor &&
       (!trackDraft.upc.trim() || !trackDraft.isrc.trim())
   )
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "s") return
-      if (!trackDraft || !(selectedTrack || selectedUploadDraft)) return
-      event.preventDefault()
-      if (selectedTrack) void handleSaveTrackCard()
-      else void handleSaveUploadDraft()
-    }
-    window.addEventListener("keydown", onKeyDown)
-    return () => window.removeEventListener("keydown", onKeyDown)
-    // handlers recreate each render; listen while editor is open
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trackDraft, selectedTrack, selectedUploadDraft, uploadDraftRowStatus])
   const simpleListSearchNorm = simpleListSearchQuery.trim().toLowerCase()
   const simpleListTracks = useMemo(() => {
     let list = [...statusFilteredTracks]
@@ -583,8 +570,9 @@ export default function TracksPageClient() {
   const hasViewContent = isUploadDraftsView
     ? displayUploadDrafts.length > 0
     : tracksTotal > 0
+  const addonTrackId = selectedTrack?.id
   useEffect(() => {
-    if (!selectedTrack) {
+    if (!addonTrackId) {
       setTrackEditBundleAddons([])
       setTrackEditBundleAddonsFetched(false)
       return
@@ -595,7 +583,7 @@ export default function TracksPageClient() {
     void (async () => {
       try {
         const res = await fetch(
-          `/api/admin/tracks/${encodeURIComponent(selectedTrack.id)}/ordered-addons`,
+          `/api/admin/tracks/${encodeURIComponent(addonTrackId)}/ordered-addons`,
           { credentials: "include" }
         )
         const data = (await res.json().catch(() => ({}))) as { bundleItems?: UploadAddonBundleItem[] }
@@ -613,7 +601,7 @@ export default function TracksPageClient() {
     return () => {
       cancelled = true
     }
-  }, [selectedTrack?.id])
+  }, [addonTrackId])
   const loadTracks = async () => {
     await refreshTracks()
     await refreshArtistsIndex()
@@ -1341,6 +1329,27 @@ export default function TracksPageClient() {
     loadTracks,
   })
   const { coverRefreshKey, uploadingDraftCoverId, uploadingDraftAudioId } = media
+
+  const saveDisabled =
+    savingTrackId === (selectedTrack?.id ?? selectedUploadDraft?.id ?? "") ||
+    finalizingDraftId === selectedUploadDraft?.id ||
+    uploadingDraftCoverId === selectedUploadDraft?.id ||
+    uploadingDraftAudioId === selectedUploadDraft?.id
+
+  const saveByShortcut = useEffectEvent((event: KeyboardEvent) => {
+    if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "s") return
+    if (!trackDraft || !(selectedTrack || selectedUploadDraft)) return
+    event.preventDefault()
+    if (event.repeat || saveDisabled) return
+    if (selectedTrack) void handleSaveTrackCard()
+    else void handleSaveUploadDraft()
+  })
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => saveByShortcut(event)
+    window.addEventListener("keydown", onKeyDown)
+    return () => window.removeEventListener("keydown", onKeyDown)
+  }, [])
 
   const handleDeleteClick = (track: Track) => {
     setTrackToDelete(track)
@@ -2628,12 +2637,7 @@ export default function TracksPageClient() {
                     type="button"
                     size="sm"
                     onClick={selectedTrack ? handleSaveTrackCard : handleSaveUploadDraft}
-                    disabled={
-                      savingTrackId === (selectedTrack?.id ?? selectedUploadDraft?.id ?? "") ||
-                      finalizingDraftId === selectedUploadDraft?.id ||
-                      uploadingDraftCoverId === selectedUploadDraft?.id ||
-                      uploadingDraftAudioId === selectedUploadDraft?.id
-                    }
+                    disabled={saveDisabled}
                   >
                     <Save className="mr-1 h-4 w-4" />
                     {savingTrackId === (selectedTrack?.id ?? selectedUploadDraft?.id)

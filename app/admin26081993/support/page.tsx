@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { formatDistanceToNow } from "date-fns"
 import { ru } from "date-fns/locale"
@@ -54,7 +54,9 @@ export default function AdminSupportPage() {
   const listRef = useRef<HTMLDivElement>(null)
   const lastCreatedAtRef = useRef<string | null>(null)
   const selectedIdRef = useRef<string | null>(null)
-  selectedIdRef.current = selectedId
+  useLayoutEffect(() => {
+    selectedIdRef.current = selectedId
+  }, [selectedId])
 
   const loadThreads = useCallback(async () => {
     const res = await fetch(

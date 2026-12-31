@@ -139,8 +139,10 @@ export function MusicStatsWorldMap({
     })
   }
 
-  function showTooltip(id: string, event: PointerEvent<SVGElement>) {
+  function showTooltip(event: PointerEvent<SVGElement>) {
     if (event.pointerType !== "mouse" || drag.current?.id === event.pointerId) return
+    const id = event.target instanceof SVGElement ? event.target.dataset.countryId : undefined
+    if (!id) return
     const bounds = mapRef.current?.getBoundingClientRect()
     if (!bounds) return
     setHovered({
@@ -180,17 +182,16 @@ export function MusicStatsWorldMap({
     setDragging(false)
   }
 
+  function selectCountry(event: React.MouseEvent<SVGElement>) {
+    const id = event.target instanceof SVGElement ? event.target.dataset.countryId : undefined
+    if (id && !dragged.current) setSelectedId((previous) => previous === id ? null : id)
+  }
+
   function renderShape(shape: Shape, outline = false) {
     const entry = shape.code ? statsByCode.get(shape.code) : undefined
     const fill = entry && maxShare ? intensityFill(entry.percent / maxShare) : EMPTY_FILL
-    const interaction = outline ? {} : {
-      onPointerEnter: (event: PointerEvent<SVGElement>) => showTooltip(shape.id, event),
-      onPointerLeave: () => setHovered(null),
-      onClick: () => {
-        if (!dragged.current) setSelectedId((id) => id === shape.id ? null : shape.id)
-      },
-    }
     const shared = {
+      "data-country-id": outline ? undefined : shape.id,
       fill: outline ? "none" : fill,
       stroke: outline ? "color-mix(in oklab, var(--foreground) 75%, #60a5fa)" : BOUNDARY,
       strokeWidth: outline ? 1.5 : 0.65,
@@ -199,7 +200,6 @@ export function MusicStatsWorldMap({
         ? "pointer-events-none"
         : "cursor-pointer transition-[fill,stroke,filter] duration-250 ease-out motion-reduce:transition-none",
       style: !outline && active?.id === shape.id ? { filter: "brightness(1.23)" } : undefined,
-      ...interaction,
     }
     const key = outline ? "active-outline" : shape.id
     return shape.kind === "area" ? (
@@ -253,7 +253,12 @@ export function MusicStatsWorldMap({
                   if (!dragged.current) stopDrag()
                 }}
               >
-                <g transform={`translate(${WIDTH / 2 + view.x},${HEIGHT / 2 + view.y}) scale(${view.zoom}) translate(${-WIDTH / 2},${-HEIGHT / 2})`}>
+                <g
+                  transform={`translate(${WIDTH / 2 + view.x},${HEIGHT / 2 + view.y}) scale(${view.zoom}) translate(${-WIDTH / 2},${-HEIGHT / 2})`}
+                  onPointerOver={showTooltip}
+                  onPointerOut={() => setHovered(null)}
+                  onClick={selectCountry}
+                >
                   {shapes.map((shape) => renderShape(shape))}
                   {active ? renderShape(active, true) : null}
                 </g>

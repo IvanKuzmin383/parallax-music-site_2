@@ -187,7 +187,7 @@ export default function AdminPage() {
     }
   }
 
-  const loadStorageUsage = async () => {
+  async function loadStorageUsage() {
     setStorageLoading(true)
     try {
       const response = await fetch("/api/admin/storage-usage", {

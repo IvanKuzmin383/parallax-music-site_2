@@ -380,7 +380,7 @@ function CabinetMusicStatsPageContent() {
 
     // Inclusive range; chartData uses ISO `YYYY-MM-DD` so lexicographic compare works.
     return chartData.filter((p) => p.date >= startIso && p.date <= endIso)
-  }, [chartData, periodFilter, customPeriodStart, customPeriodEnd])
+  }, [chartData, customPeriodStart, customPeriodEnd])
 
   const periodTotals = useMemo(() => {
     if (!filteredChartData.length) return { totalPlays: 0, daysCount: 0 }

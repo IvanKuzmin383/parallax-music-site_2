@@ -66,7 +66,8 @@ export function MusicStatsDistribution({
     const total = sorted.reduce((sum, item) => sum + item.value, 0)
     const sweeps = sorted.map((item) => (item.value / total) * 360)
     let nextAngle = 90
-    return sorted.map((item, index) => {
+    const arcs = []
+    for (const [index, item] of sorted.entries()) {
       const sweep = sweeps[index]
       const from = nextAngle
       nextAngle -= sweep
@@ -75,8 +76,9 @@ export function MusicStatsDistribution({
       const gapStart = sorted.length > 1 ? Math.min(1.7, before * 0.3, sweep * 0.3) / 2 : 0
       const gapEnd = sorted.length > 1 ? Math.min(1.7, after * 0.3, sweep * 0.3) / 2 : 0
       const angle = -(from - sweep / 2) * Math.PI / 180
-      return { item, startAngle: from - gapStart, endAngle: nextAngle + gapEnd, angle, sweep }
-    })
+      arcs.push({ item, startAngle: from - gapStart, endAngle: nextAngle + gapEnd, angle, sweep })
+    }
+    return arcs
   }, [items])
   const selected = segments.find(({ item }) => item.key === selectedKey) ?? segments[0]
   const active = segments.find(({ item }) => item.key === (hoveredKey ?? focusedKey)) ?? selected

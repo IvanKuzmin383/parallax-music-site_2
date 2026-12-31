@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useMemo } from "react"
+import { useState, useCallback, useEffect, useMemo } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -103,7 +103,7 @@ export default function AdminReportsPage() {
     [users, selectedUserId]
   )
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     try {
       const [reportsRes, usersRes] = await Promise.all([
         fetch("/api/admin/reports", { credentials: "include" }),
@@ -128,11 +128,11 @@ export default function AdminReportsPage() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [router])
 
   useEffect(() => {
-    loadData()
-  }, [])
+    void loadData()
+  }, [loadData])
 
   const handleAddReport = async () => {
     if (!selectedUserId || !amount || !file) {

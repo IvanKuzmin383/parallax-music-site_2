@@ -1,6 +1,6 @@
 "use client"
 
-import { Suspense, useCallback, useEffect, useRef, useState } from "react"
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { MessageCircle, Send, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -76,7 +76,9 @@ function CabinetSupportChatInner() {
   const returnFocusRef = useRef<HTMLElement | null>(null)
   const lastCreatedAtRef = useRef<string | null>(null)
   const openRef = useRef(open)
-  openRef.current = open
+  useLayoutEffect(() => {
+    openRef.current = open
+  }, [open])
 
   const markRead = useCallback(async () => {
     try {
