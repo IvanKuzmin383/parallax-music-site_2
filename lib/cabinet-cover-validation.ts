@@ -6,6 +6,10 @@ export const MAX_CABINET_COVER_BYTES = 20 * 1024 * 1024
 const PREFIX_STEPS = [64 * 1024, 256 * 1024, 1024 * 1024, 4 * 1024 * 1024, 12 * 1024 * 1024] as const
 
 function tryParseDimensions(buffer: Buffer): { width: number; height: number } | null {
+  // Не передаём другие форматы парсеру, даже если у файла расширение .jpg или .png.
+  const jpeg = buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff
+  const png = buffer.subarray(0, 8).toString("hex") === "89504e470d0a1a0a"
+  if (!jpeg && !png) return null
   try {
     const d = imageSize(buffer)
     if (d.width && d.height) return { width: d.width, height: d.height }
