@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react"
@@ -54,6 +55,12 @@ function isKycGatedPath(pathname: string | null): boolean {
 }
 
 export function CabinetKycProvider({ children }: { children: ReactNode }) {
+  const { user } = useCabinetSession()
+  // При смене аккаунта не переносим статус, диалоги и данные формы между пользователями.
+  return <SessionKycProvider key={user?.email ?? "guest"}>{children}</SessionKycProvider>
+}
+
+function SessionKycProvider({ children }: { children: ReactNode }) {
   const {
     authenticated,
     user,
@@ -64,35 +71,47 @@ export function CabinetKycProvider({ children }: { children: ReactNode }) {
   const router = useRouter()
 
   const [state, setState] = useState<KycPublicState | null>(null)
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(authenticated)
   const [requiredOpen, setRequiredOpen] = useState(false)
   const [formOpen, setFormOpen] = useState(false)
-  const [gateBlocked, setGateBlocked] = useState(false)
+  const pending = useRef<AbortController | null>(null)
 
-  const refresh = useCallback(async (syncSession = true) => {
-    if (!authenticated) {
-      setState(null)
-      setLoading(false)
-      return
-    }
-    setLoading(true)
-    try {
-      const res = await fetch("/api/cabinet/kyc", { credentials: "include" })
-      if (!res.ok) return
-      const data = (await res.json()) as KycPublicState
-      setState(data)
-      if (syncSession) await refreshSession({ silent: true })
-    } catch {
-      // ignore
-    } finally {
-      setLoading(false)
-    }
-  }, [authenticated, refreshSession])
+  const loadStatus = useCallback((syncSession: boolean) => {
+    pending.current?.abort()
+    const request = new AbortController()
+    pending.current = request
+    return fetch("/api/cabinet/kyc", { credentials: "include", signal: request.signal })
+      .then(async (res) => {
+        if (!res.ok) return
+        const data = (await res.json()) as KycPublicState
+        if (request.signal.aborted) return
+        setState(data)
+        if (data.kycStatus === "verified") {
+          setRequiredOpen(false)
+          setFormOpen(false)
+        }
+        if (syncSession) await refreshSession({ silent: true })
+      })
+      .catch(() => {
+        // При отмене или сбое сохраняем последний известный статус.
+      })
+      .finally(() => {
+        if (!request.signal.aborted) setLoading(false)
+      })
+  }, [refreshSession])
 
   useEffect(() => {
     // Сессия уже получена при открытии кабинета. После изменения KYC обновляем её явно.
-    void refresh(false)
-  }, [refresh])
+    if (!authenticated) return
+    void loadStatus(false)
+    return () => pending.current?.abort()
+  }, [authenticated, loadStatus])
+
+  const refresh = useCallback(async () => {
+    if (!authenticated) return
+    setLoading(true)
+    await loadStatus(true)
+  }, [authenticated, loadStatus])
 
   // API - источник истины; до ответа берём kycStatus из сессии, чтобы не мигать "unverified"
   const status: CabinetKycStatusView =
@@ -103,26 +122,7 @@ export function CabinetKycProvider({ children }: { children: ReactNode }) {
   const rejectionReason =
     state?.kycRejectionReason ?? user?.kycRejectionReason ?? null
 
-  useEffect(() => {
-    if (!isVerified) return
-    setRequiredOpen(false)
-    setFormOpen(false)
-    setGateBlocked(false)
-  }, [isVerified])
-
-  useEffect(() => {
-    if (!authenticated || !ready || loading) return
-    if (!isKycGatedPath(pathname)) {
-      setGateBlocked(false)
-      return
-    }
-    if (isVerified) {
-      setGateBlocked(false)
-      return
-    }
-    setGateBlocked(true)
-    setRequiredOpen(true)
-  }, [authenticated, ready, loading, pathname, isVerified])
+  const gateBlocked = authenticated && ready && !loading && !isVerified && isKycGatedPath(pathname)
 
   const openRequired = useCallback(() => {
     if (isVerified) return
@@ -142,7 +142,6 @@ export function CabinetKycProvider({ children }: { children: ReactNode }) {
   const handleRequiredDismiss = useCallback(() => {
     setRequiredOpen(false)
     if (gateBlocked) {
-      setGateBlocked(false)
       router.replace("/cabinet/distribution/music")
     }
   }, [gateBlocked, router])
@@ -175,7 +174,7 @@ export function CabinetKycProvider({ children }: { children: ReactNode }) {
     <CabinetKycContext.Provider value={value}>
       {children}
       <CabinetKycRequiredDialog
-        open={requiredOpen && !isVerified}
+        open={(requiredOpen || gateBlocked) && !formOpen && !isVerified}
         status={status}
         onOpenChange={(open) => {
           if (!open) handleRequiredDismiss()
@@ -184,22 +183,19 @@ export function CabinetKycProvider({ children }: { children: ReactNode }) {
         onStartVerification={openForm}
         onDismiss={handleRequiredDismiss}
       />
-      <CabinetKycFormDialog
-        open={formOpen && !isVerified}
-        onOpenChange={(open) => {
-          setFormOpen(open)
-          if (!open && gateBlocked && !isVerified) {
-            setRequiredOpen(true)
-          }
-        }}
-        status={status}
-        rejectionReason={rejectionReason}
-        canSubmit={Boolean(state?.canSubmit)}
-        onSubmitted={() => {
-          void refresh()
-          setFormOpen(false)
-        }}
-      />
+      {formOpen && !isVerified && (
+        <CabinetKycFormDialog
+          open
+          onOpenChange={setFormOpen}
+          status={status}
+          rejectionReason={rejectionReason}
+          canSubmit={Boolean(state?.canSubmit)}
+          onSubmitted={() => {
+            void refresh()
+            setFormOpen(false)
+          }}
+        />
+      )}
     </CabinetKycContext.Provider>
   )
 }

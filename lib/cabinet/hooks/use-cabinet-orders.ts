@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import type { OrderView } from "../types"
 import type { OrderFilterKey } from "../order-status-map"
 import { matchesOrderFilter } from "../order-status-map"
@@ -36,49 +36,59 @@ function mapMasteringFileToOrderView(item: MasteringFileApiItem): OrderView {
   }
 }
 
-export function useCabinetOrders(filter: OrderFilterKey = "all") {
-  const [orders, setOrders] = useState<OrderView[]>([])
-  const [loading, setLoading] = useState(true)
-
-  const load = useCallback(async () => {
-    setLoading(true)
-    try {
-      const apiFilter =
-        filter === "in_progress" ? "in_work" : filter === "completed" ? "done" : filter === "new" ? "all" : "all"
-      const [fulfillmentsRes, masteringRes] = await Promise.all([
-        fetch(`/api/cabinet/service-fulfillments?filter=${encodeURIComponent(apiFilter)}`, {
-          credentials: "include",
-        }),
-        fetch("/api/cabinet/tools/mastering/files", { credentials: "include" }),
-      ])
-      let apiOrders: OrderView[] = []
-      if (fulfillmentsRes.ok) {
-        const data = (await fulfillmentsRes.json()) as {
-          items?: Parameters<typeof mapServiceFulfillmentToOrderView>[0][]
-        }
-        apiOrders = (data.items ?? []).map(mapServiceFulfillmentToOrderView)
-      }
-      if (masteringRes.ok) {
-        const data = (await masteringRes.json()) as { items?: MasteringFileApiItem[] }
-        apiOrders = [...apiOrders, ...(data.items ?? []).map(mapMasteringFileToOrderView)]
-      }
-      apiOrders.sort(
-        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-      )
-      const filtered = apiOrders.filter((o) => matchesOrderFilter(o.status, filter))
-      setOrders(filtered)
-    } catch {
-      setOrders([])
-    } finally {
-      setLoading(false)
+async function fetchOrders(filter: OrderFilterKey, signal: AbortSignal) {
+  const apiFilter =
+    filter === "in_progress" ? "in_work" : filter === "completed" ? "done" : "all"
+  const [fulfillmentsRes, masteringRes] = await Promise.all([
+    fetch(`/api/cabinet/service-fulfillments?filter=${encodeURIComponent(apiFilter)}`, {
+      credentials: "include",
+      signal,
+    }),
+    fetch("/api/cabinet/tools/mastering/files", { credentials: "include", signal }),
+  ])
+  let apiOrders: OrderView[] = []
+  if (fulfillmentsRes.ok) {
+    const data = (await fulfillmentsRes.json()) as {
+      items?: Parameters<typeof mapServiceFulfillmentToOrderView>[0][]
     }
+    apiOrders = (data.items ?? []).map(mapServiceFulfillmentToOrderView)
+  }
+  if (masteringRes.ok) {
+    const data = (await masteringRes.json()) as { items?: MasteringFileApiItem[] }
+    apiOrders = [...apiOrders, ...(data.items ?? []).map(mapMasteringFileToOrderView)]
+  }
+  apiOrders.sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+  )
+  return apiOrders.filter((o) => matchesOrderFilter(o.status, filter))
+}
+
+export function useCabinetOrders(filter: OrderFilterKey = "all") {
+  const [result, setResult] = useState<{ filter: OrderFilterKey; orders: OrderView[] } | null>(null)
+  const pending = useRef<AbortController | null>(null)
+
+  const load = useCallback(() => {
+    pending.current?.abort()
+    const controller = new AbortController()
+    pending.current = controller
+    const { signal } = controller
+    return fetchOrders(filter, signal).then(
+      orders => { if (!signal.aborted) setResult({ filter, orders }) },
+      () => { if (!signal.aborted) setResult({ filter, orders: [] }) },
+    )
   }, [filter])
 
   useEffect(() => {
     void load()
+    return () => pending.current?.abort()
   }, [load])
 
-  return { orders, loading, reload: load }
+  const reload = useCallback(() => {
+    setResult(null)
+    return load()
+  }, [load])
+  const current = result?.filter === filter ? result : null
+  return { orders: current?.orders ?? [], loading: !current, reload }
 }
 
 export function useCabinetOrderById(orderId: string) {

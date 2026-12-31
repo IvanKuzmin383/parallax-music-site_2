@@ -67,10 +67,9 @@ export function CabinetKycFormDialog({
   const [file, setFile] = useState<File | null>(null)
   const [consent, setConsent] = useState(false)
   const [submitting, setSubmitting] = useState(false)
-  const [prefillDone, setPrefillDone] = useState(false)
 
   useEffect(() => {
-    if (!open || prefillDone) return
+    if (!open) return
     let cancelled = false
     void (async () => {
       try {
@@ -85,27 +84,20 @@ export function CabinetKycFormDialog({
           }
         }
         const u = data.user
-        if (!u) return
-        setLastName(u.lastName ?? "")
-        setFirstName(u.firstName ?? "")
-        setPatronymic(u.patronymic ?? "")
-        if (u.phone) setPhone(formatPhoneInput(u.phone))
-        setPrefillDone(true)
+        if (!u || cancelled) return
+        setLastName(value => value || u.lastName || "")
+        setFirstName(value => value || u.firstName || "")
+        setPatronymic(value => value || u.patronymic || "")
+        if (u.phone) {
+          const formatted = formatPhoneInput(u.phone)
+          setPhone(value => value || formatted)
+        }
       } catch {
         // ignore
       }
     })()
     return () => {
       cancelled = true
-    }
-  }, [open, prefillDone])
-
-  useEffect(() => {
-    if (!open) {
-      setFile(null)
-      setConsent(false)
-      setSubmitting(false)
-      setPrefillDone(false)
     }
   }, [open])
 

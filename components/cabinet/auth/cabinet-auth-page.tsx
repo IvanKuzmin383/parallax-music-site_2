@@ -32,13 +32,29 @@ interface CabinetAuthPageProps {
 
 export function CabinetAuthPage({ onAuthenticated }: CabinetAuthPageProps) {
   const searchParams = useSearchParams()
-  const [email, setEmail] = useState("")
+  const queryEmail = searchParams.get("email")?.trim() ?? ""
+  const initialEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(queryEmail) ? queryEmail : ""
+  const register = searchParams.get("tab") === "register" || Boolean(searchParams.get("ref")?.trim())
+  return (
+    <CabinetAuthForm
+      key={`${register}:${initialEmail}`}
+      initialEmail={initialEmail}
+      register={register}
+      onAuthenticated={onAuthenticated}
+    />
+  )
+}
+
+function CabinetAuthForm({
+  onAuthenticated, initialEmail, register,
+}: CabinetAuthPageProps & { initialEmail: string; register: boolean }) {
+  const [email, setEmail] = useState(initialEmail)
   const [password, setPassword] = useState("")
   const [totpCode, setTotpCode] = useState("")
   const [twoFaOpen, setTwoFaOpen] = useState(false)
   const [loginLoading, setLoginLoading] = useState(false)
   const totpInputRef = useRef<HTMLInputElement>(null)
-  const [registerEmail, setRegisterEmail] = useState("")
+  const [registerEmail, setRegisterEmail] = useState(initialEmail)
   const [registerPassword, setRegisterPassword] = useState("")
   const [registerPasswordConfirm, setRegisterPasswordConfirm] = useState("")
   const [registerArtistName, setRegisterArtistName] = useState("")
@@ -47,14 +63,16 @@ export function CabinetAuthPage({ onAuthenticated }: CabinetAuthPageProps) {
   const [registerConsentPersonalData, setRegisterConsentPersonalData] = useState(false)
   const [registerConsentPrivacy, setRegisterConsentPrivacy] = useState(false)
   const [registerConsentTerms, setRegisterConsentTerms] = useState(false)
-  const [authTab, setAuthTab] = useState<"login" | "register">("login")
+  // Форма открывается после проверки сессии в браузере. Вкладку выбираем до первого ввода.
+  const [authTab, setAuthTab] = useState<"login" | "register">(
+    () => register || readReferralCodeFromCookie() ? "register" : "login"
+  )
   const [emailVerifyOpen, setEmailVerifyOpen] = useState(false)
   const [emailVerifyCode, setEmailVerifyCode] = useState("")
   const [emailVerifyLoading, setEmailVerifyLoading] = useState(false)
   const [emailVerifyResendIn, setEmailVerifyResendIn] = useState(0)
   const [emailVerifyTtlMin, setEmailVerifyTtlMin] = useState(20)
   const emailCodeInputRef = useRef<HTMLInputElement>(null)
-  const [mounted, setMounted] = useState(false)
   const turnstileEnabled = isTurnstileEnabledClient()
   const turnstileSiteKey = getTurnstileSiteKeyClient()
 
@@ -63,25 +81,6 @@ export function CabinetAuthPage({ onAuthenticated }: CabinetAuthPageProps) {
     const t = window.setTimeout(() => setEmailVerifyResendIn((n) => Math.max(0, n - 1)), 1000)
     return () => window.clearTimeout(t)
   }, [emailVerifyResendIn])
-
-  useEffect(() => {
-    setMounted(true)
-  }, [])
-
-  useEffect(() => {
-    const tab = searchParams.get("tab")
-    const refFromUrl = searchParams.get("ref")?.trim()
-    const refFromCookie = readReferralCodeFromCookie()
-    // Партнёрская ссылка - сразу на регистрацию (логин существующего аккаунта реферала не даёт)
-    if (tab === "register" || refFromUrl || refFromCookie) {
-      setAuthTab("register")
-    }
-    const qEmail = searchParams.get("email")?.trim()
-    if (qEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(qEmail)) {
-      setRegisterEmail(qEmail)
-      setEmail(qEmail)
-    }
-  }, [searchParams])
 
   const closeTwoFa = () => {
     setTwoFaOpen(false)
@@ -383,7 +382,7 @@ export function CabinetAuthPage({ onAuthenticated }: CabinetAuthPageProps) {
                     </span>
                   </label>
                 </div>
-                {mounted && turnstileEnabled && turnstileSiteKey ? (
+                {turnstileEnabled && turnstileSiteKey ? (
                   <div className="flex justify-center">
                     <Turnstile siteKey={turnstileSiteKey} onSuccess={setRegisterCaptchaToken} onError={() => setRegisterCaptchaToken(null)} onExpire={() => setRegisterCaptchaToken(null)} options={{ theme: "dark" }} />
                   </div>
