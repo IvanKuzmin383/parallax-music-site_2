@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto"
+import { readReportWorkbook } from "./report-workbook"
 import {
   clientExecute,
   clientQuery,
@@ -417,17 +418,8 @@ export async function parsePublickaExcelBuffer(
   if (ext === "csv") {
     matrix = matrixFromCsvBuffer(buffer)
   } else {
-    let XLSX: typeof import("xlsx")
-    try {
-      XLSX = await import("xlsx")
-    } catch {
-      throw new Error("Для файлов .xlsx нужен пакет xlsx. Выполните: pnpm install")
-    }
-
-    const workbook = XLSX.read(buffer, { type: "buffer", raw: false })
-    const sheetName = workbook.SheetNames[0]
-    if (!sheetName) return { rows: [], warnings: ["Пустой файл"] }
-    const sheet = workbook.Sheets[sheetName]
+    const { XLSX, sheet } = await readReportWorkbook(buffer, "display")
+    if (!sheet) return { rows: [], warnings: ["Пустой файл"] }
     matrix = XLSX.utils.sheet_to_json<string[]>(sheet, {
       header: 1,
       defval: "",

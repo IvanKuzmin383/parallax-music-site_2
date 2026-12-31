@@ -1,3 +1,4 @@
+import { MAX_REPORT_BYTES } from "@/lib/report-workbook"
 import { readFile } from "node:fs/promises"
 import { NextRequest, NextResponse } from "next/server"
 import { getAdminToken, verifySession } from "@/lib/auth"
@@ -21,7 +22,7 @@ export async function POST(request: NextRequest) {
       maxFiles: 50,
       strictFileWrites: true,
       maxFields: 4,
-      maxFileSizeBytes: 50 * 1024 * 1024,
+      maxFileSizeBytes: MAX_REPORT_BYTES,
       maxFieldSizeBytes: 8 * 1024,
     })
 

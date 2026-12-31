@@ -1,3 +1,4 @@
+import { MAX_REPORT_BYTES } from "@/lib/report-workbook"
 import { NextRequest, NextResponse } from "next/server"
 import { getAdminToken, verifySession } from "@/lib/auth"
 import { getAllCabinetUsers } from "@/lib/cabinet-users"
@@ -48,7 +49,7 @@ export async function POST(request: NextRequest) {
     const multipart = await parseMultipartRequestStream(request, {
       maxFiles: 1,
       maxFields: 8,
-      maxFileSizeBytes: 50 * 1024 * 1024,
+      maxFileSizeBytes: MAX_REPORT_BYTES,
       maxFieldSizeBytes: 8 * 1024,
     })
     try {

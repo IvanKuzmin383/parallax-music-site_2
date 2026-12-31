@@ -1,4 +1,5 @@
 import { isReportAmount, parseReportAmount } from "./streaming-report-amount"
+import { readReportWorkbook } from "./report-workbook"
 
 export type ParsedStreamingReportFile = {
   amountRub: number | null
@@ -68,18 +69,8 @@ function parseTotals(rows: Cell[][]): Record<Currency, number | null> {
 }
 
 async function rowsFromXlsxBuffer(buffer: Buffer) {
-  let XLSX: typeof import("xlsx")
-  try {
-    XLSX = await import("xlsx")
-  } catch {
-    throw new Error(
-      "Для файлов .xlsx нужен пакет xlsx. Выполните в корне проекта: pnpm install",
-    )
-  }
-  const workbook = XLSX.read(buffer, { type: "buffer", cellDates: true })
-  const sheetName = workbook.SheetNames[0]
-  if (!sheetName) return { rows: [], multipleSheets: false }
-  const sheet = workbook.Sheets[sheetName]
+  const { XLSX, sheet, multipleSheets } = await readReportWorkbook(buffer, "values")
+  if (!sheet) return { rows: [], multipleSheets }
   // Формат отображения в Excel может скрывать копейки в числовой ячейке.
   const rows = XLSX.utils.sheet_to_json<Cell[]>(sheet, {
     header: 1,
@@ -87,7 +78,7 @@ async function rowsFromXlsxBuffer(buffer: Buffer) {
     raw: true,
   })
   // Суммы по-прежнему читаем с первого листа. Остальные требуют ручной сверки.
-  return { rows, multipleSheets: workbook.SheetNames.length > 1 }
+  return { rows, multipleSheets }
 }
 
 function rowsFromCsvText(text: string): string[][] {
