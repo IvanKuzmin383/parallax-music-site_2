@@ -1,7 +1,8 @@
 "use client"
 
 import { useCabinetReleases } from "@/lib/cabinet/hooks/use-cabinet-releases"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
+import { useSearchParams } from "next/navigation"
 import Link from "next/link"
 import { formatSubscriptionDay } from "@/lib/moscow-time"
 import { ArrowLeft, Check, Crown, Loader2 } from "lucide-react"
@@ -28,8 +29,13 @@ export function CabinetSubscriptionHub() {
   const { user, refresh: refreshSession } = useCabinetSession()
   const { tracks: planTracks, loading, reload } = useCabinetReleases("tracks")
   const { openCheckout } = useCabinetSubscription()
-  const [fixDialogOpen, setFixDialogOpen] = useState(false)
-  const [fixInitialTracks, setFixInitialTracks] = useState<string>()
+  const search = useSearchParams()
+  const [purchase] = useState(() => ({
+    plan: search.get("buy"),
+    period: search.get("period"),
+    tracks: search.get("tracks") ?? undefined,
+  }))
+  const [fixDialogOpen, setFixDialogOpen] = useState<boolean | null>(null)
   const buyHandledRef = useRef(false)
 
   const renewPlanId = subscriptionNameToPlanId(user?.subscriptionName)
@@ -57,35 +63,32 @@ export function CabinetSubscriptionHub() {
   const hasOtherSubscription =
     !!user?.subscriptionName && user.subscriptionName !== "Fix"
 
+  const fixBlockedMessage = "На аккаунте уже есть подписка. Для тарифа Fix нужен другой email или обратитесь в поддержку."
   const onFixSelect = () => {
     if (hasOtherSubscription) {
-      toast.error(
-        "На аккаунте уже есть подписка. Для тарифа Fix нужен другой email или обратитесь в поддержку."
-      )
+      toast.error(fixBlockedMessage)
       return
     }
     setFixDialogOpen(true)
   }
 
-  // Намерение покупки с публичной страницы тарифов: /cabinet/subscription?buy=<plan|fix>&period=&tracks=
-  // (приходит после регистрации или входа через ?next=). Открываем нужное окно оплаты один раз.
+  // Ссылку после входа обрабатываем один раз. Вручную открытый Fix всегда начинается с обычных настроек.
+  const handlePurchase = useEffectEvent((plan: string) => {
+    if (plan === "fix") {
+      if (hasOtherSubscription) toast.error(fixBlockedMessage)
+    } else if (isPlanId(plan)) {
+      startCheckout(plan, purchase.period === "month" ? "month" : "year")
+    }
+  })
+
   useEffect(() => {
-    if (loading || buyHandledRef.current) return
-    const params = new URLSearchParams(window.location.search)
-    const buy = params.get("buy")
-    if (!buy) return
+    if (loading || !purchase.plan || buyHandledRef.current) return
     buyHandledRef.current = true
-    window.history.replaceState({}, "", "/cabinet/subscription")
-    if (buy === "fix") {
-      setFixInitialTracks(params.get("tracks") ?? undefined)
-      onFixSelect()
-      return
-    }
-    if (isPlanId(buy)) {
-      startCheckout(buy, params.get("period") === "month" ? "month" : "year")
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading])
+    const url = new URL(window.location.href)
+    for (const key of ["buy", "period", "tracks"]) url.searchParams.delete(key)
+    window.history.replaceState(null, "", url)
+    handlePurchase(purchase.plan)
+  }, [loading, purchase.plan])
 
   return (
     <div className="w-full max-w-none space-y-6">
@@ -298,14 +301,14 @@ export function CabinetSubscriptionHub() {
       </div>
 
       <PurchaseTracksDialog
-        open={fixDialogOpen}
+        open={!hasOtherSubscription && (fixDialogOpen ?? (!loading && purchase.plan === "fix"))}
         onOpenChange={setFixDialogOpen}
         onCloseAutoFocus={(event) => {
           event.preventDefault()
           document.getElementById("cabinet-checkout-fix")?.focus()
         }}
         useFixPackPricing
-        initialTracks={fixInitialTracks}
+        initialTracks={fixDialogOpen === null ? purchase.tracks : undefined}
         onPaid={() => {
           void refreshSession({ silent: true })
           void reload()

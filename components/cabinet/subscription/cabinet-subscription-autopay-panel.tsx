@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useEffect, useState } from "react"
 import { Check, Loader2, X } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -32,7 +32,12 @@ type Props = {
   className?: string
 }
 
-export function CabinetSubscriptionAutopayPanel({
+export function CabinetSubscriptionAutopayPanel(props: Props) {
+  if (!props.subscriptionName || props.subscriptionName === "Fix") return null
+  return <AutopayPanel key={props.subscriptionName} {...props} />
+}
+
+function AutopayPanel({
   subscriptionName,
   variant = "card",
   className,
@@ -44,25 +49,34 @@ export function CabinetSubscriptionAutopayPanel({
   const [busy, setBusy] = useState(false)
   const renewPlanId = subscriptionNameToPlanId(subscriptionName)
 
-  const refresh = useCallback(async () => {
+  const [revision, setRevision] = useState(0)
+  function refresh() {
     setUnavailable(false)
     setInfo(null)
-    try {
-      const res = await fetch("/api/cabinet/subscription/autopay", { credentials: "include", cache: "no-store" })
-      if (!res.ok) throw new Error("autopay")
-      const data = (await res.json()) as AutopayInfo
-      if (typeof data?.autopayEnabled !== "boolean") throw new Error("autopay")
-      setInfo(data)
-    } catch {
-      setUnavailable(true)
-    }
-  }, [])
+    setRevision(value => value + 1)
+  }
 
   useEffect(() => {
-    void refresh()
-  }, [refresh])
-
-  if (!subscriptionName || subscriptionName === "Fix") return null
+    const controller = new AbortController()
+    const { signal } = controller
+    async function readAutopay() {
+      try {
+        const res = await fetch("/api/cabinet/subscription/autopay", {
+          credentials: "include",
+          cache: "no-store",
+          signal,
+        })
+        if (!res.ok) throw new Error("autopay")
+        const data = (await res.json()) as AutopayInfo
+        if (typeof data?.autopayEnabled !== "boolean") throw new Error("autopay")
+        if (!signal.aborted) setInfo(data)
+      } catch {
+        if (!signal.aborted) setUnavailable(true)
+      }
+    }
+    void readAutopay()
+    return () => controller.abort()
+  }, [revision])
 
   if (unavailable) {
     return (
@@ -74,7 +88,7 @@ export function CabinetSubscriptionAutopayPanel({
               Поддержка <a href="mailto:parallaxmusiclabel@gmail.com" className="underline">parallaxmusiclabel@gmail.com</a>
             </p>
           </div>
-          <Button type="button" size="sm" variant="outline" onClick={() => void refresh()}>
+          <Button type="button" size="sm" variant="outline" onClick={refresh}>
             Проверить снова
           </Button>
         </CardContent>

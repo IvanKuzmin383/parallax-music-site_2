@@ -1,6 +1,7 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useEffect, useState } from "react"
+import { useSearchParams } from "next/navigation"
 import { format } from "date-fns"
 import { ru } from "date-fns/locale"
 import { Receipt } from "lucide-react"
@@ -56,6 +57,12 @@ type WithdrawalRequest = {
 }
 
 export default function FinanceBalancePage() {
+  const params = useSearchParams()
+  const initialDialog = params.get("withdraw") === "1" ? "withdraw" : params.get("topup") === "1" ? "topup" : ""
+  return <FinanceBalance key={initialDialog} initialDialog={initialDialog} />
+}
+
+function FinanceBalance({ initialDialog }: { initialDialog: "withdraw" | "topup" | "" }) {
   const { user, loading, refresh } = useCabinetSession()
   const walletBalance = user?.walletBalance ?? 0
   const totalRoyalties = user?.streamingBalance ?? 0
@@ -64,11 +71,11 @@ export default function FinanceBalancePage() {
   const [amountStr, setAmountStr] = useState("")
   const [submitting, setSubmitting] = useState(false)
 
-  const [topupOpen, setTopupOpen] = useState(false)
+  const [topupOpen, setTopupOpen] = useState(initialDialog === "topup")
   const [topupAmountStr, setTopupAmountStr] = useState("1000")
   const [topupSubmitting, setTopupSubmitting] = useState(false)
 
-  const [withdrawOpen, setWithdrawOpen] = useState(false)
+  const [withdrawOpen, setWithdrawOpen] = useState(initialDialog === "withdraw")
   const [withdrawalType, setWithdrawalType] = useState<"sbp" | "card">("sbp")
   const [phone, setPhone] = useState("")
   const [cardNumber, setCardNumber] = useState("")
@@ -87,53 +94,57 @@ export default function FinanceBalancePage() {
   const royaltyBalance = Math.max(0, Math.floor((totalRoyalties - reserved) * 100 + 1e-7) / 100)
   const payout = recipientStatus ? snapshotWithdrawalPayout(royaltyBalance, recipientStatus) : null
 
-  const loadTransactions = useCallback(async () => {
+  const [txRevision, setTxRevision] = useState(0)
+  const [withdrawalsRevision, setWithdrawalsRevision] = useState(0)
+
+  function loadTransactions() {
     setTxLoading(true)
-    try {
-      const res = await fetch("/api/cabinet/finance/transactions", {
-        credentials: "include",
-      })
-      if (!res.ok) {
-        setTransactions([])
-        return
-      }
-      const data = (await res.json()) as { transactions?: Tx[] }
-      setTransactions(data.transactions ?? [])
-    } catch {
-      setTransactions([])
-    } finally {
-      setTxLoading(false)
-    }
-  }, [])
+    setTxRevision(value => value + 1)
+  }
 
-  const loadWithdrawals = useCallback(async () => {
+  function loadWithdrawals() {
     setWithdrawalsState("loading")
-    try {
-      const res = await fetch("/api/cabinet/withdrawals", { credentials: "include" })
-      if (!res.ok) throw new Error("withdrawals")
-      const data = (await res.json()) as { requests: WithdrawalRequest[] }
-      if (!Array.isArray(data.requests)) throw new Error("withdrawals")
-      setWithdrawals(data.requests)
-      setWithdrawalsState("ready")
-    } catch {
-      setWithdrawalsState("error")
-    }
-  }, [])
+    setWithdrawalsRevision(value => value + 1)
+  }
 
   useEffect(() => {
-    void loadTransactions()
-    void loadWithdrawals()
-  }, [loadTransactions, loadWithdrawals])
+    const controller = new AbortController()
+    const { signal } = controller
+    async function readTransactions() {
+      try {
+        const res = await fetch("/api/cabinet/finance/transactions", { credentials: "include", signal })
+        if (!res.ok) throw new Error("transactions")
+        const data = (await res.json()) as { transactions?: Tx[] }
+        if (!signal.aborted) setTransactions(Array.isArray(data.transactions) ? data.transactions : [])
+      } catch {
+        if (!signal.aborted) setTransactions([])
+      } finally {
+        if (!signal.aborted) setTxLoading(false)
+      }
+    }
+    void readTransactions()
+    return () => controller.abort()
+  }, [txRevision])
 
   useEffect(() => {
-    try {
-      const params = new URLSearchParams(window.location.search)
-      if (params.get("withdraw") === "1") setWithdrawOpen(true)
-      if (params.get("topup") === "1") setTopupOpen(true)
-    } catch {
-      // ignore
+    const controller = new AbortController()
+    const { signal } = controller
+    async function readWithdrawals() {
+      try {
+        const res = await fetch("/api/cabinet/withdrawals", { credentials: "include", signal })
+        if (!res.ok) throw new Error("withdrawals")
+        const data = (await res.json()) as { requests: WithdrawalRequest[] }
+        if (!Array.isArray(data.requests)) throw new Error("withdrawals")
+        if (signal.aborted) return
+        setWithdrawals(data.requests)
+        setWithdrawalsState("ready")
+      } catch {
+        if (!signal.aborted) setWithdrawalsState("error")
+      }
     }
-  }, [])
+    void readWithdrawals()
+    return () => controller.abort()
+  }, [withdrawalsRevision])
 
   const openTransfer = () => {
     setAmountStr(royaltyBalance > 0 ? String(royaltyBalance) : "")
@@ -220,7 +231,7 @@ export default function FinanceBalancePage() {
       )
       setTransferOpen(false)
       await refresh({ silent: true })
-      void loadTransactions()
+      loadTransactions()
     } catch {
       toast.error("Не удалось перевести")
     } finally {
@@ -271,8 +282,8 @@ export default function FinanceBalancePage() {
         setBank("")
         setRecipientName("")
         await refresh({ silent: true })
-        void loadWithdrawals()
-        void loadTransactions()
+        loadWithdrawals()
+        loadTransactions()
       } else {
         toast.error(result.error || "Ошибка при отправке")
       }
@@ -330,7 +341,7 @@ export default function FinanceBalancePage() {
                 {withdrawalsState === "ready" ? `${royaltyBalance.toLocaleString("ru-RU")} ₽` : "..."}
               </p>
               {withdrawalsState === "error" ? (
-                <Button type="button" size="sm" variant="outline" onClick={() => void loadWithdrawals()}>
+                <Button type="button" size="sm" variant="outline" onClick={() => loadWithdrawals()}>
                   Не удалось проверить заявки. Повторить
                 </Button>
               ) : (
