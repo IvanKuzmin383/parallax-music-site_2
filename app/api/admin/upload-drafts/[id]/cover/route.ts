@@ -1,5 +1,4 @@
 import path from "path"
-import crypto from "crypto"
 import { createReadStream } from "node:fs"
 import { stat } from "node:fs/promises"
 import { Readable } from "node:stream"
@@ -9,7 +8,7 @@ import {
   MAX_CABINET_COVER_BYTES,
   validateCabinetCoverImageFromFilePath,
 } from "@/lib/cabinet-cover-validation"
-import { copyFileToPathAtomic } from "@/lib/node-atomic-upload"
+import { UploadDraftMedia } from "@/lib/upload-draft-media"
 import {
   MultipartRequestError,
   parseMultipartRequestStream,
@@ -17,8 +16,6 @@ import {
 import {
   getUploadDraftById,
   getUploadDraftsDir,
-  unlinkUploadDraftMediaFile,
-  updateUploadDraft,
   type UploadDraftStatus,
 } from "@/lib/upload-drafts"
 
@@ -118,12 +115,8 @@ export async function POST(
       )
       if (coverError) return NextResponse.json({ error: coverError }, { status: 400 })
 
-      const newCoverRel = `${crypto.randomUUID()}.${coverExt}`
-      const draftsDir = await getUploadDraftsDir()
-      await copyFileToPathAtomic(cover.tempFilePath, path.join(draftsDir, newCoverRel))
-      if (draft.coverRelPath) await unlinkUploadDraftMediaFile(draft.coverRelPath)
-
-      const updated = await updateUploadDraft(id, { coverRelPath: newCoverRel })
+      const media = new UploadDraftMedia()
+      const updated = await media.update(draft, { coverRelPath: media.add(cover.tempFilePath, coverExt ?? "") })
       return NextResponse.json({ draft: updated })
     } finally {
       await multipart.cleanup()

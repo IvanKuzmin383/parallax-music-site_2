@@ -49,6 +49,7 @@ export default function AdminPage() {
   const [storageUsage, setStorageUsage] = useState<StorageUsage | null>(null)
   const [storageLoading, setStorageLoading] = useState(false)
   const [downloadingCovers, setDownloadingCovers] = useState(false)
+  const [purgingMastering, setPurgingMastering] = useState(false)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [articleToDelete, setArticleToDelete] = useState<Article | null>(null)
   const router = useRouter()
@@ -186,7 +187,7 @@ export default function AdminPage() {
     }
   }
 
-  const loadStorageUsage = async () => {
+  async function loadStorageUsage() {
     setStorageLoading(true)
     try {
       const response = await fetch("/api/admin/storage-usage", {
@@ -205,6 +206,57 @@ export default function AdminPage() {
       toast.error("Ошибка загрузки статистики хранилища")
     } finally {
       setStorageLoading(false)
+    }
+  }
+
+  const handlePurgeExpiredMastering = async () => {
+    if (
+      !window.confirm(
+        "Удалить до 200 WAV онлайн-мастеринга с истёкшим сроком хранения? Сюда входят готовые файлы старше 14 дней и незавершённые загрузки с истёкшим сроком.",
+      )
+    ) {
+      return
+    }
+    setPurgingMastering(true)
+    try {
+      const response = await fetch("/api/admin/tools-mastering/purge-expired", {
+        method: "POST",
+        credentials: "include",
+      })
+      if (response.status === 401) {
+        setIsAuthenticated(false)
+        toast.error("Сессия истекла. Пожалуйста, войдите снова.")
+        return
+      }
+      const data = (await response.json().catch(() => ({}))) as {
+        ok?: boolean
+        deleted?: number
+        missing?: number
+        failed?: number
+        remaining?: number
+        retrying?: number
+        error?: string
+      }
+      if (typeof data.deleted !== "number" || typeof data.remaining !== "number") {
+        toast.error(data.error ?? "Не удалось очистить просроченные файлы")
+        return
+      }
+      const summary = [
+        `Удалено WAV - ${data.deleted}`,
+        data.missing ? `Уже отсутствовали - ${data.missing}` : "",
+        data.failed ? `Ошибок - ${data.failed}` : "",
+        data.remaining ? `Осталось - ${data.remaining}` : "",
+        data.retrying ? `Ждут повтора - ${data.retrying}` : "",
+      ].filter(Boolean).join(". ")
+      if (!response.ok || !data.ok) toast.error(summary)
+      else if (data.remaining) toast.info(summary)
+      else toast.success(!data.deleted && !data.missing ? "Просроченных файлов нет" : summary)
+      void loadStorageUsage()
+    } catch (error) {
+      console.error("Error purging mastering files:", error)
+      toast.error("Ошибка очистки просроченных файлов мастеринга")
+    } finally {
+      setPurgingMastering(false)
     }
   }
 
@@ -244,7 +296,7 @@ export default function AdminPage() {
 
   if (!isAuthenticated) {
     return (
-      <div className="min-h-screen pt-20 flex items-center justify-center bg-background p-4">
+      <div className="min-h-screen pt-4 flex items-center justify-center bg-background p-4">
         <div className="max-w-md w-full space-y-4">
           <div className="text-center space-y-2">
             <Lock className="h-12 w-12 mx-auto text-muted-foreground" />
@@ -271,15 +323,15 @@ export default function AdminPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen pt-20 flex items-center justify-center">
+      <div className="min-h-screen pt-4 flex items-center justify-center">
         <p>Загрузка статей...</p>
       </div>
     )
   }
 
   return (
-    <div className="min-h-screen bg-background pt-20">
-      <div className="container mx-auto px-4 space-y-6">
+    <div className="min-h-screen bg-background pt-4">
+      <div className="mx-auto w-full max-w-none px-4 space-y-6">
         <AdminSectionNav active="articles" />
 
         <div className="flex justify-between items-center flex-wrap gap-4">
@@ -307,7 +359,7 @@ export default function AdminPage() {
                 WAV и обложки в uploads
               </p>
             </div>
-            <div className="flex gap-2">
+            <div className="flex gap-2 flex-wrap">
               <Button
                 variant="outline"
                 size="sm"
@@ -324,6 +376,15 @@ export default function AdminPage() {
                 <Download className="h-4 w-4 mr-1" />
                 {downloadingCovers ? "Скачиваем по одному…" : "Скачать все обложки по одному"}
               </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handlePurgeExpiredMastering}
+                disabled={purgingMastering}
+              >
+                <Trash2 className="h-4 w-4 mr-1" />
+                {purgingMastering ? "Очищаем..." : "Очистить просроченный мастеринг"}
+              </Button>
               <Button variant="outline" size="sm" onClick={loadStorageUsage} disabled={storageLoading}>
                 {storageLoading ? "Обновляем..." : "Обновить"}
               </Button>
@@ -335,6 +396,9 @@ export default function AdminPage() {
               <p><strong>Финальные WAV:</strong> {formatBytes(storageUsage.audio.bytes)} ({storageUsage.audio.files} файлов)</p>
               <p><strong>WAV в черновиках:</strong> {formatBytes(storageUsage.draftWav.bytes)} ({storageUsage.draftWav.files} файлов)</p>
               <p><strong>Обложки:</strong> {formatBytes(storageUsage.covers.bytes)} ({storageUsage.covers.files} файлов)</p>
+              <p className="text-xs text-muted-foreground">
+                Просроченные WAV онлайн-мастеринга (14 дней) удаляются с диска кнопкой выше или при открытии списка у пользователя.
+              </p>
               <p className="text-xs text-muted-foreground">Путь uploads: {storageUsage.uploadsBase}</p>
             </div>
           ) : (

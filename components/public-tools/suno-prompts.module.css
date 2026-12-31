@@ -1,0 +1,77 @@
+.layout { display: grid; grid-template-columns: minmax(0, 1.16fr) minmax(0, 1fr); align-items: start; gap: var(--pm-gap); }
+.result { scroll-margin-top: 6rem; }
+.barTitle, .chips, .row, .tabs, .switch, .duration { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.barTitle { justify-content: space-between; }
+.row { align-items: end; }
+.row > label:first-child { flex: 1 1 11rem; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--pm-gap); }
+.switch { min-height: var(--pm-control); font-size: var(--pm-text); }
+.chips { gap: .45rem; }
+.chip, .tabs button, .icon, .jump {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  font-size: var(--pm-label);
+  line-height: 1.25;
+  font-weight: 500;
+  padding: .25rem .75rem;
+  min-height: var(--pm-small-control);
+  color: #f3eff8;
+  border-radius: 2rem;
+  background: #ffffff09;
+  border: 1px solid var(--home-line);
+}
+.tabs { gap: .3rem; padding: .25rem; background: #0808118c; border-radius: var(--radius); }
+.tabs button { flex: 1 0 auto; padding: .25rem .5rem; background: transparent; border-radius: var(--pm-radius); border-color: transparent; }
+.tabs button[aria-pressed=true] { background: var(--home-action); }
+.chip[aria-pressed=true] { background: #ff31551f; border-color: #ff5577; }
+.layout :is(button, summary):focus-visible, .chip:focus-visible { outline: 2px solid #ff8296; outline-offset: 2px; }
+.chip:hover, .icon:hover, .tabs button:hover { border-color: #ff8296; }
+.details summary, .link { cursor: pointer; color: #ff91a4; font-weight: 500; font-size: var(--pm-text); }
+.details[open] summary { margin-bottom: .85rem; }
+.jump { display: none; }
+.suggestions, .review { display: grid; gap: .75rem; }
+.review { overflow-wrap: anywhere; }
+.review > div { padding-left: .9rem; border-left: 2px solid #74e6bd; }
+.review > div.wishes { border-color: #ff8296; }
+.review > div p { font-size: var(--pm-text); margin-top: .35rem; }
+.link { text-decoration: underline; text-underline-offset: .2rem; }
+.editPart, .studio { display: grid; gap: var(--pm-gap); }
+.studio { border-top: 1px solid var(--home-line); padding-top: 1rem; }
+.studio button { justify-self: start; }
+.studio > div { display: grid; gap: .75rem; }
+.preview { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 14rem; overflow-y: auto; margin-bottom: .75rem; }
+.issues { font-size: var(--pm-text); color: #ffb6c1; display: grid; gap: .5rem; overflow-wrap: anywhere; }
+.player { display: grid; grid-template-columns: 1fr minmax(7rem, 42%) var(--pm-control); gap: .5rem; align-items: center; }
+.player span { font-size: var(--pm-text); overflow-wrap: anywhere; }
+.icon { min-height: var(--pm-control); padding: 0; }
+.output { display: grid; gap: .375rem; }
+.output h3 { font-size: var(--pm-text); }
+.output textarea { font-variant-numeric: normal; }
+:global(.pm-workbench) .jump { padding-inline: .5rem; gap: .25rem; }
+.english { font-size: var(--pm-caption); color: var(--home-muted); font-weight: 500; }
+.tag { color: #ff9aaf; font-size: var(--pm-label); overflow-wrap: anywhere; }
+.manual { overflow-wrap: anywhere; color: #ffc27d; font-size: var(--pm-label); }
+.presets { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.presets strong { font-size: var(--pm-label); }
+.history { display: flex; align-items: center; gap: .375rem; }
+.studio summary { cursor: pointer; font-weight: 600; }
+.studio[open] summary { margin-bottom: .75rem; }
+.duration { flex-wrap: nowrap; gap: var(--pm-gap); margin-top: .5rem; }
+@media (min-width: 68rem) and (min-height: 57rem) {
+  .result { position: sticky; top: 5.5rem; }
+}
+@media (max-width: 67.99rem) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .jump { display: inline-flex; color: #ff96a7; }
+}
+@media (max-width: 40rem) {
+  .pair { grid-template-columns: minmax(0, 1fr); }
+  .tabs:has(button:nth-child(5)) button { flex-basis: 29%; }
+  .row > label:first-child { flex-basis: 100%; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tabs button, .chip, .icon { transition: background .2s, border-color .2s; }
+}

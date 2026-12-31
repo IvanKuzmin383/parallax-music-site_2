@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
-import { getReleasedSmartlinkRelease, SMARTLINK_SLUG_REGEX, smartlinkOgImagePath } from "@/lib/smartlink"
+import { getPublicSmartlink, SMARTLINK_SLUG_REGEX, smartlinkOgImagePath } from "@/lib/smartlink"
+import { getSmartlinkPublicOrigin, smartlinkPublicUrl } from "@/lib/smartlink-public-origin"
 
 export async function GET(
   _request: NextRequest,
@@ -11,20 +12,21 @@ export async function GET(
     return NextResponse.json({ error: "Not found" }, { status: 404 })
   }
 
-  const release = await getReleasedSmartlinkRelease(slug)
-  if (!release) {
+  const pub = await getPublicSmartlink(slug)
+  if (!pub) {
     return NextResponse.json({ error: "Not found" }, { status: 404 })
   }
 
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://parallaxmusic.ru"
-  const coverUrl = `${baseUrl}${smartlinkOgImagePath(slug)}`
+  const coverUrl = `${getSmartlinkPublicOrigin()}${smartlinkOgImagePath(slug)}`
 
   return NextResponse.json({
-    kind: release.kind,
-    title: release.title,
-    trackName: release.title,
-    artistName: release.artistName,
-    links: release.platformLinks ?? {},
+    ...(pub.source === "album" ? { kind: "album", title: pub.title } : {}),
+    trackName: pub.title,
+    artistName: pub.artistName,
+    links: pub.platformLinks ?? {},
     coverUrl,
+    publicUrl: smartlinkPublicUrl(slug),
+    theme: pub.theme ?? null,
+    source: pub.source,
   })
 }

@@ -1,0 +1,54 @@
+.audio { cursor: pointer; overflow-wrap: anywhere }
+.audio:is(:focus-within,[data-drag=true]) { outline: 2px solid #ff627c; outline-offset: 3px }
+.clock { font-weight: 600; font-variant-numeric: tabular-nums }
+.rate, .nudge { display: flex; gap: .5rem; align-items: center; font-size: var(--pm-label) }
+.rate { white-space: nowrap }
+.editor .rate select { width: auto; padding-inline: .5rem }
+.nudge { flex-wrap: wrap }
+.nudge span { flex: 1 1 5rem }
+.editor .nudge button { padding-inline: .75rem; min-height: var(--pm-small-control); font-size: var(--pm-label) }
+.target { display: grid; gap: .5rem; overflow-wrap: anywhere }
+.target strong { font-weight: 500; max-height: 4.5em; overflow-y: auto }
+.preview {
+  display: grid;
+  align-items: center;
+  text-align: center;
+  gap: .3rem;
+  padding: .8rem;
+  background: linear-gradient(120deg, #ff31551a, #ff315505);
+  border-radius: var(--pm-radius);
+  border: 1px solid #ff637e38;
+}
+.preview span {
+  color: var(--home-muted, #c3bfcb);
+  font-size: var(--pm-label);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  height: 1.5em;
+}
+.preview strong { color: #ff9aab; font-size: 1rem; font-weight: 600; overflow-wrap: anywhere; max-height: 6em; overflow: auto }
+.lines { position: relative; overflow-y: auto; max-height: min(57vh, 29rem); scrollbar-width: thin }
+.line {
+  display: grid;
+  grid-template-columns: auto 5.85rem minmax(0, 1fr);
+  gap: .4rem;
+  align-items: center;
+  padding: .35rem;
+  border-radius: var(--pm-radius);
+  border: 1px solid transparent;
+}
+.line[data-selected=true] { border-color: #ff637e77; background: #ff315508 }
+.editor .line input { padding-inline: .4rem }
+.line input:first-of-type { text-align: center }
+.line small { grid-column: 2 / -1 }
+.editor .line input[aria-invalid=true] { border-color: #ff637e }
+@media (max-width: 32rem) {
+  .line { grid-template-columns: auto minmax(0, 1fr); gap: .25rem }
+  .line input:first-of-type { width: 7rem }
+  .line input:last-of-type, .line small { grid-column: 1 / -1 }
+  .editor .nudge button { padding-inline: .45rem }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .line { transition: background .16s, border-color .16s }
+}

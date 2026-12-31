@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useMemo, useRef, useState } from "react"
-import { Upload, Loader2, AlertCircle, CheckCircle2 } from "lucide-react"
+import { Upload, Loader2, AlertCircle, CheckCircle2, Ban } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -21,46 +21,38 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { cn } from "@/lib/utils"
+import { parseReportAmount, reportPreviewRub } from "@/lib/streaming-report-amount"
+import type { ReportMatchStatus, StreamingReportMatchResult } from "@/lib/streaming-report-status"
 
 export type BulkUploadCabinetUser = {
   id: string
   email: string
   artistName: string | null
+  isDisabled?: boolean
 }
 
-type PreviewItemResponse = {
+type PreviewItemResponse = Omit<StreamingReportMatchResult, "matchStatus"> & {
   tempFileId: string
   fileName: string
-  artistFromFile: string
   amountRub: number | null
   amountUsd: number | null
   amountEur: number | null
   rowCount: number
-  suggestedUserId: string | null
-  requiresManual: boolean
-  matchConfidence: string
-  candidateUserIds: string[]
-  warnings: string[]
+  matchStatus?: ReportMatchStatus
   ok: boolean
   error?: string
 }
 
-type BulkRow = {
-  tempFileId: string
-  fileName: string
-  artistFromFile: string
-  amountRub: number | null
-  amountUsd: number | null
-  amountEur: number | null
-  rowCount: number
+type BulkRow = PreviewItemResponse & {
   userId: string
   amount: string
-  requiresManual: boolean
-  candidateUserIds: string[]
-  warnings: string[]
-  ok: boolean
-  parseError?: string
 }
+
+const checks = {
+  match: { label: "Совпадение", icon: CheckCircle2, color: "text-green-700 dark:text-green-400" },
+  review: { label: "Требуется проверка", icon: AlertCircle, color: "text-amber-700 dark:text-amber-400" },
+  conflict: { label: "Конфликт", icon: Ban, color: "text-red-700 dark:text-red-400" },
+} satisfies Record<ReportMatchStatus, { label: string; icon: typeof CheckCircle2; color: string }>
 
 function artistSortKey(user: BulkUploadCabinetUser): string {
   const name = user.artistName?.trim()
@@ -74,25 +66,15 @@ function artistOptionLabel(user: BulkUploadCabinetUser): string {
 }
 
 function previewToRow(item: PreviewItemResponse): BulkRow {
-  const amount =
-    item.amountRub != null && !Number.isNaN(item.amountRub)
-      ? String(Math.round(item.amountRub * 100) / 100)
-      : ""
+  const { matchStatus } = item
+  const readyForChoice = matchStatus === "review" || (matchStatus === "match" && Boolean(item.suggestedUserId))
+  const checked = item.ok && (matchStatus === "conflict" || (Boolean(item.tempFileId) && readyForChoice))
   return {
-    tempFileId: item.tempFileId,
-    fileName: item.fileName,
-    artistFromFile: item.artistFromFile,
-    amountRub: item.amountRub,
-    amountUsd: item.amountUsd,
-    amountEur: item.amountEur,
-    rowCount: item.rowCount,
-    userId: item.ok && !item.requiresManual && item.suggestedUserId ? item.suggestedUserId : "",
-    amount,
-    requiresManual: item.requiresManual,
-    candidateUserIds: item.candidateUserIds,
-    warnings: item.warnings,
-    ok: item.ok,
-    parseError: item.error,
+    ...item,
+    ok: checked,
+    error: checked ? undefined : item.error || "Проверка недоступна. Загрузите файл заново.",
+    userId: checked && matchStatus === "match" ? item.suggestedUserId ?? "" : "",
+    amount: reportPreviewRub(item.amountRub),
   }
 }
 
@@ -110,12 +92,14 @@ export function AdminReportsBulkUpload({ users, onCommitted }: AdminReportsBulkU
 
   const usersSorted = useMemo(
     () =>
-      [...users].sort((a, b) => {
+      users.filter((u) => !u.isDisabled).sort((a, b) => {
         const c = artistSortKey(a).localeCompare(artistSortKey(b), "ru-RU")
         return c !== 0 ? c : a.email.localeCompare(b.email, "ru-RU")
       }),
     [users],
   )
+  const usersById = useMemo(() => new Map(usersSorted.map((user) => [user.id, user])), [usersSorted])
+  const busy = previewLoading || commitLoading
 
   const processFiles = useCallback(async (fileList: FileList | File[]) => {
     const files = Array.from(fileList).filter((f) => {
@@ -164,8 +148,9 @@ export function AdminReportsBulkUpload({ users, onCommitted }: AdminReportsBulkU
       })
 
       const failed = newRows.filter((r) => !r.ok).length
-      if (failed > 0) {
-        toast.warning(`Обработано: ${newRows.length - failed}, с ошибками: ${failed}`)
+      const conflicts = newRows.filter((r) => r.ok && r.matchStatus === "conflict").length
+      if (failed || conflicts) {
+        toast.warning(`Файлов: ${newRows.length}. Конфликтов: ${conflicts}. Ошибок: ${failed}`)
       } else {
         toast.success(`Добавлено в таблицу: ${newRows.length}`)
       }
@@ -191,35 +176,26 @@ export function AdminReportsBulkUpload({ users, onCommitted }: AdminReportsBulkU
     setRows((prev) => prev.map((r) => (r.tempFileId === tempFileId ? { ...r, ...patch } : r)))
   }
 
-  const validRows = rows.filter((r) => r.ok && r.tempFileId)
-  const readyRows = validRows.filter((r) => {
-    const amount = parseFloat(r.amount)
-    return r.userId && !Number.isNaN(amount) && amount > 0
+  const readyRows = rows.flatMap((r) => {
+    if (!r.ok || !r.tempFileId || (r.matchStatus !== "match" && r.matchStatus !== "review")) return []
+    if (!usersById.has(r.userId) || (r.matchStatus === "match" && r.userId !== r.suggestedUserId)) return []
+    const amount = parseReportAmount(r.amount)
+    if (amount === null || amount <= 0) return []
+    return [{ tempFileId: r.tempFileId, userId: r.userId, amount }]
   })
 
-  const totalReadyRub = readyRows.reduce((sum, r) => sum + parseFloat(r.amount), 0)
-
-  const canCommit = readyRows.length > 0 && readyRows.length === validRows.length
+  const totalReadyRub = readyRows.reduce((sum, r) => sum + r.amount, 0)
 
   const handleCommit = async () => {
-    if (!canCommit) {
-      toast.error("Заполните пользователя и сумму (RUB) для всех файлов")
-      return
-    }
+    if (!readyRows.length || busy) return
 
     setCommitLoading(true)
     try {
-      const items = readyRows.map((r) => ({
-        tempFileId: r.tempFileId,
-        userId: r.userId,
-        amount: parseFloat(r.amount),
-      }))
-
       const response = await fetch("/api/admin/reports/bulk/commit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ items }),
+        body: JSON.stringify({ items: readyRows }),
       })
 
       const data = (await response.json().catch(() => null)) as {
@@ -233,13 +209,21 @@ export function AdminReportsBulkUpload({ users, onCommitted }: AdminReportsBulkU
         return
       }
 
-      const failed = (data?.results ?? []).filter((r) => !r.ok)
-      if (failed.length > 0) {
-        toast.error(`Ошибок: ${failed.length}. Успешно: ${(data?.results ?? []).length - failed.length}`)
+      const results = new Map(data?.results?.map((result) => [result.tempFileId, result]))
+      const submitted = new Set(readyRows.map((row) => row.tempFileId))
+      const saved = readyRows.filter((row) => results.get(row.tempFileId)?.ok).length
+      // Оставляем на экране только непринятые и ещё не отправленные строки.
+      setRows((current) => current.flatMap((row) => {
+        if (!submitted.has(row.tempFileId)) return [row]
+        const result = results.get(row.tempFileId)
+        if (result?.ok) return []
+        return [{ ...row, ok: false, error: result?.error || "Результат не подтверждён. Проверьте список отчётов." }]
+      }))
+      if (saved > 0) onCommitted()
+      if (saved < readyRows.length) {
+        toast.error(`Ошибок: ${readyRows.length - saved}. Успешно: ${saved}`)
       } else {
-        toast.success(`Загружено отчётов: ${readyRows.length}`)
-        setRows([])
-        onCommitted()
+        toast.success(`Загружено отчётов: ${saved}`)
       }
     } catch (e) {
       console.error(e)
@@ -253,7 +237,8 @@ export function AdminReportsBulkUpload({ users, onCommitted }: AdminReportsBulkU
     <div className="space-y-6">
       <div
         role="button"
-        tabIndex={0}
+        aria-disabled={busy}
+        tabIndex={busy ? -1 : 0}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") fileInputRef.current?.click()
         }}
@@ -267,7 +252,7 @@ export function AdminReportsBulkUpload({ users, onCommitted }: AdminReportsBulkU
         className={cn(
           "border-2 border-dashed rounded-lg p-10 text-center cursor-pointer transition-colors",
           dragOver ? "border-primary bg-primary/5" : "border-muted-foreground/30 hover:border-primary/50",
-          previewLoading && "pointer-events-none opacity-60",
+          busy && "pointer-events-none opacity-60",
         )}
       >
         <input
@@ -275,6 +260,7 @@ export function AdminReportsBulkUpload({ users, onCommitted }: AdminReportsBulkU
           type="file"
           accept=".csv,.xlsx"
           multiple
+          disabled={busy}
           className="hidden"
           onChange={(e) => {
             if (e.target.files?.length) void processFiles(e.target.files)
@@ -294,17 +280,17 @@ export function AdminReportsBulkUpload({ users, onCommitted }: AdminReportsBulkU
       {rows.length > 0 ? (
         <>
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <p className="text-sm text-muted-foreground">
+            <p className="text-sm text-muted-foreground" aria-live="polite">
               Файлов: {rows.length} · готово к загрузке: {readyRows.length}
               {readyRows.length > 0 ? (
                 <> · сумма RUB: {totalReadyRub.toLocaleString("ru-RU", { minimumFractionDigits: 2 })}</>
               ) : null}
             </p>
-            <div className="flex gap-2">
-              <Button type="button" variant="outline" onClick={() => setRows([])} disabled={commitLoading}>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" onClick={() => setRows([])} disabled={busy}>
                 Очистить
               </Button>
-              <Button type="button" onClick={() => void handleCommit()} disabled={!canCommit || commitLoading}>
+              <Button type="button" onClick={() => void handleCommit()} disabled={!readyRows.length || busy}>
                 {commitLoading ? (
                   <>
                     <Loader2 className="h-4 w-4 mr-2 animate-spin" />
@@ -317,76 +303,128 @@ export function AdminReportsBulkUpload({ users, onCommitted }: AdminReportsBulkU
             </div>
           </div>
 
+          {rows.length !== readyRows.length && (
+            <p className="text-sm text-muted-foreground">
+              В кабинеты попадут только готовые отчёты. Остальные останутся в таблице для проверки.
+            </p>
+          )}
+
           <div className="border rounded-lg overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Файл</TableHead>
-                  <TableHead>Артист (из файла)</TableHead>
-                  <TableHead>Пользователь ЛК</TableHead>
+                  <TableHead>Файл и артисты</TableHead>
+                  <TableHead>Проверка</TableHead>
+                  <TableHead>Получатель</TableHead>
                   <TableHead className="text-right">Сумма RUB</TableHead>
                   <TableHead className="text-right">Строк</TableHead>
-                  <TableHead>Статус</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {rows.map((row) => {
-                  const amountNum = parseFloat(row.amount)
-                  const rowReady =
-                    row.ok &&
-                    row.tempFileId &&
-                    row.userId &&
-                    !Number.isNaN(amountNum) &&
-                    amountNum > 0
-
-                  const candidateUsers =
-                    row.candidateUserIds?.length > 0
-                      ? usersSorted.filter((u) => row.candidateUserIds.includes(u.id))
-                      : usersSorted
+                  const check = row.ok && row.matchStatus ? checks[row.matchStatus] : null
+                  const blocked = !check || row.matchStatus === "conflict"
+                  const recipient = usersById.get(row.userId)
+                  const amountMissing = (parseReportAmount(row.amount) ?? 0) <= 0
+                  const candidates = new Set(row.candidateUserIds)
+                  const options = row.matchStatus === "review" && candidates.size > 0
+                    ? [...usersSorted.filter((u) => candidates.has(u.id)), ...usersSorted.filter((u) => !candidates.has(u.id))]
+                    : usersSorted
 
                   return (
-                    <TableRow key={row.tempFileId || row.fileName} className={!row.ok ? "bg-destructive/5" : undefined}>
-                      <TableCell className="font-medium max-w-[200px] truncate" title={row.fileName}>
-                        {row.fileName}
+                    <TableRow key={row.tempFileId || row.fileName} className={blocked ? "bg-destructive/5" : undefined}>
+                      <TableCell className="min-w-[180px] max-w-[260px] whitespace-normal [overflow-wrap:anywhere]">
+                        <p className="font-medium">{row.fileName}</p>
+                        {row.ok && (
+                          <div className="mt-1 space-y-0.5 text-xs">
+                            <p><span className="text-muted-foreground">В названии файла</span> · {row.artistFromFile || "Нет данных"}</p>
+                            <p><span className="text-muted-foreground">В отчёте</span> · {row.artistsFromContent?.join(" · ") || "Нет данных"}</p>
+                          </div>
+                        )}
                       </TableCell>
-                      <TableCell className="max-w-[160px] truncate" title={row.artistFromFile}>
-                        {row.artistFromFile || "-"}
+                      <TableCell className="min-w-[205px] max-w-[260px] whitespace-normal [overflow-wrap:anywhere]">
+                        {check ? (
+                          <span className={cn("inline-flex items-center gap-1 font-medium", check.color)}>
+                            <check.icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                            {check.label}
+                          </span>
+                        ) : (
+                          <span className="text-destructive">{row.error || "Ошибка обработки файла"}</span>
+                        )}
+                        {row.ok && row.warnings?.length > 0 && (
+                          <ul className="mt-1 space-y-1 text-xs text-muted-foreground">
+                            {row.warnings.map((w) => <li key={w}>{w}</li>)}
+                          </ul>
+                        )}
+                        {blocked && (
+                          <Button
+                            type="button"
+                            variant="link"
+                            className="block h-auto p-0 mt-1 text-xs"
+                            onClick={() => setRows((current) => current.filter((entry) => entry.fileName !== row.fileName))}
+                            disabled={busy}
+                          >
+                            Убрать из списка
+                          </Button>
+                        )}
                       </TableCell>
-                      <TableCell className="min-w-[240px]">
-                        {!row.ok ? (
-                          <span className="text-sm text-destructive">{row.parseError || "Ошибка"}</span>
+                      <TableCell className="min-w-[240px] max-w-[320px] whitespace-normal [overflow-wrap:anywhere]">
+                        {blocked ? (
+                          <p className="text-sm text-muted-foreground">
+                            {row.ok ? "Начисление заблокировано. Исправьте имя файла или содержимое и загрузите отчёт заново." : "-"}
+                          </p>
+                        ) : row.matchStatus === "match" ? (
+                          recipient ? artistOptionLabel(recipient) : <span className="text-destructive">Кабинет недоступен. Обновите список пользователей.</span>
                         ) : (
                           <Select
-                            value={row.userId || undefined}
+                            value={recipient?.id ?? ""}
                             onValueChange={(v) => updateRow(row.tempFileId, { userId: v })}
                             disabled={commitLoading}
                           >
-                            <SelectTrigger className="w-full">
-                              <SelectValue placeholder="Выберите пользователя" />
+                            <SelectTrigger
+                              className="w-full max-w-[300px] data-[size=default]:h-auto min-h-9 *:data-[slot=select-value]:line-clamp-none text-left"
+                              aria-label={`Получатель для ${row.fileName}`}
+                            >
+                              <SelectValue placeholder="Выберите получателя" />
                             </SelectTrigger>
                             <SelectContent className="max-h-[min(20rem,60vh)]">
-                              {candidateUsers.map((user) => (
+                              {options.map((user) => (
                                 <SelectItem key={user.id} value={user.id}>
-                                  {artistOptionLabel(user)}
+                                  <span className="whitespace-normal [overflow-wrap:anywhere]">{artistOptionLabel(user)}</span>
                                 </SelectItem>
                               ))}
                             </SelectContent>
                           </Select>
                         )}
+                        {recipient && !blocked && row.matchStatus === "review" && (
+                          <Button
+                            type="button"
+                            variant="link"
+                            className="mt-1 h-auto p-0 text-xs"
+                            disabled={commitLoading}
+                            onClick={() => updateRow(row.tempFileId, { userId: "" })}
+                          >
+                            Сбросить выбор
+                          </Button>
+                        )}
                       </TableCell>
                       <TableCell className="text-right">
                         {row.ok ? (
                           <Input
-                            type="number"
-                            step="0.01"
-                            min="0"
+                            type="text"
+                            inputMode="decimal"
+                            aria-label={`Сумма отчёта в рублях для ${row.fileName}`}
+                            aria-invalid={Boolean(row.amount) && amountMissing}
                             className="w-28 ml-auto text-right"
                             value={row.amount}
                             onChange={(e) => updateRow(row.tempFileId, { amount: e.target.value })}
-                            disabled={commitLoading}
+                            disabled={blocked || commitLoading}
                           />
                         ) : (
                           "-"
+                        )}
+                        {!blocked && amountMissing && (
+                          <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">Укажите сумму</p>
                         )}
                         {row.ok && (row.amountUsd != null || row.amountEur != null) ? (
                           <p className="text-xs text-muted-foreground mt-1">
@@ -397,30 +435,6 @@ export function AdminReportsBulkUpload({ users, onCommitted }: AdminReportsBulkU
                         ) : null}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">{row.ok ? row.rowCount : "-"}</TableCell>
-                      <TableCell>
-                        {row.ok ? (
-                          rowReady ? (
-                            <span className="inline-flex items-center gap-1 text-sm text-green-600">
-                              <CheckCircle2 className="h-4 w-4" />
-                              Готов
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 text-sm text-amber-600">
-                              <AlertCircle className="h-4 w-4" />
-                              {row.requiresManual && !row.userId ? "Выберите вручную" : "Укажите сумму"}
-                            </span>
-                          )
-                        ) : (
-                          <span className="text-sm text-destructive">Ошибка</span>
-                        )}
-                        {row.warnings.length > 0 ? (
-                          <ul className="text-xs text-muted-foreground mt-1 list-disc pl-4 max-w-[220px]">
-                            {row.warnings.map((w) => (
-                              <li key={w}>{w}</li>
-                            ))}
-                          </ul>
-                        ) : null}
-                      </TableCell>
                     </TableRow>
                   )
                 })}

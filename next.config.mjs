@@ -1,5 +1,5 @@
 /** @type {import('next').NextConfig} */
-// Libvips (Sharp): без лимита параллельные /_next/image + обложки забивают все ядра cgroup → сайт «висит».
+// Libvips (Sharp): без лимита параллельные /_next/image + обложки забивают все ядра cgroup → сайт "висит".
 // Задаём до старта сервера; переопределить можно в панели хостинга (VIPS_CONCURRENCY).
 if (typeof process !== "undefined") {
   process.env.VIPS_CONCURRENCY ??= "1"
@@ -23,10 +23,13 @@ const cspDirectives = [
     'https://www.gstatic.com',
   ].join(' '),
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: https: https://mc.yandex.ru",
+  // blob: - локальные превью в инструментах (сторис-видео, мастеринг и т.п.)
+  "img-src 'self' data: blob: https: https://mc.yandex.ru",
+  "media-src 'self' blob: data:",
   "font-src 'self' data:",
   [
-    "connect-src 'self'",
+    // blob: - fetch локального аудио в сторис/мастеринге (иначе CSP → Failed to fetch)
+    "connect-src 'self' blob: data:",
     'https://mc.yandex.ru',
     'https://mc.yandex.com',
     'https://yandex.ru',
@@ -79,8 +82,13 @@ const nextConfig = {
   distDir: process.env.PARALLAX_BUILD_SLOT === 'green' ? '.next-green' : '.next',
   // Удалено ignoreBuildErrors для безопасности типов
   reactStrictMode: true,
+  // Правила проекта ведём вручную в AGENTS.md.
+  agentRules: false,
+  // Отправляем готовый HTML. Не включаем необязательный React-рендерер Resend в серверную сборку.
+  serverExternalPackages: ['pg', 'resend'],
   htmlLimitedBots,
   experimental: {
+    agentUpgrade: false,
     proxyClientMaxBodySize: '120mb',
   },
   compress: true,
@@ -95,6 +103,11 @@ const nextConfig = {
   async redirects() {
     return [
       {
+        source: '/terms-of-use',
+        destination: '/terms',
+        permanent: true,
+      },
+      {
         source: '/ai',
         destination: '/',
         permanent: true,
@@ -104,6 +117,37 @@ const nextConfig = {
         destination: '/',
         permanent: true,
       },
+      {
+        source: '/cabinet/music/distribution',
+        has: [{ type: 'query', key: 'tab', value: 'videos' }],
+        destination: '/cabinet/distribution/music-video',
+        permanent: true,
+      },
+      {
+        source: '/cabinet/music/distribution',
+        destination: '/cabinet/distribution/music',
+        permanent: true,
+      },
+      {
+        source: '/cabinet/music/releases',
+        destination: '/cabinet/distribution/music',
+        permanent: true,
+      },
+      {
+        source: '/cabinet/music/releases/:id',
+        destination: '/cabinet/distribution/music/:id',
+        permanent: true,
+      },
+      {
+        source: '/cabinet/music/videos',
+        destination: '/cabinet/distribution/music-video',
+        permanent: true,
+      },
+      {
+        source: '/cabinet/design/music-video',
+        destination: '/cabinet/distribution/music-video/upload',
+        permanent: true,
+      },
     ]
   },
   async headers() {
@@ -111,15 +155,6 @@ const nextConfig = {
       {
         source: '/:path*',
         headers: securityHeaders,
-      },
-      {
-        source: '/_next/static/:path*',
-        headers: [
-          {
-            key: 'Cache-Control',
-            value: 'public, max-age=31536000, immutable',
-          },
-        ],
       },
       {
         source: '/svg logo partners/:path*',

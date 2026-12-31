@@ -17,27 +17,19 @@ pool.query = async (sql) => {
   checks++
   return { rows }
 }
-let transactions = 0
-const statements = []
 pool.connect = async () => {
-  transactions++
-  return {
-    async query(sql) {
-      statements.push(sql.split(" ")[0])
-      return { rows: sql.includes("legal_document_versions") ? [{ id: "test" }] : [] }
-    },
-    release() {},
-  }
+  assert.fail("verify must only read the migration journal")
 }
 await assert.rejects(initDatabase(), /Run db:migrate/)
-assert.equal(transactions, 0)
+assert.equal(checks, 1)
 process.env.DB_MIGRATION_MODE = "unknown"
 await assert.rejects(initDatabase(), /Invalid DB_MIGRATION_MODE/)
 process.env.DB_MIGRATION_MODE = "verify"
 rows = files.map((file) => ({ id: file.slice(0, -4) }))
+// The retired album migration can still appear in upgraded databases.
+assert.ok(!files.includes("013_album_smartlink.sql"))
+rows.push({ id: "013_album_smartlink" })
 await Promise.all([initDatabase(), initDatabase()])
 assert.equal(checks, 2)
-assert.equal(transactions, 1)
-assert.deepEqual(statements, ["BEGIN", "SELECT", "SELECT", "COMMIT"])
 await pool.end()
 console.log("Passed: incomplete schema, invalid mode, complete schema, concurrent startup")

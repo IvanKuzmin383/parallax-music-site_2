@@ -1,8 +1,9 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
-import { useRouter } from "next/navigation"
-import Link from "next/link"
+import { useCabinetReleases } from "@/lib/cabinet/hooks/use-cabinet-releases"
+import { cabinetPageTitleClass } from "@/components/cabinet/shared/page-header"
+import { Suspense, useEffect, useMemo, useState } from "react"
+import { useRouter, useSearchParams } from "next/navigation"
 import { format } from "date-fns"
 import { ru } from "date-fns/locale"
 import {
@@ -11,19 +12,22 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
-  Cell,
   Line,
   LineChart,
-  Pie,
-  PieChart,
   XAxis,
   YAxis,
 } from "recharts"
-import { ArrowLeft, X } from "lucide-react"
+import { X } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart"
+import {
+  CABINET_CHART_MARGIN,
+  CabinetAreaGradient,
+  cabinetAreaSeriesProps,
+  cabinetChartTooltipCursor,
+} from "@/components/cabinet/shared/cabinet-chart"
 import { Input } from "@/components/ui/input"
 import {
   DropdownMenu,
@@ -41,7 +45,18 @@ import {
   type MusicStatsPeriodPreset,
 } from "@/lib/music-stats-period-presets"
 import { MUSIC_PLATFORM_LABELS } from "@/lib/music-platform"
-import type { Track } from "@/lib/tracks"
+import {
+  buildArtistCounts,
+  useArtistProjectFilter,
+} from "@/lib/cabinet/hooks/use-artist-project-filter"
+import {
+  resolveStatsTab,
+  StatsSectionTabs,
+} from "@/components/cabinet/stats/stats-section-tabs"
+import { PublickaStatsPanel } from "@/components/cabinet/publicka/publicka-stats-panel"
+import { MusicStatsDistribution } from "@/components/cabinet/stats/music-stats-distribution"
+import { MusicStatsWorldMap } from "@/components/cabinet/stats/music-stats-world-map"
+import { getMusicStatsGeography } from "@/lib/music-stats-geography"
 
 type ChartDailyPoint = { date: string; shortDate: string } & Record<MusicPlatformKey, number>
 
@@ -227,12 +242,16 @@ type CabinetMusicStatsBatchPayload = {
 async function fetchMusicStatsBatch(options: {
   platformKeys: MusicPlatformKey[]
   chartTrackIds: string[] | null
+  dateFrom?: string | null
+  dateTo?: string | null
 }): Promise<CabinetMusicStatsBatchPayload> {
   const params = new URLSearchParams()
   params.set("platforms", options.platformKeys.join(","))
   if (options.chartTrackIds?.length) {
     for (const id of options.chartTrackIds) params.append("trackId", id)
   }
+  if (options.dateFrom?.trim()) params.set("from", options.dateFrom.trim())
+  if (options.dateTo?.trim()) params.set("to", options.dateTo.trim())
 
   const response = await fetch(`/api/cabinet/music-stats/batch?${params}`, {
     credentials: "include",
@@ -252,18 +271,22 @@ async function fetchMusicStatsBatch(options: {
   return (await response.json()) as CabinetMusicStatsBatchPayload
 }
 
-export default function CabinetMusicStatsPage() {
+function CabinetMusicStatsPageContent() {
   const router = useRouter()
+  const searchParams = useSearchParams()
+  const statsTab = resolveStatsTab(searchParams.get("tab"))
 
   const [selectedPlatformKeys, setSelectedPlatformKeys] = useState<MusicPlatformKey[]>(PLATFORM_KEYS)
   const [periodFilter, setPeriodFilter] = useState<PeriodFilter>("month")
-  const [customPeriodStart, setCustomPeriodStart] = useState<string>("")
-  const [customPeriodEnd, setCustomPeriodEnd] = useState<string>("")
+  const [customPeriodStart, setCustomPeriodStart] = useState<string>(() => {
+    const endYmd = getYesterdayIsoLocal()
+    return getRangeByPreset("month", endYmd, "1970-01-01").startIso
+  })
+  const [customPeriodEnd, setCustomPeriodEnd] = useState<string>(() => getYesterdayIsoLocal())
 
   const [selectedTrackIds, setSelectedTrackIds] = useState<string[]>([])
 
-  const [tracksMeta, setTracksMeta] = useState<Track[]>([])
-  const [loadingMeta, setLoadingMeta] = useState(true)
+  const { tracks: tracksMeta, loading: loadingMeta } = useCabinetReleases("tracks")
 
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -279,17 +302,44 @@ export default function CabinetMusicStatsPage() {
   const isAllPlatformsSelected = selectedPlatformKeys.length === PLATFORM_KEYS.length
   const platformKeysForChart = isAllPlatformsSelected ? PLATFORM_KEYS : selectedPlatformKeys
 
+  const artistCounts = useMemo(() => buildArtistCounts(tracksMeta), [tracksMeta])
+  const artistNames = useMemo(() => artistCounts.map((a) => a.name), [artistCounts])
+  const { artistFilters, isAll: isAllArtists, filterByArtistName } =
+    useArtistProjectFilter(artistNames)
+
+  const tracksForArtist = useMemo(
+    () => filterByArtistName(tracksMeta),
+    [filterByArtistName, tracksMeta]
+  )
+
+  const artistScopedTrackIds = useMemo(
+    () => tracksForArtist.map((t) => t.id),
+    [tracksForArtist]
+  )
+
+  useEffect(() => {
+    if (isAllArtists) return
+    const allowed = new Set(artistScopedTrackIds)
+    setSelectedTrackIds((prev) => {
+      const next = prev.filter((id) => allowed.has(id))
+      return next.length === prev.length ? prev : next
+    })
+  }, [isAllArtists, artistScopedTrackIds])
+
   /** До 5 треков для сравнения: выбранные в фильтре или первые из каталога (не весь каталог). */
   const trackIdsForCompareChart = useMemo(() => {
     const source =
-      selectedTrackIds.length > 0 ? selectedTrackIds : tracksMeta.map((t) => t.id)
+      selectedTrackIds.length > 0 ? selectedTrackIds : artistScopedTrackIds
     return source.slice(0, CABINET_MUSIC_STATS_COMPARE_MAX_TRACKS)
-  }, [selectedTrackIds, tracksMeta])
+  }, [selectedTrackIds, artistScopedTrackIds])
 
   const compareTracksTruncated = useMemo(() => {
     if (selectedTrackIds.length > CABINET_MUSIC_STATS_COMPARE_MAX_TRACKS) return true
-    return selectedTrackIds.length === 0 && tracksMeta.length > CABINET_MUSIC_STATS_COMPARE_MAX_TRACKS
-  }, [selectedTrackIds.length, tracksMeta.length])
+    return (
+      selectedTrackIds.length === 0 &&
+      artistScopedTrackIds.length > CABINET_MUSIC_STATS_COMPARE_MAX_TRACKS
+    )
+  }, [selectedTrackIds.length, artistScopedTrackIds.length])
 
   const chartConfigDynamic = useMemo(() => {
     return Object.fromEntries(
@@ -302,11 +352,14 @@ export default function CabinetMusicStatsPage() {
   }, [stats])
 
   useEffect(() => {
-    if (!chartData.length) return
-    const minDate = chartData[0]!.date
     let endYmd = getYesterdayIsoLocal()
-    if (endYmd < minDate) endYmd = minDate
-    const { startIso, endIso } = getRangeByPreset(periodFilter, endYmd, minDate)
+    const minDate = chartData[0]?.date
+    if (minDate && endYmd < minDate) endYmd = minDate
+    const { startIso, endIso } = getRangeByPreset(
+      periodFilter,
+      endYmd,
+      minDate ?? "1970-01-01",
+    )
     setCustomPeriodStart(startIso)
     setCustomPeriodEnd(endIso)
   }, [chartData, periodFilter])
@@ -327,7 +380,7 @@ export default function CabinetMusicStatsPage() {
 
     // Inclusive range; chartData uses ISO `YYYY-MM-DD` so lexicographic compare works.
     return chartData.filter((p) => p.date >= startIso && p.date <= endIso)
-  }, [chartData, periodFilter, customPeriodStart, customPeriodEnd])
+  }, [chartData, customPeriodStart, customPeriodEnd])
 
   const periodTotals = useMemo(() => {
     if (!filteredChartData.length) return { totalPlays: 0, daysCount: 0 }
@@ -339,25 +392,14 @@ export default function CabinetMusicStatsPage() {
     return { totalPlays, daysCount: filteredChartData.length }
   }, [filteredChartData, platformKeysForChart])
 
-  const pieConfig = useMemo(() => {
-    return Object.fromEntries(
-      platformKeysForChart.map((k) => [k, { label: MUSIC_PLATFORM_LABELS[k], color: PLATFORM_COLORS[k] }]),
-    ) as ChartConfig
-  }, [platformKeysForChart])
-
-  const pieData = useMemo(() => {
-    const total = platformKeysForChart.reduce((sum, k) => {
-      return sum + filteredChartData.reduce((s, p) => s + p[k]!, 0)
-    }, 0)
-
-    return platformKeysForChart
-      .map((k) => {
-        const value = filteredChartData.reduce((sum, p) => sum + p[k]!, 0)
-        const percent = total > 0 ? (value / total) * 100 : 0
-        return { key: k, name: MUSIC_PLATFORM_LABELS[k], value, percent }
-      })
-      .sort((a, b) => b.value - a.value)
-  }, [filteredChartData, platformKeysForChart])
+  const platformDistribution = useMemo(() => {
+    const total = periodTotals.totalPlays
+    if (!total) return []
+    return platformKeysForChart.map((key) => {
+      const value = filteredChartData.reduce((sum, point) => sum + point[key], 0)
+      return { key, name: MUSIC_PLATFORM_LABELS[key], value, percent: (value / total) * 100, color: PLATFORM_COLORS[key] }
+    })
+  }, [filteredChartData, periodTotals.totalPlays, platformKeysForChart])
 
   const trackCompareBarData = useMemo(() => {
     if (!perTrackPlatformResponses?.length || !trackIdsForCompareChart.length) return []
@@ -446,84 +488,27 @@ export default function CabinetMusicStatsPage() {
     platformKeysForChart,
   ])
 
-  const { countryPieData, countryUnknownPlays, countryGeoTotalPlays } = useMemo(() => {
-    type PieRow = { key: string; name: string; value: number; percent: number }
-    const empty = {
-      countryPieData: [] as PieRow[],
-      countryUnknownPlays: 0,
-      countryGeoTotalPlays: 0,
-    }
+  const geography = useMemo(() => {
+    const range = resolvePeriodRangeForCompare(chartData, customPeriodStart, customPeriodEnd, null)
+    if (!range) return { countries: [], unknown: 0, unknownPercent: 0 }
+    return getMusicStatsGeography(stats?.countryStatsByDate ?? [], range.startIso, range.endIso)
+  }, [stats?.countryStatsByDate, chartData, customPeriodStart, customPeriodEnd])
 
-    const rows = stats?.countryStatsByDate ?? []
-    if (!rows.length || !chartData.length) {
-      return empty
-    }
+  const countryDistribution = useMemo(() => geography.countries.map((country, index) => ({
+    ...country,
+    color: COUNTRY_COLORS[index] ?? `hsl(${Math.round((index * 137.508) % 360)} 62% 55%)`,
+  })), [geography.countries])
 
-    const minDate = chartData[0]!.date
-    const maxDate = chartData[chartData.length - 1]!.date
-    let startIso = customPeriodStart || minDate
-    let endIso = customPeriodEnd || maxDate
-    if (startIso > endIso) {
+  const topTracksPeriod = useMemo(() => {
+    let startIso = customPeriodStart
+    let endIso = customPeriodEnd
+    if (startIso && endIso && startIso > endIso) {
       const tmp = startIso
       startIso = endIso
       endIso = tmp
     }
-
-    const byCountry = new Map<string, number>()
-    let unknownPlays = 0
-    let geoTotalPlays = 0
-
-    for (const r of rows) {
-      if (r.date < startIso || r.date > endIso) continue
-      geoTotalPlays += r.plays
-      if (r.country === "Unknown") {
-        unknownPlays += r.plays
-        continue
-      }
-      byCountry.set(r.country, (byCountry.get(r.country) ?? 0) + r.plays)
-    }
-
-    const totalKnown = [...byCountry.values()].reduce((a, b) => a + b, 0)
-    if (totalKnown <= 0) {
-      return {
-        countryPieData: [] as PieRow[],
-        countryUnknownPlays: unknownPlays,
-        countryGeoTotalPlays: geoTotalPlays,
-      }
-    }
-
-    const sorted = [...byCountry.entries()]
-      .map(([name, value]) => ({
-        key: name,
-        name,
-        value,
-        percent: (value / totalKnown) * 100,
-      }))
-      .sort((a, b) => b.value - a.value)
-
-    const topCountryCount = 6
-    const top = sorted.slice(0, topCountryCount)
-    const rest = sorted.slice(topCountryCount)
-    const othersValue = rest.reduce((s, r) => s + r.value, 0)
-    const countryPieData =
-      rest.length > 0 && othersValue > 0
-        ? [
-            ...top,
-            {
-              key: "__country_others__",
-              name: "Прочие",
-              value: othersValue,
-              percent: (othersValue / totalKnown) * 100,
-            },
-          ]
-        : top
-
-    return {
-      countryPieData,
-      countryUnknownPlays: unknownPlays,
-      countryGeoTotalPlays: geoTotalPlays,
-    }
-  }, [stats?.countryStatsByDate, chartData, customPeriodStart, customPeriodEnd])
+    return { dateFrom: startIso || null, dateTo: endIso || null }
+  }, [customPeriodStart, customPeriodEnd])
 
   const topTracksForTable = useMemo(() => stats?.topTracks ?? [], [stats])
 
@@ -540,10 +525,30 @@ export default function CabinetMusicStatsPage() {
       setError(null)
 
       try {
-        const chartTrackIds = selectedTrackIds.length > 0 ? selectedTrackIds : null
+        if (
+          !isAllArtists &&
+          selectedTrackIds.length === 0 &&
+          artistScopedTrackIds.length === 0
+        ) {
+          if (!cancelled) {
+            setStats(null)
+            setPerTrackPlatformResponses(null)
+            setError(null)
+          }
+          return
+        }
+
+        const chartTrackIds =
+          selectedTrackIds.length > 0
+            ? selectedTrackIds
+            : !isAllArtists
+              ? artistScopedTrackIds
+              : null
         const batch = await fetchMusicStatsBatch({
           platformKeys: platformKeysForChart,
           chartTrackIds,
+          dateFrom: topTracksPeriod.dateFrom,
+          dateTo: topTracksPeriod.dateTo,
         })
 
         if (cancelled) return
@@ -577,34 +582,15 @@ export default function CabinetMusicStatsPage() {
     return () => {
       cancelled = true
     }
-  }, [platformKeysForChart, selectedTrackIds, router])
-
-  useEffect(() => {
-    const loadMeta = async () => {
-      setLoadingMeta(true)
-      try {
-        const response = await fetch("/api/cabinet/tracks", { credentials: "include" })
-
-        if (response.status === 401) {
-          router.replace("/cabinet")
-          return
-        }
-
-        if (!response.ok) {
-          throw new Error("Не удалось загрузить справочники релизов/трека")
-        }
-
-        const data = (await response.json().catch(() => null)) as { tracks?: Track[] } | null
-        setTracksMeta(data?.tracks ?? [])
-      } catch {
-        // Meta-select options are non-critical for charts; ignore errors.
-      } finally {
-        setLoadingMeta(false)
-      }
-    }
-
-    void loadMeta()
-  }, [router])
+  }, [
+    platformKeysForChart,
+    selectedTrackIds,
+    isAllArtists,
+    artistScopedTrackIds,
+    topTracksPeriod.dateFrom,
+    topTracksPeriod.dateTo,
+    router,
+  ])
 
   const platformTriggerLabel = (() => {
     if (isAllPlatformsSelected) return "Все платформы"
@@ -615,15 +601,21 @@ export default function CabinetMusicStatsPage() {
   })()
 
   const tracksForFilter = useMemo(() => {
-    return [...tracksMeta].sort((a, b) => {
+    return [...tracksForArtist].sort((a, b) => {
       const byName = a.trackName.localeCompare(b.trackName, "ru")
       if (byName !== 0) return byName
       return a.artistName.localeCompare(b.artistName, "ru")
     })
-  }, [tracksMeta])
+  }, [tracksForArtist])
 
   const trackTriggerLabel = (() => {
-    if (selectedTrackIds.length === 0) return "Все треки"
+    if (selectedTrackIds.length === 0) {
+      return isAllArtists
+        ? "Все треки"
+        : artistFilters.length === 1
+          ? `Все треки · ${artistFilters[0]}`
+          : `Все треки · ${artistFilters.length} проектов`
+    }
     if (selectedTrackIds.length === 1) {
       const t = tracksMeta.find((x) => x.id === selectedTrackIds[0])
       return t ? `${t.trackName} • ${t.artistName}` : "1 трек"
@@ -668,78 +660,16 @@ export default function CabinetMusicStatsPage() {
   }
 
 
-  return (
-    <div className="min-h-screen bg-background pt-20">
-      <div className="container mx-auto px-4 space-y-4">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <Button variant="ghost" size="sm" className="-ml-2 mb-1" asChild>
-              <Link href="/cabinet">
-                <ArrowLeft className="h-4 w-4 mr-1" />
-                В личный кабинет
-              </Link>
-            </Button>
-            <h1 className="text-2xl font-bold">Статистика прослушиваний</h1>
-            <p className="text-sm text-muted-foreground max-w-3xl mt-2">
-              Почему количество стримов на площадках может отличаться от статистики, которая отражена в личном
-              кабинете?{" "}
-              <button
-                type="button"
-                onClick={() => setStreamsDiscrepancyInfoOpen(true)}
-                className="text-primary underline-offset-4 hover:underline font-medium text-foreground"
-              >
-                Подробнее
-              </button>
-            </p>
-          </div>
-        </div>
+  if (statsTab === "publicka") {
+    return <PublickaStatsPanel />
+  }
 
-        <Dialog open={streamsDiscrepancyInfoOpen} onOpenChange={setStreamsDiscrepancyInfoOpen}>
-          <DialogContent className="sm:max-w-2xl max-h-[min(90vh,800px)] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle className="text-left pr-8 leading-snug">
-                Почему количество стримов на площадках может отличаться от статистики, которая отражена в личном
-                кабинете?
-              </DialogTitle>
-            </DialogHeader>
-            <div className="space-y-4 text-sm text-muted-foreground">
-              <p>
-                У каждой стриминговой площадки счетчик прослушиваний работает по-разному, согласно той логике,
-                которая задана непосредственно площадкой.
-              </p>
-              <p>
-                Например, учитывает все прослушивания без исключения. То есть, если пользователь несколько раз подряд
-                прослушал один и тот же трек, счетчик площадки в онлайн режиме фиксирует и отображает все эти
-                воспроизведения. Даже в том случае, если трек стоит на репите.
-              </p>
-              <p>
-                Но все подобные накрутки исключаются в ходе проверки, и дистрибьютору площадка направляет информацию
-                только об уникальных «чистых» прокатах в сутки.
-              </p>
-              <p>
-                В нашей статистике отражены только уникальные прослушивания. Она исключает:
-              </p>
-              <ul className="list-disc pl-5 space-y-1">
-                <li>повторные прослушивания;</li>
-                <li>искусственное увеличение прокатов;</li>
-                <li>неполные прослушивания трека.</li>
-              </ul>
-              <p>
-                Обращаем внимание, что данная статистика не является финансовым отчетом и не является основанием для
-                расчета вознаграждения.
-              </p>
-              <p>
-                Финансовый отчет отражает полученные роялти за прокаты, и формируется, исходя из следующих факторов:
-              </p>
-              <ul className="list-disc pl-5 space-y-1">
-                <li>количество уникальных прокатов;</li>
-                <li>ставка - стоимость проката на конкретной стриминговой платформе;</li>
-                <li>наличие/отсутствие подписки;</li>
-                <li>регион пользователя, который прослушал трек;</li>
-              </ul>
-            </div>
-          </DialogContent>
-        </Dialog>
+  return (
+    <div className="@container space-y-4">
+        <div className="mb-6 flex flex-wrap items-center gap-3">
+          <h1 className={cabinetPageTitleClass}>Статистика</h1>
+          <StatsSectionTabs active="streaming" />
+        </div>
 
         <Card>
           <CardContent>
@@ -753,7 +683,7 @@ export default function CabinetMusicStatsPage() {
                     type="date"
                     value={customPeriodStart}
                     onChange={(e) => setCustomPeriodStart(e.target.value)}
-                    className="h-8 w-[140px] px-2 py-0 text-sm"
+                    className="h-8 w-[140px] border-0 bg-muted/25 px-2 py-0 text-sm shadow-none"
                   />
                 </div>
 
@@ -763,28 +693,34 @@ export default function CabinetMusicStatsPage() {
                     type="date"
                     value={customPeriodEnd}
                     onChange={(e) => setCustomPeriodEnd(e.target.value)}
-                    className="h-8 w-[140px] px-2 py-0 text-sm"
+                    className="h-8 w-[140px] border-0 bg-muted/25 px-2 py-0 text-sm shadow-none"
                   />
                 </div>
 
-                <Button
-                  variant={periodFilter === "week" ? "default" : "outline"}
+                <button
+                  type="button"
+                  aria-pressed={periodFilter === "week"}
+                  className="cabinet-filter"
                   onClick={() => setPeriodFilter("week")}
                 >
                   Неделя
-                </Button>
-                <Button
-                  variant={periodFilter === "month" ? "default" : "outline"}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={periodFilter === "month"}
+                  className="cabinet-filter"
                   onClick={() => setPeriodFilter("month")}
                 >
                   Месяц
-                </Button>
-                <Button
-                  variant={periodFilter === "quarter" ? "default" : "outline"}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={periodFilter === "quarter"}
+                  className="cabinet-filter"
                   onClick={() => setPeriodFilter("quarter")}
                 >
                   Квартал
-                </Button>
+                </button>
 
               </div>
 
@@ -807,8 +743,8 @@ export default function CabinetMusicStatsPage() {
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
-                      variant="outline"
-                      className="h-10 w-full md:w-72 max-w-full justify-start rounded-md border transition-none transform-none hover:scale-100 active:scale-100"
+                      variant="ghost"
+                      className="h-10 w-full max-w-full justify-start rounded-md border-0 bg-muted/25 transition-none transform-none hover:scale-100 hover:bg-muted/40 active:scale-100 md:w-72"
                     >
                       {platformTriggerLabel}
                     </Button>
@@ -842,9 +778,9 @@ export default function CabinetMusicStatsPage() {
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
-                      variant="outline"
+                      variant="ghost"
                       disabled={loadingMeta}
-                      className="h-10 w-full justify-start rounded-md border pr-8 transition-none transform-none hover:scale-100 active:scale-100"
+                      className="h-10 w-full justify-start rounded-md border-0 bg-muted/25 pr-8 transition-none transform-none hover:scale-100 hover:bg-muted/40 active:scale-100"
                     >
                       <span className="truncate">{trackTriggerLabel}</span>
                     </Button>
@@ -914,8 +850,17 @@ export default function CabinetMusicStatsPage() {
               </CardHeader>
               <CardContent>
                 <ChartContainer config={chartConfigDynamic} className="h-[320px] w-full">
-                  <AreaChart data={filteredChartData} margin={{ left: 8, right: 8 }}>
-                    <CartesianGrid vertical={false} />
+                  <AreaChart data={filteredChartData} margin={CABINET_CHART_MARGIN}>
+                    <defs>
+                      {platformKeysForChart.map((k) => (
+                        <CabinetAreaGradient
+                          key={`ms-fill-${k}`}
+                          id={`msPlaysFill-${k}`}
+                          color={`var(--color-${k})`}
+                        />
+                      ))}
+                    </defs>
+                    <CartesianGrid vertical={false} strokeDasharray="3 6" className="stroke-border/60" />
                     <XAxis
                       dataKey="shortDate"
                       tickLine={false}
@@ -923,9 +868,9 @@ export default function CabinetMusicStatsPage() {
                       tickMargin={8}
                       minTickGap={18}
                     />
-                    <YAxis tickLine={false} axisLine={false} tickMargin={8} />
+                    <YAxis tickLine={false} axisLine={false} width={40} tickMargin={6} />
                     <ChartTooltip
-                      cursor={false}
+                      cursor={{ ...cabinetChartTooltipCursor, stroke: "var(--muted-foreground)" }}
                       content={({ active, payload, label }) => {
                         if (!active || !payload?.length) return null
 
@@ -954,6 +899,7 @@ export default function CabinetMusicStatsPage() {
                             label={label}
                             labelFormatter={() => dateLabel}
                             labelClassName="font-bold"
+                            indicator="line"
                             formatter={(value, name) => {
                               const key = name as MusicPlatformKey
                               const platformLabel = MUSIC_PLATFORM_LABELS[key] ?? String(name)
@@ -963,7 +909,8 @@ export default function CabinetMusicStatsPage() {
                                   <span className="font-mono font-medium tabular-nums">
                                     {Number(value).toLocaleString("ru-RU")}
                                   </span>
-                                  <span style={{ color }} className="font-medium">
+                                  <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />
+                                  <span className="font-medium">
                                     {platformLabel}
                                   </span>
                                 </span>
@@ -976,12 +923,9 @@ export default function CabinetMusicStatsPage() {
                     {platformKeysForChart.map((k) => (
                       <Area
                         key={k}
-                        type="monotone"
                         dataKey={k}
                         stroke={`var(--color-${k})`}
-                        fill={`var(--color-${k})`}
-                        fillOpacity={0.14}
-                        strokeWidth={2}
+                        {...cabinetAreaSeriesProps(`msPlaysFill-${k}`)}
                         isAnimationActive={false}
                       />
                     ))}
@@ -990,200 +934,31 @@ export default function CabinetMusicStatsPage() {
               </CardContent>
             </Card>
 
-            <div className="grid gap-4 md:grid-cols-2">
-            <Card className="min-w-0">
-              <CardHeader>
-                <CardTitle className="text-sm">Распределение по платформам</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="flex flex-col items-center gap-3">
-                  <ChartContainer config={pieConfig} className="h-[220px] w-full max-w-[320px]">
-                    <PieChart>
-                      <ChartTooltip
-                        cursor={false}
-                        content={
-                          <ChartTooltipContent
-                            hideLabel
-                            formatter={(value, name, _item, _index, payload) => {
-                              const count =
-                                typeof value === "number" ? value : Number(value)
-
-                              const abs = Math.abs(count)
-                              const mod100 = abs % 100
-                              const mod10 = mod100 % 10
-
-                              const noun =
-                                mod100 > 10 && mod100 < 20
-                                  ? "прослушиваний"
-                                  : mod10 === 1
-                                    ? "прослушивание"
-                                    : mod10 >= 2 && mod10 <= 4
-                                      ? "прослушивания"
-                                      : "прослушиваний"
-
-                              const itemPayload = (payload as any) ?? (null as any)
-                              const percent =
-                                typeof itemPayload?.percent === "number"
-                                  ? itemPayload.percent
-                                  : null
-
-                              return (
-                                <div className="flex items-center gap-2">
-                                  <span className="text-muted-foreground">{name}</span>
-                                  <span className="text-foreground font-mono font-medium tabular-nums">
-                                    {count.toLocaleString("ru-RU")} {noun}
-                                  </span>
-                                  {percent !== null ? (
-                                    <span className="text-muted-foreground">
-                                      {percent.toFixed(1)}%
-                                    </span>
-                                  ) : null}
-                                </div>
-                              )
-                            }}
-                          />
-                        }
-                      />
-                      <Pie
-                        data={pieData}
-                        dataKey="value"
-                        nameKey="name"
-                        innerRadius={50}
-                        outerRadius={80}
-                        paddingAngle={2}
-                        stroke="transparent"
-                      >
-                        {pieData.map((d) => (
-                          <Cell key={d.key} fill={PLATFORM_COLORS[d.key]} />
-                        ))}
-                      </Pie>
-                    </PieChart>
-                  </ChartContainer>
-                  <div className="flex w-full flex-wrap justify-center gap-1.5">
-                    {pieData.map((d) => (
-                      <div
-                        key={d.key}
-                        className="inline-flex items-center gap-2 rounded-md border bg-muted/30 px-2 py-1 text-xs"
-                      >
-                        <span
-                          className="h-2.5 w-2.5 shrink-0 rounded-full"
-                          style={{ backgroundColor: PLATFORM_COLORS[d.key] }}
-                        />
-                        <span className="max-w-[160px] truncate">{d.name}</span>
-                        <span className="whitespace-nowrap font-medium">{d.percent.toFixed(1)}%</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="min-w-0">
-              <CardHeader>
-                <CardTitle className="text-sm">Распределение по странам</CardTitle>
-              </CardHeader>
-              <CardContent>
-                {countryPieData.length > 0 ? (
-                  <div className="flex flex-col items-center gap-3">
-                    <ChartContainer config={{}} className="h-[220px] w-full max-w-[320px]">
-                      <PieChart>
-                        <ChartTooltip
-                          cursor={false}
-                          content={
-                            <ChartTooltipContent
-                              hideLabel
-                              formatter={(value, name, _item, _index, payload) => {
-                                const count = typeof value === "number" ? value : Number(value)
-                                const itemPayload = (payload as any) ?? (null as any)
-                                const percent =
-                                  typeof itemPayload?.percent === "number"
-                                    ? itemPayload.percent
-                                    : null
-
-                                return (
-                                  <div className="flex items-center gap-2">
-                                    <span className="text-muted-foreground">{name}</span>
-                                    <span className="text-foreground font-mono font-medium tabular-nums">
-                                      {count.toLocaleString("ru-RU")}
-                                    </span>
-                                    {percent !== null ? (
-                                      <span className="text-muted-foreground">{percent.toFixed(1)}%</span>
-                                    ) : null}
-                                  </div>
-                                )
-                              }}
-                            />
-                          }
-                        />
-                        <Pie
-                          data={countryPieData}
-                          dataKey="value"
-                          nameKey="name"
-                          innerRadius={50}
-                          outerRadius={80}
-                          paddingAngle={2}
-                          stroke="transparent"
-                        >
-                          {countryPieData.map((d, i) => (
-                            <Cell key={d.key} fill={COUNTRY_COLORS[i % COUNTRY_COLORS.length]} />
-                          ))}
-                        </Pie>
-                      </PieChart>
-                    </ChartContainer>
-                    <div className="flex w-full flex-col items-center gap-2">
-                      <div className="flex w-full flex-wrap justify-center gap-1.5">
-                        {countryPieData.map((d, i) => (
-                          <div
-                            key={d.key}
-                            className="inline-flex items-center gap-2 rounded-md border bg-muted/30 px-2 py-1 text-xs"
-                          >
-                            <span
-                              className="h-2.5 w-2.5 shrink-0 rounded-full"
-                              style={{ backgroundColor: COUNTRY_COLORS[i % COUNTRY_COLORS.length] }}
-                            />
-                            <span className="max-w-[160px] truncate">{d.name}</span>
-                            <span className="whitespace-nowrap font-medium">{d.percent.toFixed(1)}%</span>
-                          </div>
-                        ))}
-                      </div>
-                      {countryUnknownPlays > 0 ? (
-                        <p className="w-full text-center text-xs text-muted-foreground">
-                          Справочно: Unknown - {countryUnknownPlays.toLocaleString("ru-RU")} прослушиваний
-                          {countryGeoTotalPlays > 0
-                            ? ` (${((countryUnknownPlays / countryGeoTotalPlays) * 100).toFixed(1)}% от общего числа прослушиваний по странам за период)`
-                            : null}
-                        </p>
-                      ) : null}
-                    </div>
-                  </div>
-                ) : countryUnknownPlays > 0 ? (
-                  <div className="flex flex-col items-center gap-3">
-                    <div className="flex h-[220px] w-full max-w-[320px] items-center justify-center rounded-md border text-center text-sm text-muted-foreground px-3">
-                      В диаграмме только страны с известным кодом; прослушивания без страны (Unknown) - справочно
-                      ниже.
-                    </div>
-                    <p className="w-full text-center text-xs text-muted-foreground">
-                      Справочно: Unknown - {countryUnknownPlays.toLocaleString("ru-RU")} прослушиваний
-                      {countryGeoTotalPlays > 0
-                        ? ` (${((countryUnknownPlays / countryGeoTotalPlays) * 100).toFixed(1)}% от общего числа прослушиваний по странам за период)`
-                        : null}
-                    </p>
-                  </div>
-                ) : (
-                  <div className="flex h-[220px] w-full items-center justify-center rounded-md border text-sm text-muted-foreground">
-                    Нет данных по странам
-                  </div>
-                )}
-              </CardContent>
-            </Card>
+            <div className="grid gap-4 @min-[640px]:grid-cols-2">
+              <MusicStatsDistribution
+                title="Распределение по платформам"
+                items={platformDistribution}
+                emptyLabel="Нет прослушиваний по платформам"
+              />
+              <MusicStatsDistribution
+                title="Распределение по странам"
+                items={countryDistribution}
+                emptyLabel="Нет прослушиваний с указанной страной"
+              />
             </div>
+
+            <MusicStatsWorldMap
+              countries={geography.countries}
+              unknown={geography.unknown}
+              unknownPercent={geography.unknownPercent}
+            />
 
             <Card>
               <CardHeader>
                 <CardTitle className="text-sm">Сравнение треков по площадкам</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="flex min-h-[200px] items-center justify-center rounded-md border border-dashed px-4 text-center text-sm text-muted-foreground">
+                <div className="flex min-h-[200px] items-center justify-center rounded-md bg-muted/20 px-4 text-center text-sm text-muted-foreground">
                   Сравнение треков по площадкам временно отключено для снижения нагрузки на сервер.
                 </div>
               </CardContent>
@@ -1194,7 +969,7 @@ export default function CabinetMusicStatsPage() {
                 <CardTitle className="text-sm">Сравнение треков по дням</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="flex min-h-[200px] items-center justify-center rounded-md border border-dashed px-4 text-center text-sm text-muted-foreground">
+                <div className="flex min-h-[200px] items-center justify-center rounded-md bg-muted/20 px-4 text-center text-sm text-muted-foreground">
                   Сравнение треков по дням временно отключено для снижения нагрузки на сервер.
                 </div>
               </CardContent>
@@ -1251,8 +1026,80 @@ export default function CabinetMusicStatsPage() {
 
           </>
         ) : null}
-      </div>
+
+        <p className="text-sm text-muted-foreground max-w-3xl pt-2">
+          Почему количество стримов на площадках может отличаться от статистики, которая отражена в личном
+          кабинете?{" "}
+          <button
+            type="button"
+            onClick={() => setStreamsDiscrepancyInfoOpen(true)}
+            className="text-primary underline-offset-4 hover:underline font-medium text-foreground"
+          >
+            Подробнее
+          </button>
+        </p>
+
+        <Dialog open={streamsDiscrepancyInfoOpen} onOpenChange={setStreamsDiscrepancyInfoOpen}>
+          <DialogContent className="sm:max-w-2xl max-h-[min(90vh,800px)] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="text-left pr-8 leading-snug">
+                Почему количество стримов на площадках может отличаться от статистики, которая отражена в личном
+                кабинете?
+              </DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 text-sm text-muted-foreground">
+              <p>
+                У каждой стриминговой площадки счетчик прослушиваний работает по-разному, согласно той логике,
+                которая задана непосредственно площадкой.
+              </p>
+              <p>
+                Например, учитывает все прослушивания без исключения. То есть, если пользователь несколько раз подряд
+                прослушал один и тот же трек, счетчик площадки в онлайн режиме фиксирует и отображает все эти
+                воспроизведения. Даже в том случае, если трек стоит на репите.
+              </p>
+              <p>
+                Но все подобные накрутки исключаются в ходе проверки, и дистрибьютору площадка направляет информацию
+                только об уникальных "чистых" прокатах в сутки.
+              </p>
+              <p>
+                В нашей статистике отражены только уникальные прослушивания. Она исключает:
+              </p>
+              <ul className="list-disc pl-5 space-y-1">
+                <li>повторные прослушивания;</li>
+                <li>искусственное увеличение прокатов;</li>
+                <li>неполные прослушивания трека.</li>
+              </ul>
+              <p>
+                Обращаем внимание, что данная статистика не является финансовым отчетом и не является основанием для
+                расчета вознаграждения.
+              </p>
+              <p>
+                Финансовый отчет отражает полученные роялти за прокаты, и формируется, исходя из следующих факторов:
+              </p>
+              <ul className="list-disc pl-5 space-y-1">
+                <li>количество уникальных прокатов;</li>
+                <li>ставка - стоимость проката на конкретной стриминговой платформе;</li>
+                <li>наличие/отсутствие подписки;</li>
+                <li>регион пользователя, который прослушал трек;</li>
+              </ul>
+            </div>
+          </DialogContent>
+        </Dialog>
     </div>
+  )
+}
+
+export default function CabinetMusicStatsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-[320px] flex items-center justify-center">
+          <p className="text-sm text-muted-foreground">Загрузка...</p>
+        </div>
+      }
+    >
+      <CabinetMusicStatsPageContent />
+    </Suspense>
   )
 }
 

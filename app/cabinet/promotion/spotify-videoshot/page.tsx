@@ -1,7 +1,10 @@
 "use client"
 
-import { Suspense, useEffect, useRef, useState } from "react"
-import { useRouter, useSearchParams } from "next/navigation"
+import { walletRequest } from "@/lib/cabinet/wallet-request"
+import { useServicePrices } from "@/lib/cabinet/hooks/use-service-prices"
+import { useCabinetTrackOptions } from "@/lib/cabinet/hooks/use-cabinet-releases"
+import { Suspense, useCallback, useEffect, useRef, useState } from "react"
+import { usePathname } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
@@ -19,18 +22,28 @@ import { Textarea } from "@/components/ui/textarea"
 import { ArrowLeft } from "lucide-react"
 import Link from "next/link"
 import { useI18n } from "@/lib/i18n-context"
+import {
+  getCabinetServiceHubBackLabel,
+  getCabinetServiceHubHref,
+} from "@/lib/cabinet/service-back"
 import { SPOTIFY_VIDEOSHOT_PRICE_RUB } from "@/lib/spotify-videoshot-pricing"
+import { ExampleVideoGallery } from "@/components/cabinet/shared/example-video-gallery"
 import { toast } from "sonner"
+import {
+  CabinetApplyCouponControl,
+  couponPaymentPayload,
+  type ApplicableCouponPreview,
+} from "@/components/cabinet/shared/cabinet-apply-coupon"
 
 function SpotifyVideoshotPageInner() {
-  const router = useRouter()
-  const searchParams = useSearchParams()
-  const { t } = useI18n()
+  const pathname = usePathname()
+  const backHref = getCabinetServiceHubHref(pathname)
+  const { t, locale } = useI18n()
+  const backLabel = getCabinetServiceHubBackLabel(backHref, t.cabinet.promotion.backToServices)
   const service = t.cabinet.promotion.spotifyVideoshot
   const formText = t.cabinet.promotion.trackCover
   const [orderOpen, setOrderOpen] = useState(false)
-  const [tracks, setTracks] = useState<Array<{ id: string; trackName: string }>>([])
-  const [tracksLoading, setTracksLoading] = useState(true)
+  const { tracks, tracksLoading } = useCabinetTrackOptions()
   const [trackTitle, setTrackTitle] = useState("")
   const [orderWithoutTrackSelection, setOrderWithoutTrackSelection] = useState(false)
   const [comment, setComment] = useState("")
@@ -38,58 +51,24 @@ function SpotifyVideoshotPageInner() {
   const [contactValue, setContactValue] = useState("")
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [paymentSuccessOpen, setPaymentSuccessOpen] = useState(false)
-  const paymentSuccessHandledRef = useRef(false)
+  const { byKey } = useServicePrices()
+  const servicePriceRub = byKey("spotify_videoshot")?.priceRub ?? SPOTIFY_VIDEOSHOT_PRICE_RUB
+  const [applyCoupon, setApplyCoupon] = useState(false)
+  const [couponPreview, setCouponPreview] = useState<ApplicableCouponPreview | null>(null)
+  const onCouponAppliedChange = useCallback(
+    (next: boolean, preview: ApplicableCouponPreview | null) => {
+      setApplyCoupon(next)
+      setCouponPreview(preview)
+    },
+    []
+  )
   const initialTrackPickedRef = useRef(false)
 
   useEffect(() => {
-    fetch("/api/cabinet/tracks", { credentials: "include" })
-      .then(async (res) => {
-        if (res.status === 401) {
-          router.replace("/cabinet")
-          return
-        }
-        const data = (await res.json().catch(() => ({}))) as {
-          tracks?: Array<{ id: string; trackName?: string }>
-        }
-        const nextTracks = Array.isArray(data.tracks)
-          ? data.tracks
-              .map((track) => ({
-                id: String(track.id),
-                trackName: String(track.trackName ?? "").trim(),
-              }))
-              .filter((track) => track.trackName.length > 0)
-          : []
-        setTracks(nextTracks)
-        if (!initialTrackPickedRef.current && nextTracks.length > 0) {
-          initialTrackPickedRef.current = true
-          setTrackTitle(nextTracks[0].trackName)
-        }
-      })
-      .finally(() => setTracksLoading(false))
-  }, [router])
-
-  useEffect(() => {
-    const paymentState = searchParams.get("payment")
-    const orderId = searchParams.get("orderId")
-    if (paymentState !== "return" || !orderId || paymentSuccessHandledRef.current) return
-    paymentSuccessHandledRef.current = true
-    void (async () => {
-      try {
-        const res = await fetch(`/api/cabinet/payments/order-status?orderId=${encodeURIComponent(orderId)}`, {
-          credentials: "include",
-        })
-        const data = (await res.json().catch(() => ({}))) as { paid?: boolean }
-        if (res.ok && data.paid) {
-          setPaymentSuccessOpen(true)
-        } else {
-          toast.error("Оплата не завершена, заказ не оформлен")
-        }
-      } finally {
-        router.replace("/cabinet/promotion/spotify-videoshot", { scroll: false })
-      }
-    })()
-  }, [searchParams, router])
+    if (initialTrackPickedRef.current || !tracks.length) return
+    initialTrackPickedRef.current = true
+    setTrackTitle(tracks[0].trackName)
+  }, [tracks])
 
   useEffect(() => {
     if (!orderOpen) setError(null)
@@ -112,7 +91,7 @@ function SpotifyVideoshotPageInner() {
     setError(null)
     setLoading(true)
     try {
-      const res = await fetch("/api/cabinet/payments/spotify-videoshot/create", {
+      const res = await walletRequest("/api/cabinet/payments/spotify-videoshot/create", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
@@ -121,15 +100,16 @@ function SpotifyVideoshotPageInner() {
           comment: comment.trim(),
           contactType,
           contactValue: contactValue.trim(),
+          ...couponPaymentPayload(applyCoupon, couponPreview, servicePriceRub),
         }),
       })
-      const data = (await res.json().catch(() => ({}))) as { confirmationUrl?: string; error?: string }
+      const data = (await res.json().catch(() => ({}))) as { paid?: boolean; error?: string }
       if (!res.ok) {
         setError(data.error || formText.errorCreate)
         return
       }
-      if (data.confirmationUrl) {
-        window.location.href = data.confirmationUrl
+      if (data.paid) {
+        toast.success("Оплата с баланса прошла успешно. Заказ принят в работу.")
         return
       }
       setError(formText.errorCreate)
@@ -141,11 +121,10 @@ function SpotifyVideoshotPageInner() {
   }
 
   return (
-    <div className="min-h-screen bg-background p-4 pt-20">
-      <div className="max-w-4xl mx-auto space-y-6">
+    <div className="w-full min-w-0 max-w-none space-y-6">
         <div className="flex items-center gap-4">
           <Button variant="ghost" size="icon" asChild>
-            <Link href="/cabinet/promotion">
+            <Link href={backHref}>
               <ArrowLeft className="h-4 w-4" />
             </Link>
           </Button>
@@ -155,8 +134,8 @@ function SpotifyVideoshotPageInner() {
           </div>
         </div>
 
-        <Card>
-          <CardHeader>
+        <Card className="w-full min-w-0 max-w-none">
+        <CardHeader>
             <CardTitle className="text-xl">{service.serviceDescriptionTitle}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-6">
@@ -180,20 +159,7 @@ function SpotifyVideoshotPageInner() {
             {service.exampleVideos?.length ? (
               <div className="space-y-3">
                 <p className="font-medium">{service.videosTitle}</p>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  {service.exampleVideos.map((video) => (
-                    <div key={video.src} className="aspect-[9/16] overflow-hidden rounded-md border border-border bg-muted">
-                      <video
-                        src={video.src}
-                        controls
-                        playsInline
-                        className="h-full w-full object-cover"
-                        preload="metadata"
-                        title={video.title}
-                      />
-                    </div>
-                  ))}
-                </div>
+                <ExampleVideoGallery videos={service.exampleVideos} retryLabel={locale === "en" ? "Retry" : "Повторить"} />
               </div>
             ) : null}
             <div>
@@ -210,11 +176,9 @@ function SpotifyVideoshotPageInner() {
 
         <div className="flex justify-end gap-2">
           <Button variant="outline" asChild>
-            <Link href="/cabinet/promotion">{t.cabinet.promotion.backToServices}</Link>
+            <Link href={backHref}>{backLabel}</Link>
           </Button>
         </div>
-      </div>
-
       <Dialog open={orderOpen} onOpenChange={setOrderOpen}>
         <DialogContent className="w-[95vw] sm:max-w-[84rem] max-h-[95vh] overflow-y-auto">
           <DialogHeader>
@@ -299,8 +263,20 @@ function SpotifyVideoshotPageInner() {
               />
             </div>
 
+            <CabinetApplyCouponControl
+              orderType="spotify_videoshot"
+              amountRub={servicePriceRub}
+              applied={applyCoupon}
+              onAppliedChange={onCouponAppliedChange}
+              compact
+            />
+
             <p className="text-sm font-medium">
-              {formText.totalLabel}: {SPOTIFY_VIDEOSHOT_PRICE_RUB} {formText.currencySuffix}
+              {formText.totalLabel}:{" "}
+              {applyCoupon && couponPreview
+                ? couponPreview.finalAmountRub
+                : servicePriceRub}{" "}
+              {formText.currencySuffix}
             </p>
 
             {error && <p className="text-sm text-destructive">{error}</p>}
@@ -319,37 +295,13 @@ function SpotifyVideoshotPageInner() {
           </form>
         </DialogContent>
       </Dialog>
-
-      <Dialog
-        open={paymentSuccessOpen}
-        onOpenChange={(open) => {
-          if (open) setPaymentSuccessOpen(true)
-        }}
-      >
-        <DialogContent
-          className="sm:max-w-md"
-          onPointerDownOutside={(e) => e.preventDefault()}
-          onEscapeKeyDown={(e) => e.preventDefault()}
-          showCloseButton={false}
-        >
-          <DialogHeader className="text-center sm:text-center">
-            <DialogTitle>{formText.paymentSuccessTitle}</DialogTitle>
-            <DialogDescription className="text-base text-foreground pt-2">{formText.paymentSuccessToast}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="sm:justify-center">
-            <Button type="button" className="min-w-[120px]" onClick={() => setPaymentSuccessOpen(false)}>
-              {formText.paymentSuccessOk}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   )
 }
 
 export default function SpotifyVideoshotPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-background p-4 pt-20" />}>
+    <Suspense fallback={<div className="min-h-screen bg-background p-4" />}>
       <SpotifyVideoshotPageInner />
     </Suspense>
   )

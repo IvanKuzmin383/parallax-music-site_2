@@ -1,0 +1,328 @@
+import type { SmartlinkPreset } from "@/lib/smartlink-theme"
+
+/** Фон страницы / карточки - раньше был зашит в пресет. */
+export const SMARTLINK_BG_STYLES = [
+  "ink",
+  "blur",
+  "sheet",
+  "signal",
+  "glass",
+  "neon",
+  "carbon",
+  "rave",
+  "vhs",
+  "polaroid",
+  "diary",
+  "holo",
+] as const
+export type SmartlinkBgStyle = (typeof SMARTLINK_BG_STYLES)[number]
+
+/**
+ * Формат кнопок стримов - характер оформления.
+ * `default` = обычные solid/outline/soft/glass/bare из theme.buttons.
+ */
+export const SMARTLINK_BUTTON_FORMATS = [
+  "default",
+  "neon",
+  "ticket",
+  "terminal",
+  "inkblot",
+  "poster",
+  "carbon",
+  "rave",
+  "vhs",
+  "holo",
+  "diary",
+  "polaroid",
+] as const
+export type SmartlinkButtonFormat = (typeof SMARTLINK_BUTTON_FORMATS)[number]
+
+/** Как показана обложка. */
+export const SMARTLINK_COVER_FORMATS = [
+  "default",
+  "vinyl",
+  "orbit",
+  "cassette",
+  "poster",
+  "ticket",
+  "polaroid",
+  "diary",
+] as const
+export type SmartlinkCoverFormat = (typeof SMARTLINK_COVER_FORMATS)[number]
+
+/** Hover-эффект у кнопок списка. */
+export const SMARTLINK_HOVER_EFFECTS = ["none", "paperTearV", "paperTearH"] as const
+export type SmartlinkHoverEffect = (typeof SMARTLINK_HOVER_EFFECTS)[number]
+
+/** Минимальный срез темы для резолва визуала (без цикличного импорта типа Theme). */
+export type SmartlinkThemeVisualInput = {
+  preset: SmartlinkPreset
+  bgStyle?: SmartlinkBgStyle
+  buttonFormat?: SmartlinkButtonFormat
+  coverFormat?: SmartlinkCoverFormat
+  hoverEffect?: SmartlinkHoverEffect
+}
+
+export type SmartlinkVisualPack = {
+  bgStyle: SmartlinkBgStyle
+  buttonFormat: SmartlinkButtonFormat
+  coverFormat: SmartlinkCoverFormat
+  hoverEffect: SmartlinkHoverEffect
+}
+
+export const SMARTLINK_BG_STYLE_META: Record<SmartlinkBgStyle, { label: string; description: string }> =
+  {
+    ink: { label: "Тёмный", description: "Спокойный тёмный фон" },
+    blur: { label: "Размытие", description: "Обложка размыта на фоне" },
+    sheet: { label: "Светлый", description: "Светлая карточка" },
+    signal: { label: "Контраст", description: "Жёсткие блоки" },
+    glass: { label: "Стекло", description: "Полупрозрачная карточка" },
+    neon: { label: "Неон", description: "Размытие и свечение" },
+    carbon: { label: "Карбон", description: "Диагональная сетка" },
+    rave: { label: "Рейв", description: "Сетка и пульс" },
+    vhs: { label: "VHS", description: "Scanlines" },
+    polaroid: { label: "Полароид", description: "Стена снимков" },
+    diary: { label: "Дневник", description: "Линованная бумага" },
+    holo: { label: "Голо", description: "Переливающийся фон" },
+  }
+
+export const SMARTLINK_BUTTON_FORMAT_META: Record<
+  SmartlinkButtonFormat,
+  { label: string; description: string }
+> = {
+  default: { label: "Обычные", description: "Плотные / контур / стекло из настроек ниже" },
+  neon: { label: "Неон", description: "Обводка и свечение акцента" },
+  ticket: { label: "Билет", description: "Перфорация и штамп" },
+  terminal: { label: "Терминал", description: "Mono-строки со стрелками" },
+  inkblot: { label: "Скитлс", description: "Кляксы в цветах площадок" },
+  poster: { label: "Постер", description: "Узкие uppercase" },
+  carbon: { label: "Карбон", description: "Матовые блоки" },
+  rave: { label: "Рейв", description: "Electronica uppercase" },
+  vhs: { label: "VHS", description: "Ретро-подписи" },
+  holo: { label: "Голо", description: "Перелив на кнопке" },
+  diary: { label: "Дневник", description: "Бумага и зачёркивание" },
+  polaroid: { label: "Полароид", description: "Мягкие снимки" },
+}
+
+export const SMARTLINK_COVER_FORMAT_META: Record<
+  SmartlinkCoverFormat,
+  { label: string; description: string }
+> = {
+  default: { label: "Обычная", description: "Квадрат по форме из настроек" },
+  vinyl: { label: "Винил", description: "Круг, значки вокруг" },
+  orbit: { label: "Орбита", description: "Круг и орбита значков" },
+  cassette: { label: "Кассета", description: "Корпус с катушками" },
+  poster: { label: "Постер", description: "Заголовок на обложке" },
+  ticket: { label: "Билет", description: "Штамп LISTEN" },
+  polaroid: { label: "Полароид", description: "Белая рамка" },
+  diary: { label: "Дневник", description: "Скрепка сверху" },
+}
+
+export const SMARTLINK_HOVER_EFFECT_META: Record<
+  SmartlinkHoverEffect,
+  { label: string; description: string }
+> = {
+  none: { label: "Нет", description: "Обычный hover" },
+  paperTearV: { label: "Разрыв ↕", description: "Лист / билет - вертикальный разрыв" },
+  paperTearH: { label: "Разрыв ↔", description: "Зин - горизонтальный разрыв" },
+}
+
+/** Визуальный пакет каждого готового шаблона. */
+export const SMARTLINK_PRESET_VISUALS: Record<SmartlinkPreset, SmartlinkVisualPack> = {
+  ink: { bgStyle: "ink", buttonFormat: "default", coverFormat: "default", hoverEffect: "none" },
+  blur: { bgStyle: "blur", buttonFormat: "default", coverFormat: "default", hoverEffect: "none" },
+  sheet: {
+    bgStyle: "sheet",
+    buttonFormat: "default",
+    coverFormat: "default",
+    hoverEffect: "paperTearV",
+  },
+  signal: {
+    bgStyle: "signal",
+    buttonFormat: "default",
+    coverFormat: "default",
+    hoverEffect: "none",
+  },
+  glass: { bgStyle: "glass", buttonFormat: "default", coverFormat: "default", hoverEffect: "none" },
+  neon: { bgStyle: "neon", buttonFormat: "neon", coverFormat: "default", hoverEffect: "none" },
+  ticket: {
+    bgStyle: "ink",
+    buttonFormat: "ticket",
+    coverFormat: "ticket",
+    hoverEffect: "paperTearV",
+  },
+  vinyl: { bgStyle: "ink", buttonFormat: "default", coverFormat: "vinyl", hoverEffect: "none" },
+  terminal: {
+    bgStyle: "ink",
+    buttonFormat: "terminal",
+    coverFormat: "default",
+    hoverEffect: "none",
+  },
+  poster: { bgStyle: "ink", buttonFormat: "poster", coverFormat: "poster", hoverEffect: "none" },
+  inkblot: {
+    bgStyle: "ink",
+    buttonFormat: "inkblot",
+    coverFormat: "default",
+    hoverEffect: "none",
+  },
+  carbon: { bgStyle: "carbon", buttonFormat: "carbon", coverFormat: "default", hoverEffect: "none" },
+  cassette: {
+    bgStyle: "ink",
+    buttonFormat: "default",
+    coverFormat: "cassette",
+    hoverEffect: "none",
+  },
+  rave: { bgStyle: "rave", buttonFormat: "rave", coverFormat: "default", hoverEffect: "none" },
+  polaroid: {
+    bgStyle: "polaroid",
+    buttonFormat: "polaroid",
+    coverFormat: "polaroid",
+    hoverEffect: "none",
+  },
+  vhs: { bgStyle: "vhs", buttonFormat: "vhs", coverFormat: "default", hoverEffect: "none" },
+  orbit: { bgStyle: "ink", buttonFormat: "default", coverFormat: "orbit", hoverEffect: "none" },
+  holo: { bgStyle: "holo", buttonFormat: "holo", coverFormat: "default", hoverEffect: "none" },
+  diary: { bgStyle: "diary", buttonFormat: "diary", coverFormat: "diary", hoverEffect: "none" },
+}
+
+export function isSmartlinkBgStyle(value: unknown): value is SmartlinkBgStyle {
+  return typeof value === "string" && (SMARTLINK_BG_STYLES as readonly string[]).includes(value)
+}
+
+export function isSmartlinkButtonFormat(value: unknown): value is SmartlinkButtonFormat {
+  return (
+    typeof value === "string" && (SMARTLINK_BUTTON_FORMATS as readonly string[]).includes(value)
+  )
+}
+
+export function isSmartlinkCoverFormat(value: unknown): value is SmartlinkCoverFormat {
+  return typeof value === "string" && (SMARTLINK_COVER_FORMATS as readonly string[]).includes(value)
+}
+
+export function isSmartlinkHoverEffect(value: unknown): value is SmartlinkHoverEffect {
+  return typeof value === "string" && (SMARTLINK_HOVER_EFFECTS as readonly string[]).includes(value)
+}
+
+/** Эффективный визуал: явные поля темы или пакет шаблона. */
+export function resolveSmartlinkVisualPack(theme: SmartlinkThemeVisualInput): SmartlinkVisualPack {
+  const fallback = SMARTLINK_PRESET_VISUALS[theme.preset] ?? SMARTLINK_PRESET_VISUALS.ink
+  return {
+    bgStyle: theme.bgStyle ?? fallback.bgStyle,
+    buttonFormat: theme.buttonFormat ?? fallback.buttonFormat,
+    coverFormat: theme.coverFormat ?? fallback.coverFormat,
+    hoverEffect: theme.hoverEffect ?? fallback.hoverEffect,
+  }
+}
+
+/**
+ * Флаги для лендинга.
+ * Слои независимы: фон (bg*), кнопки (btn* / короткие is* для кнопок), обложка (cover*).
+ * Раньше `isVhs = bg || buttons` ломало конструктор - фон VHS красил кнопки и обложку.
+ */
+export function resolveSmartlinkVisualFlags(theme: SmartlinkThemeVisualInput) {
+  const pack = resolveSmartlinkVisualPack(theme)
+  const { bgStyle, buttonFormat, coverFormat, hoverEffect } = pack
+
+  /** Фон страницы / шелл / оверлеи. */
+  const bgVhs = bgStyle === "vhs"
+  const bgHolo = bgStyle === "holo"
+  const bgDiary = bgStyle === "diary"
+  const bgNeon = bgStyle === "neon"
+  const bgCarbon = bgStyle === "carbon"
+  const bgRave = bgStyle === "rave"
+  const bgPolaroid = bgStyle === "polaroid"
+
+  /** Характер кнопок стримов - только buttonFormat. */
+  const isVhs = buttonFormat === "vhs"
+  const isHolo = buttonFormat === "holo"
+  const isDiaryBtn = buttonFormat === "diary"
+  const isNeon = buttonFormat === "neon"
+  const isCarbon = buttonFormat === "carbon"
+  const isRave = buttonFormat === "rave"
+  const isTerminal = buttonFormat === "terminal"
+  const isInkblot = buttonFormat === "inkblot"
+  const isPosterBtn = buttonFormat === "poster"
+  const isPolaroidBtn = buttonFormat === "polaroid"
+  const isTicketBtn = buttonFormat === "ticket"
+
+  /** Форма / раскладка обложки - только coverFormat. */
+  const isOrbit = coverFormat === "orbit"
+  const isVinyl = coverFormat === "vinyl"
+  const isCassette = coverFormat === "cassette"
+  const isPosterCover = coverFormat === "poster"
+  const isPolaroidCover = coverFormat === "polaroid"
+  const isDiaryCover = coverFormat === "diary"
+  const isTicketCover = coverFormat === "ticket"
+
+  /** Совместимость: кнопка или обложка в формате билета (не фон!). */
+  const isTicket = isTicketBtn || isTicketCover
+  /** Постер/полароид для скрытия titleBlock - только обложка. */
+  const isPoster = isPosterCover
+  const isPolaroid = isPolaroidCover
+  /** Diary-кнопки; diary-фон/обложка - через bg* / cover*. */
+  const isDiary = isDiaryBtn
+
+  const isGlassCard = bgStyle === "glass"
+  const isSignal = bgStyle === "signal"
+
+  /** Светлый шелл (как старый isLightSmartlinkPreset). */
+  const shellLight = bgStyle === "sheet" || bgStyle === "diary"
+  /** Белая карточка только у "Лист". */
+  const isSheetCard = bgStyle === "sheet"
+  /**
+   * Цвет текста/кнопок на странице - только от фона.
+   * Нельзя OR-ить с buttonFormat/coverFormat (Билет/Полароид и т.п.) - иначе "формат кнопок" красит фон.
+   */
+  const contentLight = shellLight
+
+  const isBlurBg =
+    bgStyle === "blur" ||
+    bgStyle === "glass" ||
+    bgStyle === "neon" ||
+    bgStyle === "holo"
+
+  return {
+    ...pack,
+    shellLight,
+    isSheetCard,
+    contentLight,
+    isBlurBg,
+    isGlassCard,
+    isSignal,
+    // bg layer
+    bgVhs,
+    bgHolo,
+    bgDiary,
+    bgNeon,
+    bgCarbon,
+    bgRave,
+    bgPolaroid,
+    // button layer (короткие имена - для стилей кнопок)
+    isTicket,
+    isTicketBtn,
+    isTicketCover,
+    isPolaroid,
+    isPolaroidBtn,
+    isPolaroidCover,
+    isVhs,
+    isOrbit,
+    isHolo,
+    isDiary,
+    isDiaryBtn,
+    isDiaryCover,
+    isTerminal,
+    isPoster,
+    isPosterBtn,
+    isPosterCover,
+    isVinyl,
+    isCassette,
+    isNeon,
+    isInkblot,
+    isCarbon,
+    isRave,
+    usePaperTear: hoverEffect === "paperTearV" || hoverEffect === "paperTearH",
+    paperTearVertical: hoverEffect === "paperTearV",
+  }
+}
+
+export type SmartlinkVisualFlags = ReturnType<typeof resolveSmartlinkVisualFlags>

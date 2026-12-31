@@ -1,13 +1,8 @@
 import crypto from "crypto"
-import { query, queryOne, execute } from "./database"
+import type { PoolClient } from "pg"
+import { query, queryOne, execute, normalizePgTimestamptz, clientQuery, withTransaction } from "./database"
 import { formatMoscowDateString } from "./moscow-time"
-import { TRACK_COVER_PRICE_RUB } from "./track-cover-pricing"
-import { getVerticalVideoUnitPrice } from "./vertical-video-pricing"
-import { AI_MASTERING_PRICE_RUB, MAX_AI_MASTERING_TRACKS } from "./ai-mastering-pricing"
-import { YANDEX_VIDEOSHOT_PRICE_RUB } from "./yandex-videoshot-pricing"
-import { YANDEX_VIDEOSHOT_CREATION_PRICE_RUB } from "./yandex-videoshot-creation-pricing"
-import { YANDEX_VIDEOAVATAR_PRICE_RUB } from "./yandex-videoavatar-pricing"
-import { SPOTIFY_VIDEOSHOT_PRICE_RUB } from "./spotify-videoshot-pricing"
+import { getPrimaryArtistSlot, listCabinetArtistSubscriptionsByUserId } from "./cabinet-artist-subscriptions"
 import {
   parseServiceDetails,
   stringifyServiceDetails,
@@ -15,12 +10,17 @@ import {
 } from "./order-service-details"
 
 export type { OrderServiceDetails } from "./order-service-details"
+export { calculateUploadAddonBundleAmount, type UploadAddonBundleItem } from "./upload-addon-pricing"
 
 export type OrderType =
   | "subscription"
   | "fix_pack"
   | "tracks_topup"
   | "ai_mastering"
+  | "tools_mastering_download"
+  | "tools_story_video_download"
+  | "tools_slowed_reverb_download"
+  | "tools_smartlink"
   | "vertical_video"
   | "track_cover"
   | "ai_cover"
@@ -28,6 +28,10 @@ export type OrderType =
   | "yandex_videoshot_creation"
   | "yandex_videoavatar"
   | "spotify_videoshot"
+  | "business_music"
+  | "music_video"
+  | "lyrics_sync"
+  | "wallet_topup"
   | "upload_addon_bundle"
 
 export type OrderStatus = "pending" | "paid" | "failed"
@@ -37,6 +41,7 @@ export interface OrderBase {
   status: OrderStatus
   paymentId?: string
   draftId?: string
+  releaseId?: string
   createdAt: string
   paidAt?: string
 }
@@ -52,6 +57,9 @@ export interface OrderSubscription extends OrderBase {
   userId?: string
   /** Автопродление (рекуррент), не первичная оплата */
   isRecurringRenewal?: boolean
+  autopayRequested?: boolean
+  /** Детали (intent доп. слота и т.п.) */
+  serviceDetails?: OrderServiceDetails
 }
 
 export interface OrderFixPack extends OrderBase {
@@ -68,6 +76,48 @@ export interface OrderTracksTopup extends OrderBase {
   userId: string
   tracksCount: number
   totalAmount: string
+}
+
+export interface OrderWalletTopup extends OrderBase {
+  orderType: "wallet_topup"
+  userId: string
+  totalAmount: string
+}
+
+/** Покупка кредитов скачивания онлайн-мастеринга в Tools (tracksCount = число кредитов). */
+export interface OrderToolsMasteringDownload extends OrderBase {
+  orderType: "tools_mastering_download"
+  userId: string
+  tracksCount: number
+  totalAmount: string
+  serviceDetails?: OrderServiceDetails
+}
+
+/** Покупка кредитов скачивания сниппета в Tools (tracksCount = число кредитов). */
+export interface OrderToolsStoryVideoDownload extends OrderBase {
+  orderType: "tools_story_video_download"
+  userId: string
+  tracksCount: number
+  totalAmount: string
+  serviceDetails?: OrderServiceDetails
+}
+
+/** Покупка кредитов скачивания Slowed / Reverb / Nightcore (tracksCount = число кредитов). */
+export interface OrderToolsSlowedReverbDownload extends OrderBase {
+  orderType: "tools_slowed_reverb_download"
+  userId: string
+  tracksCount: number
+  totalAmount: string
+  serviceDetails?: OrderServiceDetails
+}
+
+/** Активация standalone-смартлинка в Tools (releaseId = smartlink id). */
+export interface OrderToolsSmartlink extends OrderBase {
+  orderType: "tools_smartlink"
+  userId: string
+  totalAmount: string
+  releaseId: string
+  serviceDetails?: OrderServiceDetails
 }
 
 /** Контакты для связи хранятся в user_email / telegram колонках БД */
@@ -104,7 +154,15 @@ export interface OrderTrackCover extends OrderBase {
 }
 
 export interface OrderPromotionService extends OrderBase {
-  orderType: "ai_cover" | "yandex_videoshot" | "yandex_videoshot_creation" | "yandex_videoavatar" | "spotify_videoshot"
+  orderType:
+    | "ai_cover"
+    | "yandex_videoshot"
+    | "yandex_videoshot_creation"
+    | "yandex_videoavatar"
+    | "spotify_videoshot"
+    | "business_music"
+    | "music_video"
+    | "lyrics_sync"
   userId: string
   tracksCount: number
   totalAmount: string
@@ -113,23 +171,12 @@ export interface OrderPromotionService extends OrderBase {
   serviceDetails?: OrderServiceDetails
 }
 
-export interface UploadAddonBundleItem {
-  type:
-    | "track_cover"
-    | "vertical_video"
-    | "ai_mastering"
-    | "yandex_videoshot"
-    | "yandex_videoshot_creation"
-    | "yandex_videoavatar"
-    | "spotify_videoshot"
-  quantity: number
-}
-
 export interface OrderUploadAddonBundle extends OrderBase {
   orderType: "upload_addon_bundle"
   userId: string
   totalAmount: string
-  draftId: string
+  draftId?: string
+  releaseId?: string
   tracksCount: number
   uploadAddonBundlePayloadJson?: string
 }
@@ -138,6 +185,11 @@ export type Order =
   | OrderSubscription
   | OrderFixPack
   | OrderTracksTopup
+  | OrderWalletTopup
+  | OrderToolsMasteringDownload
+  | OrderToolsStoryVideoDownload
+  | OrderToolsSlowedReverbDownload
+  | OrderToolsSmartlink
   | OrderAiMastering
   | OrderVerticalVideo
   | OrderTrackCover
@@ -148,6 +200,11 @@ export type CreateOrderInput =
   | Omit<OrderSubscription, "id" | "status" | "createdAt">
   | Omit<OrderFixPack, "id" | "status" | "createdAt">
   | Omit<OrderTracksTopup, "id" | "status" | "createdAt">
+  | Omit<OrderWalletTopup, "id" | "status" | "createdAt">
+  | Omit<OrderToolsMasteringDownload, "id" | "status" | "createdAt">
+  | Omit<OrderToolsStoryVideoDownload, "id" | "status" | "createdAt">
+  | Omit<OrderToolsSlowedReverbDownload, "id" | "status" | "createdAt">
+  | Omit<OrderToolsSmartlink, "id" | "status" | "createdAt">
   | Omit<OrderAiMastering, "id" | "status" | "createdAt">
   | Omit<OrderVerticalVideo, "id" | "status" | "createdAt">
   | Omit<OrderTrackCover, "id" | "status" | "createdAt">
@@ -159,8 +216,8 @@ interface OrderRow {
   order_type: string
   status: string
   payment_id: string | null
-  created_at: string
-  paid_at: string | null
+  created_at: string | Date
+  paid_at: string | Date | null
   user_email: string | null
   telegram: string | null
   plan_id: string | null
@@ -171,6 +228,7 @@ interface OrderRow {
   tracks_count: number | null
   is_recurring_renewal: boolean | null
   draft_id: string | null
+  release_id: string | null
   upload_addon_bundle_payload_json: string | null
   service_details_json: string | null
 }
@@ -181,8 +239,9 @@ function rowToOrder(row: OrderRow): Order {
     status: row.status as OrderStatus,
     paymentId: row.payment_id ?? undefined,
     draftId: row.draft_id ?? undefined,
-    createdAt: row.created_at,
-    paidAt: row.paid_at ?? undefined,
+    releaseId: row.release_id ?? undefined,
+    createdAt: normalizePgTimestamptz(row.created_at),
+    paidAt: normalizePgTimestamptz(row.paid_at) || undefined,
   }
   if (row.order_type === "upload_addon_bundle") {
     return {
@@ -190,7 +249,8 @@ function rowToOrder(row: OrderRow): Order {
       orderType: "upload_addon_bundle",
       userId: row.user_id ?? "",
       totalAmount: row.total_amount,
-      draftId: row.draft_id ?? "",
+      draftId: row.draft_id ?? undefined,
+      releaseId: row.release_id ?? undefined,
       tracksCount: row.tracks_count ?? 0,
       uploadAddonBundlePayloadJson: row.upload_addon_bundle_payload_json ?? undefined,
     }
@@ -213,6 +273,54 @@ function rowToOrder(row: OrderRow): Order {
       userId: row.user_id ?? "",
       tracksCount: row.tracks_count ?? 0,
       totalAmount: row.total_amount,
+    }
+  }
+  if (row.order_type === "wallet_topup") {
+    return {
+      ...base,
+      orderType: "wallet_topup",
+      userId: row.user_id ?? "",
+      totalAmount: row.total_amount,
+    }
+  }
+  if (row.order_type === "tools_mastering_download") {
+    return {
+      ...base,
+      orderType: "tools_mastering_download",
+      userId: row.user_id ?? "",
+      tracksCount: row.tracks_count ?? 0,
+      totalAmount: row.total_amount,
+      serviceDetails: parseServiceDetails(row.service_details_json) ?? undefined,
+    }
+  }
+  if (row.order_type === "tools_story_video_download") {
+    return {
+      ...base,
+      orderType: "tools_story_video_download",
+      userId: row.user_id ?? "",
+      tracksCount: row.tracks_count ?? 0,
+      totalAmount: row.total_amount,
+      serviceDetails: parseServiceDetails(row.service_details_json) ?? undefined,
+    }
+  }
+  if (row.order_type === "tools_slowed_reverb_download") {
+    return {
+      ...base,
+      orderType: "tools_slowed_reverb_download",
+      userId: row.user_id ?? "",
+      tracksCount: row.tracks_count ?? 0,
+      totalAmount: row.total_amount,
+      serviceDetails: parseServiceDetails(row.service_details_json) ?? undefined,
+    }
+  }
+  if (row.order_type === "tools_smartlink") {
+    return {
+      ...base,
+      orderType: "tools_smartlink",
+      userId: row.user_id ?? "",
+      totalAmount: row.total_amount,
+      releaseId: row.release_id ?? "",
+      serviceDetails: parseServiceDetails(row.service_details_json) ?? undefined,
     }
   }
   if (row.order_type === "ai_mastering") {
@@ -256,7 +364,10 @@ function rowToOrder(row: OrderRow): Order {
     row.order_type === "yandex_videoshot" ||
     row.order_type === "yandex_videoshot_creation" ||
     row.order_type === "yandex_videoavatar" ||
-    row.order_type === "spotify_videoshot"
+    row.order_type === "spotify_videoshot" ||
+    row.order_type === "business_music" ||
+    row.order_type === "music_video" ||
+    row.order_type === "lyrics_sync"
   ) {
     return {
       ...base,
@@ -280,7 +391,21 @@ function rowToOrder(row: OrderRow): Order {
     totalAmount: row.total_amount,
     userId: row.user_id ?? undefined,
     isRecurringRenewal: row.is_recurring_renewal === true,
+    serviceDetails: parseServiceDetails(row.service_details_json) ?? undefined,
   }
+}
+
+export async function createUploadAddonOrder(
+  order: Omit<OrderUploadAddonBundle, "id" | "status" | "createdAt">, client?: PoolClient
+): Promise<Order> {
+  const row = await queryOne<OrderRow>(
+    `INSERT INTO orders (id, order_type, status, created_at, total_amount, user_id, tracks_count,
+      draft_id, release_id, upload_addon_bundle_payload_json)
+     VALUES (?, 'upload_addon_bundle', 'pending', ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
+    [crypto.randomUUID(), new Date().toISOString(), order.totalAmount, order.userId, order.tracksCount,
+      order.draftId ?? null, order.releaseId ?? null, order.uploadAddonBundlePayloadJson ?? null], client)
+  if (!row) throw new Error("Не удалось создать заказ услуг релиза")
+  return rowToOrder(row)
 }
 
 export async function createOrder(order: CreateOrderInput): Promise<Order> {
@@ -290,39 +415,15 @@ export async function createOrder(order: CreateOrderInput): Promise<Order> {
   const totalAmount = order.totalAmount
 
   if (orderType === "upload_addon_bundle") {
-    const o = order as Omit<OrderUploadAddonBundle, "id" | "status" | "createdAt">
-    await execute(
-      `
-      INSERT INTO orders (id, order_type, status, payment_id, created_at, paid_at, user_email, telegram, plan_id, period, periods_count, total_amount, user_id, tracks_count, draft_id, upload_addon_bundle_payload_json)
-      VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `,
-      [
-        id,
-        "upload_addon_bundle",
-        null,
-        createdAt,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        totalAmount,
-        o.userId,
-        o.tracksCount,
-        o.draftId,
-        o.uploadAddonBundlePayloadJson ?? null,
-      ]
-    )
-    return rowToOrder((await queryOne<OrderRow>("SELECT * FROM orders WHERE id = ?", [id])) as OrderRow)
+    return createUploadAddonOrder(order as Omit<OrderUploadAddonBundle, "id" | "status" | "createdAt">)
   }
   if (orderType === "subscription") {
     const o = order as Omit<OrderSubscription, "id" | "status" | "createdAt">
-    const recurring = o.isRecurringRenewal ?? false
+    if (o.isRecurringRenewal) throw new Error("Для автопродления требуется резервирование периода")
     await execute(
       `
-      INSERT INTO orders (id, order_type, status, payment_id, created_at, paid_at, user_email, telegram, plan_id, period, periods_count, total_amount, user_id, tracks_count, is_recurring_renewal)
-      VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO orders (id, order_type, status, payment_id, created_at, paid_at, user_email, telegram, plan_id, period, periods_count, total_amount, user_id, tracks_count, is_recurring_renewal, service_details_json, autopay_requested)
+      VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `,
       [
         id,
@@ -338,7 +439,9 @@ export async function createOrder(order: CreateOrderInput): Promise<Order> {
         totalAmount,
         o.userId ?? null,
         null,
-        recurring,
+        false,
+        stringifyServiceDetails(o.serviceDetails),
+        o.autopayRequested === true && o.serviceDetails?.subscriptionPurchaseIntent !== "extra_slot",
       ]
     )
     return rowToOrder((await queryOne<OrderRow>("SELECT * FROM orders WHERE id = ?", [id])) as OrderRow)
@@ -389,6 +492,136 @@ export async function createOrder(order: CreateOrderInput): Promise<Order> {
         totalAmount,
         o.userId,
         o.tracksCount,
+      ]
+    )
+    return rowToOrder((await queryOne<OrderRow>("SELECT * FROM orders WHERE id = ?", [id])) as OrderRow)
+  }
+  if (orderType === "wallet_topup") {
+    const o = order as Omit<OrderWalletTopup, "id" | "status" | "createdAt">
+    await execute(
+      `
+      INSERT INTO orders (id, order_type, status, payment_id, created_at, paid_at, user_email, telegram, plan_id, period, periods_count, total_amount, user_id, tracks_count)
+      VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `,
+      [
+        id,
+        "wallet_topup",
+        null,
+        createdAt,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        totalAmount,
+        o.userId,
+        null,
+      ]
+    )
+    return rowToOrder((await queryOne<OrderRow>("SELECT * FROM orders WHERE id = ?", [id])) as OrderRow)
+  }
+  if (orderType === "tools_mastering_download") {
+    const o = order as Omit<OrderToolsMasteringDownload, "id" | "status" | "createdAt">
+    await execute(
+      `
+      INSERT INTO orders (id, order_type, status, payment_id, created_at, paid_at, user_email, telegram, plan_id, period, periods_count, total_amount, user_id, tracks_count, service_details_json)
+      VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `,
+      [
+        id,
+        "tools_mastering_download",
+        null,
+        createdAt,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        totalAmount,
+        o.userId,
+        o.tracksCount,
+        stringifyServiceDetails(o.serviceDetails) ?? null,
+      ]
+    )
+    return rowToOrder((await queryOne<OrderRow>("SELECT * FROM orders WHERE id = ?", [id])) as OrderRow)
+  }
+  if (orderType === "tools_story_video_download") {
+    const o = order as Omit<OrderToolsStoryVideoDownload, "id" | "status" | "createdAt">
+    await execute(
+      `
+      INSERT INTO orders (id, order_type, status, payment_id, created_at, paid_at, user_email, telegram, plan_id, period, periods_count, total_amount, user_id, tracks_count, service_details_json)
+      VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `,
+      [
+        id,
+        "tools_story_video_download",
+        null,
+        createdAt,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        totalAmount,
+        o.userId,
+        o.tracksCount,
+        stringifyServiceDetails(o.serviceDetails) ?? null,
+      ]
+    )
+    return rowToOrder((await queryOne<OrderRow>("SELECT * FROM orders WHERE id = ?", [id])) as OrderRow)
+  }
+  if (orderType === "tools_slowed_reverb_download") {
+    const o = order as Omit<OrderToolsSlowedReverbDownload, "id" | "status" | "createdAt">
+    await execute(
+      `
+      INSERT INTO orders (id, order_type, status, payment_id, created_at, paid_at, user_email, telegram, plan_id, period, periods_count, total_amount, user_id, tracks_count, service_details_json)
+      VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `,
+      [
+        id,
+        "tools_slowed_reverb_download",
+        null,
+        createdAt,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        totalAmount,
+        o.userId,
+        o.tracksCount,
+        stringifyServiceDetails(o.serviceDetails) ?? null,
+      ]
+    )
+    return rowToOrder((await queryOne<OrderRow>("SELECT * FROM orders WHERE id = ?", [id])) as OrderRow)
+  }
+  if (orderType === "tools_smartlink") {
+    const o = order as Omit<OrderToolsSmartlink, "id" | "status" | "createdAt">
+    await execute(
+      `
+      INSERT INTO orders (id, order_type, status, payment_id, created_at, paid_at, user_email, telegram, plan_id, period, periods_count, total_amount, user_id, tracks_count, release_id, service_details_json)
+      VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `,
+      [
+        id,
+        "tools_smartlink",
+        null,
+        createdAt,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        totalAmount,
+        o.userId,
+        null,
+        o.releaseId,
+        stringifyServiceDetails(o.serviceDetails) ?? null,
       ]
     )
     return rowToOrder((await queryOne<OrderRow>("SELECT * FROM orders WHERE id = ?", [id])) as OrderRow)
@@ -450,7 +683,10 @@ export async function createOrder(order: CreateOrderInput): Promise<Order> {
     orderType === "yandex_videoshot" ||
     orderType === "yandex_videoshot_creation" ||
     orderType === "yandex_videoavatar" ||
-    orderType === "spotify_videoshot"
+    orderType === "spotify_videoshot" ||
+    orderType === "business_music" ||
+    orderType === "music_video" ||
+    orderType === "lyrics_sync"
   ) {
     const o = order as Omit<OrderPromotionService, "id" | "status" | "createdAt">
     await execute(
@@ -538,24 +774,25 @@ export async function updateOrderStatus(
   }
 
   params.push(id)
-  await execute(`UPDATE orders SET ${setClauses.join(", ")} WHERE id = ?`, params)
+  // Запоздалый Init/Charge или отказ не должны отменять уже подтверждённую оплату.
+  const guard = status === "pending" ? " AND status = 'pending'" : " AND status <> 'paid'"
+  await execute(`UPDATE orders SET ${setClauses.join(", ")} WHERE id = ?${guard}`, params)
 
   return getOrderById(id)
 }
 
-export async function getPaidOrdersByEmail(email: string): Promise<Order[]> {
-  const rows = await query<OrderRow>(
-    "SELECT * FROM orders WHERE status = 'paid' AND order_type = 'subscription' AND LOWER(user_email) = LOWER(?)",
-    [email]
-  )
+export async function getPaidOrdersByEmail(email: string, client?: PoolClient): Promise<Order[]> {
+  const sql = "SELECT * FROM orders WHERE status = 'paid' AND order_type = 'subscription' AND LOWER(user_email) = LOWER(?)"
+  const rows = client ? await clientQuery<OrderRow>(client, sql, [email]) : await query<OrderRow>(sql, [email])
   return rows.map(rowToOrder)
 }
 
-export async function getPaidFixPackOrdersByEmail(email: string): Promise<OrderFixPack[]> {
-  const rows = await query<OrderRow>(
-    `SELECT * FROM orders WHERE status = 'paid' AND order_type = 'fix_pack' AND LOWER(user_email) = LOWER(?) ORDER BY paid_at ASC, created_at ASC`,
-    [email]
-  )
+export async function getPaidFixPackOrdersByEmail(email: string, client?: PoolClient): Promise<OrderFixPack[]> {
+  const sql = `SELECT * FROM orders WHERE status = 'paid' AND order_type = 'fix_pack'
+       AND user_id IS NULL
+       AND (fix_fulfillment_state IS NULL OR fix_fulfillment_state = 'pending_registration')
+       AND LOWER(user_email) = LOWER(?) ORDER BY paid_at ASC, created_at ASC`
+  const rows = client ? await clientQuery<OrderRow>(client, sql, [email]) : await query<OrderRow>(sql, [email])
   return rows.map((row) => rowToOrder(row) as OrderFixPack)
 }
 
@@ -563,51 +800,88 @@ export function isPaidFixPackOrder(order: Order): order is OrderFixPack {
   return order.orderType === "fix_pack" && order.status === "paid"
 }
 
-export async function hasPendingRecurringSubscriptionChargeToday(userEmail: string): Promise<boolean> {
-  const rows = await query<{ created_at: string }>(
-    `SELECT created_at FROM orders
-     WHERE order_type = 'subscription' AND status = 'pending'
-       AND is_recurring_renewal = true AND LOWER(user_email) = LOWER(?)`,
-    [userEmail.trim()]
-  )
-  const todayMoscow = formatMoscowDateString(new Date())
-  return rows.some((r) => formatMoscowDateString(new Date(r.created_at)) === todayMoscow)
-}
+/**
+ * Один заказ на московскую дату действующего графика. Не снимаем резерв по
+ * таймауту, отказу или смене суток. Нужна явная сверка до следующей попытки.
+ */
+export async function claimRecurringSubscriptionOrder(params: {
+  userId: string
+  userEmail: string
+  planId: string
+  period: "month" | "year"
+  periodsCount: number
+  totalAmount: string
+  dueAt: string
+  rebillId: string
+}): Promise<string | null> {
+  const dueAt = new Date(params.dueAt)
+  if (!Number.isFinite(dueAt.getTime())) return null
+  // Московская дата нужна для защиты от дублей. Разрешение на списание даёт точное время БД.
+  const day = formatMoscowDateString(dueAt)
+  return withTransaction(async (client) => {
+    const [active] = await clientQuery<{
+      telegram: string | null
+      primary_artist_slot_id: string | null
+      subscription_name: string
+    }>(
+      client,
+      `SELECT telegram, primary_artist_slot_id, subscription_name FROM cabinet_users
+       WHERE id = ? AND LOWER(email) = LOWER(?) AND autopay_enabled AND NOT is_disabled
+         AND tbank_rebill_id = ? AND TRIM(tbank_rebill_id) <> ''
+         AND LOWER(subscription_name) = autopay_plan_id
+         AND autopay_plan_id = ? AND autopay_period = ? AND autopay_periods_count = ?
+         AND date_trunc('milliseconds', autopay_next_charge_at) = ?::timestamptz
+         AND autopay_next_charge_at <= NOW()
+       FOR UPDATE`,
+      [
+        params.userId, params.userEmail, params.rebillId, params.planId, params.period,
+        params.periodsCount, dueAt.toISOString(),
+      ]
+    )
+    if (!active) return null
 
-export function calculateUploadAddonBundleAmount(items: UploadAddonBundleItem[]): { totalRub: number; aiMasteringTracksCount: number } {
-  let totalRub = 0
-  let aiMasteringTracksCount = 0
-  for (const item of items) {
-    if (!item || item.quantity <= 0) continue
-    if (item.type === "track_cover") {
-      totalRub += TRACK_COVER_PRICE_RUB
-      continue
+    const slots = await listCabinetArtistSubscriptionsByUserId(params.userId, client)
+    const primary = getPrimaryArtistSlot({
+      primaryArtistSlotId: active.primary_artist_slot_id ?? undefined,
+      subscriptionName: active.subscription_name,
+      autopayEnabled: true,
+      autopayNextChargeAt: params.dueAt,
+    }, slots)
+    // У старого кабинета без единого слота сохраняем выдачу первого слота.
+    // Удалённый или неоднозначный слот нельзя заменить другим при списании.
+    if (active.primary_artist_slot_id || slots.length) {
+      if (!primary || primary.subscriptionName !== active.subscription_name ||
+          !primary.subscriptionExpiresAt || new Date(primary.subscriptionExpiresAt).getTime() !== dueAt.getTime()) {
+        return null
+      }
     }
-    if (item.type === "vertical_video") {
-      totalRub += getVerticalVideoUnitPrice(item.quantity) * item.quantity
-      continue
-    }
-    if (item.type === "ai_mastering") {
-      const bounded = Math.min(item.quantity, MAX_AI_MASTERING_TRACKS)
-      aiMasteringTracksCount += bounded
-      totalRub += AI_MASTERING_PRICE_RUB * bounded
-      continue
-    }
-    if (item.type === "yandex_videoshot") {
-      totalRub += YANDEX_VIDEOSHOT_PRICE_RUB * item.quantity
-      continue
-    }
-    if (item.type === "yandex_videoshot_creation") {
-      totalRub += YANDEX_VIDEOSHOT_CREATION_PRICE_RUB * item.quantity
-      continue
-    }
-    if (item.type === "yandex_videoavatar") {
-      totalRub += YANDEX_VIDEOAVATAR_PRICE_RUB * item.quantity
-      continue
-    }
-    if (item.type === "spotify_videoshot") {
-      totalRub += SPOTIFY_VIDEOSHOT_PRICE_RUB * item.quantity
-    }
-  }
-  return { totalRub, aiMasteringTracksCount }
+
+    // Старые pending, включая вчерашние, и попытки с даты списания
+    // не считаем безопасным основанием для повторного запроса в банк.
+    const [previous] = await clientQuery<{ id: string }>(
+      client,
+      `SELECT id FROM orders WHERE order_type = 'subscription' AND is_recurring_renewal
+         AND (user_id = ? OR LOWER(user_email) = LOWER(?))
+         AND (status = 'pending' OR renewal_due_day = ?::date OR
+              (renewal_due_day IS NULL AND (created_at AT TIME ZONE 'Europe/Moscow')::date >= ?::date))
+       LIMIT 1`,
+      [params.userId, params.userEmail, day, day]
+    )
+    if (previous) return null
+    const [row] = await clientQuery<{ id: string }>(
+      client,
+      `INSERT INTO orders (
+         id, order_type, status, created_at, user_email, telegram, plan_id, period,
+         periods_count, total_amount, user_id, is_recurring_renewal, renewal_due_day, service_details_json
+       ) VALUES (?, 'subscription', 'pending', NOW(), ?, ?, ?, ?, ?, ?, ?, TRUE, ?::date, ?)
+       ON CONFLICT (user_id, renewal_due_day) WHERE renewal_due_day IS NOT NULL DO NOTHING
+       RETURNING id`,
+      [
+        crypto.randomUUID(), params.userEmail, active.telegram, params.planId, params.period,
+        params.periodsCount, params.totalAmount, params.userId, day,
+        primary ? stringifyServiceDetails({ slotId: primary.id }) : null,
+      ]
+    )
+    return row?.id ?? null
+  })
 }

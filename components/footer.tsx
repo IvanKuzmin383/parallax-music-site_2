@@ -3,6 +3,9 @@
 import { useI18n } from "@/lib/i18n-context"
 import Link from "next/link"
 import Image from "next/image"
+import { PARALLAX_TELEGRAM_URL } from "@/lib/parallax-contacts"
+import { ParallaxLogo } from "@/components/parallax-logo"
+import homeStyles from "@/components/home/home-showcase.module.css"
 
 // Custom Telegram icon SVG
 const TelegramIcon = ({ size = 20 }: { size?: number }) => (
@@ -28,76 +31,161 @@ const VkIcon = ({ size = 20 }: { size?: number }) => (
   </svg>
 )
 
-export function Footer() {
-  const { t } = useI18n()
+export function Footer({ compact = false }: { compact?: boolean }) {
+  const { t, locale } = useI18n()
+
+  if (compact) {
+    const navigation = [
+      ["/distribution", t.header.distribution],
+      ["/promotion", t.header.promotion],
+      ["/features", locale === "ru" ? "Инструменты" : "Tools"],
+      ["/pricing", t.header.pricing],
+      ["/cases", t.header.cases],
+      ["/blog", t.header.blog],
+    ]
+    const documents = [
+      ["/privacy", t.footer.privacyPolicy],
+      ["/cookies", t.footer.cookiePolicy],
+      ["/terms", t.footer.termsOfService],
+      ["/offer", t.footer.publicOffer],
+      ["/personal-data-consent", t.footer.personalDataConsent],
+    ]
+
+    return (
+      <footer id="contact" className={homeStyles.footer}>
+        <div className={homeStyles.width}>
+          <div className={homeStyles.footerTop}>
+            <Link href="/" aria-label="Parallax Music"><ParallaxLogo alt="" className="h-7" /></Link>
+            <nav aria-label={t.footer.services}>
+              {navigation.map(([href, label]) => <Link key={href} href={href} prefetch={false}>{label}</Link>)}
+            </nav>
+          </div>
+          <div className={homeStyles.footerBottom}>
+            <p>{t.footer.copyright}</p>
+            <nav aria-label={t.footer.documents}>
+              {documents.map(([href, label]) => <Link key={href} href={href} prefetch={false}>{label}</Link>)}
+            </nav>
+          </div>
+          <div id="follow-us" className={homeStyles.footerContacts}>
+            <span><Image src="/rkn-logo.png" alt="" width={18} height={18} />Реестр Роскомнадзора</span>
+            <a href={PARALLAX_TELEGRAM_URL} target="_blank" rel="noopener noreferrer" aria-label="Telegram"><TelegramIcon size={16} /></a>
+            <a href="https://vk.com/parallaxmusic_releaseteam" target="_blank" rel="noopener noreferrer" aria-label="VK"><VkIcon size={16} /></a>
+            <a href="mailto:parallaxmusiclabel@gmail.com">parallaxmusiclabel@gmail.com</a>
+          </div>
+        </div>
+      </footer>
+    )
+  }
 
   return (
-    <footer className="bg-background border-t border-border py-12">
+    <footer id="contact" className="bg-background border-t border-border py-12 scroll-mt-20">
       <div className="container mx-auto px-4">
-        <div className="grid md:grid-cols-4 gap-8 mb-8">
+        <div className="mb-8 grid gap-8 md:grid-cols-2 lg:grid-cols-5">
           <div>
-            <div className="text-2xl font-bold tracking-tighter mb-4">
-              <span className="text-foreground">PARALLAX</span>
-              <span className="text-primary ml-1">MUSIC</span>
-            </div>
+            <ParallaxLogo className="mb-4" />
             <p className="text-sm text-muted-foreground">{t.footer.tagline}</p>
           </div>
 
           <div>
-            <h3 className="text-sm uppercase tracking-wider font-bold mb-4">{t.footer.services}</h3>
+            <h3 className="mb-4 text-sm font-bold uppercase tracking-wider">{t.footer.services}</h3>
             <ul className="space-y-2 text-sm text-muted-foreground">
               <li>
-                <a href="/#advantages" className="hover:text-primary transition-colors">
-                  {t.services.labelServices.title}
-                </a>
+                <Link href="/distribution" prefetch={false} className="transition-colors hover:text-primary">
+                  {t.header.distribution}
+                </Link>
               </li>
               <li>
-                <a href="/#pricing" className="hover:text-primary transition-colors">
+                <Link href="/features" prefetch={false} className="transition-colors hover:text-primary">
+                  {t.header.features}
+                </Link>
+              </li>
+              <li>
+                <Link href="/promotion" prefetch={false} className="transition-colors hover:text-primary">
+                  {t.header.promotion}
+                </Link>
+              </li>
+              <li>
+                <Link href="/pricing" prefetch={false} className="transition-colors hover:text-primary">
                   {t.header.pricing}
-                </a>
-              </li>
-              <li>
-                <a href="/promotion" className="hover:text-primary transition-colors">
-                  {t.services.radioPromotion.title}
-                </a>
-              </li>
-              <li>
-                <a href="/#contact" className="hover:text-primary transition-colors">
-                  {t.header.contact}
-                </a>
+                </Link>
               </li>
             </ul>
           </div>
 
           <div>
-            <h3 className="text-sm uppercase tracking-wider font-bold mb-4">{t.footer.company}</h3>
+            <h3 className="mb-4 text-sm font-bold uppercase tracking-wider">{t.footer.company}</h3>
             <ul className="space-y-2 text-sm text-muted-foreground">
               <li>
-                <a href="/#about" className="hover:text-primary transition-colors">
-                  {t.footer.aboutUs}
-                </a>
+                <Link href="/cases" prefetch={false} className="transition-colors hover:text-primary">
+                  {t.header.cases}
+                </Link>
               </li>
               <li>
-                <a href="/#contact" className="hover:text-primary transition-colors">
-                  {t.footer.careers}
-                </a>
+                <Link href="/blog" prefetch={false} className="transition-colors hover:text-primary">
+                  {t.header.blog}
+                </Link>
               </li>
               <li>
-                <a href="/#follow-us" className="hover:text-primary transition-colors">
+                <a
+                  href={PARALLAX_TELEGRAM_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="transition-colors hover:text-primary"
+                >
                   {t.header.contact}
                 </a>
+              </li>
+              <li>
+                <Link href="/#follow-us" className="transition-colors hover:text-primary">
+                  {t.footer.followUs}
+                </Link>
+              </li>
+            </ul>
+          </div>
+
+          <div>
+            <h3 className="mb-4 text-sm font-bold uppercase tracking-wider">{t.footer.documents}</h3>
+            <ul className="space-y-2 text-sm text-muted-foreground">
+              <li>
+                <Link href="/privacy" prefetch={false} className="transition-colors hover:text-primary">
+                  {t.footer.privacyPolicy}
+                </Link>
+              </li>
+              <li>
+                <Link href="/cookies" prefetch={false} className="transition-colors hover:text-primary">
+                  {t.footer.cookiePolicy}
+                </Link>
+              </li>
+              <li>
+                <Link href="/terms" prefetch={false} className="transition-colors hover:text-primary">
+                  {t.footer.termsOfService}
+                </Link>
+              </li>
+              <li>
+                <Link href="/offer" prefetch={false} className="transition-colors hover:text-primary">
+                  {t.footer.publicOffer}
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/personal-data-consent"
+                  prefetch={false}
+                  className="transition-colors hover:text-primary"
+                >
+                  {t.footer.personalDataConsent}
+                </Link>
               </li>
             </ul>
           </div>
 
           <div id="follow-us">
-            <h3 className="text-sm uppercase tracking-wider font-bold mb-4">{t.footer.followUs}</h3>
+            <h3 className="mb-4 text-sm font-bold uppercase tracking-wider">{t.footer.followUs}</h3>
             <div className="flex gap-4">
               <a
                 href="https://t.me/parallaxmusic_rt"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-muted-foreground hover:text-primary transition-colors"
+                className="text-muted-foreground transition-colors hover:text-primary"
                 aria-label="Telegram"
               >
                 <TelegramIcon size={20} />
@@ -106,39 +194,28 @@ export function Footer() {
                 href="https://vk.com/parallaxmusic_releaseteam"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-muted-foreground hover:text-primary transition-colors"
+                className="text-muted-foreground transition-colors hover:text-primary"
                 aria-label="VK"
               >
                 <VkIcon size={20} />
               </a>
             </div>
+            <a
+              href="mailto:parallaxmusiclabel@gmail.com"
+              className="mt-3 inline-block text-sm text-muted-foreground transition-colors hover:text-primary"
+            >
+              parallaxmusiclabel@gmail.com
+            </a>
           </div>
         </div>
 
-        <div className="border-t border-border pt-8 flex flex-col md:flex-row justify-between items-center md:items-start gap-4">
-          <div className="flex flex-col items-center md:items-start gap-2">
-            <p className="text-sm text-muted-foreground text-center md:text-left leading-none">{t.footer.copyright}</p>
-            <div className="inline-flex items-center gap-2 text-sm text-muted-foreground">
-              <Image src="/rkn-logo.png" alt="Логотип Роскомнадзора" width={20} height={20} />
-              <span>Реестр Роскомнадзора</span>
-            </div>
-          </div>
-          <div className="flex flex-wrap justify-center md:justify-end gap-x-6 gap-y-2 text-sm text-muted-foreground leading-none">
-            <Link href="/privacy" prefetch={false} className="hover:text-primary transition-colors">
-              {t.footer.privacyPolicy}
-            </Link>
-            <Link href="/cookies" prefetch={false} className="hover:text-primary transition-colors">
-              Политика cookie
-            </Link>
-            <Link href="/terms" prefetch={false} className="hover:text-primary transition-colors">
-              {t.footer.termsOfService}
-            </Link>
-            <Link href="/offer" prefetch={false} className="hover:text-primary transition-colors">
-              {t.footer.publicOffer}
-            </Link>
-            <Link href="/personal-data-consent" prefetch={false} className="hover:text-primary transition-colors">
-              {t.footer.personalDataConsent}
-            </Link>
+        <div className="flex flex-col items-center gap-2 border-t border-border pt-8 md:items-start">
+          <p className="text-center text-sm leading-none text-muted-foreground md:text-left">
+            {t.footer.copyright}
+          </p>
+          <div className="inline-flex items-center gap-2 text-sm text-muted-foreground">
+            <Image src="/rkn-logo.png" alt="Логотип Роскомнадзора" width={20} height={20} />
+            <span>Реестр Роскомнадзора</span>
           </div>
         </div>
       </div>

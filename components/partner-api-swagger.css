@@ -3,14 +3,41 @@
   color: #f2f2f2;
 }
 
-.partner-swagger .swagger-ui .topbar {
+.partner-swagger .swagger-ui .topbar,
+.partner-swagger .swagger-ui .auth-wrapper,
+.partner-swagger .swagger-ui .authorization__btn,
+.partner-swagger .swagger-ui .scheme-container {
   display: none;
 }
 
-.partner-swagger .swagger-ui .scheme-container {
-  background: transparent;
-  box-shadow: none;
-  padding: 0;
+.partner-swagger .swagger-ui .wrapper {
+  padding-inline: 0;
+}
+
+.partner-swagger .swagger-ui .opblock-summary-path,
+.partner-swagger .swagger-ui .opblock-tag,
+.partner-swagger .swagger-ui .info {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 639px) {
+  .partner-swagger .swagger-ui .opblock .opblock-summary-control {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .partner-swagger .swagger-ui .opblock .opblock-summary-path {
+    max-width: calc(100% - 102px);
+    font-size: 13px;
+  }
+  .partner-swagger .swagger-ui .opblock .opblock-summary-description {
+    flex-basis: 100%;
+    padding: 4px;
+  }
+  .partner-swagger .swagger-ui .opblock-body,
+  .partner-swagger .swagger-ui .model-container {
+    overflow-x: auto;
+  }
 }
 
 .partner-swagger .swagger-ui .info {

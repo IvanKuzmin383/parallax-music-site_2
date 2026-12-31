@@ -8,6 +8,8 @@ import { escapeHtml } from "@/lib/telegram"
 import { isStaffNotificationConfigured, notifyStaffInBackground } from "@/lib/form-notifications"
 import { fetchYooKassaPayment, type YooKassaPaymentObject } from "@/lib/yookassa-subscription"
 import { fulfillSubscriptionOrder } from "@/lib/fulfill-subscription-order"
+import { fulfillPaidOrder } from "@/lib/fulfill-paid-order"
+import { stageConversionsEnabled } from "@/lib/stage-conversions"
 import { markUploadDraftPaid } from "@/lib/upload-drafts"
 import { isServiceOrderType, upsertNewFulfillmentIfMissing } from "@/lib/service-fulfillments"
 
@@ -36,13 +38,13 @@ function getClientIp(request: NextRequest): string | null {
   return request.headers.get("x-real-ip")
 }
 
-function notifyPaymentStaff(
+async function notifyPaymentStaff(
   telegramMessage: string,
   emailSubject: string,
   logContext: string
-): void {
+): Promise<void> {
   if (!isStaffNotificationConfigured()) return
-  notifyStaffInBackground({
+  await notifyStaffInBackground({
     telegramMessage,
     emailSubject,
     logContext: `payments/webhook ${logContext}`,
@@ -160,7 +162,7 @@ export async function POST(request: NextRequest) {
         "#оплата #кабинет",
       ].filter(Boolean) as string[]
 
-      notifyPaymentStaff(
+      await notifyPaymentStaff(
         messageLines.join("\n"),
         `[Parallax] Оплата Fix: ${email}`,
         "tracks_topup"
@@ -209,7 +211,7 @@ export async function POST(request: NextRequest) {
         "#ai_mastering #оплата",
       ].filter(Boolean) as string[]
 
-      notifyPaymentStaff(
+      await notifyPaymentStaff(
         messageLines.join("\n"),
         `[Parallax] Оплата AI мастеринг: ${accountEmail}`,
         "ai_mastering"
@@ -252,7 +254,7 @@ export async function POST(request: NextRequest) {
         "#vertical_video #оплата",
       ].filter(Boolean) as string[]
 
-      notifyPaymentStaff(
+      await notifyPaymentStaff(
         messageLines.join("\n"),
         `[Parallax] Оплата вертикальные видео: ${accountEmail}`,
         "vertical_video"
@@ -292,7 +294,7 @@ export async function POST(request: NextRequest) {
         "#track_cover #оплата",
       ].filter(Boolean) as string[]
 
-      notifyPaymentStaff(
+      await notifyPaymentStaff(
         messageLines.join("\n"),
         `[Parallax] Оплата обложка: ${accountEmail}`,
         "track_cover"
@@ -304,12 +306,36 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ received: true })
   }
 
+  if (order.orderType === "business_music" || order.orderType === "music_video") {
+    // Уведомления старых оплат не должны запускать выдачу заказа с баланса.
+    if (!order.paymentId || order.paymentId !== obj.id || order.paymentId.startsWith("wallet:")) {
+      return NextResponse.json({ error: "Payment mismatch" }, { status: 400 })
+    }
+    if (stageConversionsEnabled || process.env.YOOKASSA_LEGACY_CATALOG_ENABLED !== "1") {
+      return NextResponse.json({ error: "Payment requires review" }, { status: 409 })
+    }
+    const payment = await fetchYooKassaPayment(order.paymentId)
+    if (!payment) {
+      return NextResponse.json({ error: "Payment verification unavailable" }, { status: 503 })
+    }
+    if (payment.id !== order.paymentId || payment.metadata?.orderId !== order.id ||
+        payment.status !== "succeeded" || payment.amount?.currency !== "RUB" ||
+        !payment.amount.value || Number(payment.amount.value) !== Number(order.totalAmount)) {
+      return NextResponse.json({ error: "Payment mismatch" }, { status: 400 })
+    }
+    await fulfillPaidOrder({
+      order, paymentId: order.paymentId, paidAt, provider: "yookassa", metadata: payment.metadata,
+    })
+    return NextResponse.json({ received: true })
+  }
+
   if (
     order.orderType === "ai_cover" ||
     order.orderType === "yandex_videoshot" ||
     order.orderType === "yandex_videoshot_creation" ||
     order.orderType === "yandex_videoavatar" ||
-    order.orderType === "spotify_videoshot"
+    order.orderType === "spotify_videoshot" ||
+    order.orderType === "lyrics_sync"
   ) {
     await updateOrderStatus(orderId, "paid", { paidAt })
     await tryRecordServiceFulfillment(orderId, order.orderType)
@@ -336,13 +362,34 @@ export async function POST(request: NextRequest) {
           hashtag: "#yandex_videoavatar",
         },
         spotify_videoshot: { title: "Видеошот для Spotify", hashtag: "#spotify_videoshot" },
+        lyrics_sync: { title: "Синхронизация текста (VK, Apple Music)", hashtag: "#lyrics_sync" },
       }[order.orderType]
 
+      const details = order.serviceDetails
+      const fileUrlFromDetails = details?.fileUrl?.trim() || ""
+      const lyricsFromDetails = details?.lyricsText?.trim() || ""
+      const trackFromDetails = details?.trackTitle?.trim() || ""
+      const trackDisplay =
+        trackFromDetails || (trackTitle !== "-" ? String(trackTitle) : "-")
+      const trackLabel =
+        order.orderType === "yandex_videoshot" || order.orderType === "lyrics_sync"
+          ? "Ссылка на трек"
+          : "Название трека"
       const messageLines = [
         `<b>Оплата: ${config.title}</b>`,
         "",
         `<b>Аккаунт:</b> ${escapeHtml(accountEmail)}`,
-        `<b>Название трека:</b> ${escapeHtml(String(trackTitle))}`,
+        order.orderType === "lyrics_sync"
+          ? fileUrlFromDetails
+            ? `<b>Финальная запись:</b> ${escapeHtml(fileUrlFromDetails)}`
+            : null
+          : `<b>${trackLabel}:</b> ${escapeHtml(trackDisplay)}`,
+        order.orderType !== "lyrics_sync" && fileUrlFromDetails
+          ? `<b>Ссылка на видео:</b> ${escapeHtml(fileUrlFromDetails)}`
+          : null,
+        lyricsFromDetails
+          ? `<b>Текст песни:</b>\n<pre>${escapeHtml(lyricsFromDetails)}</pre>`
+          : null,
         `<b>Сумма:</b> ${escapeHtml(String(amount))} RUB`,
         `<b>Контакт:</b> ${escapeHtml(String(contactType))} - ${escapeHtml(String(contactValue))}`,
         `<b>Комментарий:</b> ${escapeHtml(String(comment))}`,
@@ -352,7 +399,7 @@ export async function POST(request: NextRequest) {
         `${config.hashtag} #оплата`,
       ].filter(Boolean) as string[]
 
-      notifyPaymentStaff(
+      await notifyPaymentStaff(
         messageLines.join("\n"),
         `[Parallax] Оплата ${config.title}: ${accountEmail}`,
         order.orderType

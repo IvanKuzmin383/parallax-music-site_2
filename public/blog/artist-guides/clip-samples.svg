@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="440" viewBox="0 0 720 440" role="img" aria-labelledby="title description">
+  <title id="title">Пять отсчётов у цифрового предела</title>
+  <desc id="description">Учебный сигнал с частотой дискретизации 48 кГц. Отсчёты с номера 96 000 по 96 004 равны единице. Плоская вершина начинается ровно через две секунды от начала файла.</desc>
+  <defs>
+    <linearGradient id="background" x2="1" y2="1">
+      <stop stop-color="#25141f"/>
+      <stop offset=".6" stop-color="#12121c"/>
+      <stop offset="1" stop-color="#0b0b13"/>
+    </linearGradient>
+    <linearGradient id="signal" x2="0" y2="1">
+      <stop stop-color="#f44a73" stop-opacity=".21"/>
+      <stop offset="1" stop-color="#f44a73" stop-opacity=".02"/>
+    </linearGradient>
+    <circle id="point" r="5.5" fill="#14111b" stroke="#e6dbe2" stroke-width="3"/>
+  </defs>
+  <rect x="1" y="1" width="718" height="438" rx="22" fill="url(#background)" stroke="#403342"/>
+  <g font-family="Arial, sans-serif">
+    <text x="32" y="47" fill="#fff" font-size="29" font-weight="700">Срезанная вершина</text>
+    <text x="684" y="46" text-anchor="end" fill="#e1d5df" font-size="23">48 кГц</text>
+    <text x="32" y="82" fill="#c6bdca" font-size="20">Уровень сигнала</text>
+    <g stroke="#534454" stroke-width="1.5" fill="none">
+      <path d="M72 160H660M72 250H660" stroke-dasharray="6 7"/>
+      <path d="M72 160V340H660"/>
+      <path d="M282 160V340M450 160V340" stroke="#bb627c" stroke-dasharray="4 6"/>
+    </g>
+    <path d="M72 340L114 277 156 230.2 198 188.8 240 167.2 282 160H450L492 167.2 534 188.8 576 230.2 618 277 660 340Z" fill="url(#signal)"/>
+    <path d="M72 340L114 277 156 230.2 198 188.8 240 167.2 282 160H450L492 167.2 534 188.8 576 230.2 618 277 660 340" fill="none" stroke="#e6dbe2" stroke-width="3" stroke-linejoin="round"/>
+    <g fill="#c6bdca" font-size="21" text-anchor="end">
+      <text x="54" y="167">1,0</text>
+      <text x="54" y="257">0,5</text>
+      <text x="54" y="347">0</text>
+    </g>
+    <use href="#point" x="72" y="340"/>
+    <use href="#point" x="114" y="277"/>
+    <use href="#point" x="156" y="230.2"/>
+    <use href="#point" x="198" y="188.8"/>
+    <use href="#point" x="240" y="167.2"/>
+    <use href="#point" x="492" y="167.2"/>
+    <use href="#point" x="534" y="188.8"/>
+    <use href="#point" x="576" y="230.2"/>
+    <use href="#point" x="618" y="277"/>
+    <use href="#point" x="660" y="340"/>
+    <path d="M282 142V130H450V142" fill="none" stroke="#ff809b" stroke-width="2"/>
+    <text x="366" y="117" fill="#ff91a9" text-anchor="middle" font-size="23" font-weight="700">5 отсчётов на пределе</text>
+    <path d="M282 160H450" stroke="#ff406d" stroke-width="5"/>
+    <g fill="#ff406d" stroke="#ffbbca" stroke-width="2">
+      <circle cx="282" cy="160" r="7"/>
+      <circle cx="324" cy="160" r="7"/>
+      <circle cx="366" cy="160" r="7"/>
+      <circle cx="408" cy="160" r="7"/>
+      <circle cx="450" cy="160" r="7"/>
+    </g>
+    <g text-anchor="middle" fill="#e1d5df" font-size="21">
+      <text x="72" y="374">95 995</text>
+      <text x="282" y="374" fill="#ff91a9" font-weight="700">96 000</text>
+      <text x="450" y="374" fill="#ff91a9">96 004</text>
+      <text x="660" y="374">96 009</text>
+    </g>
+    <text x="282" y="409" fill="#ff91a9" font-weight="700" font-size="22" text-anchor="middle">00:02,00</text>
+    <text x="688" y="409" fill="#c6bdca" font-size="20" text-anchor="end">Номер отсчёта</text>
+  </g>
+</svg>

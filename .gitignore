@@ -12,6 +12,9 @@
 # production
 /build
 
+# Локальные исследования, отчёты и скрипты SEO
+/seo-research/
+
 # debug
 npm-debug.log*
 yarn-debug.log*
@@ -23,7 +26,13 @@ yarn-error.log*
 .env.*
 .env*
 
-# ÐÐ¾ÐºÐ°Ð»ÑÐ½ÑÐ¹ Bandlink UPC tool (Ð½Ðµ Ð´Ð»Ñ Ð¿ÑÐ¾Ð´Ð°)
+# Локальные идеи доп. услуг (не в репозитории)
+docs/ideas-addon-services.md
+
+# Локальный скрипт выгрузки статистики с YOGA (токен, не в репозитории)
+СКРИПТ.txt
+
+# Локальный Bandlink UPC tool (не для прода)
 bandlink-tool.bat
 bandlink-fill-links.bat
 bandlink-upc-lookup.bat
@@ -39,23 +48,38 @@ lib/parallax-admin-api.ts
 lib/parallax-admin-playwright.ts
 scripts/_tmp-*.ts
 
-# ÐÐ¾ÐºÐ°Ð»ÑÐ½ÑÐµ Ð²ÑÐ³ÑÑÐ·ÐºÐ¸ ÑÑÑÐ¸Ð¼Ð¸Ð½Ð³Ð¾Ð² (Excel/CSV)
+# Разовые серверные/диагностические скрипты (не часть приложения)
+tmp-*.py
+tmp-*.ts
+tmp-*.sql
+docs/manual-db-recovery-log.md
+
+# Локальные выгрузки стримингов (Excel/CSV)
 streaming-releases*
 streaming-tracks*
 
-# ÐÐ¾ÐºÐ°Ð»ÑÐ½ÑÐµ Ð²ÑÐ³ÑÑÐ·ÐºÐ¸ Ð¸Ð· Ð°Ð´Ð¼Ð¸Ð½-ÐÐ (Ð²ÑÐµÐ¼ÐµÐ½Ð½ÑÐµ / Ð¾Ð´Ð½Ð¾ÑÐ°Ð·Ð¾Ð²ÑÐµ)
+# Локальные выгрузки из админ-БД (временные / одноразовые)
 _tmp_*
 _tmp_query_result.md
 sent_to_platforms_releases.csv
 released_missing_vk_or_yandex*.csv
 scripts/export-*-csv.mjs
-# ÐÑÐµÐ¼ÐµÐ½Ð½ÑÐµ lock-ÑÐ°Ð¹Ð»Ñ Excel (ÑÐ¾Ð·Ð´Ð°ÑÑÑÑ Ð¿ÑÐ¸ Ð¾ÑÐºÑÑÑÐ¾Ð¹ ÐºÐ½Ð¸Ð³Ðµ)
+# Временные lock-файлы Excel (создаются при открытой книге)
 ~$*
+/Parallax-Music-pricing-2026-12-24.xlsx
+/Parallax-Direct-costs-2026-12-24.xlsx
+/Parallax-first-payments-2026-12-24.xlsx
+/Parallax-Metrika-Fix-2026-12-24.xlsx
+/Parallax-Music-Direct-API.pdf
+/Parallax-Music-finance-2026-12-24.xlsx
 
-# SQLite (Ð»Ð¾ÐºÐ°Ð»ÑÐ½Ð°Ñ dev-ÐÐ; Ð½Ð° VPS - /data/app.db, Ð½Ðµ Ð² ÑÐµÐ¿Ð¾Ð·Ð¸ÑÐ¾ÑÐ¸Ð¸)
+# SQLite (локальная dev-БД; на VPS — /data/app.db, не в репозитории)
 data/app.db
 /data/app.db
 /data/reviews.json
+/data/kyc/
+/data/uploads/
+data/kyc/
 *.db-journal
 *.db-wal
 *.db-shm
@@ -66,13 +90,4 @@ data/app.db
 # typescript
 *.tsbuildinfo
 next-env.d.ts
-
-# ÐÐ¾ÐºÐ°Ð»ÑÐ½ÑÐµ Ð·Ð°Ð¼ÐµÑÐºÐ¸ / Ð¸Ð´ÐµÐ¸ (Ð½Ðµ Ð² ÑÐµÐ¿Ð¾Ð·Ð¸ÑÐ¾ÑÐ¸Ð¸)
-docs/ideas-addon-services.md
-docs/manual-db-recovery-log.md
-
-# Temporary one-off debug scripts
-tmp-*.py
-tmp-*.ts
-tmp-*.sql
-
+/data/visualizer-jobs/

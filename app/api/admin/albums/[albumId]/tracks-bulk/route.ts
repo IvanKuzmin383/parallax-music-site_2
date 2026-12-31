@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server"
 import { z } from "zod"
 import { getAdminToken, verifySession } from "@/lib/auth"
-import { getAlbumById, updateAlbum } from "@/lib/albums"
-import { getTracksByAlbumId, updateTrack, type TrackStatus } from "@/lib/tracks"
-import { mergePartialPlatformLinks, type PlatformLinks } from "@/lib/smartlink-platforms"
+import { getTracksByAlbumId, updateTracksByAlbumId, type TrackStatus } from "@/lib/tracks"
+import { getReleaseByAlbumId } from "@/lib/releases"
+import { applyReleaseModerationStatus } from "@/lib/admin-release-moderation"
+import { PLATFORM_LINK_KEYS, type PlatformLinks } from "@/lib/smartlink-platforms"
 
 const optionalUrl = z.union([z.string().url(), z.literal("")]).optional()
 
@@ -20,18 +21,7 @@ const trackStatusValues = [
 const patchBodySchema = z.object({
   catalogNumber: z.string().max(32).optional().nullable(),
   upc: z.string().max(32).optional().nullable(),
-  platformLinks: z
-    .object({
-      spotify: optionalUrl,
-      appleMusic: optionalUrl,
-      deezer: optionalUrl,
-      yandex: optionalUrl,
-      youtubeMusic: optionalUrl,
-      vk: optionalUrl,
-      sberzvuk: optionalUrl,
-      kion: optionalUrl,
-    })
-    .optional(),
+  platformLinks: z.object(Object.fromEntries(PLATFORM_LINK_KEYS.map((key) => [key, optionalUrl]))).optional(),
   status: z.enum(trackStatusValues).optional(),
   moderationNote: z.string().max(1000).optional().nullable(),
 })
@@ -62,11 +52,6 @@ export async function PATCH(
     )
   }
 
-  const album = await getAlbumById(albumId)
-  if (!album) {
-    return NextResponse.json({ error: "Альбом не найден" }, { status: 404 })
-  }
-
   const tracksInAlbum = await getTracksByAlbumId(albumId)
   if (tracksInAlbum.length === 0) {
     return NextResponse.json(
@@ -81,42 +66,20 @@ export async function PATCH(
     platformLinks?: PlatformLinks
     status?: TrackStatus
     moderationNote?: string | null
-    smartlinkSlug?: string
   } = {}
   if (parsed.data.catalogNumber !== undefined) partial.catalogNumber = parsed.data.catalogNumber
   if (parsed.data.upc !== undefined) partial.upc = parsed.data.upc
-  let incomingPlatformLinks: Partial<PlatformLinks> | undefined
-  if (parsed.data.platformLinks !== undefined) {
-    const links = parsed.data.platformLinks
-    incomingPlatformLinks = {}
-    if (Object.prototype.hasOwnProperty.call(links, "spotify")) {
-      incomingPlatformLinks.spotify = links.spotify === "" ? undefined : links.spotify
-    }
-    if (Object.prototype.hasOwnProperty.call(links, "appleMusic")) {
-      incomingPlatformLinks.appleMusic = links.appleMusic === "" ? undefined : links.appleMusic
-    }
-    if (Object.prototype.hasOwnProperty.call(links, "deezer")) {
-      incomingPlatformLinks.deezer = links.deezer === "" ? undefined : links.deezer
-    }
-    if (Object.prototype.hasOwnProperty.call(links, "yandex")) {
-      incomingPlatformLinks.yandex = links.yandex === "" ? undefined : links.yandex
-    }
-    if (Object.prototype.hasOwnProperty.call(links, "youtubeMusic")) {
-      incomingPlatformLinks.youtubeMusic =
-        links.youtubeMusic === "" ? undefined : links.youtubeMusic
-    }
-    if (Object.prototype.hasOwnProperty.call(links, "vk")) {
-      incomingPlatformLinks.vk = links.vk === "" ? undefined : links.vk
-    }
-    if (Object.prototype.hasOwnProperty.call(links, "sberzvuk")) {
-      incomingPlatformLinks.sberzvuk = links.sberzvuk === "" ? undefined : links.sberzvuk
-    }
-    if (Object.prototype.hasOwnProperty.call(links, "kion")) {
-      incomingPlatformLinks.kion = links.kion === "" ? undefined : links.kion
-    }
+  const incomingPlatformLinks = parsed.data.platformLinks
+
+  const releaseForAlbum = await getReleaseByAlbumId(albumId)
+  const syncReleaseModeration =
+    Boolean(releaseForAlbum) &&
+    (parsed.data.status !== undefined || parsed.data.moderationNote !== undefined)
+
+  if (parsed.data.status !== undefined && !syncReleaseModeration) {
+    partial.status = parsed.data.status
   }
-  if (parsed.data.status !== undefined) partial.status = parsed.data.status
-  if (parsed.data.moderationNote !== undefined) {
+  if (parsed.data.moderationNote !== undefined && !syncReleaseModeration) {
     const n = parsed.data.moderationNote
     partial.moderationNote =
       n && typeof n === "string" && n.trim().length > 0 ? n.trim() : null
@@ -124,7 +87,8 @@ export async function PATCH(
 
   if (
     Object.keys(partial).length === 0 &&
-    incomingPlatformLinks === undefined
+    incomingPlatformLinks === undefined &&
+    !syncReleaseModeration
   ) {
     return NextResponse.json(
       { error: "Укажите поля для обновления (артикул, UPC, ссылки, статус и/или комментарий)" },
@@ -132,38 +96,60 @@ export async function PATCH(
     )
   }
 
-  let albumPlatformLinks: PlatformLinks | undefined
-  if (incomingPlatformLinks !== undefined) {
-    albumPlatformLinks = mergePartialPlatformLinks(album.platformLinks, incomingPlatformLinks)
-    await updateAlbum(albumId, { platformLinks: albumPlatformLinks })
-  }
+  if (incomingPlatformLinks !== undefined) partial.platformLinks = incomingPlatformLinks
+  const updated = Object.keys(partial).length
+    ? await updateTracksByAlbumId(albumId, partial)
+    : tracksInAlbum
 
-  const updated = []
-  for (const track of tracksInAlbum) {
-    const trackPartial = { ...partial }
-    if (incomingPlatformLinks !== undefined) {
-      trackPartial.platformLinks = mergePartialPlatformLinks(
-        track.platformLinks,
-        incomingPlatformLinks
-      )
-      // Явно сбрасываем per-track slug — смартлинк у альбома.
-      trackPartial.smartlinkSlug = ""
+  if (syncReleaseModeration && releaseForAlbum) {
+    const sample = tracksInAlbum[0]
+    const prevStatus = sample?.status
+    const prevNote = sample?.moderationNote?.trim() || null
+    const nextNote =
+      parsed.data.moderationNote === undefined
+        ? undefined
+        : parsed.data.moderationNote && parsed.data.moderationNote.trim().length > 0
+          ? parsed.data.moderationNote.trim()
+          : null
+    const statusChanged =
+      parsed.data.status !== undefined && parsed.data.status !== prevStatus
+    const noteChanged = nextNote !== undefined && nextNote !== prevNote
+    const hadBulkMeta =
+      parsed.data.catalogNumber !== undefined ||
+      parsed.data.upc !== undefined ||
+      incomingPlatformLinks !== undefined
+
+    const synced = await applyReleaseModerationStatus({
+      releaseId: releaseForAlbum.id,
+      status: parsed.data.status,
+      moderationNote: parsed.data.moderationNote,
+      actor: "admin",
+    })
+    if (hadBulkMeta && !statusChanged && !noteChanged) {
+      const { tryCreateReleaseEntityVersion } = await import("@/lib/release-entity-versions")
+      await tryCreateReleaseEntityVersion({
+        releaseId: releaseForAlbum.id,
+        reason: "admin_edit",
+        actor: "admin",
+        note: "album bulk",
+      })
     }
-    const next = await updateTrack(track.id, trackPartial)
-    if (next) updated.push(next)
+    return NextResponse.json({
+      updated: synced.tracks.length,
+      tracks: synced.tracks,
+      release: synced.release,
+    })
   }
 
-  const refreshedAlbum = await getAlbumById(albumId)
-  return NextResponse.json({
-    updated: updated.length,
-    tracks: updated,
-    album: refreshedAlbum
-      ? {
-          id: refreshedAlbum.id,
-          title: refreshedAlbum.title,
-          smartlinkSlug: refreshedAlbum.smartlinkSlug ?? null,
-          platformLinks: refreshedAlbum.platformLinks ?? {},
-        }
-      : null,
-  })
+  if (releaseForAlbum && updated.length > 0) {
+    const { tryCreateReleaseEntityVersion } = await import("@/lib/release-entity-versions")
+    await tryCreateReleaseEntityVersion({
+      releaseId: releaseForAlbum.id,
+      reason: "admin_edit",
+      actor: "admin",
+      note: "album bulk",
+    })
+  }
+
+  return NextResponse.json({ updated: updated.length, tracks: updated })
 }

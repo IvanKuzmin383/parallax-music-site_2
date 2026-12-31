@@ -1,41 +1,48 @@
 "use client"
 
-import { useRef, useEffect, useState } from "react"
+import { useEffect, useState } from "react"
 import Link from "next/link"
 import { ArrowRight, Rocket } from "lucide-react"
-import { HeroBackgroundImage } from "@/components/hero-background-image"
+import {
+  marketingGlassHoverClass,
+  marketingGlassPanelClass,
+} from "@/components/marketing/marketing-glass"
 import { Button } from "@/components/ui/button"
-import { Card } from "@/components/ui/card"
 import { PromotionOrderDialog } from "@/components/promotion-order-dialog"
 import { PartnerMarquee } from "@/components/partner-marquee"
+import { cabinetAuthHref } from "@/components/cabinet/shared/service-landing-mode"
+import Image from "next/image"
+import { serviceIcons } from "@/lib/marketing/service-icons"
+import { getVisibleServicesCatalog } from "@/lib/cabinet/services-catalog"
 import { useI18n } from "@/lib/i18n-context"
+import { isPromotionLandingSlug, publicPathForCabinetPath } from "@/lib/marketing/public-landings"
+import { cn } from "@/lib/utils"
 
 export function PromotionHubLanding() {
   const { t } = useI18n()
   const hub = t.promotionLanding.hub
   const shared = t.promotionLanding
-  const containerRef = useRef<HTMLDivElement>(null)
   const [orderOpen, setOrderOpen] = useState(false)
 
-  const services = hub.services as Array<{
-    id: string
-    slug: string
-    title: string
-    description: string
-  }>
-
-  useEffect(() => {
-    const handleScroll = () => {
-      if (!containerRef.current) return
-      const scrolled = window.scrollY
-      containerRef.current.querySelectorAll(".parallax-layer").forEach((element, index) => {
-        const speed = (index + 1) * 0.15
-        ;(element as HTMLElement).style.transform = `translateY(${-(scrolled * speed)}px)`
-      })
-    }
-    window.addEventListener("scroll", handleScroll, { passive: true })
-    return () => window.removeEventListener("scroll", handleScroll)
-  }, [])
+  const hubOnlyServices = (
+    hub.services as Array<{ id: string; slug: string; title: string; description: string }>
+  )
+    .filter((service) => !isPromotionLandingSlug(service.slug))
+    .map((service) => ({
+      id: service.id,
+      title: service.title,
+      description: service.description,
+      href: `/promotion/${service.slug}`,
+    }))
+  const catalogServices = getVisibleServicesCatalog()
+    .filter((service) => service.category === "promotion")
+    .map((service) => ({
+      id: service.slug,
+      title: service.title,
+      description: service.shortDescription,
+      href: publicPathForCabinetPath(service.href) ?? cabinetAuthHref(service.href, true),
+    }))
+  const services = [...hubOnlyServices, ...catalogServices]
 
   useEffect(() => {
     if (window.location.hash !== "#promotion-services") return
@@ -48,35 +55,27 @@ export function PromotionHubLanding() {
 
   return (
     <>
-      <section className="relative min-h-screen flex items-center justify-center overflow-hidden">
-        <div className="absolute inset-0 z-0">
-          <HeroBackgroundImage alt={shared.hero.imageAlt} />
-          <div className="absolute inset-0 bg-gradient-to-b from-background/85 via-background/55 to-background" />
-        </div>
-
-        <div className="container mx-auto px-4 z-10 text-center py-28 md:py-32">
-          <div className="max-w-4xl mx-auto space-y-8">
-            <div ref={containerRef} className="relative">
-              <h1 className="parallax-layer text-3xl sm:text-4xl md:text-5xl lg:text-6xl xl:text-7xl font-bold tracking-tight leading-tight">
-                <span className="text-foreground">{hub.title}</span>{" "}
-                <span className="text-primary">{hub.titleHighlight}</span>
-              </h1>
-            </div>
-            <p className="text-lg md:text-xl text-muted-foreground max-w-2xl mx-auto">{hub.subtitle}</p>
-            <p className="text-sm uppercase tracking-widest text-muted-foreground">{hub.tagline}</p>
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-              <Button
-                size="lg"
-                className="uppercase tracking-wider bg-primary text-primary-foreground hover:bg-primary/90 px-8 gap-2"
-                onClick={() => setOrderOpen(true)}
-              >
+      <section data-page-start className="relative overflow-hidden pb-14 md:pb-16">
+        <div data-page-width>
+          <div className="max-w-3xl space-y-4">
+            <h1>
+              <span className="text-foreground">{hub.title}</span>{" "}
+              <span className="text-primary">{hub.titleHighlight}</span>
+            </h1>
+            <p className="text-[15px] leading-relaxed text-muted-foreground md:text-base">
+              {hub.subtitle}
+            </p>
+            {hub.tagline ? (
+              <p className="text-sm text-muted-foreground">{hub.tagline}</p>
+            ) : null}
+            <div className="flex flex-wrap gap-3 pt-1">
+              <Button className="h-11 min-h-11 gap-2 px-5" onClick={() => setOrderOpen(true)}>
                 <Rocket className="h-4 w-4" aria-hidden />
                 {shared.hero.cta}
               </Button>
               <Button
-                size="lg"
                 variant="outline"
-                className="uppercase tracking-wider px-8"
+                className="h-11 min-h-11 px-5"
                 onClick={() =>
                   document.getElementById("promotion-services")?.scrollIntoView({ behavior: "smooth" })
                 }
@@ -85,60 +84,61 @@ export function PromotionHubLanding() {
               </Button>
             </div>
           </div>
-          <PartnerMarquee />
+          <div className="mt-10">
+            <PartnerMarquee />
+          </div>
         </div>
       </section>
 
-      <section id="promotion-services" className="py-24 bg-background border-t border-border">
-        <div className="container mx-auto px-4">
-          <div className="max-w-3xl mb-16 mx-auto text-center">
-            <h2 className="text-4xl md:text-6xl font-bold mb-6 text-foreground">{hub.servicesTitle}</h2>
-            <p className="text-lg text-muted-foreground">{hub.servicesDescription}</p>
+      <section id="promotion-services" className="border-t border-border/40 pb-20 pt-12 md:pb-24 md:pt-16">
+        <div data-page-width className="space-y-8">
+          <div className="max-w-3xl space-y-3">
+            <h2 className="text-2xl font-semibold tracking-tight md:text-3xl">
+              {hub.servicesTitle}
+            </h2>
+            <p className="text-sm text-muted-foreground md:text-base">{hub.servicesDescription}</p>
           </div>
 
-          <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {services.map((service) => (
-              <Card
+              <Link
                 key={service.id}
-                className="p-6 bg-card border-border hover:border-primary transition-all duration-300 group flex flex-col"
+                href={service.href}
+                prefetch={false}
+                className={cn(
+                  marketingGlassPanelClass,
+                  marketingGlassHoverClass,
+                  "group flex h-full flex-col gap-3 p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
+                )}
               >
-                <h3 className="text-lg font-bold mb-3 uppercase tracking-wide group-hover:text-primary transition-colors">
+                {serviceIcons[service.href] && (
+                  <Image alt="" width={64} height={64} unoptimized src={"/marketing/home-icons/" + serviceIcons[service.href] + ".webp"}
+                    className="motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:-rotate-3 motion-safe:group-hover:scale-105" />
+                )}
+                <h3 className="font-medium leading-snug transition-colors group-hover:text-foreground">
                   {service.title}
                 </h3>
-                <p className="text-muted-foreground leading-relaxed flex-1 text-sm">{service.description}</p>
-                <Button variant="ghost" className="mt-6 justify-start px-0 hover:bg-transparent" asChild>
-                  <Link href={`/promotion/${service.slug}`}>
-                    {hub.serviceCardLink}
-                    <ArrowRight className="ml-2 h-4 w-4 group-hover:translate-x-1 transition-transform" />
-                  </Link>
-                </Button>
-              </Card>
+                <p className="flex-1 text-sm leading-relaxed text-muted-foreground">
+                  {service.description}
+                </p>
+                <span className="inline-flex items-center gap-1.5 text-sm font-medium text-primary">
+                  {hub.serviceCardLink}
+                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                </span>
+              </Link>
             ))}
           </div>
 
-          <div className="mt-8 text-center">
+          <div className="flex flex-wrap gap-3 pt-2">
             <Button variant="outline" asChild>
-              <Link href="/promotion/first-listeners">
-                {t.promotionLanding.pages["first-listeners"].title}{" "}
-                {t.promotionLanding.pages["first-listeners"].titleHighlight}
-                <ArrowRight className="ml-2 h-4 w-4" />
+              <Link href="/cases" prefetch={false}>
+                Кейсы артистов
               </Link>
             </Button>
-          </div>
-        </div>
-      </section>
-
-      <section className="py-24 bg-background border-t border-border">
-        <div className="container mx-auto px-4 text-center">
-          <div className="max-w-2xl mx-auto space-y-6">
-            <h2 className="text-4xl md:text-5xl font-bold text-foreground">{hub.finalCta.title}</h2>
-            <p className="text-lg text-muted-foreground">{hub.finalCta.description}</p>
-            <Button
-              size="lg"
-              className="uppercase tracking-wider bg-primary text-primary-foreground hover:bg-primary/90 px-12"
-              onClick={() => setOrderOpen(true)}
-            >
-              {hub.finalCta.cta}
+            <Button variant="ghost" asChild>
+              <Link href="/features" prefetch={false}>
+                Все возможности
+              </Link>
             </Button>
           </div>
         </div>
@@ -148,6 +148,8 @@ export function PromotionHubLanding() {
         open={orderOpen}
         onOpenChange={setOrderOpen}
         prefillMessage={hub.orderPrefill}
+        title={shared.orderDialog.title}
+        description={shared.orderDialog.description}
       />
     </>
   )

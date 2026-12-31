@@ -24,7 +24,7 @@ import {
   FormMessage,
   FormDescription,
 } from "@/components/ui/form"
-import { Checkbox } from "@/components/ui/checkbox"
+import { ContactConsent } from "@/components/contact-consent"
 import {
   Select,
   SelectContent,
@@ -93,15 +93,11 @@ export function DemoSubmissionDialog({ open, onOpenChange }: DemoSubmissionDialo
           .min(2, t.validation.trackNameMin)
           .max(100, t.validation.trackNameMax),
         genre: z.enum(['Hip-Hop', 'R&B', 'Pop', 'Electronic', 'Indie Rock', 'Alternative Rock', 'Other'], {
-          errorMap: () => ({ message: t.validation.genreInvalid }),
+          error: () => ({ message: t.validation.genreInvalid }),
         }),
         demoLink: z.string().url(t.validation.urlInvalid),
         description: z.string().max(500, t.validation.descriptionMax).optional(),
-        consent: z.literal(true, {
-          errorMap: () => ({
-            message: "Необходимо дать согласие на обработку персональных данных",
-          }),
-        }),
+        consent: z.boolean().refine(value => value, "Необходимо дать согласие на обработку персональных данных"),
       }),
     [t]
   )
@@ -325,39 +321,11 @@ export function DemoSubmissionDialog({ open, onOpenChange }: DemoSubmissionDialo
               control={form.control}
               name="consent"
               render={({ field }) => (
-                <FormItem className="flex items-start space-x-3 space-y-0">
-                  <FormControl>
-                    <Checkbox
-                      checked={field.value}
-                      onCheckedChange={field.onChange}
-                      disabled={isSubmitting}
-                    />
-                  </FormControl>
-                  <div className="space-y-1 leading-none text-sm text-muted-foreground">
-                    <FormLabel className="font-normal">
-                      Я даю согласие на обработку моих персональных данных в соответствии с{" "}
-                      <a
-                        href="/privacy"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="underline hover:no-underline"
-                      >
-                        Политикой конфиденциальности
-                      </a>{" "}
-                      и{" "}
-                      <a
-                        href="/terms-of-use"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="underline hover:no-underline"
-                      >
-                        Условиями использования сайта
-                      </a>
-                      .
-                    </FormLabel>
-                    <FormMessage />
-                  </div>
-                </FormItem>
+                <ContactConsent
+                  checked={field.value}
+                  onCheckedChange={field.onChange}
+                  disabled={isSubmitting}
+                />
               )}
             />
 

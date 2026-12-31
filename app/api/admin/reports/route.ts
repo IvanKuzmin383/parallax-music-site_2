@@ -1,7 +1,9 @@
+import { MAX_REPORT_BYTES } from "@/lib/report-workbook"
 import { NextRequest, NextResponse } from "next/server"
 import { getAdminToken, verifySession } from "@/lib/auth"
 import { getAllCabinetUsers } from "@/lib/cabinet-users"
 import { getAllReports, createReportFromTempFile } from "@/lib/streaming-reports"
+import { parseReportAmount } from "@/lib/streaming-report-amount"
 import {
   MultipartRequestError,
   parseMultipartRequestStream,
@@ -47,7 +49,7 @@ export async function POST(request: NextRequest) {
     const multipart = await parseMultipartRequestStream(request, {
       maxFiles: 1,
       maxFields: 8,
-      maxFileSizeBytes: 50 * 1024 * 1024,
+      maxFileSizeBytes: MAX_REPORT_BYTES,
       maxFieldSizeBytes: 8 * 1024,
     })
     try {
@@ -62,10 +64,10 @@ export async function POST(request: NextRequest) {
         )
       }
 
-      const amount = parseFloat(amountStr)
-      if (isNaN(amount) || amount < 0) {
+      const amount = parseReportAmount(amountStr)
+      if (amount === null) {
         return NextResponse.json(
-          { error: "Сумма должна быть положительным числом" },
+          { error: "Проверьте сумму в рублях, например 1 234,56" },
           { status: 400 }
         )
       }

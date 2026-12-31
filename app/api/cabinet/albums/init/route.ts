@@ -1,22 +1,16 @@
 import { NextRequest, NextResponse } from "next/server"
 import crypto from "crypto"
-import { promises as fs } from "node:fs"
 import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
 import { checkProfileCompleteForUpload } from "@/lib/cabinet-upload-profile-gate"
+import { checkKycVerifiedForDistribution } from "@/lib/cabinet-kyc-gate"
 import { getEffectiveTrackLimit } from "@/lib/subscription-plans"
-import { listActiveCabinetArtistSubscriptionsByUserId } from "@/lib/cabinet-artist-subscriptions"
-import { getUploadArtistPolicyViolationWithSlots } from "@/lib/cabinet-upload-artist-policy"
-import {
-  isTrackUploadWithinLimit,
-  subscriptionTrackLimitError,
-} from "@/lib/subscription-track-limits"
-import { createTrack, getAudioDir, getCoversDir, GENRES, TRACK_MOODS, getTracksByUserId, type Track } from "@/lib/tracks"
+import { checkDirectTrackUpload, saveDirectTracks } from "@/lib/direct-track-limit"
+import { getAudioDir, getCoversDir, GENRES, TRACK_MOODS, type CreateTrackInput } from "@/lib/tracks"
 import { musicRightsRequiresAiService } from "@/lib/track-constants"
-import { createAlbum } from "@/lib/albums"
 import { withTransaction } from "@/lib/database"
 import { getClientIp, getUserAgent, tryRecordLicenseAcceptanceForTrack } from "@/lib/legal-acceptance"
-import { copyFileToPathAtomic } from "@/lib/node-atomic-upload"
+import type { NewTrackFile } from "@/lib/new-track-files"
 import { validateReleaseDateYyyyMmDd } from "@/lib/release-date-validation"
 import {
   MultipartRequestError,
@@ -81,6 +75,10 @@ export async function POST(request: NextRequest) {
     const profileGate = checkProfileCompleteForUpload(user)
     if (profileGate) {
       return NextResponse.json(profileGate.body, { status: profileGate.status })
+    }
+    const kycGate = checkKycVerifiedForDistribution(user)
+    if (kycGate) {
+      return NextResponse.json(kycGate.body, { status: kycGate.status })
     }
 
     const multipart = await parseMultipartRequestStream(request, {
@@ -148,31 +146,8 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const albumArtistPolicyError = await getUploadArtistPolicyViolationWithSlots(user, albumArtistName)
-    if (albumArtistPolicyError) {
-      return NextResponse.json({ error: albumArtistPolicyError }, { status: 400 })
-    }
-
-    const existingTracks = await getTracksByUserId(session.email)
-    const activeSlots = await listActiveCabinetArtistSubscriptionsByUserId(user.id)
-    const trackLimitCheck = isTrackUploadWithinLimit(
-      user,
-      albumArtistName,
-      existingTracks,
-      activeSlots,
-      tracksMeta.length
-    )
-    if (!trackLimitCheck.allowed) {
-      return NextResponse.json(
-        {
-          error:
-            trackLimitCheck.limit != null
-              ? subscriptionTrackLimitError(trackLimitCheck.limit)
-              : "Для загрузки треков необходима активная подписка. Обратитесь к администратору для подключения тарифа.",
-        },
-        { status: 403 }
-      )
-    }
+    const gate = await checkDirectTrackUpload(user, albumArtistName, tracksMeta.length)
+    if (gate) return NextResponse.json(gate, { status: gate.status })
 
     const labelName = getEffectiveReleaseLabelName(labelNameRaw, user.subscriptionName)
 
@@ -307,6 +282,7 @@ export async function POST(request: NextRequest) {
     const path = await import("path")
 
     const albumId = crypto.randomUUID()
+    const files: NewTrackFile[] = []
     let coverPath = ""
     if (!usePaidTrackCover && coverFile && coverExt) {
       coverPath = path.join(coversDir, `album-${albumId}.${coverExt}`)
@@ -318,29 +294,18 @@ export async function POST(request: NextRequest) {
       if (coverValidationError) {
         return NextResponse.json({ error: coverValidationError }, { status: 400 })
       }
-      await copyFileToPathAtomic(coverFile.tempFilePath, coverPath)
+      files.push({ source: coverFile.tempFilePath, destination: coverPath })
     }
 
-    const album = await createAlbum({
-      userId: session.email,
-      title: albumTitle,
-      artistName: albumArtistName,
-      labelName,
-      coverPath,
-      releaseDate,
-    })
-
-    const trackSlots: { tempId: string; trackId: string }[] = []
-    const createdTracks: Track[] = []
+    const inputs: CreateTrackInput[] = []
 
     for (const meta of tracksMeta) {
       const trackId = crypto.randomUUID()
       const audioPath = path.join(audioDir, `${trackId}.wav`)
-      await fs.writeFile(audioPath, Buffer.alloc(0))
+      files.push({ source: null, destination: audioPath })
 
-      const track = await createTrack({
+      inputs.push({
         userId: session.email,
-        albumId: album.id,
         trackName: meta.trackName,
         artistName: albumArtistName,
         labelName,
@@ -365,10 +330,19 @@ export async function POST(request: NextRequest) {
         status: "upload_pending",
         releaseDate,
       })
-
-      createdTracks.push(track)
-      trackSlots.push({ tempId: meta.tempId, trackId: track.id })
     }
+
+    const result = await saveDirectTracks(user, inputs, files, {
+      userId: session.email,
+      title: albumTitle,
+      artistName: albumArtistName,
+      labelName,
+      coverPath,
+      releaseDate,
+    })
+    if (!result.ok) return NextResponse.json(result, { status: result.status })
+    const { album, tracks: createdTracks } = result
+    const trackSlots = createdTracks.map((track, i) => ({ tempId: tracksMeta[i].tempId, trackId: track.id }))
 
     try {
       const clientIp = getClientIp(request)
@@ -402,7 +376,7 @@ export async function POST(request: NextRequest) {
     if (error instanceof MultipartRequestError) {
       return NextResponse.json({ error: error.message }, { status: error.status })
     }
-    console.error("Error initializing album upload:", error)
+    console.error("[cabinet/albums/init POST]", { code: (error as NodeJS.ErrnoException)?.code })
     return NextResponse.json(
       { error: "Не удалось начать загрузку альбома" },
       { status: 500 }

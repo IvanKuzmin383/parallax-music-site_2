@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useMemo } from "react"
+import { useState, useCallback, useEffect, useMemo } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -36,6 +36,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { AdminReportsBulkUpload } from "@/components/admin-reports-bulk-upload"
+import { parseReportAmount } from "@/lib/streaming-report-amount"
 
 interface StreamingReport {
   id: string
@@ -102,7 +103,7 @@ export default function AdminReportsPage() {
     [users, selectedUserId]
   )
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     try {
       const [reportsRes, usersRes] = await Promise.all([
         fetch("/api/admin/reports", { credentials: "include" }),
@@ -127,11 +128,11 @@ export default function AdminReportsPage() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [router])
 
   useEffect(() => {
-    loadData()
-  }, [])
+    void loadData()
+  }, [loadData])
 
   const handleAddReport = async () => {
     if (!selectedUserId || !amount || !file) {
@@ -139,9 +140,9 @@ export default function AdminReportsPage() {
       return
     }
 
-    const amountNum = parseFloat(amount)
-    if (isNaN(amountNum) || amountNum < 0) {
-      toast.error("Сумма должна быть положительным числом")
+    const amountNum = parseReportAmount(amount)
+    if (amountNum === null) {
+      toast.error("Проверьте сумму в рублях, например 1 234,56")
       return
     }
 
@@ -149,7 +150,7 @@ export default function AdminReportsPage() {
     try {
       const formData = new FormData()
       formData.append("userId", selectedUserId)
-      formData.append("amount", amountNum.toString())
+      formData.append("amount", amount)
       formData.append("file", file)
 
       const response = await fetch("/api/admin/reports", {
@@ -193,6 +194,7 @@ export default function AdminReportsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           amount: amountNum,
+          updatedAt: selectedReport.updatedAt,
           fileName: editFileName || selectedReport.fileName,
         }),
         credentials: "include",
@@ -219,7 +221,7 @@ export default function AdminReportsPage() {
     if (!selectedReport) return
 
     try {
-      const response = await fetch(`/api/admin/reports/${selectedReport.id}`, {
+      const response = await fetch(`/api/admin/reports/${selectedReport.id}?updatedAt=${encodeURIComponent(selectedReport.updatedAt)}`, {
         method: "DELETE",
         credentials: "include",
       })
@@ -230,7 +232,8 @@ export default function AdminReportsPage() {
         setSelectedReport(null)
         loadData()
       } else {
-        toast.error("Не удалось удалить отчет")
+        const err = await response.json()
+        toast.error(err.error || "Не удалось удалить отчет")
       }
     } catch (error) {
       console.error("Error deleting report:", error)
@@ -240,7 +243,7 @@ export default function AdminReportsPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen pt-20 flex items-center justify-center">
+      <div className="min-h-screen pt-4 flex items-center justify-center">
         <p>Загрузка...</p>
       </div>
     )
@@ -254,8 +257,8 @@ export default function AdminReportsPage() {
   const totalAmount = reports.reduce((sum, report) => sum + report.amount, 0)
 
   return (
-    <div className="min-h-screen bg-background pt-20">
-      <div className="container mx-auto px-4 space-y-6">
+    <div className="min-h-screen bg-background pt-4">
+      <div className="mx-auto w-full max-w-none px-4 space-y-6">
         <AdminSectionNav active="reports" />
 
         <div>
@@ -386,9 +389,8 @@ export default function AdminReportsPage() {
             <div>
               <label className="text-sm font-medium mb-2 block">Сумма (RUB)</label>
               <Input
-                type="number"
-                step="0.01"
-                min="0"
+                type="text"
+                inputMode="decimal"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
                 placeholder="0.00"
@@ -485,7 +487,7 @@ export default function AdminReportsPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Удалить отчет?</AlertDialogTitle>
             <AlertDialogDescription>
-              Отчёт для артиста «{selectedReport ? reportArtistLine(selectedReport.artistName) : "-"}» (
+              Отчёт для артиста "{selectedReport ? reportArtistLine(selectedReport.artistName) : "-"}" (
               {selectedReport?.userEmail}) будет удалён. Баланс пользователя будет уменьшен на сумму отчёта. Это действие
               нельзя отменить.
             </AlertDialogDescription>

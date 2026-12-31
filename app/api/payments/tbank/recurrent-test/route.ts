@@ -1,4 +1,5 @@
 import crypto from "crypto"
+import { getTbankSiteUrl, isTbankAutopayAllowed, TBANK_AUTOPAY_DISABLED, tbankSiteOrigin } from "@/lib/tbank-urls"
 import { NextRequest, NextResponse } from "next/server"
 import {
   getTbankConfig,
@@ -27,14 +28,6 @@ function unauthorizedResponse() {
   return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
 }
 
-function siteBase(): string {
-  return (process.env.NEXT_PUBLIC_SITE_URL || "https://parallaxmusic.ru").replace(/\/$/, "")
-}
-
-function notificationUrl(): string {
-  return process.env.TBANK_NOTIFICATION_URL?.trim() || `${siteBase()}/api/payments/tbank/webhook`
-}
-
 export async function GET(request: NextRequest) {
   if (!isTbankRecurrentTestEnabled()) return disabledResponse()
   if (!verifyTbankRecurrentTestAccess(request)) return unauthorizedResponse()
@@ -56,12 +49,12 @@ export async function GET(request: NextRequest) {
         "POST /api/payments/tbank/recurrent-test - создать родительский платёж (Recurrent=Y).",
         "Оплатить картой 4000 0000 0000 0333, 12/30, 111.",
         "Webhook сохранит RebillId из уведомления.",
-        "В ЛК Т-Бизнес нажать «Проверить» для теста №5.",
+        "В ЛК Т-Бизнес нажать 'Проверить' для теста №5.",
       ],
       test6: [
         "PUT /api/payments/tbank/recurrent-test - Init child + Charge по RebillId.",
         "Дождаться child_status = CONFIRMED в статусе ниже.",
-        "В ЛК Т-Бизнес нажать «Проверить» для теста №6.",
+        "В ЛК Т-Бизнес нажать 'Проверить' для теста №6.",
       ],
     },
   })
@@ -70,12 +63,12 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   if (!isTbankRecurrentTestEnabled()) return disabledResponse()
   if (!verifyTbankRecurrentTestAccess(request)) return unauthorizedResponse()
-  if (!getTbankConfig()) {
+  if (!getTbankConfig() || !tbankSiteOrigin()) {
     return NextResponse.json({ error: "T-Bank not configured" }, { status: 500 })
   }
 
   const orderId = crypto.randomUUID()
-  const base = siteBase()
+  const base = getTbankSiteUrl()
   const returnUrl = `${base}/admin26081993/tbank-recurrent-test?step=parent&payment=return`
   const failUrl = `${base}/admin26081993/tbank-recurrent-test?step=parent&payment=fail`
 
@@ -85,7 +78,6 @@ export async function POST(request: NextRequest) {
     description: "T-Bank recurrent test parent",
     successUrl: returnUrl,
     failUrl,
-    notificationUrl: notificationUrl(),
     recurrent: true,
     customerKey: TBANK_RECURRENT_TEST_CUSTOMER_KEY,
     operationInitiatorType: "1",
@@ -125,7 +117,10 @@ export async function POST(request: NextRequest) {
 export async function PUT(request: NextRequest) {
   if (!isTbankRecurrentTestEnabled()) return disabledResponse()
   if (!verifyTbankRecurrentTestAccess(request)) return unauthorizedResponse()
-  if (!getTbankConfig()) {
+  if (!isTbankAutopayAllowed()) {
+    return NextResponse.json({ ok: false, error: TBANK_AUTOPAY_DISABLED }, { status: 403 })
+  }
+  if (!getTbankConfig() || !tbankSiteOrigin()) {
     return NextResponse.json({ error: "T-Bank not configured" }, { status: 500 })
   }
 
@@ -145,8 +140,9 @@ export async function PUT(request: NextRequest) {
     amountKopecks: TBANK_RECURRENT_TEST_AMOUNT_KOPECKS,
     orderId: childOrderId,
     description: "T-Bank recurrent test child charge",
+    successUrl: `${getTbankSiteUrl()}/admin26081993/tbank-recurrent-test?step=child&payment=return`,
+    failUrl: `${getTbankSiteUrl()}/admin26081993/tbank-recurrent-test?step=child&payment=fail`,
     customerKey: TBANK_RECURRENT_TEST_CUSTOMER_KEY,
-    notificationUrl: notificationUrl(),
     data: {
       testKind: "recurrent",
       testStep: "child",
@@ -189,6 +185,6 @@ export async function PUT(request: NextRequest) {
     childPaymentId: childInit.paymentId,
     rebillId: state.rebillId,
     state: await getTbankRecurrentTestState(),
-    message: "Charge отправлен. Дождитесь webhook CONFIRMED для child-платежа, затем нажмите «Проверить» в ЛК Т-Бизнес.",
+    message: "Charge отправлен. Дождитесь webhook CONFIRMED для child-платежа, затем нажмите 'Проверить' в ЛК Т-Бизнес.",
   })
 }

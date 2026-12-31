@@ -1,5 +1,5 @@
-import { parseWavFmtChunk } from "@/lib/wav-parse-stereo"
-import { validateWavFormat } from "@/lib/wav-validation"
+import { stat } from "node:fs/promises"
+import { validateWavFormatPrefix, type WavProfile } from "@/lib/wav-validation"
 import { readFilePrefix } from "@/lib/node-streaming-multipart"
 
 const DEFAULT_PREFIX_STEPS = [512 * 1024, 2 * 1024 * 1024, 8 * 1024 * 1024] as const
@@ -17,35 +17,21 @@ function hasRiffWaveHeader(buf: Buffer): boolean {
 
 /**
  * Пошаговая валидация WAV без чтения всего файла в память.
- * Сначала ищем fmt chunk в префиксе 512KB, затем 2MB, затем 8MB.
+ * Для проверки data достаточно его заголовка и полного размера файла.
  */
 export async function validateWavFormatFromFilePath(
   filePath: string,
-  prefixSteps: readonly number[] = DEFAULT_PREFIX_STEPS
+  prefixSteps: readonly number[] = DEFAULT_PREFIX_STEPS,
+  profile: WavProfile = "release"
 ): Promise<string | null> {
-  let sawRiffWave = false
-
+  const { size } = await stat(filePath)
+  if (size < 44) return INVALID_WAV_ERROR
   for (const maxBytes of prefixSteps) {
-    const prefix = await readFilePrefix(filePath, maxBytes)
-    if (prefix.length < 44) {
-      continue
-    }
-
-    if (!hasRiffWaveHeader(prefix)) {
-      return INVALID_WAV_ERROR
-    }
-    sawRiffWave = true
-
-    const parsed = parseWavFmtChunk(new Uint8Array(prefix.buffer, prefix.byteOffset, prefix.byteLength))
-    if (!parsed) {
-      continue
-    }
-
-    return validateWavFormat(prefix)
+    const prefix = await readFilePrefix(filePath, Math.min(size, maxBytes))
+    if (prefix.length < 12) continue
+    if (!hasRiffWaveHeader(prefix)) return INVALID_WAV_ERROR
+    const result = validateWavFormatPrefix(prefix, size, profile)
+    if (result !== undefined) return result
   }
-
-  if (sawRiffWave) {
-    return "В WAV не найден блок fmt в первых 8 MB. Пересохраните файл как стандартный PCM WAV (44.1 kHz, 16/24 bit)."
-  }
-  return INVALID_WAV_ERROR
+  return "В начале WAV не найдены заголовки fmt и data. Пересохраните файл."
 }

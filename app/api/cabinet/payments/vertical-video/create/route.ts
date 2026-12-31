@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
+import { beginWalletCheckout } from "@/lib/wallet-checkout"
 import { createOrder } from "@/lib/orders"
 import {
   getVerticalVideoUnitPrice,
@@ -8,10 +9,9 @@ import {
   VERTICAL_VIDEO_MIN_COUNT,
 } from "@/lib/vertical-video-pricing"
 import {
-  assertTbankConfigured,
-  createCabinetTbankPayment,
-  getSiteBaseUrl,
-} from "@/lib/tbank-cabinet-payment"
+  couponServiceDetailsFromPricing,
+  resolveCouponPricingFromBody,
+} from "@/lib/cabinet-coupon-apply"
 
 const CONTACT_TYPE_VALUES = new Set(["telegram", "vk", "max"])
 
@@ -22,13 +22,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Необходима авторизация" }, { status: 401 })
   }
 
-  const tbankCfg = assertTbankConfigured()
-  if (!tbankCfg.ok) {
-    console.error("[payments/vertical-video/create] Missing TBANK env")
-    return NextResponse.json({ error: tbankCfg.error }, { status: 500 })
-  }
 
-  const siteBase = getSiteBaseUrl()
 
   const user = await getCabinetUserByEmail(session.email)
   if (!user) {
@@ -74,14 +68,22 @@ export async function POST(request: NextRequest) {
   }
 
   const unitPrice = getVerticalVideoUnitPrice(videosCount)
-  const totalAmount = (videosCount * unitPrice).toFixed(2)
+  const baseAmount = videosCount * unitPrice
+  const priced = await resolveCouponPricingFromBody({
+    userId: user.id,
+    orderType: "vertical_video",
+    amountRub: baseAmount,
+    body: body as Record<string, unknown>,
+  })
+  const checkout = await beginWalletCheckout(user.id, "vertical_video", raw, priced)
+  if ("response" in checkout) return checkout.response
 
   const isTelegram = contactType === "telegram"
   const order = await createOrder({
     orderType: "vertical_video",
     userId: user.id,
     tracksCount: videosCount,
-    totalAmount,
+    totalAmount: priced.amountRub.toFixed(2),
     contactEmail: isTelegram ? undefined : `${contactType}: ${contactValue}`,
     contactTelegram: isTelegram ? contactValue : undefined,
     serviceDetails: {
@@ -90,27 +92,8 @@ export async function POST(request: NextRequest) {
       videosCount,
       contactType,
       contactValue,
+      ...couponServiceDetailsFromPricing(priced),
     },
   })
-  const returnUrl = `${siteBase}/cabinet/promotion/vertical-video?payment=return&orderId=${encodeURIComponent(order.id)}`
-  const failUrl = `${siteBase}/cabinet/promotion/vertical-video?payment=fail&orderId=${encodeURIComponent(order.id)}`
-  const description = "Разработка видеоконтента для социальных сетей и видеоплатформ"
-
-  const pay = await createCabinetTbankPayment({
-    orderId: order.id,
-    totalAmount,
-    description,
-    successUrl: returnUrl,
-    failUrl,
-    orderType: "vertical_video",
-    receiptEmail: user.email,
-    receiptItemName: description,
-    logPrefix: "payments/vertical-video/create",
-  })
-
-  if (!pay.ok) {
-    return NextResponse.json({ error: pay.error }, { status: 500 })
-  }
-
-  return NextResponse.json({ confirmationUrl: pay.confirmationUrl, paymentId: pay.paymentId })
+  return checkout.pay(order)
 }

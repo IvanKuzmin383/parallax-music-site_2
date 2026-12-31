@@ -5,7 +5,14 @@ import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { format } from "date-fns"
 import { ru } from "date-fns/locale"
-import { Area, AreaChart, CartesianGrid, Pie, PieChart, XAxis, YAxis, Cell } from "recharts"
+import { Area, AreaChart, Pie, PieChart, XAxis, YAxis, Cell } from "recharts"
+import {
+  CABINET_CHART_MARGIN,
+  CabinetAreaGradient,
+  CabinetChartGrid,
+  cabinetAreaSeriesProps,
+  cabinetChartTooltipCursor,
+} from "@/components/cabinet/shared/cabinet-chart"
 import { X } from "lucide-react"
 import { AdminSectionNav } from "@/components/admin-section-nav"
 
@@ -210,7 +217,13 @@ async function fetchPlatformStats(
 async function fetchTopTracksPage(
   platformKeys: MusicPlatformKey[],
   offset: number,
-  options?: { artist?: string | null; albumId?: string | null; trackId?: string | null },
+  options?: {
+    artist?: string | null
+    albumId?: string | null
+    trackId?: string | null
+    dateFrom?: string | null
+    dateTo?: string | null
+  },
 ): Promise<{ tracks: TopTrack[]; hasMore: boolean }> {
   const params = new URLSearchParams()
   params.set("platforms", platformKeys.join(","))
@@ -219,6 +232,8 @@ async function fetchTopTracksPage(
   if (options?.artist?.trim()) params.set("artist", options.artist.trim())
   if (options?.albumId?.trim()) params.set("albumId", options.albumId.trim())
   if (options?.trackId?.trim()) params.set("trackId", options.trackId.trim())
+  if (options?.dateFrom?.trim()) params.set("from", options.dateFrom.trim())
+  if (options?.dateTo?.trim()) params.set("to", options.dateTo.trim())
 
   const response = await fetch(`/api/admin/music-stats/top-tracks?${params.toString()}`, {
     credentials: "include",
@@ -244,8 +259,11 @@ export default function MusicStatsPage() {
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const [selectedPlatformKeys, setSelectedPlatformKeys] = useState<MusicPlatformKey[]>(PLATFORM_KEYS)
   const [periodFilter, setPeriodFilter] = useState<PeriodFilter>("month")
-  const [customPeriodStart, setCustomPeriodStart] = useState<string>("")
-  const [customPeriodEnd, setCustomPeriodEnd] = useState<string>("")
+  const [customPeriodStart, setCustomPeriodStart] = useState<string>(() => {
+    const endYmd = getYesterdayIsoLocal()
+    return getRangeByPreset("month", endYmd, "1970-01-01").startIso
+  })
+  const [customPeriodEnd, setCustomPeriodEnd] = useState<string>(() => getYesterdayIsoLocal())
   const [artistDraft, setArtistDraft] = useState("")
   const [artistFilter, setArtistFilter] = useState<string | null>(null)
   const [artistSuggestions, setArtistSuggestions] = useState<string[]>([])
@@ -281,11 +299,14 @@ export default function MusicStatsPage() {
   }, [stats])
 
   useEffect(() => {
-    if (!chartData.length) return
-    const minDate = chartData[0]!.date
     let endYmd = getYesterdayIsoLocal()
-    if (endYmd < minDate) endYmd = minDate
-    const { startIso, endIso } = getRangeByPreset(periodFilter, endYmd, minDate)
+    const minDate = chartData[0]?.date
+    if (minDate && endYmd < minDate) endYmd = minDate
+    const { startIso, endIso } = getRangeByPreset(
+      periodFilter,
+      endYmd,
+      minDate ?? "1970-01-01",
+    )
     setCustomPeriodStart(startIso)
     setCustomPeriodEnd(endIso)
   }, [chartData, periodFilter])
@@ -306,7 +327,7 @@ export default function MusicStatsPage() {
 
     // Inclusive range; chartData uses ISO `YYYY-MM-DD` so lexicographic compare works.
     return chartData.filter((p) => p.date >= startIso && p.date <= endIso)
-  }, [chartData, periodFilter, customPeriodStart, customPeriodEnd])
+  }, [chartData, customPeriodStart, customPeriodEnd])
 
   const periodTotals = useMemo(() => {
     if (!filteredChartData.length) return { totalPlays: 0, daysCount: 0 }
@@ -417,12 +438,21 @@ export default function MusicStatsPage() {
     }
   }, [stats?.countryStatsByDate, chartData, customPeriodStart, customPeriodEnd])
 
+  const topTracksPeriod = useMemo(() => {
+    let startIso = customPeriodStart
+    let endIso = customPeriodEnd
+    if (startIso && endIso && startIso > endIso) {
+      const tmp = startIso
+      startIso = endIso
+      endIso = tmp
+    }
+    return { dateFrom: startIso || null, dateTo: endIso || null }
+  }, [customPeriodStart, customPeriodEnd])
+
   useEffect(() => {
     const load = async () => {
       setLoading(true)
       setError(null)
-      setTopTracksRows([])
-      setTopTracksHasMore(false)
 
       try {
         const list = await Promise.all(
@@ -435,14 +465,6 @@ export default function MusicStatsPage() {
           ),
         )
         setStats(buildAllPlatformsChartStats(list))
-
-        const topPage = await fetchTopTracksPage(platformKeysForChart, 0, {
-          artist: artistFilter,
-          albumId: albumIdFilter,
-          trackId: trackIdFilter,
-        })
-        setTopTracksRows(topPage.tracks)
-        setTopTracksHasMore(topPage.hasMore)
       } catch (e) {
         const message = e instanceof Error ? e.message : "Неизвестная ошибка загрузки"
         const status = (e as any)?.status
@@ -452,8 +474,6 @@ export default function MusicStatsPage() {
         }
         setError(message)
         setStats(null)
-        setTopTracksRows([])
-        setTopTracksHasMore(false)
       } finally {
         setLoading(false)
       }
@@ -461,6 +481,48 @@ export default function MusicStatsPage() {
 
     void load()
   }, [platformKeysForChart, artistFilter, albumIdFilter, trackIdFilter, router])
+
+  useEffect(() => {
+    let cancelled = false
+    const loadTop = async () => {
+      setTopTracksRows([])
+      setTopTracksHasMore(false)
+      try {
+        const topPage = await fetchTopTracksPage(platformKeysForChart, 0, {
+          artist: artistFilter,
+          albumId: albumIdFilter,
+          trackId: trackIdFilter,
+          dateFrom: topTracksPeriod.dateFrom,
+          dateTo: topTracksPeriod.dateTo,
+        })
+        if (cancelled) return
+        setTopTracksRows(topPage.tracks)
+        setTopTracksHasMore(topPage.hasMore)
+      } catch (e) {
+        if (cancelled) return
+        const status = (e as { status?: number })?.status
+        if (status === 401) {
+          router.replace("/admin26081993")
+          return
+        }
+        setTopTracksRows([])
+        setTopTracksHasMore(false)
+      }
+    }
+
+    void loadTop()
+    return () => {
+      cancelled = true
+    }
+  }, [
+    platformKeysForChart,
+    artistFilter,
+    albumIdFilter,
+    trackIdFilter,
+    topTracksPeriod.dateFrom,
+    topTracksPeriod.dateTo,
+    router,
+  ])
 
   useEffect(() => {
     const loadMeta = async () => {
@@ -564,6 +626,8 @@ export default function MusicStatsPage() {
         artist: artistFilter,
         albumId: albumIdFilter,
         trackId: trackIdFilter,
+        dateFrom: topTracksPeriod.dateFrom,
+        dateTo: topTracksPeriod.dateTo,
       })
       setTopTracksRows(topPage.tracks)
       setTopTracksHasMore(topPage.hasMore)
@@ -634,8 +698,8 @@ export default function MusicStatsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-background pt-20">
-      <div className="container mx-auto px-4 space-y-4">
+    <div className="min-h-screen bg-background pt-4">
+      <div className="mx-auto w-full max-w-none px-4 space-y-4">
         <AdminSectionNav active="music-stats" />
 
         <div>
@@ -871,8 +935,17 @@ export default function MusicStatsPage() {
             <Card>
               <CardContent>
                 <ChartContainer config={chartConfigDynamic} className="h-[320px] w-full">
-                  <AreaChart data={filteredChartData} margin={{ left: 8, right: 8 }}>
-                    <CartesianGrid vertical={false} />
+                  <AreaChart data={filteredChartData} margin={CABINET_CHART_MARGIN}>
+                    <defs>
+                      {platformKeysForChart.map((k) => (
+                        <CabinetAreaGradient
+                          key={`ms-admin-fill-${k}`}
+                          id={`msAdminPlaysFill-${k}`}
+                          color={`var(--color-${k})`}
+                        />
+                      ))}
+                    </defs>
+                    <CabinetChartGrid />
                     <XAxis
                       dataKey="shortDate"
                       tickLine={false}
@@ -880,11 +953,12 @@ export default function MusicStatsPage() {
                       tickMargin={8}
                       minTickGap={18}
                     />
-                    <YAxis tickLine={false} axisLine={false} tickMargin={8} />
+                    <YAxis tickLine={false} axisLine={false} width={40} tickMargin={6} />
                     <ChartTooltip
-                      cursor={false}
+                      cursor={cabinetChartTooltipCursor}
                       content={
                         <ChartTooltipContent
+                          indicator="line"
                           labelFormatter={(_, payload) => {
                             const dateValue = payload?.[0]?.payload?.date
                             if (!dateValue) return ""
@@ -912,12 +986,9 @@ export default function MusicStatsPage() {
                     {platformKeysForChart.map((k) => (
                       <Area
                         key={k}
-                        type="monotone"
                         dataKey={k}
                         stroke={`var(--color-${k})`}
-                        fill={`var(--color-${k})`}
-                        fillOpacity={0.14}
-                        strokeWidth={2}
+                        {...cabinetAreaSeriesProps(`msAdminPlaysFill-${k}`)}
                         isAnimationActive={false}
                       />
                     ))}
@@ -1162,6 +1233,8 @@ export default function MusicStatsPage() {
                                     artist: artistFilter,
                                     albumId: albumIdFilter,
                                     trackId: trackIdFilter,
+                                    dateFrom: topTracksPeriod.dateFrom,
+                                    dateTo: topTracksPeriod.dateTo,
                                   },
                                 )
                                 setTopTracksRows((prev) => [...prev, ...topPage.tracks])

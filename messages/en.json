@@ -1,6 +1,9 @@
 {
   "header": {
     "services": "What you get",
+    "distribution": "Distribution",
+    "features": "Features",
+    "cases": "Cases",
     "process": "How it works",
     "blog": "Blog",
     "aiMusic": "AI Music",
@@ -8,29 +11,273 @@
     "pricing": "Pricing",
     "extras": "Ecosystem",
     "contact": "Contact",
-    "login": "Sign in"
+    "login": "Sign in",
+    "register": "Create account"
+  },
+  "home": {
+    "hero": {
+      "eyebrow": "Distribution for artists",
+      "title": "Release your music on 50+ platforms.",
+      "titleHighlight": "Everything for your release - in one cabinet.",
+      "description": "Distribution of regular and AI music, statistics, royalties, release design and promotion - in one service.",
+      "points": [
+        "100% royalties with no distributor commission*",
+        "AI music accepted",
+        "Per-platform statistics",
+        "Tools for artists"
+      ],
+      "ctaPrimary": "Create a cabinet",
+      "ctaSecondary": "See what you get",
+      "demoBadge": "Demo data",
+      "mockupAlt": "Parallax Music dashboard: releases, royalties, stats and release calendar",
+      "stats": [
+        { "value": "5000+", "label": "tracks released" },
+        { "value": "50+", "label": "streaming platforms" },
+        { "value": "100%", "label": "royalties to you" }
+      ]
+    },
+    "path": {
+      "title": "Releasing music is",
+      "titleHighlight": "easier than it looks",
+      "description": "From uploading a track to publishing on platforms - the whole process in one cabinet",
+      "stepLabel": "Step",
+      "cta": "Create a cabinet",
+      "steps": [
+        {
+          "id": "cabinet",
+          "title": "Create a cabinet",
+          "alt": "Parallax Music dashboard: releases, royalties, stats and release calendar"
+        },
+        {
+          "id": "upload",
+          "title": "Upload a release",
+          "alt": "Release upload wizard in the cabinet: steps from basics to review"
+        },
+        {
+          "id": "moderation",
+          "title": "We send the music",
+          "alt": "Release list in the cabinet with statuses: in moderation, sent to platforms, released"
+        },
+        {
+          "id": "stats",
+          "title": "Stats and royalties",
+          "alt": "Streaming statistics in the Parallax Music cabinet"
+        }
+      ]
+    },
+    "workshop": {
+      "title": "The workshop",
+      "titleHighlight": "for your release",
+      "description": "Free tools to try, and done-for-you services when you need a result. Prices are the same as in the cabinet.",
+      "free": {
+        "title": "Try it for free",
+        "description": "Slowed / Reverb / Nightcore is fully free with no sign-up. Mastering and snippet give you one free download.",
+        "badge": "1 free download",
+        "badgeFree": "Fully free",
+        "then": "then",
+        "cta": "Open tool",
+        "items": [
+          {
+            "id": "mastering",
+            "label": "Online mastering",
+            "description": "Presets, loudness and tone. Listen to the result before downloading.",
+            "href": "/cabinet/tools/mastering"
+          },
+          {
+            "id": "slowed-reverb",
+            "label": "Slowed / Reverb / Nightcore",
+            "description": "Speed, bass, reverb and ready-made presets. No sign-up - the file stays in your browser.",
+            "href": "/tools/slowed-reverb"
+          },
+          {
+            "id": "snippet",
+            "label": "Snippet for Reels and Shorts",
+            "description": "5-30 seconds: cover, hook and templates for vertical video.",
+            "href": "/cabinet/tools/story-video"
+          }
+        ]
+      },
+      "paid": {
+        "title": "Done-for-you services",
+        "description": "Ordered in the cabinet, the result arrives in the Orders section.",
+        "order": "Order",
+        "covers": {
+          "title": "AI covers",
+          "description": "6-9 options based on your release materials, final file 3000 x 3000.",
+          "cta": "Cover examples"
+        },
+        "mastering": {
+          "title": "AI mastering",
+          "description": "Mastering is done by our specialist to streaming standards. Ordered in the cabinet, unlike the free online mastering above.",
+          "before": "Before",
+          "after": "After",
+          "cta": "Learn more"
+        },
+        "videoshot": {
+          "title": "Video shot in Yandex Music",
+          "description": "Live animation instead of a static cover in the player.",
+          "cta": "Examples"
+        },
+        "smartlink": {
+          "title": "Smartlinks",
+          "description": "A page with links to platforms: pre-release promo or without distribution.",
+          "cta": "Create a smartlink",
+          "listen": "Listen"
+        },
+        "promotion": {
+          "title": "Promotion",
+          "description": "Ads and playlists for your release, even if it was not released through us.",
+          "cta": "Promotion services",
+          "priceNote": "Price is shown in each service description",
+          "chips": [
+            "VK Ads",
+            "Yandex Direct",
+            "Yandex Music playlists",
+            "TikTok and Shorts",
+            "Radio"
+          ]
+        },
+        "aiStudio": {
+          "title": "AI Studio: music generation",
+          "description": "Create songs with vocals or instrumentals from an idea or your own lyrics - right in the cabinet.",
+          "cta": "Open the studio",
+          "priceLabel": "In the cabinet"
+        },
+        "deposit": {
+          "title": "Deposit",
+          "description": "Lock the submission date and keep a copy of the work with a deposit certificate.",
+          "cta": "Learn more",
+          "priceLabel": "from 1,490 ₽",
+          "soon": "Soon"
+        }
+      }
+    },
+    "final": {
+      "title": "Start with a cabinet",
+      "description": "Create an account, upload your track and cover. We handle moderation and delivery to platforms.",
+      "ctaPrimary": "Create account",
+      "ctaSecondary": "Choose a plan"
+    },
+    "faq": {
+      "title": "Frequently asked questions",
+      "description": "Short answers on sign-up, plans, AI music and payouts",
+      "groups": [
+        {
+          "title": "Getting started",
+          "items": [
+            {
+              "id": "how-to-release",
+              "question": "How do I release music to Spotify, Yandex Music and other platforms?",
+              "answer": "Create a cabinet, complete verification and choose a plan inside the cabinet. Then upload the track, cover and metadata. We review the materials and deliver them to platforms. The standard release date is 14+ calendar days, faster dates are paid."
+            },
+            {
+              "id": "what-is-free",
+              "question": "What is free after sign-up?",
+              "answer": "Registration and Slowed/Reverb are free, including downloads. Online mastering and the snippet editor each include free previews and one free download. You need a paid plan to release music."
+            },
+            {
+              "id": "when-to-pay",
+              "question": "When do I need to pay for a plan?",
+              "answer": "When you are ready to release music. A subscription or Fix pack is chosen and paid inside the cabinet. You cannot upload a release without a plan and verification."
+            }
+          ]
+        },
+        {
+          "title": "AI music",
+          "items": [
+            {
+              "id": "upload-ai",
+              "question": "Do you accept AI music?",
+              "answer": "Yes. We deliver AI tracks to popular platforms. AI labeling is required at upload. Platform policies can change: they may hide or remove such content."
+            },
+            {
+              "id": "monetization",
+              "question": "Can I monetize AI-generated music and receive royalties?",
+              "answer": "In most cases yes, if rights to the source material are not violated: samples, voices, melodies and lyrics. We help package the release for platform rules."
+            }
+          ]
+        },
+        {
+          "title": "Money and royalties",
+          "items": [
+            {
+              "id": "royalty-100",
+              "question": "What does 100% royalties mean?",
+              "answer": "We take no commission on royalties. Accrual is based on what platforms pay us. Taxes and mandatory payments are withheld by law at payout and depend on your status (individual, self-employed, sole trader or company)."
+            },
+            {
+              "id": "payout",
+              "question": "How are royalties paid out?",
+              "answer": "Once verified, you can request a withdrawal of at least 1,000 RUB before deductions. You may receive less. See sections 4.11 and 4.12 of the offer."
+            },
+            {
+              "id": "subscription-expired",
+              "question": "What happens to tracks when a subscription ends?",
+              "answer": "Releases stay in distribution under catalog maintenance terms, and royalties keep accruing. Details are in clause 11.3 of the offer."
+            }
+          ]
+        },
+        {
+          "title": "Platforms",
+          "items": [
+            {
+              "id": "platforms",
+              "question": "Which platforms do you deliver to?",
+              "answer": "More than 50 platforms, including Yandex Music, VK, Zvuk, KION, Apple Music, Spotify, TikTok and YouTube Music."
+            }
+          ]
+        }
+      ]
+    }
   },
   "hero": {
-    "title": "Release AI music\nto streaming platforms",
-    "description": "Distribution and promotion for AI-generated tracks. Legal, royalty-based, with lower blocking risk.",
+    "title": "Release music\nto every platform",
+    "description": "One dashboard: distribution, tools, and promotion. Royalties with no distributor commission.",
     "workWithUs": "Choose a plan",
+    "ctaCabinet": "Create account",
+    "ctaExplore": "Explore product",
     "ctaSecondary": "Consultation",
     "consultTelegram": "Telegram",
     "consultVk": "VK",
     "telegramUrl": "https://t.me/parallaxmusic_rt",
     "vkUrl": "https://vk.com/parallaxmusic_releaseteam",
     "bullets": [
-      "100% royalties to the artist - no cut from your earnings",
+      "Royalties with no distributor commission",
       "Tracks stay live even after the subscription ends",
       "AI releases welcome: flexible moderation and real support"
     ],
     "stats": [
-      { "value": "5000+", "label": "tracks released" },
+      { "value": "2000+", "label": "tracks released" },
       { "value": "50+", "label": "streaming platforms" },
       { "value": "100%", "label": "royalties to you" }
     ],
     "partnerLogoAlt": "Parallax Music partner",
     "imageAlt": "Music producer working on a release in the studio"
+  },
+  "productPaths": {
+    "title": "Three",
+    "titleHighlight": "paths",
+    "description": "Pick a goal - we take you from upload to audience growth in one dashboard",
+    "items": [
+      {
+        "title": "Release a track",
+        "description": "Distribution to 50+ platforms, AI releases accepted, and royalties with no distributor commission",
+        "href": "/distribution",
+        "cta": "Distribution"
+      },
+      {
+        "title": "Do it yourself",
+        "description": "Mastering, smartlinks, snippets, and covers - some with a free first download",
+        "href": "/features",
+        "cta": "Features"
+      },
+      {
+        "title": "Promote a release",
+        "description": "Playlists, VK and Yandex ads, TikTok - even if you released elsewhere",
+        "href": "/promotion",
+        "cta": "Promotion"
+      }
+    ]
   },
   "services": {
     "title": "What",
@@ -61,7 +308,7 @@
     "steps": {
       "discovery": {
         "title": "Plan",
-        "description": "Pick a subscription or one-time Fix pack. Pay, then create your cabinet with the same email."
+        "description": "Create a cabinet and pick a subscription or Fix pack. You pay for the plan inside the cabinet."
       },
       "strategy": {
         "title": "Upload",
@@ -93,7 +340,12 @@
   "proofResults": {
     "title": "Artist",
     "titleHighlight": "results",
-    "description": "Yandex Music playlists, BandLink index, and hundreds of thousands of monthly listeners - real outcomes from Parallax Music artists."
+    "description": "Yandex Music playlists, BandLink index, and hundreds of thousands of monthly listeners - real outcomes from Parallax Music artists.",
+    "ctaPromotion": "Order promotion",
+    "ctaDistribution": "Release a track",
+    "ctaCases": "View case studies",
+    "screenshotsTitle": "Screenshots from Yandex Music and artist analytics",
+    "disclaimer": "Results depend on the release, budget and audience and are not guaranteed."
   },
   "serviceCatalog": {
     "title": "Parallax Music",
@@ -126,15 +378,15 @@
         "items": [
           {
             "name": "AI mastering",
-            "blurb": "Neural mastering for streaming standards",
-            "price": "from 100 ₽",
+            "blurb": "Specialist mastering for streaming standards",
+            "price": "500 ₽ per track",
             "href": "/cabinet/promotion/ai-mastering"
           },
           {
-            "name": "Karaoke and lyrics",
-            "blurb": "Lyrics and karaoke version for platforms",
-            "price": "on request",
-            "href": "/#contact"
+            "name": "Synced lyrics (VK, Apple Music)",
+            "blurb": "Timed lyrics for VK Music and Apple Music only",
+            "price": "1,500 ₽",
+            "href": "/cabinet/design/lyrics-sync"
           }
         ]
       },
@@ -145,7 +397,7 @@
           {
             "name": "Vertical videos for social",
             "blurb": "TikTok, Reels, Shorts for your track",
-            "price": "399 ₽",
+            "price": "from 149 ₽",
             "href": "/cabinet/promotion/vertical-video"
           },
           {
@@ -155,22 +407,10 @@
             "href": "/#contact"
           },
           {
-            "name": "Videoshots: creation",
-            "blurb": "Create a videoshot for Yandex Music",
-            "price": "from 3,000 ₽",
-            "href": "/cabinet/promotion/yandex-videoshot-creation"
-          },
-          {
-            "name": "Videoshots: upload",
-            "blurb": "Upload a ready videoshot to the release card",
+            "name": "Yandex Music videoshot",
+            "blurb": "Upload a ready clip or we create a videoshot for your track",
             "price": "from 900 ₽",
             "href": "/cabinet/promotion/yandex-videoshot"
-          },
-          {
-            "name": "Video avatars",
-            "blurb": "Video avatar for the Yandex Music profile",
-            "price": "from 3,000 ₽",
-            "href": "/cabinet/promotion/yandex-videoavatar"
           },
           {
             "name": "Music video distribution to Yandex and VK",
@@ -192,8 +432,8 @@
           },
           {
             "name": "TikTok / Shorts / Reels",
-            "blurb": "Short-form video promotion: reach and new audience",
-            "price": "from 2 000 ₽",
+            "blurb": "Short-form video for reach and engagement",
+            "price": "from 199 ₽",
             "href": "/promotion/tiktok-shorts"
           },
           {
@@ -234,9 +474,9 @@
     ]
   },
   "pricing": {
-    "title": "Our",
-    "titleHighlight": "Pricing",
-    "description": "1. Choose a plan → 2. Pay → 3. Register with the same email → 4. Upload your track.\nQuestions before paying? Message us on Telegram.",
+    "title": "Music distribution",
+    "titleHighlight": "pricing",
+    "description": "Compare a subscription with a one-time release",
     "modeOnetime": "One-time payment",
     "modeSubscription": "Subscription",
     "onetimeIntro": "Fix plan - pay only for the tracks you need, no subscription or auto-renewal",
@@ -244,103 +484,113 @@
     "periodMonth": "Month",
     "periodYear": "Year",
     "perMonth": "₽/mo",
-    "discount": "-40%",
     "popularBadge": "Popular",
-    "royaltyTitle": "100% Royalties",
-    "royaltyDescription": "All royalties remain with the artist. We take zero commission from your earnings.",
+    "royaltyTitle": "No commission on royalties",
+    "royaltyDescription": "We take no commission on royalties. Taxes and mandatory payments are withheld by law at payout.",
     "paymentTitle": "Support",
     "paymentDescription": "Full release cycle support: distribution and oversight, consulting support, playlist pitching and analytics.",
-    "ctaButton": "Get Started",
+    "ctaButton": "Choose in the cabinet",
+    "yearTotal": "Billed yearly: {amount} ₽",
+    "monthNote": "Billed monthly",
+    "activeTrackNote": "Each track on an album counts towards your plan limit. Rejected and postponed tracks are excluded.",
+    "fixStrip": {
+      "title": "Do not need a subscription?",
+      "description": "From {amount} ₽ per track in a pack, with no auto-renewal.",
+      "cta": "See Fix"
+    },
+    "sharedTitle": "In every plan",
+    "sharedItems": [
+      "Royalties with no distributor commission",
+      "Distribution to 50+ platforms",
+      "Release support and help",
+      "Statistics and tools in the cabinet"
+    ],
     "plans": [
       {
         "id": "start",
         "title": "Start",
         "subtitle": "For first releases.",
-        "releasesLimit": "Up to 3 active releases. Track uploads are limited to one artist per plan",
-        "discount": "-25%",
-        "priceMonth": 350,
-        "priceYear": 250
+        "releasesLimit": "Up to 3 active tracks. Track uploads are limited to one artist per plan"
       },
       {
         "id": "medium",
         "title": "Medium",
         "subtitle": "For developing artists.",
-        "releasesLimit": "Up to 6 active releases. Track uploads are limited to one artist per plan",
-        "discount": "-30%",
-        "priceMonth": 490,
-        "priceYear": 350
+        "releasesLimit": "Up to 6 active tracks. Track uploads are limited to one artist per plan"
       },
       {
         "id": "pro",
         "title": "Pro",
         "subtitle": "For creative freedom.",
         "popular": true,
-        "releasesLimit": "Unlimited active releases. Track uploads are limited to one artist per plan",
-        "discount": "-30%",
-        "priceMonth": 770,
-        "priceYear": 550
+        "releasesLimit": "Unlimited active tracks. Track uploads are limited to one artist per plan"
       },
       {
         "id": "label",
         "title": "Label",
         "subtitle": "For labels and teams.",
-        "releasesLimit": "Unlimited active releases + unlimited artists and the ability to specify your own label",
-        "discount": "-35%",
-        "priceMonth": 2999,
-        "priceYear": 1999
+        "releasesLimit": "Unlimited active tracks + unlimited artists and the ability to specify your own label"
       }
     ],
     "fixPlanHint": "1 track = 1 upload slot",
     "priceFromOrder": "from ₽{amount} per order",
-    "fixRoyaltyTitle": "100% Royalties",
-    "fixRoyaltyDescription": "All royalties remain with the artist. We take zero commission from your earnings.",
+    "fixRoyaltyTitle": "No commission on royalties",
+    "fixRoyaltyDescription": "We take no commission on royalties. Taxes and mandatory payments are withheld by law at payout.",
     "fixCtaButton": "Buy",
     "fixTiers": [
       {
         "id": "1-5",
-        "title": "1–5 tracks",
+        "title": "1-5 tracks",
         "subtitle": "For single releases",
-        "pricePerTrack": 500,
         "defaultTracks": 1,
-        "popular": false,
-        "discount": null
+        "popular": false
       },
       {
         "id": "6-10",
-        "title": "6–10 tracks",
-        "subtitle": "20% off per track",
-        "pricePerTrack": 400,
+        "title": "6-10 tracks",
+        "subtitle": "For multiple releases",
         "defaultTracks": 6,
-        "popular": true,
-        "discount": "-20%"
+        "popular": true
       },
       {
         "id": "11plus",
-        "title": "11+ tracks",
+        "title": "11-50 tracks",
         "subtitle": "Best per-track rate",
-        "pricePerTrack": 350,
         "defaultTracks": 11,
-        "popular": false,
-        "discount": "-30%"
+        "popular": false
       }
-    ]
+    ],
+    "billingLabel": "Billing type",
+    "examples": {
+      "title": "How to choose between a subscription and Fix",
+      "singleTitle": "One track with a one-time payment",
+      "single": "Releasing one track without a subscription costs {fix} ₽ on Fix. The price per track depends on the number of tracks in your order.",
+      "fixLink": "See Fix prices",
+      "monthlyTitle": "Three tracks in one month",
+      "monthly": "Start costs {start} ₽ per month and covers up to three active tracks. The same three tracks cost {fix} ₽ in one Fix order. Keep your subscription active to upload more tracks under your plan.",
+      "subscriptionLink": "Compare subscriptions",
+      "separateTitle": "Two singles released several months apart",
+      "separate": "Paying for each single separately on Fix costs {fix} ₽ in total. Two separate months of Start cost {twoMonths} ₽. Add {start} ₽ for each extra month you keep your subscription active between uploads. Check auto-renewal in your profile settings. These prices exclude any rush fee.",
+      "calculatorLink": "Calculate the cost for your release date"
+    }
   },
   "payFix": {
     "title": "Fix plan - pay per track",
-    "description": "No subscription: pay for a track pack and register in the dashboard with the same email to upload releases.",
+    "description": "After payment, sign in or register with the same email to use your pack.",
     "backToPricing": "Back to pricing",
     "planInfo": "Fix plan",
     "planSubtitle": "One-time payment, no auto-renewal",
-    "tier1": "1–5 tracks per order - 500 ₽ per track",
-    "tier2": "6–10 tracks - 400 ₽ per track (−20%)",
-    "tier3": "11+ tracks - 350 ₽ per track (−30%)",
     "tracksCountLabel": "Number of tracks",
     "tracksCountHint": "From 1 to {max} tracks per payment",
-    "royaltyNote": "100% royalties to the artist. We take zero commission from your earnings."
+    "royaltyNote": "We take no commission on royalties. Taxes and mandatory payments are withheld by law at payout.",
+    "invalidTracksCount": "Enter a whole number between 1 and {max}",
+    "betterPack": "Save with {count} tracks for {amount} ₽. Select this pack"
   },
   "pay": {
   "title": "Checkout",
-  "description": "Fill in the form to complete your subscription payment. After successful payment, you will get access to your personal dashboard where you can upload releases.",
+  "description": "After payment, sign in or register with the same email.",
+    "lockedEmail": "Your subscription will use your account email",
+    "backToCabinet": "Back to your subscription",
     "backToPricing": "Back to pricing",
     "planInfo": "Plan details",
     "yourData": "Contact details",
@@ -354,8 +604,8 @@
     "periodsCount": "Number of periods",
     "total": "Total amount",
     "enableAutopay": "Enable auto-renewal",
-    "enableAutopayHintOn": "Your card will be saved for future charges. SberPay and other wallets may be unavailable on the payment form.",
-    "enableAutopayHintOff": "You pay only for the selected period. Auto-renewal will not be set up, and all payment methods including SberPay will be available.",
+    "enableAutopayHintOn": "Your subscription will renew automatically: once per selected period (month or year) the plan price is charged to your card. You can turn this off in the cabinet (Subscription) at any time, no later than 3 business days before the charge. If the subscription is not renewed, released tracks stay in distribution under the offer (clauses 4.13 and 11.3). Auto-renewal terms are in section 5 of the offer. SberPay and other wallets may be unavailable on the payment form. Payments are processed by T-Bank.",
+    "enableAutopayHintOff": "Changing plans turns off the previous auto-renewal. If you extend the same plan, any existing automatic payment moves to the end of the paid term.",
     "agreeOffer": "I agree with the",
     "offerLink": "public offer and license terms",
     "agreeTerms": "I agree with the",
@@ -395,14 +645,16 @@
     "errorGeneric": "An error occurred. Please try again later."
   },
   "footer": {
-    "tagline": "AI music distribution: 100% royalties, tracks stay live",
+    "tagline": "AI music distribution: royalties with no distributor commission, releases stay live",
     "services": "Services",
     "company": "Company",
+    "documents": "Documents",
     "followUs": "Follow Us",
     "aboutUs": "About Us",
     "careers": "Careers",
     "copyright": "© 2026 Parallax Music. All rights reserved.",
     "privacyPolicy": "Privacy Policy",
+    "cookiePolicy": "Cookie Policy",
     "termsOfService": "Terms of Service",
     "publicOffer": "Offer & license",
     "personalDataConsent": "Personal data consent"
@@ -510,7 +762,7 @@
         {
           "id": "royalties",
           "title": "Royalties",
-          "description": "Royalty payouts every quarter. Minimum payout amount from ₽1,000."
+          "description": "Request a royalty withdrawal from 1,000 RUB before deductions."
         }
       ]
     },
@@ -521,7 +773,7 @@
         {
           "id": "how-to-release",
           "question": "How can I release music on Spotify, Yandex Music, and other platforms?",
-          "answer": "Choose a plan on the site and pay. Then create your cabinet with the same email, upload tracks - we review materials and deliver to streaming services (Apple Music, Spotify, YouTube Music, Yandex Music, and others). After release, you earn from streams."
+          "answer": "Create a cabinet and choose a plan inside it. Upload tracks - we review materials and deliver to streaming services (Apple Music, Spotify, YouTube Music, Yandex Music, and others). After release, you earn from streams."
         },
         {
           "id": "upload-ai",
@@ -531,7 +783,7 @@
         {
           "id": "subscription-expired",
           "question": "Will my tracks be removed if I stop paying the subscription?",
-          "answer": "No, tracks already delivered to platforms remain live and are not removed."
+          "answer": "No. After a subscription ends, releases stay in distribution under catalog maintenance terms and royalties keep accruing (offer clause 11.3)."
         },
         {
           "id": "platforms",
@@ -610,7 +862,7 @@
       "items": [
         {
           "id": "releases",
-          "value": "5000+",
+          "value": "2000+",
           "label": "releases published"
         },
         {
@@ -682,7 +934,7 @@
         "priceSuffix": "₽ / track",
         "popular": "Best value",
         "features": [
-          "Everything in the «1 song» plan",
+          "Everything in the \"1 song\" plan",
           "Discount when ordering 5+ poems",
           "Great for collections and poetry cycles"
         ]
@@ -700,7 +952,7 @@
         },
         {
           "id": "two-variants",
-          "question": "What does «2 versions to choose from» mean?",
+          "question": "What does \"2 versions to choose from\" mean?",
           "answer": "We prepare two different song versions from your text - with different mood or arrangement. You pick the one you prefer for release."
         },
         {
@@ -721,7 +973,7 @@
         {
           "id": "how-to-order",
           "question": "How do I order?",
-          "answer": "Click «Order» on this page and message us on Telegram, VK or email. Send your poem - our manager will follow up with details."
+          "answer": "Click \"Order\" on this page and message us on Telegram, VK or email. Send your poem - our manager will follow up with details."
         }
       ]
     },
@@ -757,12 +1009,12 @@
       "emailCopyError": "Failed to copy email"
     },
     "hub": {
-      "title": "Promotion for",
-      "titleHighlight": "your releases",
-      "subtitle": "Even if the release was not issued through our service",
-      "tagline": "Wide reach • New audience • Real growth",
+      "title": "Music promotion for",
+      "titleHighlight": "your release",
+      "subtitle": "Choose how to introduce your track to listeners, even if you released it through another distributor",
+      "tagline": "Advertising • Playlists • Radio • Creator videos",
       "servicesTitle": "Promotion methods",
-      "servicesDescription": "We pick the right tool for your goal: quick start, reach, ads or viral content",
+      "servicesDescription": "Compare channels, what to prepare and how to measure results",
       "serviceCardLink": "Learn more",
       "finalCta": {
         "title": "Ready to promote your release?",
@@ -775,7 +1027,7 @@
           "id": "tiktok-shorts",
           "slug": "tiktok-shorts",
           "title": "TikTok / Shorts",
-          "description": "Short-form video promotion: reach and new audience"
+          "description": "Vertical videos for reach and engagement growth"
         },
         {
           "id": "yandex-playlists",
@@ -801,20 +1053,20 @@
       "first-listeners": {
         "title": "Track released,",
         "titleHighlight": "but no listeners?",
-        "subtitle": "We promote your track in playlists and attract real listeners",
-        "ctaCaption": "We bring real streams and grow your audience",
+        "subtitle": "Reach the first listeners for your new track through playlists or ads",
+        "ctaCaption": "Send your track link and budget",
         "mockupType": "streams",
-        "badge": "Quick start",
+        "badge": "Discuss a release",
         "orderPrefill": "Hello! My track is out - I need promotion and first listeners.\nPage: parallaxmusic.ru/promotion/first-listeners",
         "features": [
-          { "id": "fast", "icon": "zap", "title": "Quick start", "description": "We launch promotion right after placement" },
-          { "id": "playlists", "icon": "play", "title": "Playlists with traffic", "description": "We place tracks in our and partner playlists" },
-          { "id": "growth", "icon": "chart", "title": "More listeners", "description": "We attract a new audience and increase activity" },
-          { "id": "forever", "icon": "infinity", "title": "Permanent placement", "description": "The track is not removed from playlists" }
+          { "id": "fast", "icon": "zap", "title": "Song excerpt", "description": "Pick a moment that makes listeners want to hear more" },
+          { "id": "playlists", "icon": "play", "title": "Playlists", "description": "Match the mood and genre of your track to the playlist" },
+          { "id": "growth", "icon": "chart", "title": "Release link", "description": "Check the link on your phone before sharing" },
+          { "id": "forever", "icon": "infinity", "title": "Baseline", "description": "Record streams and saves before the campaign" }
         ],
         "steps": {
           "title": "How it works",
-          "description": "A simple path from request to stream growth",
+          "description": "From the first message to reviewing results",
           "items": [
             { "id": "contact", "title": "Request", "description": "Message us on Telegram, VK or email - send a link to your track" },
             { "id": "plan", "title": "Plan", "description": "We choose a promotion method for your release and budget" },
@@ -827,9 +1079,9 @@
           "description": "Common questions about release promotion",
           "items": [
             { "id": "not-our-release", "question": "Can you promote a track not released via Parallax Music?", "answer": "Yes. We promote releases regardless of distribution service" },
-            { "id": "how-fast", "question": "How fast does promotion start?", "answer": "Playlist placement can start quickly after approval. Ad campaigns are set up individually" },
-            { "id": "real-listeners", "question": "Are these real streams?", "answer": "Yes - playlists with traffic, targeted ads and organic reach" },
-            { "id": "how-to-order", "question": "How to order?", "answer": "Click the CTA and message us with a link to your track" }
+            { "id": "how-fast", "question": "How fast does promotion start?", "answer": "Confirm the start date and placement period when choosing playlists. For ads, allow time to select the audience and prepare creatives." },
+            { "id": "real-listeners", "question": "How many streams will I get?", "answer": "There is no fixed number. Compare streams and saves week over week. For a new track, compare the first two full weeks." },
+            { "id": "how-to-order", "question": "How to order?", "answer": "Choose Discuss a release and send your track link, release date and budget via Telegram, VK or email." }
           ]
         },
         "finalCta": { "title": "Time to find your first listeners", "description": "Submit a request - we'll pick the right promotion method", "cta": "Order promotion" }
@@ -951,25 +1203,25 @@
       "tiktok-shorts": {
         "title": "TikTok / Shorts",
         "titleHighlight": "promotion",
-        "subtitle": "Promote your music in short-form video: reach, awareness and new listeners",
+        "subtitle": "Use short-form video power to promote your music",
         "ctaCaption": "For fast reach, awareness and listener growth",
         "mockupType": "tiktok",
         "badge": "Viral reach",
-        "price": "from 2 000 ₽",
+        "price": "from 199 ₽ / video",
         "orderPrefill": "Hello! I'd like TikTok / Shorts promotion.\nPage: parallaxmusic.ru/promotion/tiktok-shorts",
         "features": [
-          { "id": "hook", "icon": "video", "title": "Short-form format", "description": "Promotion on TikTok, Reels and Shorts for platform algorithms" },
-          { "id": "audience", "icon": "users", "title": "New audience", "description": "Reach listeners beyond streaming platforms" },
+          { "id": "hook", "icon": "video", "title": "Videos that hook", "description": "Vertical videos adapted for platform algorithms" },
+          { "id": "audience", "icon": "users", "title": "New audience", "description": "Reach millions beyond streaming platforms" },
           { "id": "awareness", "icon": "chart", "title": "Awareness growth", "description": "More reach, mentions and interest in your music" },
           { "id": "viral", "icon": "flame", "title": "Viral potential", "description": "A chance to hit recommendations and go viral" }
         ],
         "steps": {
           "title": "How it works",
-          "description": "From brief to campaign launch and growth",
+          "description": "From track to vertical content with reach",
           "items": [
-            { "id": "brief", "title": "Brief", "description": "We discuss the track, reach goals and campaign format" },
-            { "id": "setup", "title": "Setup", "description": "We align creatives and promotion settings" },
-            { "id": "publish", "title": "Launch", "description": "We launch short-form video promotion" },
+            { "id": "brief", "title": "Brief", "description": "We discuss track, style and reach goals" },
+            { "id": "video", "title": "Video", "description": "Vertical videos for TikTok, Reels and Shorts" },
+            { "id": "publish", "title": "Publishing", "description": "We publish content and run promotion if needed" },
             { "id": "growth", "title": "Growth", "description": "We track views, reach and engagement" }
           ]
         },
@@ -978,11 +1230,11 @@
           "description": "About short-form video promotion",
           "items": [
             { "id": "platforms", "question": "Which platforms?", "answer": "TikTok, Instagram Reels, YouTube Shorts and VK Clips" },
-            { "id": "need-video", "question": "Is this video creation or promotion?", "answer": "This is a promotion service. Vertical video creation is ordered separately under Services" },
+            { "id": "need-video", "question": "Do I need to send video?", "answer": "No - we create vertical videos for your track" },
             { "id": "order", "question": "How to order?", "answer": "Click Viral reach and send your track link" }
           ]
         },
-        "finalCta": { "title": "Launch viral reach", "description": "Submit a request - we'll discuss promotion and attract a new audience", "cta": "Viral reach" }
+        "finalCta": { "title": "Launch viral reach", "description": "Submit a request - we'll create content and attract a new audience", "cta": "Viral reach" }
       }
     }
   },
@@ -1048,34 +1300,34 @@
       "goToServices": "Go to services",
       "verticalVideo": {
         "title": "Vertical videos",
-        "description": "Vertical videos for TikTok, Reels and Shorts",
-        "price": "399₽/ea",
+        "description": "Video cuts for your track for TikTok, Reels and Shorts",
+        "price": "from 149₽/ea",
         "serviceDescriptionTitle": "Description",
-        "serviceDescription": "We create professional vertical videos for your tracks using modern visuals, typography and animation.",
+        "serviceDescription": "We select publicly available footage online, cut and stitch fragments to your music. You get ready vertical clips for TikTok, Reels and Shorts.",
         "processFlowTitle": "How it works",
         "processStep1": "Choose a track, number of videos, and pay",
-        "processStep2": "After payment, a manager contacts you to clarify and align your video requirements",
-        "processStep3": "We create one sample video, apply edits if needed, and approve the format",
-        "processStep4": "We produce the remaining videos using the approved template",
+        "processStep2": "After payment we clarify preferences and select ready footage from public sources",
+        "processStep3": "We cut and stitch fragments to the music and align the first edit sample",
+        "processStep4": "We edit the remaining clips using the approved montage template",
         "priceTitle": "Pricing",
-        "priceRange1": "up to 10 videos",
-        "priceRange2": "up to 50 videos",
-        "priceRange3": "Over 50 videos",
+        "priceRange1": "1-10 videos",
+        "priceRange2": "11-50 videos",
+        "priceRange3": "51-500 videos",
         "examplesTitle": "Examples",
         "moreDetails": "Learn more",
         "videoError": "Video unavailable",
         "watchInVk": "Watch on VK",
         "orderButton": "Order",
         "orderDialogTitle": "Place an order",
-        "orderDialogDescription": "Fill in order details. After payment, our manager will contact you.",
+        "orderDialogDescription": "Set the video count and choose a track. After payment we will clarify edit preferences.",
         "videosCountLabel": "Number of videos",
         "videosCountHint": "1 to 500",
         "trackTitleLabel": "Track for video",
         "trackTitlePlaceholder": "Enter track title",
         "trackSelectLoading": "Loading tracks...",
         "trackSelectEmpty": "No uploaded tracks",
-        "commentLabel": "Requests / comments",
-        "commentPlaceholder": "Add details, references and requests",
+        "commentLabel": "Footage preferences",
+        "commentPlaceholder": "For example: city, nature, road, calm mood",
         "contactTypeLabel": "Preferred contact",
         "contactTypeTelegram": "Telegram",
         "contactTypeVk": "VK",
@@ -1138,36 +1390,48 @@
         "paymentSuccessOk": "OK"
       },
       "aiCover": {
-        "title": "AI track cover",
-        "description": "We create an AI cover for your release and align the final version with you",
-        "price": "500₽/ea",
-        "serviceDescriptionTitle": "Description",
-        "serviceDescription": "You upload a track without artwork, and our team prepares visuals and separately aligns the final version with you.",
-        "examplesTitle": "Examples:",
+        "title": "AI cover for your release",
+        "description": "A cover shaped to your sound. 6-9 AI options to choose from and one final cover at 3000 × 3000.",
+        "price": "500 ₽",
+        "serviceDescriptionTitle": "How it works",
+        "serviceDescription": "We prepare 6-9 AI options from your release materials and wishes. You pick one - we finalize it as a 3000 × 3000 streaming-ready cover.",
+        "serviceSteps": [
+          "You send release materials and any design wishes.",
+          "We prepare and send 6-9 cover options. You mark one favorite.",
+          "We finalize the chosen cover at 3000 × 3000 pixels."
+        ],
+        "examplesTitle": "Portfolio",
         "exampleImages": [
-          {
-            "src": "/aicover/example1.png",
-            "alt": "AI cover example 1"
-          },
-          {
-            "src": "/aicover/example2.png",
-            "alt": "AI cover example 2"
-          },
-          {
-            "src": "/aicover/example3.png",
-            "alt": "AI cover example 3"
-          }
+          { "src": "/aicover/example-01.webp", "alt": "Cover example 1" },
+          { "src": "/aicover/example-02.webp", "alt": "Cover example 2" },
+          { "src": "/aicover/example-03.webp", "alt": "Cover example 3" },
+          { "src": "/aicover/example-04.webp", "alt": "Cover example 4" },
+          { "src": "/aicover/example-05.webp", "alt": "Cover example 5" },
+          { "src": "/aicover/example-06.webp", "alt": "Cover example 6" },
+          { "src": "/aicover/example-07.webp", "alt": "Cover example 7" },
+          { "src": "/aicover/example-08.webp", "alt": "Cover example 8" },
+          { "src": "/aicover/example-09.webp", "alt": "Cover example 9" },
+          { "src": "/aicover/example-10.webp", "alt": "Cover example 10" },
+          { "src": "/aicover/example-11.webp", "alt": "Cover example 11" }
         ],
         "priceTitle": "Pricing",
-        "moreDetails": "Learn more"
+        "moreDetails": "Learn more",
+        "orderDialogDescription": "Tell us about the release and leave a contact. After payment, a manager will clarify materials.",
+        "includeTextOnCoverLabel": "Add artist name and release title to the cover",
+        "artistNameLabel": "Artist name",
+        "artistNamePlaceholder": "How it should appear on the cover",
+        "releaseTitleLabel": "Release title",
+        "releaseTitlePlaceholder": "Exact title for the cover",
+        "validationArtistName": "Enter artist name",
+        "validationReleaseTitle": "Enter release title"
       },
       "aiMastering": {
         "title": "AI mastering",
-        "description": "Automatic track mastering with AI trained on top engineers' work",
-        "price": "100₽/track",
+        "description": "Track mastering is done by our specialist to streaming platform standards",
+        "price": "500₽/track",
         "serviceDescriptionTitle": "Description",
         "priceTitle": "Pricing",
-        "serviceDescription": "AI mastering analyzes spectrum and dynamics, then applies EQ, compression and limiting. You get a release-ready loudness level for streaming platforms.",
+        "serviceDescription": "AI mastering is a specialist order: you get a finished WAV with loudness and dynamics for streaming platforms. Order it in the cabinet, the result arrives in Orders.",
         "orderButton": "Order",
         "moreDetails": "Learn more",
         "orderDialogTitle": "Order AI mastering",
@@ -1200,10 +1464,10 @@
       },
       "yandexVideoshot": {
         "title": "Upload videoshot to Yandex Music",
-        "description": "We upload your ready-made videoshot to your release in Yandex Music",
-        "price": "900₽/ea",
+        "description": "We place your ready-made videoshot in the Yandex Music mobile player",
+        "price": "900 ₽",
         "serviceDescriptionTitle": "Description",
-        "serviceDescription": "A Yandex Music videoshot is a looping vertical video (5-15 seconds) that improves listener engagement. We check platform requirements and upload the asset to your release.",
+        "serviceDescription": "A Yandex Music videoshot is a looping vertical video (5-15 seconds) in the mobile player. We check platform requirements and upload the asset for your track.",
         "examplesTitle": "Examples:",
         "examplesUsageTitle": "You can use as a videoshot:",
         "examplesUsageItems": [
@@ -1220,16 +1484,16 @@
         "videosTitle": "Video examples",
         "exampleVideos": [
           {
-            "src": "/videoshot/example1.MOV",
-            "title": "Videoshot example 1"
+            "src": "/videoshot/example1.mp4",
+            "title": "Clip frames"
           },
           {
-            "src": "/videoshot/example2.MOV",
-            "title": "Videoshot example 2"
+            "src": "/videoshot/example2.mp4",
+            "title": "Atmospheric visual"
           },
           {
-            "src": "/videoshot/example3.MOV",
-            "title": "Videoshot example 3"
+            "src": "/videoshot/example3.mp4",
+            "title": "Live performance footage"
           }
         ],
         "priceTitle": "Pricing",
@@ -1252,15 +1516,15 @@
         "videosTitle": "Video examples",
         "exampleVideos": [
           {
-            "src": "/videoshot/example1.MOV",
+            "src": "/videoshot/example1.mp4",
             "title": "Videoshot example 1"
           },
           {
-            "src": "/videoshot/example2.MOV",
+            "src": "/videoshot/example2.mp4",
             "title": "Videoshot example 2"
           },
           {
-            "src": "/videoshot/example3.MOV",
+            "src": "/videoshot/example3.mp4",
             "title": "Videoshot example 3"
           }
         ],
@@ -1303,15 +1567,15 @@
         "videosTitle": "Video examples",
         "exampleVideos": [
           {
-            "src": "/videoshot/example1.MOV",
+            "src": "/videoshot/example1.mp4",
             "title": "Spotify videoshot example 1"
           },
           {
-            "src": "/videoshot/example2.MOV",
+            "src": "/videoshot/example2.mp4",
             "title": "Spotify videoshot example 2"
           },
           {
-            "src": "/videoshot/example3.MOV",
+            "src": "/videoshot/example3.mp4",
             "title": "Spotify videoshot example 3"
           }
         ],
@@ -1326,42 +1590,42 @@
       "orderCta": "Request a quote",
       "moreDetails": "Learn more",
       "orderDialogTitle": "Order promotion",
-      "orderDialogDescription": "Pick a contact channel — a manager will reply and clarify details",
+      "orderDialogDescription": "Pick a contact channel - a manager will reply and clarify details",
       "items": [
         {
           "id": "yandex-playlists",
           "slug": "yandex-playlists",
-          "title": "Yandex Music playlists",
-          "description": "The fastest way to kick off a new release: placement in our and partner playlists",
-          "price": "from 350₽",
+          "title": "Placement in Yandex Music playlists",
+          "description": "The fastest way to kick off promotion for a new release",
+          "price": "from 350₽ / playlist",
           "cta": "Buy",
           "ctaUrl": "https://playlisthub.ru/",
-          "orderPrefill": "Hi! I'd like to order Yandex Music playlist placement.\nFrom: cabinet → Promotion"
+          "orderPrefill": "Hello! I'd like playlist placement on Yandex Music.\nPage: cabinet → Promotion → Playlists"
         },
         {
           "id": "vk-ads",
           "slug": "vk-ads",
-          "title": "VK Ads",
-          "description": "VK Ads and VK Music: bring in new listeners and grow streams",
-          "price": "from 10 000₽",
+          "title": "Promotion in VK Music",
+          "description": "More listeners. More reach. More results.",
+          "price": "from 5 000₽",
           "cta": "Order",
-          "orderPrefill": "Hi! I'd like to discuss VK Ads promotion.\nFrom: cabinet → Promotion"
+          "orderPrefill": "Hello! I'd like VK Ads / VK Music promotion.\nPage: cabinet → Promotion → VK"
         },
         {
           "id": "yandex-direct",
           "slug": "yandex-direct",
-          "title": "Yandex Direct",
-          "description": "Targeted ads for your goals: track, show, merch, or socials",
-          "price": "from 10 000₽",
+          "title": "Promotion in Yandex Direct",
+          "description": "Precise promotion for your goals and audience",
+          "price": "from 5 000₽",
           "cta": "Order",
-          "orderPrefill": "Hi! I'd like to discuss Yandex Direct promotion.\nFrom: cabinet → Promotion"
+          "orderPrefill": "Hello! I'd like Yandex Direct promotion.\nPage: cabinet → Promotion → Yandex"
         },
         {
           "id": "tiktok-shorts",
           "slug": "tiktok-shorts",
           "title": "TikTok / Shorts",
-          "description": "Short-form video promotion: reach, awareness, and a new audience",
-          "price": "from 2 000₽",
+          "description": "Vertical video for reach, awareness, and a new audience",
+          "price": "from 1 500₽",
           "cta": "Order",
           "orderPrefill": "Hi! I'd like to discuss TikTok / Shorts promotion.\nFrom: cabinet → Promotion"
         }

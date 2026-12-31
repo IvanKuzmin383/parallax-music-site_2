@@ -1,16 +1,25 @@
 import { NextRequest, NextResponse } from "next/server"
-import { getOrderById, updateOrderStatus, type OrderFixPack, type OrderSubscription } from "@/lib/orders"
+import { getOrderById, updateOrderStatus } from "@/lib/orders"
 import { getTbankConfig, verifyTbankNotification } from "@/lib/tbank-acquiring"
+import {
+  bankAmount, bankId, claimTbankCredits, hasPriorRefundNotice, matchTbankPayment,
+  needsCreditClaim, registerPaymentReview,
+} from "@/lib/tbank-webhook"
+import { recordPaymentSignal } from "@/lib/monitoring/payment-signal"
+import { stageConversionsEnabled } from "@/lib/stage-conversions"
+import { execute } from "@/lib/database"
 import { fulfillFixPackOrder } from "@/lib/fulfill-fix-pack-order"
 import { fulfillPaidOrder } from "@/lib/fulfill-paid-order"
 import { fulfillSubscriptionOrder } from "@/lib/fulfill-subscription-order"
 import {
   findTbankRecurrentTestByOrderId,
   saveTbankRecurrentTestRebillId,
+  TBANK_RECURRENT_TEST_AMOUNT_KOPECKS,
   updateTbankRecurrentTestStatus,
 } from "@/lib/tbank-recurrent-test-store"
 import {
   findTbankReceiptTestByOrderId,
+  TBANK_RECEIPT_TEST_AMOUNT_KOPECKS,
   updateTbankReceiptTestPaymentStatus,
   updateTbankReceiptTestRefundStatus,
 } from "@/lib/tbank-receipt-test-store"
@@ -25,7 +34,8 @@ function getClientIp(request: NextRequest): string | null {
 
 function isIpAllowed(ip: string | null): boolean {
   const whitelist = process.env.TBANK_WEBHOOK_IP_WHITELIST
-  if (!whitelist || !ip) return true
+  if (!whitelist?.trim()) return true
+  if (!ip) return false
   const allowed = whitelist
     .split(",")
     .map((x) => x.trim())
@@ -33,21 +43,13 @@ function isIpAllowed(ip: string | null): boolean {
   return allowed.includes(ip)
 }
 
-function parseDataMetadata(body: Record<string, unknown>): Record<string, string> {
-  const data = body.DATA
-  if (!data || typeof data !== "object" || Array.isArray(data)) return {}
-  const out: Record<string, string> = {}
-  for (const [k, v] of Object.entries(data as Record<string, unknown>)) {
-    if (v != null && typeof v !== "object") out[k] = String(v)
-  }
-  return out
-}
+const failedStatuses = new Set(["REJECTED", "CANCELED", "REVERSED", "DEADLINE_EXPIRED"])
 
 export async function POST(request: NextRequest) {
   const config = getTbankConfig()
   if (!config) {
     console.error("[payments/tbank/webhook] Missing TBANK env")
-    return new NextResponse("OK", { status: 200 })
+    return NextResponse.json({ error: "Payment configuration unavailable" }, { status: 503 })
   }
 
   const clientIp = getClientIp(request)
@@ -63,90 +65,110 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 })
   }
 
-  if (!verifyTbankNotification(body, config.password)) {
-    console.error("[payments/tbank/webhook] Invalid Token", {
-      orderId: body.OrderId,
-      paymentId: body.PaymentId,
-      status: body.Status,
-    })
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({ error: "Invalid notification" }, { status: 400 })
+  }
+  if (body.TerminalKey !== config.terminalKey || !verifyTbankNotification(body, config.password)) {
     return NextResponse.json({ error: "Invalid token" }, { status: 403 })
   }
 
   const status = typeof body.Status === "string" ? body.Status : ""
-  const orderIdRaw = typeof body.OrderId === "string" ? body.OrderId.trim() : ""
+  const orderId = bankId(body.OrderId)
+  const paymentId = bankId(body.PaymentId)
+  const amountKopecks = bankAmount(body.Amount)
+  const refund = status === "REFUNDED" || status === "PARTIAL_REFUNDED"
+  const reversal = status === "CANCELED" || status === "REVERSED"
+  if (!status || !orderId || !paymentId || amountKopecks === null) {
+    return NextResponse.json({ error: "Invalid payment details" }, { status: 400 })
+  }
+  if ((status === "CONFIRMED" || refund) &&
+      ((body.Success !== true && body.Success !== "true") ||
+       (body.ErrorCode !== undefined && body.ErrorCode !== 0 && body.ErrorCode !== "0"))) {
+    return NextResponse.json({ error: "Inconsistent status" }, { status: 400 })
+  }
 
-  const receiptTest = orderIdRaw ? await findTbankReceiptTestByOrderId(orderIdRaw) : null
+  const receiptTest = await findTbankReceiptTestByOrderId(orderId)
   if (receiptTest) {
-    if (status) {
-      await updateTbankReceiptTestPaymentStatus(status)
-      if (status === "REFUNDED" || status === "CANCELED" || status === "REVERSED" || status === "PARTIAL_REFUNDED") {
-        await updateTbankReceiptTestRefundStatus(status)
-      }
+    if (paymentId !== receiptTest.paymentId || (status === "CONFIRMED" && amountKopecks !== TBANK_RECEIPT_TEST_AMOUNT_KOPECKS)) {
+      return NextResponse.json({ error: "Test payment mismatch" }, { status: 400 })
     }
+    await updateTbankReceiptTestPaymentStatus(status)
+    if (refund || reversal) await updateTbankReceiptTestRefundStatus(status)
     return new NextResponse("OK", { status: 200 })
   }
 
-  const recurrentMatch = orderIdRaw ? await findTbankRecurrentTestByOrderId(orderIdRaw) : null
+  const recurrentMatch = await findTbankRecurrentTestByOrderId(orderId)
   if (recurrentMatch) {
-    const rebillRaw = body.RebillId
-    const rebillId = rebillRaw != null && `${rebillRaw}`.trim() ? String(rebillRaw) : ""
+    const expected = recurrentMatch.step === "parent"
+      ? recurrentMatch.state.parentPaymentId : recurrentMatch.state.childPaymentId
+    if (paymentId !== expected || (status === "CONFIRMED" && amountKopecks !== TBANK_RECURRENT_TEST_AMOUNT_KOPECKS)) {
+      return NextResponse.json({ error: "Test payment mismatch" }, { status: 400 })
+    }
+    const rebillId = bankId(body.RebillId)
     if (rebillId) await saveTbankRecurrentTestRebillId(rebillId)
-    if (status) await updateTbankRecurrentTestStatus(orderIdRaw, status)
+    await updateTbankRecurrentTestStatus(orderId, status)
     return new NextResponse("OK", { status: 200 })
   }
 
-  const failedStatuses = new Set(["REJECTED", "CANCELED", "REVERSED", "DEADLINE_EXPIRED"])
-  if (failedStatuses.has(status) && orderIdRaw) {
-    const order = await getOrderById(orderIdRaw)
-    if (
-      order &&
-      order.orderType === "subscription" &&
-      order.isRecurringRenewal &&
-      order.status === "pending"
-    ) {
+  if (status !== "CONFIRMED" && !refund && !failedStatuses.has(status)) return new NextResponse("OK")
+  // Вложенные DATA не входят в подпись. Реквизиты заказа и услуги берём из БД.
+  const operationRef = refund
+    ? bankId(body.RefundId) || bankId(body.OperationId) || bankId(body.ExternalOperationId)
+    : ""
+  const event = { orderId, paymentId, status, amountKopecks, operationRef }
+  const order = await getOrderById(orderId)
+  if (!order) {
+    if (status !== "CONFIRMED" && !refund) return new NextResponse("OK")
+    await registerPaymentReview(event, "unknown_order")
+    return NextResponse.json({ error: "Order unavailable" }, { status: 503 })
+  }
+  const mismatch = await matchTbankPayment(order, event, refund)
+  if (mismatch) {
+    await registerPaymentReview(event, mismatch)
+    if (status === "CONFIRMED" && mismatch === "amount_mismatch" && order.status !== "paid") {
+      await recordPaymentSignal(order.id, "failed")
+    }
+    return NextResponse.json({ error: "Payment mismatch" }, { status: mismatch === "unbound_payment" ? 503 : 400 })
+  }
+  if (failedStatuses.has(status) && order.status === "pending") {
+    await recordPaymentSignal(order.id, "failed")
+    if (order.orderType === "fix_pack" || order.orderType === "subscription" || order.orderType === "wallet_topup") {
       await updateOrderStatus(order.id, "failed")
     }
-    return new NextResponse("OK", { status: 200 })
   }
 
   if (status !== "CONFIRMED") {
-    return new NextResponse("OK", { status: 200 })
-  }
-
-  if (!orderIdRaw) {
-    return new NextResponse("OK", { status: 200 })
-  }
-
-  const order = await getOrderById(orderIdRaw)
-  if (!order) {
-    console.error("[payments/tbank/webhook] Order not found:", orderIdRaw)
+    if (refund || (reversal && order.status === "paid")) {
+      await registerPaymentReview(event, refund ? "refund" : "reversal")
+    }
+    if (stageConversionsEnabled && (refund || reversal)) {
+      await execute(
+        `INSERT INTO stage_conversion_refunds (order_id, payment_id)
+         SELECT id, payment_id FROM orders WHERE id = ? AND payment_id = ? AND order_type IN ('subscription', 'fix_pack')
+         ON CONFLICT DO NOTHING`,
+        [orderId, paymentId]
+      )
+    }
     return new NextResponse("OK", { status: 200 })
   }
 
   if (order.status === "paid") {
     return new NextResponse("OK", { status: 200 })
   }
-
-  const amountKopecks = typeof body.Amount === "number" ? body.Amount : parseInt(String(body.Amount ?? ""), 10)
-  const expectedKopecks = Math.round(parseFloat(order.totalAmount) * 100)
-  if (!Number.isFinite(amountKopecks) || amountKopecks !== expectedKopecks) {
-    console.error("[payments/tbank/webhook] Amount mismatch", {
-      orderId: orderIdRaw,
-      expectedKopecks,
-      received: amountKopecks,
-    })
-    return NextResponse.json({ error: "Amount mismatch" }, { status: 400 })
+  if (await hasPriorRefundNotice(orderId, paymentId)) {
+    await registerPaymentReview(event, "confirmation_after_refund")
+    return NextResponse.json({ error: "Payment requires review" }, { status: 409 })
   }
 
-  const paymentId = body.PaymentId != null ? String(body.PaymentId) : ""
+  // Зафиксировать подтверждение до выдачи, в том числе если выдача затем прервётся.
+  await recordPaymentSignal(order.id, "confirmed")
   const paidAt = new Date().toISOString()
   const amountRub = (amountKopecks / 100).toFixed(2)
-  const rebillRaw = body.RebillId
-  const tbankRebillId = rebillRaw != null && `${rebillRaw}`.trim() ? String(rebillRaw) : null
+  const tbankRebillId = bankId(body.RebillId) || null
 
   if (order.orderType === "subscription") {
     await fulfillSubscriptionOrder({
-      order: order as OrderSubscription,
+      order,
       paymentId,
       paidAt,
       amountRub,
@@ -158,7 +180,7 @@ export async function POST(request: NextRequest) {
 
   if (order.orderType === "fix_pack") {
     await fulfillFixPackOrder({
-      order: order as OrderFixPack,
+      order,
       paymentId,
       paidAt,
       amountRub,
@@ -167,14 +189,18 @@ export async function POST(request: NextRequest) {
     return new NextResponse("OK", { status: 200 })
   }
 
-  await fulfillPaidOrder({
-    order,
-    paymentId,
-    paidAt,
-    amountRub,
-    metadata: parseDataMetadata(body),
-    provider: "tbank",
-  })
+  const claimCredits = needsCreditClaim(order)
+  if (claimCredits && !await claimTbankCredits(order, paymentId)) {
+    const current = await getOrderById(orderId)
+    if (current?.status === "paid" && current.paymentId === paymentId) return new NextResponse("OK")
+    return NextResponse.json({ error: "Payment processing" }, { status: 503 })
+  }
+  try {
+    await fulfillPaidOrder({ order, paymentId, paidAt, amountRub, provider: "tbank" })
+  } catch (error) {
+    if (claimCredits) await registerPaymentReview(event, "credit_delivery_interrupted")
+    throw error
+  }
 
   return new NextResponse("OK", { status: 200 })
 }

@@ -8,20 +8,32 @@ import {
   normalizePeriodsCount,
 } from "@/lib/plan-pricing"
 import { createOrder } from "@/lib/orders"
+import { recordStageVisit } from "@/lib/stage-conversion-visit"
 import { assertTbankConfigured } from "@/lib/tbank-cabinet-payment"
 import { createTbankSubscriptionPayment } from "@/lib/tbank-subscription"
+import { getCabinetSession, getCabinetToken } from "@/lib/cabinet-auth"
+import { getCabinetUserByEmail } from "@/lib/cabinet-users"
+import { getPrimaryArtistSlot, listCabinetArtistSubscriptionsByUserId } from "@/lib/cabinet-artist-subscriptions"
+import { isArtistSubscriptionSlotActive } from "@/lib/cabinet-upload-subscription-client"
+import { getSubscriptionPlanPurchaseBlockReason } from "@/lib/subscription-plan-eligibility"
+import { getTracksByUserId } from "@/lib/tracks"
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 type Period = "month" | "year"
+type PurchaseIntent = "extra_slot"
 
 type ValidInput = {
   planId: PlanId
   period: Period
   periodsCount: number
-  email: string
-  telegram?: string
   enableRecurrent: boolean
+  purchaseIntent?: PurchaseIntent
+  slotId?: string
+}
+
+function parsePurchaseIntent(raw: unknown): PurchaseIntent | undefined {
+  return raw === "extra_slot" ? "extra_slot" : undefined
 }
 
 function validateInput(body: unknown): ValidInput | { error: string; code: string } {
@@ -33,8 +45,11 @@ function validateInput(body: unknown): ValidInput | { error: string; code: strin
   const planIdRaw = b.planId
   const periodRaw = b.period
   const periodsCountRaw = b.periodsCount
-  const emailRaw = b.email
-  const telegramRaw = b.telegram
+  const purchaseIntent = parsePurchaseIntent(b.purchaseIntent)
+  const slotId = typeof b.slotId === "string" ? b.slotId.trim() : undefined
+  if (b.slotId !== undefined && (!slotId || purchaseIntent === "extra_slot")) {
+    return { error: "Проверьте выбранный слот", code: "invalid_slot" }
+  }
 
   if (
     b.consentPublicOffer !== true ||
@@ -53,6 +68,13 @@ function validateInput(body: unknown): ValidInput | { error: string; code: strin
     return { error: "Invalid plan", code: "invalid_plan" }
   }
 
+  if (purchaseIntent === "extra_slot" && planIdRaw === "label") {
+    return {
+      error: "Для неограниченного числа артистов оформите тариф Label, а не доп. слот",
+      code: "invalid_intent",
+    }
+  }
+
   const period = periodRaw === "month" || periodRaw === "year" ? periodRaw : null
   if (!period) {
     return { error: "Invalid period", code: "invalid_period" }
@@ -65,22 +87,31 @@ function validateInput(body: unknown): ValidInput | { error: string; code: strin
     return { error: `Periods count must be 1-${maxPeriods}`, code: "invalid_periods" }
   }
 
-  const email = typeof emailRaw === "string" ? emailRaw.trim() : ""
-  if (!email || !EMAIL_REGEX.test(email)) {
-    return { error: "Invalid email", code: "invalid_email" }
-  }
-
   return {
-    planId: planIdRaw as PlanId,
+    planId: planIdRaw,
     period,
     periodsCount,
-    email: email.toLowerCase(),
-    telegram: typeof telegramRaw === "string" && telegramRaw.trim() ? telegramRaw.trim() : undefined,
-    enableRecurrent: b.enableRecurrent !== false,
+    enableRecurrent: purchaseIntent !== "extra_slot" && b.enableRecurrent === true,
+    purchaseIntent,
+    slotId,
   }
 }
 
 export async function POST(request: NextRequest) {
+  const session = getCabinetSession(getCabinetToken(request))
+  const user = session && await getCabinetUserByEmail(session.email)
+  if (!user) {
+    return NextResponse.json(
+      { error: "Войдите в кабинет для оплаты", code: "auth_required" },
+      { status: 401 }
+    )
+  }
+  const userId = user.id
+  const email = user.email.trim().toLowerCase()
+  if (!EMAIL_REGEX.test(email)) {
+    return NextResponse.json({ error: "Проверьте email кабинета", code: "invalid_email" }, { status: 400 })
+  }
+
   const tbankCfg = assertTbankConfigured()
   if (!tbankCfg.ok) {
     console.error("[payments/create] Missing TBANK env")
@@ -102,7 +133,50 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: validated.error, code: validated.code }, { status: 400 })
   }
 
-  const { planId, period, periodsCount, email, telegram, enableRecurrent } = validated
+  const { planId, period, periodsCount, purchaseIntent, slotId } = validated
+  const slots = await listCabinetArtistSubscriptionsByUserId(userId)
+  const primary = getPrimaryArtistSlot(user, slots)
+  if ((user.primaryArtistSlotId || slots.length) && !primary) {
+    return NextResponse.json(
+      { error: "Уточните основной слот в поддержке перед оплатой", code: "slot_review" }, { status: 409 }
+    )
+  }
+  const slot = slotId ? slots.find(s => s.id === slotId) : slots.length === 1 ? primary : undefined
+  const additional = purchaseIntent === "extra_slot" || slot?.id !== primary?.id
+  const enableRecurrent = !additional && validated.enableRecurrent
+  if (purchaseIntent === "extra_slot") {
+    const activeSlots = slots.filter(s => isArtistSubscriptionSlotActive(s.subscriptionExpiresAt))
+    if (activeSlots.some((s) => s.subscriptionName === "Label")) {
+      return NextResponse.json(
+        { error: "На тарифе Label дополнительные слоты не нужны", code: "label_unlimited" },
+        { status: 400 }
+      )
+    }
+    if (activeSlots.length === 0) {
+      return NextResponse.json(
+        {
+          error: "Сначала оформите основную подписку, затем можно купить доп. слот артиста",
+          code: "no_base_subscription",
+        },
+        { status: 400 }
+      )
+    }
+  } else {
+    if (slotId && !slot) {
+      return NextResponse.json({ error: "Слот недоступен", code: "invalid_slot" }, { status: 400 })
+    }
+    if (slots.length > 1 && !slot) {
+      return NextResponse.json({ error: "Выберите слот артиста", code: "slot_required" }, { status: 400 })
+    }
+    if (additional && planId === "label") {
+      return NextResponse.json({ error: "Для Label выберите основной слот", code: "invalid_slot" }, { status: 400 })
+    }
+    const tracks = await getTracksByUserId(user.email)
+    const block = getSubscriptionPlanPurchaseBlockReason(planId, tracks, slots.length > 1 ? slot : undefined)
+    if (block) {
+      return NextResponse.json({ error: block, code: "plan_eligibility" }, { status: 403 })
+    }
+  }
 
   const totalAmountNumber = calculateTotalAmount(planId, period, periodsCount)
   if (!Number.isFinite(totalAmountNumber) || totalAmountNumber <= 0) {
@@ -113,17 +187,25 @@ export async function POST(request: NextRequest) {
 
   const order = await createOrder({
     orderType: "subscription",
+    autopayRequested: enableRecurrent,
     userEmail: email,
-    telegram,
     planId,
     period,
     periodsCount,
     totalAmount,
+    userId,
+    serviceDetails: purchaseIntent === "extra_slot"
+      ? { subscriptionPurchaseIntent: "extra_slot", primarySlotId: primary?.id }
+      : slot ? { slotId: slot.id, primarySlotId: primary?.id } : undefined,
   })
 
+  if (!additional) await recordStageVisit(request, order.id)
   const subscriptionName = planIdToSubscriptionName(planId)
   const periodLabel = period === "month" ? "мес" : "год"
-  const description = `Подписка ${subscriptionName}, ${periodLabel} x ${periodsCount}, email ${email}`
+  const description =
+    purchaseIntent === "extra_slot"
+      ? `Доп. слот артиста ${subscriptionName}, ${periodLabel} x ${periodsCount}, email ${email}`
+      : `Подписка ${subscriptionName}, ${periodLabel} x ${periodsCount}, email ${email}`
 
   const pay = await createTbankSubscriptionPayment({
     orderId: order.id,
@@ -133,7 +215,6 @@ export async function POST(request: NextRequest) {
     planId,
     period,
     periodsCount,
-    telegram,
     enableRecurrent,
     logPrefix: "payments/create",
   })
@@ -145,5 +226,9 @@ export async function POST(request: NextRequest) {
     )
   }
 
-  return NextResponse.json({ confirmationUrl: pay.confirmationUrl, paymentId: pay.paymentId })
+  return NextResponse.json({
+    confirmationUrl: pay.confirmationUrl,
+    paymentId: pay.paymentId,
+    orderId: order.id,
+  })
 }

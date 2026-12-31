@@ -1,3 +1,4 @@
+import { wakeNotifications } from "./notification-outbox"
 import crypto from "crypto"
 import { execute, query, queryOne } from "./database"
 
@@ -46,6 +47,23 @@ export async function listPendingAnnouncementsForUser(userId: string): Promise<C
   return rows.map(rowToAnnouncement)
 }
 
+/** Все активные новости ЛК (для раздела "Новости"). */
+export async function listActiveCabinetAnnouncements(): Promise<CabinetAnnouncement[]> {
+  const rows = await query<{
+    id: string
+    title: string
+    body: string
+    active: boolean
+    created_at: string
+  }>(
+    `SELECT id, title, body, active, created_at
+     FROM cabinet_announcements
+     WHERE active = TRUE
+     ORDER BY created_at DESC`
+  )
+  return rows.map(rowToAnnouncement)
+}
+
 export async function dismissCabinetAnnouncement(userId: string, announcementId: string): Promise<boolean> {
   const exists = await queryOne(`SELECT 1 FROM cabinet_announcements WHERE id = ?`, [announcementId])
   if (!exists) return false
@@ -75,12 +93,17 @@ export async function listAllCabinetAnnouncements(): Promise<CabinetAnnouncement
 export async function createCabinetAnnouncement(title: string, body: string): Promise<CabinetAnnouncement> {
   const id = crypto.randomUUID()
   const createdAt = new Date().toISOString()
+  const cleanTitle = title.trim()
+  const cleanBody = body.trim()
   await execute(
     `INSERT INTO cabinet_announcements (id, title, body, active, created_at)
      VALUES (?, ?, ?, TRUE, ?)`,
-    [id, title.trim(), body.trim(), createdAt]
+    [id, cleanTitle, cleanBody, createdAt]
   )
-  return { id, title: title.trim(), body: body.trim(), active: true, createdAt }
+
+  wakeNotifications()
+
+  return { id, title: cleanTitle, body: cleanBody, active: true, createdAt }
 }
 
 export async function updateCabinetAnnouncement(

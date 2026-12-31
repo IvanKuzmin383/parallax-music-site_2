@@ -132,7 +132,7 @@ export async function POST(request: NextRequest) {
         {
           success: false,
           error: t.errors.validationFailed,
-          errors: error.errors,
+          errors: error.issues,
         },
         { status: 400 },
       )

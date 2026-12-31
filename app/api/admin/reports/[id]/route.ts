@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
+import { RoyaltyConflict } from "@/lib/royalty-balance"
 import { getAdminToken, verifySession } from "@/lib/auth"
 import { getReportById, updateReport, deleteReport } from "@/lib/streaming-reports"
 
@@ -42,10 +43,13 @@ export async function PATCH(
     const { id } = await params
     const body = await request.json()
     
+    if (typeof body.updatedAt !== "string") {
+      return NextResponse.json({ error: "Обновите список отчётов перед редактированием" }, { status: 409 })
+    }
     const updateData: { amount?: number; fileName?: string } = {}
     if (body.amount !== undefined) {
-      const amount = parseFloat(body.amount)
-      if (isNaN(amount) || amount < 0) {
+      const amount = body.amount
+      if (typeof amount !== "number" || !Number.isFinite(amount) || amount < 0) {
         return NextResponse.json(
           { error: "Сумма должна быть положительным числом" },
           { status: 400 }
@@ -54,10 +58,13 @@ export async function PATCH(
       updateData.amount = amount
     }
     if (body.fileName !== undefined) {
+      if (typeof body.fileName !== "string" || !body.fileName.trim()) {
+        return NextResponse.json({ error: "Укажите имя файла" }, { status: 400 })
+      }
       updateData.fileName = body.fileName
     }
     
-    const report = await updateReport(id, updateData)
+    const report = await updateReport(id, updateData, body.updatedAt)
     
     if (!report) {
       return NextResponse.json({ error: "Отчет не найден" }, { status: 404 })
@@ -65,6 +72,7 @@ export async function PATCH(
     
     return NextResponse.json({ report })
   } catch (error) {
+    if (error instanceof RoyaltyConflict) return NextResponse.json({ error: error.message }, { status: 409 })
     console.error("Error updating report:", error)
     return NextResponse.json(
       { error: "Не удалось обновить отчет" },
@@ -84,7 +92,9 @@ export async function DELETE(
 
   try {
     const { id } = await params
-    const deleted = await deleteReport(id)
+    const version = request.nextUrl.searchParams.get("updatedAt")
+    if (!version) return NextResponse.json({ error: "Обновите список отчётов перед удалением" }, { status: 409 })
+    const deleted = await deleteReport(id, version)
     
     if (!deleted) {
       return NextResponse.json({ error: "Отчет не найден" }, { status: 404 })
@@ -92,6 +102,7 @@ export async function DELETE(
     
     return NextResponse.json({ success: true })
   } catch (error) {
+    if (error instanceof RoyaltyConflict) return NextResponse.json({ error: error.message }, { status: 409 })
     console.error("Error deleting report:", error)
     return NextResponse.json(
       { error: "Не удалось удалить отчет" },

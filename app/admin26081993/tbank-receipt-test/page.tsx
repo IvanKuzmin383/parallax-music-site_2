@@ -40,7 +40,7 @@ async function sleep(ms: number) {
 
 export default function TbankReceiptTestPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-background p-4 pt-20">Загрузка…</div>}>
+    <Suspense fallback={<div className="min-h-screen bg-background p-4 pt-4">Загрузка…</div>}>
       <TbankReceiptTestPageInner />
     </Suspense>
   )
@@ -159,12 +159,12 @@ function TbankReceiptTestPageInner() {
   const card = status?.testCard
 
   return (
-    <div className="min-h-screen bg-background pt-20 pb-12">
-      <div className="container mx-auto px-4 max-w-3xl space-y-6">
+    <div className="min-h-screen bg-background pt-4 pb-12">
+      <div className="mx-auto w-full max-w-none px-4 space-y-6">
         <AdminSectionNav active="service-fulfillments" />
 
         <div>
-          <h1 className="text-2xl font-bold">T-Bank: тест чеков №7–8</h1>
+          <h1 className="text-2xl font-bold">T-Bank: тест чеков №7-8</h1>
           <p className="text-sm text-muted-foreground mt-1">
             Init с объектом Receipt и полный Cancel для проверки в ЛК Т-Бизнес.
           </p>
@@ -240,7 +240,7 @@ function TbankReceiptTestPageInner() {
                   <li>Создайте платёж - Init отправит Receipt.</li>
                   <li>Оплатите тестовой картой.</li>
                   <li>Дождитесь payment_status = CONFIRMED.</li>
-                  <li>В ЛК → «Проверить» для теста №7.</li>
+                  <li>В ЛК → "Проверить" для теста №7.</li>
                 </ol>
                 <Button type="button" disabled={busy !== null} onClick={() => void startPayment()}>
                   {busy === "pay" ? "Создание…" : "Создать платёж с чеком"}
@@ -255,9 +255,9 @@ function TbankReceiptTestPageInner() {
               <CardContent className="space-y-4 text-sm">
                 <ol className="list-decimal list-inside space-y-1 text-muted-foreground">
                   <li>Сначала завершите тест №7.</li>
-                  <li>Нажмите «Выполнить Cancel» - полный возврат.</li>
+                  <li>Нажмите "Выполнить Cancel" - полный возврат.</li>
                   <li>Дождитесь refund_status = REFUNDED или CANCELED.</li>
-                  <li>В ЛК → «Проверить» для теста №8.</li>
+                  <li>В ЛК → "Проверить" для теста №8.</li>
                 </ol>
                 <Button
                   type="button"

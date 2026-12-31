@@ -1,12 +1,12 @@
 import { normalizeArtistForPolicy } from "@/lib/artist-name-normalize"
 import { shouldDeductFixPackCreditsOnUpload } from "@/lib/fix-pricing-legacy"
 import { getEffectiveTrackLimit, getTrackLimit } from "@/lib/subscription-plans"
+import { isTrackCountedForPlanEligibility } from "@/lib/subscription-plan-eligibility"
+import { isArtistSubscriptionSlotActive } from "@/lib/cabinet-upload-subscription-client"
 
 type TrackLike = { artistName: string; status?: string }
 
-function isCountedTrack(track: TrackLike): boolean {
-  return track.status !== "rejected"
-}
+const isCountedTrack = isTrackCountedForPlanEligibility
 
 /** Минимальные поля слота артиста (без импорта server-only модулей). */
 export type ArtistSubscriptionSlotLike = {
@@ -40,18 +40,10 @@ export function getFixRemainingUploadSlots(user: UserForLimit): number {
 }
 
 export function subscriptionTrackLimitError(limit: number): string {
-  return `Текущий тариф предусматривает не более ${limit} активных релизов. Чтобы загрузить больше, необходимо расширить подписку или оплатить дополнительные треки.`
+  return `Текущий тариф предусматривает не более ${limit} действующих треков. Чтобы загрузить больше, необходимо расширить подписку или оплатить дополнительные треки.`
 }
 
-export function isArtistSlotActive(
-  expiresAt: string | null | undefined,
-  now = new Date()
-): boolean {
-  if (!expiresAt) return false
-  const today = new Date(now)
-  today.setHours(0, 0, 0, 0)
-  return new Date(expiresAt) >= today
-}
+export const isArtistSlotActive = isArtistSubscriptionSlotActive
 
 export function filterActiveArtistSlots(
   slots: ArtistSubscriptionSlotLike[]
@@ -78,7 +70,7 @@ function sumSlotLimits(
 }
 
 /**
- * Лимит активных релизов для конкретного исполнителя.
+ * Лимит действующих треков конкретного исполнителя.
  * При нескольких оплаченных слотах Start/Medium/Pro каждый слот даёт свой лимит (3/6/∞).
  */
 export function getEffectiveTrackLimitForArtist(
@@ -86,7 +78,7 @@ export function getEffectiveTrackLimitForArtist(
   artistName: string,
   activeSlots: ArtistSubscriptionSlotLike[]
 ): number | null {
-  if (!user.subscriptionName) return 0
+  if (!user.subscriptionName && activeSlots.length === 0) return 0
 
   if (user.subscriptionName === "Fix") {
     return getEffectiveTrackLimit(user)

@@ -83,6 +83,11 @@ function classifyBandlinkUrl(url: string): keyof PlatformLinks | null {
   if (u.includes("spotify.com") || u.startsWith("spotify:")) return "spotify"
   if (u.includes("deezer.com")) return "deezer"
   if (u.includes("music.youtube.com") || u.includes("youtube.com/watch")) return "youtubeMusic"
+  if (u.includes("music.amazon.") || u.includes("amazon.com/music")) return "amazonMusic"
+  if (u.includes("ok.ru") || u.includes("odnoklassniki.ru")) return "odnoklassniki"
+  if (u.includes("tidal.com")) return "tidal"
+  if (u.includes("soundcloud.com")) return "soundcloud"
+  if (u.includes("wink.ru") || u.includes("music.wink")) return "wink"
   return null
 }
 
@@ -98,7 +103,7 @@ function normalizeSpotifyUrl(url: string): string | undefined {
   return undefined
 }
 
-/** Bandlink отдаёт open.zvuk.com/xxx?af_web_dp=https://zvuk.com/release/ID — берём нормальный release URL. */
+/** Bandlink отдаёт open.zvuk.com/xxx?af_web_dp=https://zvuk.com/release/ID - берём нормальный release URL. */
 export function normalizeSberzvukUrl(url: string): string | undefined {
   const trimmed = url.trim()
   if (!trimmed) return undefined
@@ -129,7 +134,7 @@ export function normalizeSberzvukUrl(url: string): string | undefined {
     return `https://zvuk.com/release/${idInQuery[1]}`
   }
 
-  // уже нормальный или короткий без id — как есть без query
+  // уже нормальный или короткий без id - как есть без query
   if (/zvuk\.com/i.test(trimmed)) {
     return trimmed.split("?")[0]
   }
@@ -142,7 +147,7 @@ export function mapBandlinkUrlsToPlatformLinks(
 ): PlatformLinks {
   const links: PlatformLinks = {}
 
-  // Сначала предпочитаем «хорошие» zvuk.com/release/, потом короткие open.zvuk.com
+  // Сначала предпочитаем "хорошие" zvuk.com/release/, потом короткие open.zvuk.com
   const sorted = [...rawUrls].sort((a, b) => {
     const score = (u: string) =>
       /zvuk\.com\/release\//i.test(u) || /af_web_dp=.*zvuk\.com%2Frelease/i.test(u) || /[?&]id=\d+/.test(u)
@@ -231,9 +236,9 @@ function bandlinkErrorMessage(status: number, json: unknown): string {
     status === 403 &&
     (raw.includes("403") || raw.includes("smart-captcha") || raw.includes("temporarily blocked"))
   ) {
-    return "403 — обновите BANDLINK_COOKIES в .env (cookie _yasc с band.link)"
+    return "403 - обновите BANDLINK_COOKIES в .env (cookie _yasc с band.link)"
   }
-  if (status === 401) return "401 — неверный BANDLINK_TOKEN"
+  if (status === 401) return "401 - неверный BANDLINK_TOKEN"
   return `HTTP ${status}`
 }
 

@@ -187,7 +187,7 @@ export default function AdminCabinetAnnouncementsPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen pt-20 flex items-center justify-center">
+      <div className="min-h-screen pt-4 flex items-center justify-center">
         <p>Загрузка...</p>
       </div>
     )
@@ -199,17 +199,17 @@ export default function AdminCabinetAnnouncementsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-background pt-20">
-      <div className="container mx-auto px-4 space-y-8">
+    <div className="min-h-screen bg-background pt-4">
+      <div className="mx-auto w-full max-w-none px-4 space-y-8">
         <AdminSectionNav active="cabinet-announcements" />
 
-        <div className="mx-auto max-w-3xl space-y-8">
+        <div className="space-y-8">
         <div className="flex items-start gap-3">
           <Megaphone className="h-8 w-8 text-muted-foreground shrink-0 mt-1" />
           <div>
             <h1 className="text-2xl font-bold">Новости личного кабинета</h1>
             <p className="text-muted-foreground text-sm">
-              Текст показывается пользователям один раз, пока они не нажмут «Ок»
+              Текст показывается пользователям один раз, пока они не нажмут "Ок"
             </p>
           </div>
         </div>
@@ -332,7 +332,7 @@ export default function AdminCabinetAnnouncementsPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Удалить новость?</AlertDialogTitle>
             <AlertDialogDescription>
-              «{toDelete?.title}» будет удалена. Для пользователей, которые уже нажали «Ок»,
+              "{toDelete?.title}" будет удалена. Для пользователей, которые уже нажали "Ок",
               ничего не изменится; новые пользователи не увидят эту запись.
             </AlertDialogDescription>
           </AlertDialogHeader>

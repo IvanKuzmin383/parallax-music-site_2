@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getAdminToken, verifySession } from "@/lib/auth"
+import { listBalanceTransactions } from "@/lib/cabinet-balance"
 import { query, queryOne } from "@/lib/database"
 
 function safeJsonParse<T>(value: unknown): T | null {
@@ -20,17 +21,26 @@ export async function GET(
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
 
-  const { id } = await params
+  const { id: rawId } = await params
+  const idParam = decodeURIComponent(rawId).trim()
 
-  const user = await queryOne<Record<string, unknown>>(
+  // Треки часто хранят email в user_id - принимаем и UUID, и email.
+  let user = await queryOne<Record<string, unknown>>(
     "SELECT * FROM cabinet_users WHERE id = ?",
-    [id]
+    [idParam]
   )
+  if (!user) {
+    user = await queryOne<Record<string, unknown>>(
+      "SELECT * FROM cabinet_users WHERE LOWER(email) = LOWER(?)",
+      [idParam]
+    )
+  }
   if (!user) {
     return NextResponse.json({ error: "Пользователь не найден" }, { status: 404 })
   }
 
   const email = String(user.email ?? "")
+  const id = String(user.id ?? idParam)
 
   const tracks = await query<Record<string, unknown>>(
     `
@@ -152,6 +162,8 @@ export async function GET(
     [email]
   )
 
+  const balanceTransactions = await listBalanceTransactions(id, 80)
+
   const preparedTracks = tracks.map((row) => ({
     ...row,
     platform_links_json: safeJsonParse<Record<string, string | undefined>>(row.platform_links),
@@ -195,6 +207,7 @@ export async function GET(
       pendingAutopay: pendingAutopay ?? null,
       autopayDisableTokens,
       deletedHistory,
+      balanceTransactions,
     },
   })
 }

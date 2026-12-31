@@ -1,10 +1,11 @@
 import crypto from "crypto"
 import https from "https"
+import { tbankAgent } from "./tbank-tls"
+import { getTbankNotificationUrl, isTbankAutopayAllowed, TBANK_AUTOPAY_DISABLED, tbankSiteOrigin } from "./tbank-urls"
 import type { TbankReceiptPayload } from "./tbank-receipt"
 
 const TBANK_API_BASE = (process.env.TBANK_API_URL || "https://securepay.tinkoff.ru/v2").replace(/\/$/, "")
 
-/** Node fetch/undici на проде с CA Минцифры ломается (timeout :81); https.request — ок. */
 function postJsonHttps(
   url: string,
   body: string
@@ -15,6 +16,7 @@ function postJsonHttps(
       {
         protocol: parsed.protocol,
         hostname: parsed.hostname,
+        agent: tbankAgent(parsed),
         port: parsed.port || 443,
         path: `${parsed.pathname}${parsed.search}`,
         method: "POST",
@@ -50,6 +52,7 @@ export type TbankConfig = {
 
 export function getTbankConfig(): TbankConfig | null {
   const terminalKey = process.env.TBANK_TERMINAL_KEY?.trim()
+  // В .env значение с $ нужно в одинарных кавычках, иначе Next развернёт $VAR.
   const password = process.env.TBANK_PASSWORD?.trim()
   if (!terminalKey || !password) return null
   return { terminalKey, password }
@@ -60,7 +63,7 @@ export function buildTbankToken(params: Record<string, unknown>, password: strin
   const flat: Record<string, string> = { Password: password }
 
   for (const [key, value] of Object.entries(params)) {
-    if (key === "Token") continue
+    if (key === "Token" || key === "Password") continue
     if (value === null || value === undefined) continue
     if (typeof value === "object") continue
     flat[key] = String(value)
@@ -75,6 +78,7 @@ export function buildTbankToken(params: Record<string, unknown>, password: strin
 }
 
 export function verifyTbankNotification(body: Record<string, unknown>, password: string): boolean {
+  if (Object.hasOwn(body, "Password")) return false
   const received = body.Token
   if (typeof received !== "string" || !received) return false
   const expected = buildTbankToken(body, password)
@@ -87,7 +91,6 @@ export type TbankInitPaymentParams = {
   description: string
   successUrl: string
   failUrl: string
-  notificationUrl?: string
   data?: Record<string, string>
   recurrent?: boolean
   customerKey?: string
@@ -137,11 +140,17 @@ async function postTbank<T extends Record<string, unknown>>(
   }
 
   if (status < 200 || status >= 300 || data.Success !== true || data.ErrorCode !== "0") {
+    const details = typeof data.Details === "string" && data.Details.trim() ? data.Details.trim() : ""
+    const message = typeof data.Message === "string" && data.Message.trim() ? data.Message.trim() : ""
+    const combined =
+      message && details && details !== message
+        ? `${message}: ${details}`
+        : message || details || undefined
     return {
       ok: false,
       status: status || 500,
       errorCode: data.ErrorCode,
-      message: data.Message || data.Details,
+      message: combined ? (data.ErrorCode && data.ErrorCode !== "0" ? `[${data.ErrorCode}] ${combined}` : combined) : undefined,
       body: data,
     }
   }
@@ -156,6 +165,19 @@ async function postTbank<T extends Record<string, unknown>>(
     paymentId,
     paymentUrl: data.PaymentURL,
     body: data,
+  }
+}
+
+function validReturnUrls(params: { successUrl: string; failUrl: string }): boolean {
+  const site = tbankSiteOrigin()
+  if (!site) return false
+  try {
+    return [params.successUrl, params.failUrl].every(value => {
+      const url = new URL(value)
+      return url.origin === site && !url.username && !url.password
+    })
+  } catch {
+    return false
   }
 }
 
@@ -183,10 +205,9 @@ function buildInitPayload(params: TbankInitPaymentParams): {
     FailURL: params.failUrl,
   }
 
-  if (params.notificationUrl) {
-    requestBody.NotificationURL = params.notificationUrl
-    tokenParams.NotificationURL = params.notificationUrl
-  }
+  // Все вызовы Init, включая автопродление и тесты терминала, относятся к одной БД.
+  requestBody.NotificationURL = getTbankNotificationUrl()
+  tokenParams.NotificationURL = requestBody.NotificationURL
 
   if (params.data && Object.keys(params.data).length > 0) {
     requestBody.DATA = params.data
@@ -218,8 +239,13 @@ export type TbankInitPaymentResult =
   | { ok: true; paymentId: string; paymentUrl: string }
   | { ok: false; status: number; errorCode?: string; message?: string; body: unknown }
 
+function autopayBlocked() {
+  return { ok: false, status: 403, message: TBANK_AUTOPAY_DISABLED, body: { error: "autopay_disabled" } } as const
+}
+
 export async function initTbankPayment(params: TbankInitPaymentParams): Promise<TbankInitPaymentResult> {
-  if (!getTbankConfig()) {
+  if (params.operationInitiatorType === "R" && !isTbankAutopayAllowed()) return autopayBlocked()
+  if (!getTbankConfig() || !validReturnUrls(params)) {
     return { ok: false, status: 500, message: "T-Bank not configured", body: { error: "no_config" } }
   }
 
@@ -251,6 +277,7 @@ export async function chargeTbankRecurrentPayment(params: {
   paymentId: string
   rebillId: string
 }): Promise<TbankChargeResult> {
+  if (!isTbankAutopayAllowed()) return autopayBlocked()
   const config = getTbankConfig()
   if (!config) {
     return { ok: false, status: 500, message: "T-Bank not configured", body: { error: "no_config" } }
@@ -288,13 +315,13 @@ export async function initTbankRecurrentChildPayment(params: {
   orderId: string
   description: string
   customerKey: string
-  notificationUrl?: string
-  successUrl?: string
-  failUrl?: string
+  successUrl: string
+  failUrl: string
   data?: Record<string, string>
   receipt?: TbankReceiptPayload
 }): Promise<TbankInitPaymentResult> {
-  if (!getTbankConfig()) {
+  if (!isTbankAutopayAllowed()) return autopayBlocked()
+  if (!getTbankConfig() || !validReturnUrls(params)) {
     return { ok: false, status: 500, message: "T-Bank not configured", body: { error: "no_config" } }
   }
 
@@ -302,9 +329,8 @@ export async function initTbankRecurrentChildPayment(params: {
     amountKopecks: params.amountKopecks,
     orderId: params.orderId,
     description: params.description,
-    successUrl: params.successUrl ?? "https://example.com/tbank-recurrent-test-success",
-    failUrl: params.failUrl ?? "https://example.com/tbank-recurrent-test-fail",
-    notificationUrl: params.notificationUrl,
+    successUrl: params.successUrl,
+    failUrl: params.failUrl,
     data: params.data,
     customerKey: params.customerKey,
     operationInitiatorType: "R",

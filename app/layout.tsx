@@ -1,5 +1,8 @@
 import type React from "react"
 import type { Metadata, Viewport } from "next"
+import { headers } from "next/headers"
+import { StageMetrikaVisit } from "@/components/stage-metrika-visit"
+import { stageDeliveryConfig } from "@/lib/stage-conversion-visit"
 import Script from "next/script"
 import { Toaster as SonnerToaster } from "@/components/ui/sonner"
 import { ScrollToTop } from "@/components/scroll-to-top"
@@ -7,6 +10,8 @@ import { I18nProvider } from "@/lib/i18n-context"
 import { SiteShell } from "@/components/site-shell"
 import { fontClassNames } from "@/lib/fonts"
 import { getHeroBackgroundOgUrl } from "@/lib/hero-background"
+import { isSmartlinkPublicHost } from "@/lib/smartlink-public-origin"
+import { PARALLAX_BRAND_VERSION, PARALLAX_MARK_SRC } from "@/lib/parallax-brand"
 import "./globals.css"
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://parallaxmusic.ru"
@@ -18,50 +23,19 @@ export const metadata: Metadata = {
     template: "%s | Parallax Music",
   },
   description:
-    "Дистрибуция ИИ-музыки на Яндекс Музыку, VK, Spotify, Apple Music и 50+ площадок. 100% роялти, треки не удаляем, лояльная модерация нейросетевых релизов.",
-  keywords: [
-    "ИИ-музыка",
-    "дистрибуция ИИ-музыки",
-    "нейросетевая музыка",
-    "выпустить трек на Spotify",
-    "Яндекс Музыка дистрибуция",
-    "AI music distribution",
-    "Parallax Music",
-  ],
+    "Дистрибуция музыки, продвижение релизов и инструменты для артистов и лейблов в Parallax Music.",
   authors: [{ name: "Parallax Music" }],
   creator: "Parallax Music",
   publisher: "Parallax Music",
   metadataBase: new URL(siteUrl),
-  alternates: {
-    canonical: "/",
-    languages: {
-      ru: siteUrl,
-      en: siteUrl,
-      "x-default": siteUrl,
-    },
-  },
   openGraph: {
     type: "website",
     locale: "ru_RU",
-    url: siteUrl,
     siteName: "Parallax Music",
-    title: "Дистрибуция и продвижение музыки | Parallax Music",
-    description:
-      "Дистрибуция музыки на Яндекс Музыку, VK, Spotify, Apple Music и 50+ площадок. 100% роялти, треки не удаляем.",
-    images: [
-      {
-        url: heroOgImage,
-        width: 1200,
-        height: 630,
-        alt: "Parallax Music - дистрибуция ИИ-музыки",
-      },
-    ],
+    images: [{ url: heroOgImage, alt: "Parallax Music" }],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Дистрибуция и продвижение музыки | Parallax Music",
-    description:
-      "Дистрибуция музыки на стриминговые площадки. 100% роялти, треки не удаляем, поддержка музыки.",
     images: [heroOgImage],
     creator: "@parallaxmusic",
   },
@@ -77,7 +51,11 @@ export const metadata: Metadata = {
     },
   },
   icons: {
-    icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
+    icon: [
+      { url: `/favicon.ico?v=${PARALLAX_BRAND_VERSION}`, type: "image/x-icon" },
+      { url: PARALLAX_MARK_SRC, type: "image/png", sizes: "512x512" },
+    ],
+    apple: [{ url: `/apple-icon.png?v=${PARALLAX_BRAND_VERSION}`, type: "image/png", sizes: "512x512" }],
   },
 }
 
@@ -86,7 +64,7 @@ export const viewport: Viewport = {
   initialScale: 1,
 }
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode
@@ -97,19 +75,27 @@ export default function RootLayout({
   const scriptUrl = metrikaId ? `https://mc.yandex.ru/metrika/tag.js?id=${metrikaId}` : null
   const topMailRuCounterId = "3752795"
 
+  const headerList = await headers()
+  const showCounters = headerList.get("x-parallax-admin-page") !== "1"
+  const host = headerList.get("x-forwarded-host") || headerList.get("host")
+  const bareShell = isSmartlinkPublicHost(host)
+  const stageCounter = stageDeliveryConfig()?.counter
+
   return (
     <html lang="ru" className={fontClassNames}>
-      <head>
-        <link rel="preconnect" href="https://top-fwz1.mail.ru" crossOrigin="anonymous" />
-        <link rel="dns-prefetch" href="https://top-fwz1.mail.ru" />
-      </head>
+      {showCounters && (
+        <head>
+          <link rel="preconnect" href="https://top-fwz1.mail.ru" crossOrigin="anonymous" />
+          <link rel="dns-prefetch" href="https://top-fwz1.mail.ru" />
+        </head>
+      )}
       <body className="font-sans antialiased">
         <I18nProvider>
-          {metrikaId && scriptUrl && (
+          {showCounters && metrikaId && scriptUrl && (
             <>
               <Script
                 id="yandex-metrika-queue"
-                strategy="lazyOnload"
+                strategy="beforeInteractive"
                 dangerouslySetInnerHTML={{
                   __html: `
                     (function(m,e,t,r,i,k,a){m[i]=m[i]||function(){(m[i].a=m[i].a||[]).push(arguments)};
@@ -124,9 +110,10 @@ export default function RootLayout({
                 }}
               />
               <Script id="yandex-metrika-loader" src={scriptUrl} strategy="lazyOnload" />
+              {stageCounter && !bareShell && <StageMetrikaVisit counterId={stageCounter} />}
             </>
           )}
-          <Script
+          {showCounters && <Script
             id="top-mail-ru-counter"
             strategy="lazyOnload"
             dangerouslySetInnerHTML={{
@@ -142,11 +129,11 @@ export default function RootLayout({
               })(document, window, "tmr-code");
             `,
             }}
-          />
-          <SiteShell>{children}</SiteShell>
+          />}
+          <SiteShell bareShell={bareShell}>{children}</SiteShell>
           <ScrollToTop />
           <SonnerToaster />
-          {metrikaId && (
+          {showCounters && metrikaId && (
             <noscript>
               <div>
                 <img
@@ -157,7 +144,7 @@ export default function RootLayout({
               </div>
             </noscript>
           )}
-          <noscript>
+          {showCounters && <noscript>
             <div>
               <img
                 src={`https://top-fwz1.mail.ru/counter?id=${topMailRuCounterId};js=na`}
@@ -165,7 +152,7 @@ export default function RootLayout({
                 alt="Top.Mail.Ru"
               />
             </div>
-          </noscript>
+          </noscript>}
         </I18nProvider>
       </body>
     </html>

@@ -1,21 +1,28 @@
 import { NextRequest, NextResponse } from "next/server"
 import { z } from "zod"
 import { getAdminToken, verifySession } from "@/lib/auth"
+import { isAnySmartlinkSlugTaken } from "@/lib/cabinet-smartlinks"
 import {
   getTrackById,
   updateTrack,
   deleteTrack,
-  isSmartlinkSlugTaken,
   type Track,
 } from "@/lib/tracks"
+import {
+  applyReleaseModerationStatus,
+  resolveReleaseIdForTrack,
+} from "@/lib/admin-release-moderation"
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
 import { getAlbumById } from "@/lib/albums"
-import { applySharedAlbumReleaseDate } from "@/lib/album-release-date-sync"
+import { ReleaseDateConflict, updateLegacyTrackDate } from "@/lib/album-release-date-sync"
+import { parseLocalDateFromYyyyMmDd } from "@/lib/release-date-validation"
 import { GENRES, TRACK_MOODS, STREAMING_SCOPES } from "@/lib/track-constants"
 import { DEFAULT_RELEASE_LABEL_NAME } from "@/lib/release-label"
 import { mergePartialPlatformLinks } from "@/lib/smartlink-platforms"
+import { archiveModerationNote } from "@/lib/moderation-note-history"
 
 const optionalUrl = z.union([z.string().url(), z.literal("")]).optional()
+const calendarDay = z.string().refine(value => parseLocalDateFromYyyyMmDd(value) !== null)
 
 const patchBodySchema = z.object({
   trackName: z.string().min(1).max(200).optional(),
@@ -47,19 +54,22 @@ const patchBodySchema = z.object({
       "postponed",
     ])
     .optional(),
-  releaseDate: z
+  releaseDate: z.union([calendarDay, z.literal(""), z.null()]).optional(),
+  expectedReleaseDate: calendarDay.nullable().optional(),
+  moderationNote: z.string().max(1000).optional().nullable(),
+  aiAnalysisText: z.string().max(20000).optional().nullable(),
+  catalogNumber: z.string().max(32).optional().nullable(),
+  upc: z.string().max(32).optional().nullable(),
+  isrc: z.string().max(32).optional().nullable(),
+  transferFromOtherDistributor: z.boolean().optional(),
+  previousDistributor: z.string().max(100).optional().nullable(),
+  originalReleaseDate: z
     .union([
       z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
       z.literal(""),
       z.null(),
     ])
     .optional(),
-  moderationNote: z.string().max(1000).optional().nullable(),
-  catalogNumber: z.string().max(32).optional().nullable(),
-  upc: z.string().max(32).optional().nullable(),
-  isrc: z.string().max(32).optional().nullable(),
-  transferFromOtherDistributor: z.boolean().optional(),
-  previousDistributor: z.string().max(100).optional().nullable(),
   streamingScope: z.enum([...STREAMING_SCOPES] as [string, ...string[]]).optional(),
   smartlinkSlug: z.string().max(80).optional().nullable(),
   albumId: z.string().uuid().optional().nullable(),
@@ -73,6 +83,12 @@ const patchBodySchema = z.object({
       vk: optionalUrl,
       sberzvuk: optionalUrl,
       kion: optionalUrl,
+      amazonMusic: optionalUrl,
+      odnoklassniki: optionalUrl,
+      tidal: optionalUrl,
+      soundcloud: optionalUrl,
+      wink: optionalUrl,
+      other: optionalUrl,
     })
     .optional(),
   userId: z.string().trim().email().optional(),
@@ -93,7 +109,10 @@ export async function GET(
     return NextResponse.json({ error: "Трек не найден" }, { status: 404 })
   }
 
-  return NextResponse.json({ track })
+  const { resolveAiAnalysisTextForTrack } = await import("@/lib/release-ai-analysis")
+  const aiAnalysisText = await resolveAiAnalysisTextForTrack(track)
+
+  return NextResponse.json({ track: { ...track, aiAnalysisText } })
 }
 
 export async function PATCH(
@@ -123,7 +142,7 @@ export async function PATCH(
   }
 
   const data = parsed.data
-  if (Object.keys(data).length === 0) {
+  if (Object.keys(data).length === 0 || (data.expectedReleaseDate !== undefined && data.releaseDate === undefined)) {
     return NextResponse.json({ error: "Нет полей для обновления" }, { status: 400 })
   }
 
@@ -164,25 +183,12 @@ export async function PATCH(
 
   if (data.smartlinkSlug !== undefined && data.smartlinkSlug && data.smartlinkSlug.trim()) {
     const slug = data.smartlinkSlug.trim()
-    if (await isSmartlinkSlugTaken(slug, id)) {
+    if (slug !== current.smartlinkSlug && await isAnySmartlinkSlugTaken(slug, { excludeTrackId: id })) {
       return NextResponse.json(
-        { error: "Такой смартлинк уже занят другим релизом" },
+        { error: "Такой смартлинк уже занят" },
         { status: 409 }
       )
     }
-  }
-
-  // У треков альбома смартлинк только на альбоме.
-  if (
-    current.albumId &&
-    data.smartlinkSlug !== undefined &&
-    data.smartlinkSlug &&
-    data.smartlinkSlug.trim()
-  ) {
-    return NextResponse.json(
-      { error: "У треков альбома один общий смартлинк — задайте его в карточке альбома (Артикул, UPC и ссылки)" },
-      { status: 400 }
-    )
   }
 
   const updatePayload: Partial<Omit<Track, "id" | "createdAt">> = {}
@@ -217,19 +223,28 @@ export async function PATCH(
     updatePayload.tiktokSoundStartSec = data.tiktokSoundStartSec
   }
   if (data.isInstrumental !== undefined) updatePayload.isInstrumental = data.isInstrumental
-  if (data.status !== undefined) updatePayload.status = data.status
-  if (data.releaseDate !== undefined) {
-    if (data.releaseDate === null || data.releaseDate === "") {
-      updatePayload.releaseDate = undefined
-    } else {
-      updatePayload.releaseDate = data.releaseDate
-    }
+  // Статус/комментарий модерации для релизных треков - через sync на весь релиз ниже.
+  const releaseIdForModeration = await resolveReleaseIdForTrack(current)
+  const syncReleaseModeration =
+    Boolean(releaseIdForModeration) &&
+    (data.status !== undefined || data.moderationNote !== undefined)
+  if (data.status !== undefined && !syncReleaseModeration) {
+    updatePayload.status = data.status
   }
-  if (data.moderationNote !== undefined) {
-    updatePayload.moderationNote =
+  if (data.moderationNote !== undefined && !syncReleaseModeration) {
+    const nextNote =
       data.moderationNote && data.moderationNote.trim().length > 0
         ? data.moderationNote.trim()
         : null
+    const prev = current.moderationNote?.trim()
+    if (prev && prev !== (nextNote ?? "")) {
+      updatePayload.moderationNotesHistory = archiveModerationNote(
+        current.moderationNotesHistory,
+        prev,
+        current.status
+      )
+    }
+    updatePayload.moderationNote = nextNote
   }
   if (data.catalogNumber !== undefined) {
     updatePayload.catalogNumber = data.catalogNumber?.trim() || null
@@ -241,6 +256,11 @@ export async function PATCH(
   }
   if (data.previousDistributor !== undefined) {
     updatePayload.previousDistributor = data.previousDistributor?.trim() || null
+  }
+  if (data.originalReleaseDate !== undefined) {
+    const raw = data.originalReleaseDate
+    updatePayload.originalReleaseDate =
+      typeof raw === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.trim()) ? raw.trim() : null
   }
   if (data.streamingScope !== undefined) {
     updatePayload.streamingScope = data.streamingScope as Track["streamingScope"]
@@ -255,29 +275,10 @@ export async function PATCH(
   if (data.platformLinks !== undefined) {
     const links = data.platformLinks
     const normalized: Partial<typeof links> = {}
-    if (Object.prototype.hasOwnProperty.call(links, "spotify")) {
-      normalized.spotify = links.spotify === "" ? undefined : links.spotify
-    }
-    if (Object.prototype.hasOwnProperty.call(links, "appleMusic")) {
-      normalized.appleMusic = links.appleMusic === "" ? undefined : links.appleMusic
-    }
-    if (Object.prototype.hasOwnProperty.call(links, "deezer")) {
-      normalized.deezer = links.deezer === "" ? undefined : links.deezer
-    }
-    if (Object.prototype.hasOwnProperty.call(links, "yandex")) {
-      normalized.yandex = links.yandex === "" ? undefined : links.yandex
-    }
-    if (Object.prototype.hasOwnProperty.call(links, "youtubeMusic")) {
-      normalized.youtubeMusic = links.youtubeMusic === "" ? undefined : links.youtubeMusic
-    }
-    if (Object.prototype.hasOwnProperty.call(links, "vk")) {
-      normalized.vk = links.vk === "" ? undefined : links.vk
-    }
-    if (Object.prototype.hasOwnProperty.call(links, "sberzvuk")) {
-      normalized.sberzvuk = links.sberzvuk === "" ? undefined : links.sberzvuk
-    }
-    if (Object.prototype.hasOwnProperty.call(links, "kion")) {
-      normalized.kion = links.kion === "" ? undefined : links.kion
+    for (const key of Object.keys(links) as Array<keyof typeof links>) {
+      if (!Object.prototype.hasOwnProperty.call(links, key)) continue
+      const value = links[key]
+      normalized[key] = value === "" || value == null ? undefined : value
     }
     updatePayload.platformLinks = mergePartialPlatformLinks(current.platformLinks, normalized)
   }
@@ -286,31 +287,119 @@ export async function PATCH(
     updatePayload.userId = effectiveUserId
   }
 
-  if (
-    effectiveAlbumId &&
-    typeof updatePayload.releaseDate === "string" &&
-    updatePayload.releaseDate.trim().length > 0
-  ) {
-    try {
-      await applySharedAlbumReleaseDate({
-        albumId: effectiveAlbumId,
-        releaseDate: updatePayload.releaseDate.trim(),
-      })
-    } catch (error) {
-      console.error("Error syncing album release date:", error)
-      return NextResponse.json(
-        { error: "Не удалось обновить дату релиза альбома у всех треков" },
-        { status: 500 }
-      )
+  let updated = current
+  let savedModeration: Awaited<ReturnType<typeof applyReleaseModerationStatus>> | undefined
+  const hadMetaEdit = data.releaseDate !== undefined || Object.keys(updatePayload).length > 0
+  if (data.releaseDate !== undefined) {
+    const dateEdit = {
+      track: current,
+      patch: updatePayload,
+      date: data.releaseDate || null,
+      expectedDate: data.expectedReleaseDate,
     }
+    try {
+      if (releaseIdForModeration) {
+        savedModeration = await applyReleaseModerationStatus({
+          releaseId: releaseIdForModeration,
+          status: data.status,
+          moderationNote: data.moderationNote,
+          actor: "admin",
+          dateEdit,
+        })
+      }
+      const next = savedModeration
+        ? savedModeration.tracks.find(track => track.id === id)
+        : await updateLegacyTrackDate(dateEdit)
+      if (!next) throw new ReleaseDateConflict()
+      updated = next
+    } catch (error) {
+      if (error instanceof ReleaseDateConflict) {
+        return NextResponse.json({ error: error.message }, { status: 409 })
+      }
+      console.error("[admin/tracks] release date", error)
+      return NextResponse.json({ error: "Не удалось обновить дату релиза" }, { status: 500 })
+    }
+  } else if (hadMetaEdit) {
+    const next = await updateTrack(id, updatePayload)
+    if (!next) {
+      return NextResponse.json({ error: "Трек не найден" }, { status: 404 })
+    }
+    updated = next
   }
 
-  const updated = await updateTrack(id, updatePayload)
-  if (!updated) {
-    return NextResponse.json({ error: "Трек не найден" }, { status: 404 })
+  let aiAnalysisText: string | null | undefined
+  let releaseFromAi: Awaited<
+    ReturnType<typeof import("@/lib/release-ai-analysis").saveAiAnalysisForTrack>
+  >["release"] = null
+  if (data.aiAnalysisText !== undefined) {
+    const { saveAiAnalysisForTrack } = await import("@/lib/release-ai-analysis")
+    const saved = await saveAiAnalysisForTrack({
+      track: updated,
+      text: data.aiAnalysisText,
+    })
+    aiAnalysisText = saved.aiAnalysisText
+    releaseFromAi = saved.release
+    updated = { ...updated, aiAnalysisText: saved.aiAnalysisText }
+  } else {
+    const { resolveAiAnalysisTextForTrack } = await import("@/lib/release-ai-analysis")
+    aiAnalysisText = await resolveAiAnalysisTextForTrack(updated)
+    updated = { ...updated, aiAnalysisText }
   }
 
-  return NextResponse.json({ track: updated })
+  if (syncReleaseModeration && releaseIdForModeration) {
+    const prevStatus = current.status
+    const prevNote = current.moderationNote?.trim() || null
+    const nextNote =
+      data.moderationNote === undefined
+        ? undefined
+        : data.moderationNote && data.moderationNote.trim().length > 0
+          ? data.moderationNote.trim()
+          : null
+    const statusChanged = data.status !== undefined && data.status !== prevStatus
+    const noteChanged = nextNote !== undefined && nextNote !== prevNote
+
+    const synced = savedModeration ?? await applyReleaseModerationStatus({
+      releaseId: releaseIdForModeration,
+      status: data.status,
+      moderationNote: data.moderationNote,
+      actor: "admin",
+    })
+    const syncedTrack = synced.tracks.find((t) => t.id === id) ?? updated
+
+    // Снимок статуса уже включает meta; отдельный admin_edit - только если
+    // статус/комментарий не менялись, а метаданные трека правили.
+    if (hadMetaEdit && !statusChanged && !noteChanged) {
+      const { tryCreateReleaseEntityVersion } = await import("@/lib/release-entity-versions")
+      await tryCreateReleaseEntityVersion({
+        releaseId: releaseIdForModeration,
+        reason: "admin_edit",
+        actor: "admin",
+        note: `track ${id}`,
+      })
+    }
+    return NextResponse.json({
+      track: { ...syncedTrack, aiAnalysisText },
+      release: releaseFromAi ?? synced.release,
+    })
+  }
+
+  if ((hadMetaEdit || data.aiAnalysisText !== undefined) && releaseIdForModeration) {
+    const { tryCreateReleaseEntityVersion } = await import("@/lib/release-entity-versions")
+    await tryCreateReleaseEntityVersion({
+      releaseId: releaseIdForModeration,
+      reason: "admin_edit",
+      actor: "admin",
+      note:
+        data.aiAnalysisText !== undefined
+          ? `track ${id}; ai_analysis`
+          : `track ${id}`,
+    })
+  }
+
+  return NextResponse.json({
+    track: updated,
+    ...(releaseFromAi || savedModeration ? { release: releaseFromAi ?? savedModeration?.release } : {}),
+  })
 }
 
 export async function DELETE(

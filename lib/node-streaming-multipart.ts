@@ -4,6 +4,7 @@ import { mkdir, open, unlink } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { Readable } from "node:stream"
+import { pipeline } from "node:stream/promises"
 import type { ReadableStream as NodeReadableStream } from "node:stream/web"
 import Busboy from "busboy"
 import type { NextRequest } from "next/server"
@@ -60,8 +61,12 @@ export type ParsedMultipartBody = {
 
 type MultipartParseOptions = {
   uploadDir?: string
+  /** Остановить разбор при ошибке записи и дождаться закрытия всех файлов. */
+  strictFileWrites?: boolean
   maxFiles?: number
   maxFields?: number
+  /** Общий размер тела, включая поля и разделители, даже без Content-Length. */
+  maxBodySizeBytes?: number
   maxFileSizeBytes?: number
   maxFieldSizeBytes?: number
 }
@@ -81,7 +86,7 @@ export async function parseMultipartRequestStream(
   const uploadDir = options?.uploadDir ?? path.join(os.tmpdir(), "parallax-multipart")
   await mkdir(uploadDir, { recursive: true })
 
-  const fields: Record<string, string[]> = {}
+  const fields: Record<string, string[]> = Object.create(null)
   const files: ParsedMultipartFile[] = []
   const tempFilePaths: string[] = []
   const fileWrites: Promise<void>[] = []
@@ -96,7 +101,41 @@ export async function parseMultipartRequestStream(
     },
   })
 
-  busboy.on("field", (name, value) => {
+  let firstError: MultipartRequestError | undefined
+  let source: ReadableStream<Uint8Array> = request.body
+  const maxBytes = options?.maxBodySizeBytes
+  if (maxBytes !== undefined) {
+    let received = 0
+    source = source.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        received += chunk.byteLength
+        if (received > maxBytes) {
+          firstError ??= new MultipartRequestError("Превышен общий размер загрузки.", 413)
+          throw firstError
+        }
+        controller.enqueue(chunk)
+      },
+    }))
+  }
+  const nodeBody = Readable.fromWeb(source as unknown as NodeReadableStream)
+  function stop(error: MultipartRequestError) {
+    if (firstError) return
+    firstError = error
+    // Не разрушать парсер внутри его синхронного разбора текущего фрагмента.
+    queueMicrotask(() => {
+      nodeBody.destroy(error)
+      busboy.destroy(error)
+    })
+  }
+  if (options?.strictFileWrites) {
+    busboy.on("filesLimit", () => stop(new MultipartRequestError("Загружены лишние файлы", 413)))
+    busboy.on("fieldsLimit", () => stop(new MultipartRequestError("Слишком много полей", 413)))
+  }
+  busboy.on("field", (name, value, info) => {
+    if (options?.strictFileWrites && info.valueTruncated) {
+      stop(new MultipartRequestError("Превышен размер текстового поля", 413))
+      return
+    }
     if (!fields[name]) fields[name] = []
     fields[name].push(value)
   })
@@ -113,6 +152,17 @@ export async function parseMultipartRequestStream(
       tempFilePath,
     }
     files.push(item)
+
+    if (options?.strictFileWrites) {
+      file.on("data", (chunk: Buffer) => { item.size += chunk.length })
+      file.on("limit", () => stop(new MultipartRequestError("Превышен размер файла", 413)))
+      file.on("error", () => stop(new MultipartRequestError("Загрузка файла прервана", 400)))
+      target.on("error", () => stop(new MultipartRequestError("Не удалось сохранить файл", 500)))
+      fileWrites.push(pipeline(file, target).catch(() => {
+        stop(new MultipartRequestError("Загрузка файла прервана", 400))
+      }))
+      return
+    }
 
     const writePromise = new Promise<void>((resolve, reject) => {
       let settled = false
@@ -142,8 +192,6 @@ export async function parseMultipartRequestStream(
     fileWrites.push(writePromise)
   })
 
-  const nodeBody = Readable.fromWeb(request.body as unknown as NodeReadableStream)
-
   try {
     await new Promise<void>((resolve, reject) => {
       nodeBody.on("error", (err) => reject(err instanceof Error ? err : new Error(String(err))))
@@ -152,8 +200,15 @@ export async function parseMultipartRequestStream(
       nodeBody.pipe(busboy)
     })
     await Promise.all(fileWrites)
+    if (firstError) throw firstError
   } catch (error) {
+    if (options?.strictFileWrites) {
+      nodeBody.destroy()
+      busboy.destroy()
+      await Promise.allSettled(fileWrites)
+    }
     await Promise.all(tempFilePaths.map((p) => unlink(p).catch(() => {})))
+    if (firstError) throw firstError
     if (error instanceof MultipartRequestError) throw error
     throw new MultipartRequestError("Не удалось обработать multipart-данные", 400)
   }

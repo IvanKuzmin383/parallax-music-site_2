@@ -1,12 +1,23 @@
+import Image from "next/image"
+import { proofExamples } from "@/lib/marketing/release-examples"
+import { ServiceGuide } from "@/components/marketing/service-guide"
+import Link from "next/link"
+import { ArrowRight } from "lucide-react"
 import { getAllCaseStudies } from "@/data/cases"
 import { CaseCard } from "./components/case-card"
 import { casesListMetadata } from "@/lib/case-seo"
+import { Button } from "@/components/ui/button"
+import {
+  marketingGlassHoverClass,
+  marketingGlassPanelClass,
+} from "@/components/marketing/marketing-glass"
+import { cn } from "@/lib/utils"
 
 export const metadata = casesListMetadata
 
 export default function CasesPage() {
   const cases = getAllCaseStudies()
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://parallaxmusic.ru"
+  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://parallaxmusic.ru").replace(/\/+$/, "")
 
   const breadcrumbLd = {
     "@context": "https://schema.org",
@@ -23,32 +34,76 @@ export default function CasesPage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }}
       />
-      <main className="min-h-screen bg-background pt-20">
-        <div className="container mx-auto px-4 py-12">
-          <div className="max-w-7xl mx-auto">
-            <div className="text-center mb-12">
-              <h1 className="text-4xl md:text-6xl font-bold mb-6">
-                <span className="text-foreground">Наши</span>{" "}
-                <span className="text-primary">кейсы</span>
-              </h1>
-              <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-                Реальные истории артистов: задачи, решения и результаты работы с Parallax Music
-              </p>
+      <main id="main-content" className="min-h-screen">
+        <div data-page-width data-page-start className="pb-12">
+          <div className="mb-12">
+            <h1 className="mb-4">
+              <span className="text-foreground">Наши</span>{" "}
+              <span className="text-primary">кейсы</span>
+            </h1>
+            <p className="mb-6 max-w-3xl leading-relaxed text-muted-foreground">
+              Примеры релизов, публикаций в плейлистах и статистики артистов
+            </p>
+            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+              <Button
+                size="lg"
+                className="bg-primary uppercase tracking-wider text-primary-foreground hover:bg-primary/90"
+                asChild
+              >
+                <Link href="/promotion" prefetch={false}>
+                  Заказать продвижение
+                  <ArrowRight className="ml-2 h-4 w-4" />
+                </Link>
+              </Button>
+              <Button size="lg" variant="outline" className="uppercase tracking-wider" asChild>
+                <Link href="/distribution" prefetch={false}>
+                  Выпустить трек
+                </Link>
+              </Button>
+              <Link
+                href="/features"
+                prefetch={false}
+                className={cn(
+                  marketingGlassPanelClass,
+                  marketingGlassHoverClass,
+                  "inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold uppercase tracking-wider"
+                )}
+              >
+                Все возможности
+              </Link>
             </div>
+          </div>
 
-            {cases.length === 0 ? (
-              <div className="text-center py-12">
-                <p className="text-muted-foreground">Кейсов пока нет. Загляните позже!</p>
-              </div>
-            ) : (
-              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <section>
+            <h2 className="mb-6 text-2xl font-semibold">Примеры релизов на площадках</h2>
+            <div className="grid gap-6 md:grid-cols-3">
+              {proofExamples.map(({ title, detail, image, href, evidence, action }) => (
+                <article key={title} className="flex flex-col">
+                  <a href={image} target="_blank" rel="noopener noreferrer" className="group relative block aspect-square overflow-hidden rounded-2xl bg-black/30">
+                    <Image unoptimized src={image} alt={title + " - " + detail} fill className="object-contain motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-105" />
+                  </a>
+                  <h3 className="mt-4 text-xl font-bold">{title}</h3>
+                  <p className="mb-4 mt-2 leading-relaxed text-muted-foreground">{evidence}</p>
+                  <Link href={href} className="mt-auto inline-flex items-center gap-2 font-semibold hover:underline">
+                    {action} <ArrowRight aria-hidden className="size-4" />
+                  </Link>
+                </article>
+              ))}
+            </div>
+            <p className="mt-6 text-sm text-muted-foreground">Нажмите на снимок, чтобы открыть его целиком. Эти примеры показывают публикации и активность слушателей. По ним нельзя определить стоимость привлечения или вклад конкретной рекламы.</p>
+          </section>
+          {cases.length > 0 && (
+            <section className="mt-12">
+              <h2 className="mb-6 text-2xl font-semibold">Разборы рекламных кампаний</h2>
+              <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
                 {cases.map((caseStudy) => (
                   <CaseCard key={caseStudy.slug} caseStudy={caseStudy} />
                 ))}
               </div>
-            )}
-          </div>
+            </section>
+          )}
         </div>
+        <ServiceGuide slug="cases" />
       </main>
     </>
   )

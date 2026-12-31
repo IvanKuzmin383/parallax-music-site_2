@@ -1,9 +1,12 @@
+import type { PoolClient } from "pg"
+import { withTransaction } from "@/lib/database"
 import type { CabinetUser } from "@/lib/cabinet-users"
 import {
   claimArtistForActiveSlot,
   listActiveCabinetArtistSubscriptionsByUserId,
 } from "@/lib/cabinet-artist-subscriptions"
 import { normalizeArtistForPolicy } from "@/lib/artist-name-normalize"
+import { UPLOAD_ACTIVE_SUBSCRIPTION_REQUIRED } from "@/lib/cabinet-upload-subscription-client"
 
 export { normalizeArtistForPolicy } from "@/lib/artist-name-normalize"
 
@@ -48,7 +51,7 @@ export function getUploadArtistPolicyViolation(
 
   if (looksLikeMultiplePerformersInArtistField(incomingArtistName)) {
     return (
-      "На вашем тарифе в поле «Исполнитель» указывается один артист, без совместных релизов " +
+      "На вашем тарифе в поле 'Исполнитель' указывается один артист, без совместных релизов " +
       "(без feat., ft., &, приглашённых исполнителей и т. п.). На тарифе Label это разрешено."
     )
   }
@@ -71,7 +74,7 @@ export function getUploadArtistPolicyViolation(
       const display =
         existingTracks.find((t) => normFromTrack(t) === canonicalNorm)?.artistName ?? incomingArtistName.trim()
       return (
-        `На вашем тарифе все релизы должны быть на одного исполнителя, как в уже загруженных треках: «${display}». ` +
+        `На вашем тарифе все релизы должны быть на одного исполнителя, как в уже загруженных треках: "${display}". ` +
         "Несколько разных исполнителей доступны на тарифе Label."
       )
     }
@@ -81,7 +84,7 @@ export function getUploadArtistPolicyViolation(
   const profile = user.artistName?.trim()
   if (profile && incomingNorm !== normalizeArtistForPolicy(profile)) {
     return (
-      `На вашем тарифе исполнитель релиза должен совпадать с артистом в профиле: «${profile}». ` +
+      `На вашем тарифе исполнитель релиза должен совпадать с артистом в профиле: "${profile}". ` +
       "Работа под разными именами исполнителя доступна на тарифе Label."
     )
   }
@@ -89,21 +92,45 @@ export function getUploadArtistPolicyViolation(
   return null
 }
 
+type UploadAccount = Pick<CabinetUser, "id" | "subscriptionName">
+
+/** Проверка черновика и подготовки оплаты никогда не занимает слот. */
+export async function checkUploadArtistSlots(
+  user: UploadAccount,
+  incomingArtistName: string,
+  lockIn?: PoolClient,
+): Promise<string | null> {
+  return evaluateArtistSlots(user, incomingArtistName, undefined, lockIn)
+}
+
+/** Для отправки на модерацию участвует в транзакции вызывающего кода. */
 export async function getUploadArtistPolicyViolationWithSlots(
-  user: Pick<CabinetUser, "id" | "subscriptionName">,
-  incomingArtistName: string
+  user: UploadAccount,
+  incomingArtistName: string,
+  client?: PoolClient,
+): Promise<string | null> {
+  return client
+    ? evaluateArtistSlots(user, incomingArtistName, client)
+    : withTransaction((tx) => evaluateArtistSlots(user, incomingArtistName, tx))
+}
+
+async function evaluateArtistSlots(
+  user: UploadAccount,
+  incomingArtistName: string,
+  claimIn?: PoolClient,
+  lockIn = claimIn,
 ): Promise<string | null> {
   const incomingNorm = normalizeArtistForPolicy(incomingArtistName)
   if (!incomingNorm) return "Укажите исполнителя"
 
-  const activeSlots = await listActiveCabinetArtistSubscriptionsByUserId(user.id)
   // Для тарифа Fix загрузка возможна без artist-slot подписок:
   // лимиты треков контролируются отдельной проверкой getEffectiveTrackLimit.
   if (user.subscriptionName === "Fix") {
     return null
   }
+  const activeSlots = await listActiveCabinetArtistSubscriptionsByUserId(user.id, lockIn)
   if (activeSlots.length === 0) {
-    return "Для загрузки треков необходима активная подписка."
+    return UPLOAD_ACTIVE_SUBSCRIPTION_REQUIRED
   }
 
   const hasLabelSlot = activeSlots.some((s) => s.subscriptionName === "Label")
@@ -111,7 +138,7 @@ export async function getUploadArtistPolicyViolationWithSlots(
 
   if (looksLikeMultiplePerformersInArtistField(incomingArtistName)) {
     return (
-      "На вашем тарифе в поле «Исполнитель» указывается один артист, без совместных релизов " +
+      "На вашем тарифе в поле 'Исполнитель' указывается один артист, без совместных релизов " +
       "(без feat., ft., &, приглашённых исполнителей и т. п.). На тарифе Label это разрешено."
     )
   }
@@ -122,10 +149,10 @@ export async function getUploadArtistPolicyViolationWithSlots(
   )
   if (hasArtistAssigned) return null
 
-  const claimed = await claimArtistForActiveSlot(user.id, incomingArtistName)
-  if (claimed) return null
+  const free = activeSlots.find((slot) => !slot.artistName?.trim())
+  if (free && (!claimIn || await claimArtistForActiveSlot(claimIn, free, incomingArtistName))) return null
 
-  const artistList = assigned.map((s) => `«${s.artistName}»`).join(", ")
+  const artistList = assigned.map((s) => `"${s.artistName}"`).join(", ")
   return artistList
     ? `Доступные слоты артистов по вашим подпискам уже заняты: ${artistList}. Оплатите дополнительный тариф или используйте тариф Label.`
     : "Доступных слотов артистов по вашим подпискам нет. Оплатите дополнительный тариф или используйте тариф Label."

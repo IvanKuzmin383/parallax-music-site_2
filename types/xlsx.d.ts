@@ -1,16 +1,7 @@
+import "xlsx"
+
+// Используем типы из установленного пакета. Для вывода в буфер Node.js
+// уточняем результат перегрузкой, сохраняя остальные типы и методы библиотеки.
 declare module "xlsx" {
-  export interface WorkBook {
-    SheetNames: string[]
-    Sheets: Record<string, WorkSheet>
-  }
-
-  export interface WorkSheet {
-    [cell: string]: unknown
-  }
-
-  export function read(data: Buffer | Uint8Array, opts: { type: "buffer"; raw?: boolean }): WorkBook
-
-  export const utils: {
-    sheet_to_json<T>(sheet: WorkSheet, opts: { header: number; defval: string; raw?: boolean }): T[]
-  }
+  export function write(data: WorkBook, opts: WritingOptions & { type: "buffer" }): Buffer
 }

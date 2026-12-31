@@ -1,42 +1,11 @@
 import { NextRequest, NextResponse } from "next/server"
 import { z } from "zod"
-import { addMonths } from "date-fns"
-import {
-  createCabinetUser,
-  getCabinetUserByEmail,
-  getLastCabinetUserDeletionAt,
-  setCabinetUserAutopay,
-  updateCabinetUserSubscription,
-} from "@/lib/cabinet-users"
+import { getCabinetUserByEmail } from "@/lib/cabinet-users"
+import { registerCabinetUser } from "@/lib/register-cabinet-user"
 import { escapeHtml } from "@/lib/telegram"
 import { notifyStaffInBackground } from "@/lib/form-notifications"
-import { applyFixPackCreditsOnRegister } from "@/lib/fulfill-fix-pack-order"
-import { sumPendingFixCredits } from "@/lib/pending-fix-credits"
-import { getPaidFixPackOrdersByEmail, getPaidOrdersByEmail, type OrderFixPack } from "@/lib/orders"
-import { isPlanId, planIdToSubscriptionName, type PlanId } from "@/lib/plan-pricing"
 import { createCabinetSession, CABINET_SESSION_COOKIE } from "@/lib/cabinet-auth"
 import { verifyTurnstileToken } from "@/lib/turnstile"
-import { deletePendingSubscriptionAutopay, getPendingSubscriptionAutopay } from "@/lib/pending-subscription-autopay"
-import { createCabinetArtistSubscriptionSlot } from "@/lib/cabinet-artist-subscriptions"
-import type { Order, OrderSubscription } from "@/lib/orders"
-
-function filterOrdersAfterDeletion<T extends { paidAt?: string; createdAt: string }>(
-  orders: T[],
-  deletedAt: string | null
-): T[] {
-  if (!deletedAt) return orders
-  return orders.filter((order) => {
-    const orderDateRaw = order.paidAt ?? order.createdAt
-    const orderDateTs = Date.parse(orderDateRaw)
-    const deletedAtTs = Date.parse(deletedAt)
-    if (Number.isNaN(orderDateTs) || Number.isNaN(deletedAtTs)) return false
-    return orderDateTs > deletedAtTs
-  })
-}
-
-function isPaidSubscriptionOrder(order: Order): order is OrderSubscription & { planId: PlanId } {
-  return order.orderType === "subscription" && isPlanId(order.planId)
-}
 
 const registerSchema = z.object({
   email: z.string().email("Неверный формат email"),
@@ -44,14 +13,18 @@ const registerSchema = z.object({
   artistName: z.string().optional(),
   telegram: z.string().optional(),
   captchaToken: z.string().optional(),
+  /** 6-значный код из письма */
+  emailCode: z.string().trim().min(4).max(12),
+  /** Код из ?ref= / cookie партнёрки */
+  referralCode: z.string().max(40).optional(),
   consentPersonalData: z.literal(true, {
-    errorMap: () => ({ message: "Необходимо согласие на обработку персональных данных" }),
+    error: () => ({ message: "Необходимо согласие на обработку персональных данных" }),
   }),
   consentPrivacyPolicy: z.literal(true, {
-    errorMap: () => ({ message: "Необходимо подтвердить ознакомление с политикой конфиденциальности" }),
+    error: () => ({ message: "Необходимо подтвердить ознакомление с политикой конфиденциальности" }),
   }),
   consentTermsOfUse: z.literal(true, {
-    errorMap: () => ({ message: "Необходимо согласие с условиями использования сервиса" }),
+    error: () => ({ message: "Необходимо согласие с условиями использования сервиса" }),
   }),
 })
 
@@ -90,10 +63,7 @@ export async function POST(request: NextRequest) {
 
     const isHuman = await verifyTurnstileToken(parsed.data.captchaToken, clientIp)
     if (!isHuman) {
-      return NextResponse.json(
-        { error: "Подтвердите, что вы не робот" },
-        { status: 429 }
-      )
+      return NextResponse.json({ error: "Подтвердите, что вы не робот" }, { status: 429 })
     }
 
     const existingUser = await getCabinetUserByEmail(parsed.data.email, { includeDisabled: true })
@@ -104,109 +74,41 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const email = parsed.data.email
-    const deletedAt = await getLastCabinetUserDeletionAt(email)
-    const eligiblePaidSubscriptions = filterOrdersAfterDeletion(
-      await getPaidOrdersByEmail(email),
-      deletedAt
-    )
-    const eligiblePaidFixPacks = filterOrdersAfterDeletion(
-      await getPaidFixPackOrdersByEmail(email),
-      deletedAt
-    ) as OrderFixPack[]
-
-    const hasPaidSubscription = eligiblePaidSubscriptions.some(
-      (o) => o.orderType === "subscription" && isPlanId(o.planId)
-    )
-    const hasPaidFixPack =
-      eligiblePaidFixPacks.length > 0 || (await sumPendingFixCredits(email)) > 0
-
-    if (!hasPaidSubscription && !hasPaidFixPack) {
+    const result = await registerCabinetUser(parsed.data)
+    if (!result.ok) {
       return NextResponse.json(
-        {
-          error:
-            "Сначала оплатите подписку или пакет треков Fix на сайте, указав этот email. После успешной оплаты вы сможете зарегистрироваться.",
-          code: "SUBSCRIPTION_REQUIRED" as const,
-        },
-        { status: 403 }
+        { error: result.error, code: result.code },
+        { status: result.status }
       )
     }
+    const { user, paidOrders } = result
 
-    if (hasPaidSubscription && hasPaidFixPack) {
-      return NextResponse.json(
-        {
-          error:
-            "На этот email найдены и подписка, и оплата Fix. Обратитесь в поддержку для привязки аккаунта.",
-          code: "PAYMENT_CONFLICT" as const,
-        },
-        { status: 403 }
+    try {
+      const { attachReferrerOnRegister, ensureReferralCode, tryGrantReferralPaymentBonus } = await import(
+        "@/lib/cabinet-referrals"
       )
-    }
-
-    const user = await createCabinetUser({
-      email,
-      password: parsed.data.password,
-      artistName: parsed.data.artistName,
-      telegram: parsed.data.telegram,
-    })
-
-    if (hasPaidFixPack) {
-      await applyFixPackCreditsOnRegister(user.id, email, eligiblePaidFixPacks)
-    } else if (eligiblePaidSubscriptions.length > 0) {
-      const subscriptionOrders = eligiblePaidSubscriptions
-        .filter(isPaidSubscriptionOrder)
-        .sort((a, b) => (a.paidAt ?? "").localeCompare(b.paidAt ?? ""))
-      if (subscriptionOrders.length > 0) {
-        let latestExpiresAt: string | null = null
-        let latestSubscriptionName: string | null = null
-        for (const order of subscriptionOrders) {
-          const subscriptionName = planIdToSubscriptionName(order.planId)
-          const baseDate = order.paidAt ? new Date(order.paidAt) : new Date()
-          const monthsToAdd =
-            order.period === "year" ? 12 * (order.periodsCount ?? 1) : order.periodsCount ?? 1
-          const expiresAt = addMonths(baseDate, monthsToAdd).toISOString()
-          await createCabinetArtistSubscriptionSlot({
-            userId: user.id,
-            artistName: parsed.data.artistName,
-            subscriptionName,
-            subscriptionExpiresAt: expiresAt,
-            subscriptionTrackLimit: user.subscriptionTrackLimit ?? null,
-          })
-          latestExpiresAt = expiresAt
-          latestSubscriptionName = subscriptionName
-        }
-        if (latestSubscriptionName && latestExpiresAt) {
-          await updateCabinetUserSubscription(
-            user.id,
-            latestSubscriptionName,
-            latestExpiresAt,
-            user.subscriptionTrackLimit ?? null
-          )
-        }
-      }
-    }
-
-    const merged = await getCabinetUserByEmail(email, { includeDisabled: true })
-    if (merged?.subscriptionExpiresAt) {
-      const pend = await getPendingSubscriptionAutopay(email)
-      if (pend) {
-        await setCabinetUserAutopay(merged.id, {
-          tbankRebillId: pend.tbankRebillId,
-          yookassaPaymentMethodId: null,
-          autopayEnabled: true,
-          autopayPlanId: pend.planId,
-          autopayPeriod: pend.period,
-          autopayPeriodsCount: pend.periodsCount,
-          autopayNextChargeAt: merged.subscriptionExpiresAt,
-          autopayLastReminderSentAt: null,
+      await ensureReferralCode(user.id, user.email)
+      await attachReferrerOnRegister({
+        userId: user.id,
+        referralCode: parsed.data.referralCode,
+      })
+      for (const paidOrder of paidOrders) {
+        await tryGrantReferralPaymentBonus({
+          referredUserId: user.id,
+          order: paidOrder,
+          provider: "tbank",
         })
-        await deletePendingSubscriptionAutopay(email)
       }
+      const { tryEvaluateAchievements } = await import("@/lib/cabinet-achievements")
+      await tryEvaluateAchievements(user.id)
+    } catch (e) {
+      console.error("[cabinet/register] gamification hook failed", e)
     }
 
-    const token = createCabinetSession(user.email)
-
-    const userOut = (await getCabinetUserByEmail(email, { includeDisabled: true })) ?? user
+    const token = createCabinetSession(user.email, {
+      userAgent: request.headers.get("user-agent"),
+      ip: clientIp,
+    })
 
     const messageLines = [
       "<b>Новая регистрация в кабинете</b>",
@@ -218,7 +120,7 @@ export async function POST(request: NextRequest) {
       "#регистрация #кабинет",
     ].filter(Boolean) as string[]
 
-    notifyStaffInBackground({
+    await notifyStaffInBackground({
       telegramMessage: messageLines.join("\n"),
       emailSubject: `[Parallax] Регистрация: ${user.email}`,
       logContext: "cabinet/register",
@@ -227,12 +129,12 @@ export async function POST(request: NextRequest) {
     const response = NextResponse.json(
       {
         user: {
-          id: userOut.id,
-          email: userOut.email,
-          artistName: userOut.artistName,
-          createdAt: userOut.createdAt,
-          subscriptionName: userOut.subscriptionName,
-          subscriptionExpiresAt: userOut.subscriptionExpiresAt,
+          id: user.id,
+          email: user.email,
+          artistName: user.artistName,
+          createdAt: user.createdAt,
+          subscriptionName: user.subscriptionName,
+          subscriptionExpiresAt: user.subscriptionExpiresAt,
         },
       },
       { status: 201 }
@@ -247,10 +149,6 @@ export async function POST(request: NextRequest) {
       )
     }
     console.error("Error registering cabinet user:", error)
-    return NextResponse.json(
-      { error: "Не удалось создать пользователя" },
-      { status: 500 }
-    )
+    return NextResponse.json({ error: "Не удалось создать пользователя" }, { status: 500 })
   }
 }
-

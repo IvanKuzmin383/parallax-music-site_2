@@ -1,29 +1,20 @@
-import path from "path"
-import crypto from "crypto"
 import { NextRequest, NextResponse } from "next/server"
 import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
-import { getUploadArtistPolicyViolationWithSlots } from "@/lib/cabinet-upload-artist-policy"
+import { checkUploadArtistSlots } from "@/lib/cabinet-upload-artist-policy"
 import {
   deleteUploadDraft,
   getUploadDraftById,
-  getUploadDraftsDir,
-  updateUploadDraft,
-  unlinkUploadDraftMediaFile,
+  type UploadDraftUpdate,
   type UploadDraft,
   type UploadDraftPayload,
 } from "@/lib/upload-drafts"
-import {
-  bundleOrderIdIfStillCoversPayload,
-  uploadDraftRequiredPaymentRub,
-} from "@/lib/cabinet-upload-draft-addons"
-import { getOrderById } from "@/lib/orders"
+import { getLegacyDraftPricing } from "@/lib/legacy-draft-pricing"
 import {
   MAX_CABINET_COVER_BYTES,
   validateCabinetCoverImageFromFilePath,
 } from "@/lib/cabinet-cover-validation"
-import { copyFileToPathAtomic } from "@/lib/node-atomic-upload"
-import { claimDraftAudioRelPath } from "@/lib/cabinet-chunk-uploads"
+import { UploadDraftMedia } from "@/lib/upload-draft-media"
 import {
   MultipartRequestError,
   parseMultipartRequestStream,
@@ -37,22 +28,14 @@ function draftIsEditable(d: UploadDraft): boolean {
   return d.status === "collecting" || d.status === "awaiting_payment" || d.status === "paid"
 }
 
-async function resolveDraftStatusAfterChange(
-  draft: UploadDraft,
-  totalRub: number,
-  bundleOrderIdForStatus: string | null | undefined = undefined
-): Promise<UploadDraft["status"]> {
-  if (draft.status === "finalized" || draft.status === "expired" || draft.status === "cancelled") {
-    return draft.status
+async function priceUpdate(draft: UploadDraft, payload: UploadDraftPayload, userId: string) {
+  if (draft.payload.sourceTrackId !== payload.sourceTrackId) {
+    return { ok: false, status: 400, error: "Нельзя менять исходный трек черновика." } as const
   }
-  const bundleId =
-    bundleOrderIdForStatus !== undefined ? bundleOrderIdForStatus : draft.bundleOrderId ?? null
-  if (bundleId) {
-    const order = await getOrderById(bundleId)
-    if (order?.status === "paid") return "paid"
-  }
-  if (totalRub > 0) return "awaiting_payment"
-  return "collecting"
+  const pricing = await getLegacyDraftPricing({ ...draft, payload }, userId)
+  if (!pricing.ok) return pricing
+  const status = pricing.paid ? "paid" : pricing.quote.amountRub > 0 ? "awaiting_payment" : "collecting"
+  return { ok: true, status } as const
 }
 
 async function assertArtistPolicyIfNeeded(
@@ -63,7 +46,7 @@ async function assertArtistPolicyIfNeeded(
   if (draft.kind !== "single") return null
   const artistName = `${payload.artistName ?? ""}`.trim()
   if (!artistName) return null
-  const err = await getUploadArtistPolicyViolationWithSlots(user, artistName)
+  const err = await checkUploadArtistSlots(user, artistName)
   if (err) return NextResponse.json({ error: err }, { status: 400 })
   return null
 }
@@ -103,6 +86,7 @@ export async function PATCH(
   if (!user) return NextResponse.json({ error: "Пользователь не найден" }, { status: 404 })
 
   const contentType = request.headers.get("content-type") ?? ""
+  const media = new UploadDraftMedia()
 
   if (contentType.includes("multipart/form-data")) {
     try {
@@ -127,21 +111,17 @@ export async function PATCH(
 
         const policyErr = await assertArtistPolicyIfNeeded(draft, user, nextPayload)
         if (policyErr) return policyErr
+        const pricing = await priceUpdate(draft, nextPayload, user.id)
+        if (!pricing.ok) return NextResponse.json({ error: pricing.error }, { status: pricing.status })
 
-        let draftsDir: string | null = null
-        const ensureDraftsDir = async (): Promise<string> => {
-          if (!draftsDir) draftsDir = await getUploadDraftsDir()
-          return draftsDir
-        }
-        const partial: Parameters<typeof updateUploadDraft>[1] = { payload: nextPayload }
+        const partial: UploadDraftUpdate = { payload: nextPayload }
 
         const claimedRaw = `${multipart.getField("audioRelPath") ?? ""}`.trim()
         if (claimedRaw) {
-          const claimed = await claimDraftAudioRelPath(session.email, claimedRaw)
+          const claimed = await media.claimAudio(session.email, claimedRaw)
           if (!claimed.ok) {
             return NextResponse.json({ error: claimed.error }, { status: claimed.status })
           }
-          if (draft.audioRelPath) await unlinkUploadDraftMediaFile(draft.audioRelPath)
           partial.audioRelPath = claimed.relPath
         }
 
@@ -155,14 +135,10 @@ export async function PATCH(
           }
           const wavError = await validateWavFormatFromFilePath(audio.tempFilePath)
           if (wavError) return NextResponse.json({ error: wavError }, { status: 400 })
-          const newRel = `${crypto.randomUUID()}.wav`
-          await copyFileToPathAtomic(audio.tempFilePath, path.join(await ensureDraftsDir(), newRel))
-          if (draft.audioRelPath) await unlinkUploadDraftMediaFile(draft.audioRelPath)
-          partial.audioRelPath = newRel
+          partial.audioRelPath = media.add(audio.tempFilePath, "wav")
         }
 
         if (Boolean(nextPayload.requestAiCover)) {
-          if (draft.coverRelPath) await unlinkUploadDraftMediaFile(draft.coverRelPath)
           partial.coverRelPath = null
         } else {
           const cover = multipart.getFile("cover")
@@ -177,24 +153,13 @@ export async function PATCH(
               cover.size
             )
             if (coverError) return NextResponse.json({ error: coverError }, { status: 400 })
-            const newCoverRel = `${crypto.randomUUID()}.${coverExt}`
-            await copyFileToPathAtomic(cover.tempFilePath, path.join(await ensureDraftsDir(), newCoverRel))
-            if (draft.coverRelPath) await unlinkUploadDraftMediaFile(draft.coverRelPath)
-            partial.coverRelPath = newCoverRel
+            partial.coverRelPath = media.add(cover.tempFilePath, coverExt ?? "")
           }
         }
 
-        const totalRub = uploadDraftRequiredPaymentRub(nextPayload)
-        const nextBundleOrderId = await bundleOrderIdIfStillCoversPayload(
-          draft.bundleOrderId,
-          nextPayload
-        )
-        if ((draft.bundleOrderId ?? null) !== nextBundleOrderId) {
-          partial.bundleOrderId = nextBundleOrderId
-        }
-        partial.status = await resolveDraftStatusAfterChange(draft, totalRub, nextBundleOrderId)
+        partial.status = pricing.status
 
-        const updated = await updateUploadDraft(id, partial)
+        const updated = await media.update(draft, partial)
         return NextResponse.json({ draft: updated })
       } finally {
         await multipart.cleanup()
@@ -217,34 +182,33 @@ export async function PATCH(
   const nextPayload = (body.payload as UploadDraftPayload) ?? draft.payload
   const policyErr = await assertArtistPolicyIfNeeded(draft, user, nextPayload)
   if (policyErr) return policyErr
+  const albumId = typeof body.albumId === "string" ? body.albumId : draft.albumId
+  if (draft.albumId && draft.albumId !== albumId) {
+    return NextResponse.json({ error: "Нельзя менять исходный альбом черновика." }, { status: 400 })
+  }
+  const pricing = await priceUpdate({ ...draft, albumId }, nextPayload, user.id)
+  if (!pricing.ok) return NextResponse.json({ error: pricing.error }, { status: pricing.status })
 
-  const partial: Parameters<typeof updateUploadDraft>[1] = {
+  const partial: UploadDraftUpdate = {
     payload: nextPayload,
-    albumId: typeof body.albumId === "string" ? body.albumId : draft.albumId,
+    albumId,
   }
 
   if (typeof body.audioRelPath === "string" && body.audioRelPath.trim()) {
-    const claimed = await claimDraftAudioRelPath(session.email, body.audioRelPath)
+    const claimed = await media.claimAudio(session.email, body.audioRelPath)
     if (!claimed.ok) {
       return NextResponse.json({ error: claimed.error }, { status: claimed.status })
     }
-    if (draft.audioRelPath) await unlinkUploadDraftMediaFile(draft.audioRelPath)
     partial.audioRelPath = claimed.relPath
   }
 
   if (Boolean(nextPayload.requestAiCover) && draft.coverRelPath) {
-    await unlinkUploadDraftMediaFile(draft.coverRelPath)
     partial.coverRelPath = null
   }
 
-  const totalRub = uploadDraftRequiredPaymentRub(nextPayload)
-  const nextBundleOrderId = await bundleOrderIdIfStillCoversPayload(draft.bundleOrderId, nextPayload)
-  if ((draft.bundleOrderId ?? null) !== nextBundleOrderId) {
-    partial.bundleOrderId = nextBundleOrderId
-  }
-  partial.status = await resolveDraftStatusAfterChange(draft, totalRub, nextBundleOrderId)
+  partial.status = pricing.status
 
-  const updated = await updateUploadDraft(id, partial)
+  const updated = await media.update(draft, partial)
   return NextResponse.json({ draft: updated })
 }
 

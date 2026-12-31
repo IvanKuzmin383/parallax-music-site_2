@@ -30,25 +30,13 @@ export const caseStudies: CaseStudyMeta[] = [
   {
     slug: "where-mountains-dream",
     title: "Дмитрий Крюков - продвижение оркестрового релиза",
-    excerpt:
-      "VK Ads, Яндекс Директ и BandLink: как авторское оркестровое произведение вышло на массовую аудиторию за неделю рекламы.",
-    metaDescription:
-      "Кейс продвижения оркестрового релиза «Where the Mountains Dream»: VK Ads, Яндекс Директ, BandLink - 8 355 кликов, 302 слушателя VK Музыки, тест эмоциональных креативов.",
-    keywords: [
-      "продвижение оркестровой музыки",
-      "VK Ads музыка",
-      "Яндекс Директ релиз",
-      "BandLink",
-      "таргет VK",
-      "Parallax Music кейс",
-      "продвижение релиза",
-    ],
+    excerpt: "Архив за июнь 2026 года. Как слушатели откликнулись на разные объявления о записи Where the Mountains Dream в VK и Яндекс Директе.",
+    metaDescription: "Кейс Where the Mountains Dream. Расход и клики в VK Ads и Яндекс Директе, переходы через BandLink и 302 слушателя VK Музыки за неделю.",
     coverImage: "/hero-studio.webp",
     artistName: "Дмитрий Крюков",
-    genre: "Оркестровая / cinematic",
+    genre: "Оркестровая музыка",
     services: ["VK Ads", "Яндекс Директ", "BandLink"],
-    featured: true,
-    sortOrder: 1,
+    featured: false,
     updatedAt: "2026-06-06",
   },
 ]

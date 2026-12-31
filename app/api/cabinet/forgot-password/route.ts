@@ -86,7 +86,7 @@ export async function POST(request: NextRequest) {
       "#сброс_пароля #кабинет",
     ].filter(Boolean) as string[]
 
-    notifyStaffInBackground({
+    await notifyStaffInBackground({
       telegramMessage: messageLines.join("\n"),
       emailSubject: `[Parallax] Сброс пароля: ${user.email}`,
       logContext: "cabinet/forgot-password",

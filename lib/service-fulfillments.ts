@@ -18,6 +18,9 @@ export const SERVICE_ORDER_TYPES: readonly OrderType[] = [
   "yandex_videoshot_creation",
   "yandex_videoavatar",
   "spotify_videoshot",
+  "business_music",
+  "music_video",
+  "lyrics_sync",
   "upload_addon_bundle",
 ] as const
 
@@ -42,12 +45,10 @@ function nowIso(): string {
 
 /** Вставить строку исполнения со статусом `new`, если её ещё нет (идемпотентно). */
 export async function upsertNewFulfillmentIfMissing(orderId: string): Promise<void> {
-  const exists = await queryOne("SELECT 1 AS ok FROM service_fulfillments WHERE order_id = ?", [orderId])
-  if (exists) return
   const t = nowIso()
   await execute(
     `INSERT INTO service_fulfillments (order_id, fulfillment_status, created_at, updated_at)
-     VALUES (?, 'new', ?, ?)`,
+     VALUES (?, 'new', ?, ?) ON CONFLICT (order_id) DO NOTHING`,
     [orderId, t, t]
   )
 }
@@ -115,6 +116,8 @@ export type UploadAddonDetailLine = {
   type: UploadAddonBundleItem["type"] | "ai_cover"
   trackTitle?: string
   comment?: string
+  /** Ссылка на файлообменник (видеошот и т.п.). */
+  fileUrl?: string
   videosCount?: number
   tracksCount?: number
   contactType?: string
@@ -166,7 +169,8 @@ async function uploadAddonBundleDataForRow(
   orderType: string,
   draftId: string | null,
   orderId: string,
-  payloadSnapshotJson: string | null
+  payloadSnapshotJson: string | null,
+  releaseId: string | null = null
 ): Promise<{
   items: UploadAddonBundleItem[]
   aiCoverRequested: boolean
@@ -185,14 +189,33 @@ async function uploadAddonBundleDataForRow(
   }
   const draft = draftId ? await getUploadDraftById(draftId) : null
   const resolvedDraft = draft ?? (await getUploadDraftByBundleOrderId(orderId))
-  const payload = resolvedDraft?.payload ?? parseUploadAddonPayloadJson(payloadSnapshotJson)
+  const payload = parseUploadAddonPayloadJson(payloadSnapshotJson) ?? resolvedDraft?.payload
+
+  let draftTrackName: string | null =
+    payload?.trackName?.trim() || payload?.albumTitle?.trim() || null
+  let draftArtistName: string | null =
+    payload?.artistName?.trim() || payload?.albumArtistName?.trim() || null
+
+  if ((!draftTrackName || !draftArtistName) && releaseId) {
+    try {
+      const { getReleaseById } = await import("./releases")
+      const release = await getReleaseById(releaseId)
+      if (release) {
+        draftTrackName = draftTrackName || release.title.trim() || null
+        draftArtistName = draftArtistName || release.artistName.trim() || null
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
   if (!payload) {
     return {
       items: [],
       aiCoverRequested: false,
       details: [],
-      draftTrackName: null,
-      draftArtistName: null,
+      draftTrackName,
+      draftArtistName,
     }
   }
   return {
@@ -200,8 +223,8 @@ async function uploadAddonBundleDataForRow(
     aiCoverRequested:
       Boolean(payload.requestAiCover) || Boolean(payload.addons?.trackCover?.enabled),
     details: extractUploadAddonDetails(payload),
-    draftTrackName: payload.trackName?.trim() || payload.albumTitle?.trim() || null,
-    draftArtistName: payload.artistName?.trim() || payload.albumArtistName?.trim() || null,
+    draftTrackName,
+    draftArtistName,
   }
 }
 
@@ -241,6 +264,7 @@ function extractUploadAddonDetails(payload: UploadDraftPayload): UploadAddonDeta
       type: "yandex_videoshot",
       trackTitle: a.yandexVideoshot.trackTitle,
       comment: a.yandexVideoshot.comment,
+      fileUrl: a.yandexVideoshot.fileUrl,
     })
   }
   if (a.yandexVideoshotCreation?.enabled) {
@@ -264,6 +288,12 @@ function extractUploadAddonDetails(payload: UploadDraftPayload): UploadAddonDeta
       comment: a.spotifyVideoshot.comment,
     })
   }
+  if (a.lyricsSync?.enabled) {
+    lines.push({
+      type: "lyrics_sync",
+      tracksCount: a.lyricsSync.tracksCount,
+    })
+  }
   if (payload.requestAiCover && !a.trackCover?.enabled) {
     lines.push({ type: "ai_cover" })
   }
@@ -281,6 +311,7 @@ function mapDbRowsBase(
     paid_at: string | null
     payment_id: string | null
     draft_id: string | null
+    release_id: string | null
     tracks_count: number | null
     user_id: string | null
     user_email: string | null
@@ -296,7 +327,8 @@ function mapDbRowsBase(
         r.order_type,
         r.draft_id,
         r.order_id,
-        r.upload_addon_bundle_payload_json
+        r.upload_addon_bundle_payload_json,
+        r.release_id
       )
       return {
         orderId: r.order_id,
@@ -326,6 +358,29 @@ function mapDbRowsBase(
   )
 }
 
+/** Есть ли у пользователя оплаченный заказ услуг с этим id (для ссылок из уведомлений). */
+export async function userHasServiceFulfillmentOrder(
+  userId: string,
+  orderId: string
+): Promise<boolean> {
+  const id = orderId.trim()
+  if (!id) return false
+  await ensureMissingFulfillmentRowsForPaidOrders({ userId })
+  const types = [...SERVICE_ORDER_TYPES]
+  const row = await queryOne<{ ok: number }>(
+    `SELECT 1 AS ok
+     FROM orders o
+     INNER JOIN service_fulfillments sf ON sf.order_id = o.id
+     WHERE o.id = ?
+       AND o.user_id = ?
+       AND o.status = 'paid'
+       AND o.order_type IN (${placeholders})
+     LIMIT 1`,
+    [id, userId, ...types]
+  )
+  return Boolean(row)
+}
+
 export async function listServiceFulfillmentsForUser(
   userId: string,
   filter: ServiceFulfillmentFilter
@@ -343,6 +398,7 @@ export async function listServiceFulfillmentsForUser(
     paid_at: string | null
     payment_id: string | null
     draft_id: string | null
+    release_id: string | null
     tracks_count: number | null
     user_id: string | null
     user_email: string | null
@@ -352,7 +408,7 @@ export async function listServiceFulfillmentsForUser(
     service_details_json: string | null
   }>(
     `SELECT o.id AS order_id, o.order_type, o.status AS payment_status, sf.fulfillment_status,
-            o.total_amount, o.created_at, o.paid_at, o.payment_id, o.draft_id, o.tracks_count,
+            o.total_amount, o.created_at, o.paid_at, o.payment_id, o.draft_id, o.release_id, o.tracks_count,
             o.user_id, cu.email AS user_email, o.user_email AS contact_email, o.telegram AS contact_telegram,
             o.upload_addon_bundle_payload_json, o.service_details_json
      FROM orders o
@@ -386,6 +442,7 @@ export async function listServiceFulfillmentsAdmin(
     paid_at: string | null
     payment_id: string | null
     draft_id: string | null
+    release_id: string | null
     tracks_count: number | null
     user_id: string | null
     user_email: string | null
@@ -395,7 +452,7 @@ export async function listServiceFulfillmentsAdmin(
     service_details_json: string | null
   }>(
     `SELECT o.id AS order_id, o.order_type, o.status AS payment_status, sf.fulfillment_status,
-            o.total_amount, o.created_at, o.paid_at, o.payment_id, o.draft_id, o.tracks_count,
+            o.total_amount, o.created_at, o.paid_at, o.payment_id, o.draft_id, o.release_id, o.tracks_count,
             o.user_id, cu.email AS user_email, o.user_email AS contact_email, o.telegram AS contact_telegram,
             o.upload_addon_bundle_payload_json, o.service_details_json
      FROM orders o

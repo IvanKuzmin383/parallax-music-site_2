@@ -233,7 +233,8 @@ export async function assembleChunkUpload(meta: ChunkUploadMeta): Promise<{ audi
   return { audioRelPath }
 }
 
-export async function claimDraftAudioRelPath(
+/** Удалять метку владельца можно лишь после фиксации связи с черновиком. */
+export async function checkDraftAudioRelPath(
   userId: string,
   relPathRaw: string
 ): Promise<{ ok: true; relPath: string } | { ok: false; error: string; status: number }> {
@@ -261,6 +262,5 @@ export async function claimDraftAudioRelPath(
   if (owner !== userId.trim().toLowerCase()) {
     return { ok: false, error: "Нет доступа к загруженному файлу", status: 403 }
   }
-  await unlink(ownerPath).catch(() => {})
   return { ok: true, relPath }
 }

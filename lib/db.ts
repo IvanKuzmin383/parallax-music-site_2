@@ -1,12 +1,11 @@
 import fs from "fs"
 import path from "path"
-import { getPool, withTransaction } from "./database"
-import { backfillTrackAcceptancesWithCurrentOffer } from "./legal-acceptance"
+import { query, withTransaction } from "./database"
 
 let initPromise: Promise<void> | null = null
 
 /**
- * В режиме verify веб-процесс только проверяет версии схемы. Изменения выполняет db:migrate.
+ * При старте сервера проверяем журнал или применяем миграции по настройке окружения.
  */
 export function initDatabase(): Promise<void> {
   if (!initPromise) {
@@ -23,15 +22,17 @@ async function runInit(): Promise<void> {
     throw new Error("[db] DATABASE_URL is required (PostgreSQL)")
   }
 
-  await checkOrApplyMigrations()
-
-  try {
-    const n = await withTransaction(async (client) => backfillTrackAcceptancesWithCurrentOffer(client))
-    if (n > 0) {
-      console.log("[db] Backfilled legal acceptance events for tracks:", n)
-    }
-  } catch (e) {
-    console.error("[db] legal acceptance backfill failed:", e)
+  const mode = process.env.DB_MIGRATION_MODE ?? "apply"
+  if (mode === "verify") {
+    const { files } = migrationFiles()
+    const rows = await query<{ id: string }>("SELECT id FROM public.schema_migrations")
+    const applied = new Set(rows.map(row => row.id))
+    const pending = files.filter(file => !applied.has(migrationId(file)))
+    if (pending.length) throw new Error(`[db] Run db:migrate before starting: ${pending.join(", ")}`)
+  } else if (mode === "apply") {
+    await applyMigrations()
+  } else {
+    throw new Error("[db] Invalid DB_MIGRATION_MODE")
   }
 
   if (process.env.NODE_ENV === "development") {
@@ -39,42 +40,46 @@ async function runInit(): Promise<void> {
   }
 }
 
-async function checkOrApplyMigrations(): Promise<void> {
-  const mode = process.env.DB_MIGRATION_MODE ?? "apply"
-  if (mode !== "verify" && mode !== "apply") throw new Error("[db] Invalid DB_MIGRATION_MODE")
+function migrationFiles() {
   const migrationsDir = path.join(process.cwd(), "migrations")
-  if (!fs.existsSync(migrationsDir)) {
-    if (mode === "verify") throw new Error("[db] Missing migrations directory")
-    console.warn("[db] migrations/ not found, skipping schema apply")
-    return
-  }
-
-  const pool = getPool()
+  if (!fs.existsSync(migrationsDir)) throw new Error("[db] Missing migrations directory")
   const files = fs.readdirSync(migrationsDir).filter((f) => f.endsWith(".sql")).sort()
-  if (mode === "verify") {
-    if (!files.length) throw new Error("[db] No SQL migrations found")
-    const result = await pool.query<{ id: string }>("SELECT id FROM public.schema_migrations")
-    const applied = new Set(result.rows.map((row) => row.id))
-    const pending = files.filter((file) => !applied.has(file.slice(0, -4)))
-    if (pending.length) throw new Error(`[db] Run db:migrate before starting: ${pending.join(", ")}`)
-    return
-  }
+  if (!files.length) throw new Error("[db] No SQL migrations found")
+  return { migrationsDir, files }
+}
 
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS schema_migrations (
-      id TEXT PRIMARY KEY,
-      applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    )
-  `)
+// В разных ветках совпадали номера, но идентификатором служит полное имя без .sql.
+function migrationId(file: string): string {
+  return file.slice(0, -4)
+}
+
+// Явный вызов из CLI применяет файлы независимо от режима веб-процесса.
+export async function applyMigrations(): Promise<void> {
+  const { migrationsDir, files } = migrationFiles()
+  const applied = await withTransaction(async (client) => {
+    await client.query("SELECT pg_advisory_xact_lock(706154, 1)")
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS schema_migrations (
+        id TEXT PRIMARY KEY,
+        applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `)
+    const result = await client.query<{ id: string }>("SELECT id FROM schema_migrations")
+    return new Set(result.rows.map((row) => row.id))
+  })
 
   for (const file of files) {
-    const id = file.replace(/\.sql$/, "")
-    const applied = await pool.query(`SELECT 1 FROM schema_migrations WHERE id = $1`, [id])
-    if (applied.rowCount && applied.rowCount > 0) continue
-
+    const id = migrationId(file)
+    if (applied.has(id)) continue
     const sql = fs.readFileSync(path.join(migrationsDir, file), "utf8")
-    console.log(`[db] applying migration ${file}`)
-    await pool.query(sql)
-    await pool.query(`INSERT INTO schema_migrations (id) VALUES ($1)`, [id])
+    await withTransaction(async (client) => {
+      await client.query("SELECT pg_advisory_xact_lock(706154, 1)")
+      // Другой процесс мог выполнить этот файл, пока мы ждали блокировку.
+      const current = await client.query("SELECT 1 FROM schema_migrations WHERE id = $1", [id])
+      if (current.rows.length) return
+      console.log(`[db] applying migration ${file}`)
+      await client.query(sql)
+      await client.query("INSERT INTO schema_migrations (id) VALUES ($1)", [id])
+    })
   }
 }

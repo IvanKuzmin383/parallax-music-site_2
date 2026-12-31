@@ -12,18 +12,21 @@ declare global {
 const SWAGGER_BUNDLE = "/partner-api/swagger-ui/swagger-ui-bundle.js"
 const SWAGGER_CSS = "/partner-api/swagger-ui/swagger-ui.css"
 
+let bundle: Promise<void> | undefined
+
 function loadScript(src: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const existing = document.querySelector(`script[src="${src}"]`)
-    if (existing) {
-      resolve()
-      return
-    }
+  if (window.SwaggerUIBundle) return Promise.resolve()
+  // Strict Mode can remount the component before the first script has loaded.
+  return bundle ??= new Promise<void>((resolve, reject) => {
     const script = document.createElement("script")
     script.src = src
     script.async = true
     script.onload = () => resolve()
-    script.onerror = () => reject(new Error(`Failed to load ${src}`))
+    script.onerror = () => {
+      script.remove()
+      bundle = undefined
+      reject(new Error("Не удалось загрузить Swagger UI"))
+    }
     document.body.appendChild(script)
   })
 }
@@ -49,7 +52,8 @@ export function PartnerApiSwagger() {
         // Local assets (CSP blocks unpkg/CDN script-src)
         loadStylesheet(SWAGGER_CSS)
         await loadScript(SWAGGER_BUNDLE)
-        if (cancelled || !containerRef.current || !window.SwaggerUIBundle) return
+        if (cancelled || !containerRef.current) return
+        if (!window.SwaggerUIBundle) throw new Error("Swagger UI недоступен")
 
         window.SwaggerUIBundle({
           url: "/partner-api/openapi.json",
@@ -58,13 +62,15 @@ export function PartnerApiSwagger() {
           docExpansion: "list",
           defaultModelsExpandDepth: 1,
           tryItOutEnabled: false,
-          persistAuthorization: true,
-          displayRequestDuration: true,
+          supportedSubmitMethods: [],
+          persistAuthorization: false,
+          validatorUrl: null,
+          queryConfigEnabled: false,
           filter: true,
         })
         setReady(true)
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Не удалось загрузить Swagger UI")
+        if (!cancelled) setError(e instanceof Error ? e.message : "Не удалось загрузить Swagger UI")
       }
     }
 

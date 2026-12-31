@@ -1,0 +1,67 @@
+.wrap { container-type: inline-size; }
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+  gap: var(--pm-inset);
+  align-items: start;
+}
+.bar, .footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  min-height: var(--pm-control);
+  gap: .5rem;
+}
+.wrap .input, .sheet {
+  width: 100%;
+  height: 15rem;
+  padding: .8rem 1rem;
+  font-size: var(--pm-field-text);
+  line-height: 1.8;
+  border-radius: var(--pm-radius);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.wrap .input { min-height: 9rem; }
+.sheet {
+  border: 1px solid var(--home-line);
+  background: #08081157;
+  overflow: auto;
+  font-size: 1rem;
+  line-height: 1.95;
+  scrollbar-color: #ffffff3d transparent;
+}
+.hint { color: var(--home-muted); display: grid; align-content: center; gap: .65rem; height: 100%; font-size: var(--pm-text); line-height: 1.5; }
+.hint span:first-child { font-size: 1rem; color: var(--home-ink); }
+.hint strong, .link, .word [data-stressed=true] { color: #ff8296; }
+.word {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+  border-radius: .25rem;
+  overflow-wrap: anywhere;
+  vertical-align: baseline;
+}
+.word[data-check=true] { text-decoration: underline dotted #ffc27d; text-underline-offset: .3em; }
+.word[aria-pressed=true], .word:hover { background: #ffffff15; }
+.word [data-stressed=true] { font-weight: 700; }
+.word [data-vowel]:hover { color: white; background: var(--home-action); border-radius: .18rem; }
+.link, .check { font-size: var(--pm-label); cursor: pointer; min-height: var(--pm-small-control); font-weight: 500; align-self: flex-start; }
+.check { color: #ffcc8f; }
+.link:hover, .check:hover, .credit a:hover { color: white; }
+.wrap button:focus-visible { outline: 2px solid #ff8296; outline-offset: 2px; }
+.options button { overflow-wrap: anywhere; }
+.footer { border-top: 1px solid var(--home-line); padding-top: var(--pm-inset); }
+.credit { color: var(--home-muted); font-size: var(--pm-caption); }
+.credit a { text-decoration: underline; text-underline-offset: .16em; }
+@container (max-width: 43rem) {
+  .columns { grid-template-columns: minmax(0,1fr); }
+  .wrap .input { height: 10rem; }
+  .sheet { height: auto; min-height: 8rem; max-height: 14rem; }
+  .footer :global(.pm-btn), .options :global(.pm-btn) { padding-inline: .65rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .word, .link { transition: background .15s, color .15s; }
+}

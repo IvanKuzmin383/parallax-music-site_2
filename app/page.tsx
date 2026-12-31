@@ -1,49 +1,22 @@
-import dynamic from "next/dynamic"
 import type { Metadata } from "next"
 import { getHeroBackgroundOgUrl } from "@/lib/hero-background"
+import { PARALLAX_MARK_SRC } from "@/lib/parallax-brand"
 import { ErrorBoundary } from "@/components/error-boundary"
-import { Hero } from "@/components/hero"
-import { Services } from "@/components/services"
-import { Process } from "@/components/process"
-import { Advantages } from "@/components/advantages"
-
-const Pricing = dynamic(() => import("@/components/pricing").then((m) => m.Pricing))
-const ProofResults = dynamic(() =>
-  import("@/components/proof-results").then((m) => m.ProofResults)
-)
-const ServiceCatalog = dynamic(() =>
-  import("@/components/service-catalog").then((m) => m.ServiceCatalog)
-)
-const FaqSection = dynamic(() => import("@/components/faq-section").then((m) => m.FaqSection))
-const Reviews = dynamic(() => import("@/components/reviews").then((m) => m.Reviews))
-const Contact = dynamic(() => import("@/components/contact").then((m) => m.Contact))
+import { HomeHero } from "@/components/home/home-hero"
+import { HomeMotion } from "@/components/home/home-motion"
+import { HomeCatalog } from "@/components/home/home-catalog"
+import { HomeExamples, HomePricingSummary, HomeClosing } from "@/components/home/home-detail-sections"
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://parallaxmusic.ru"
 const heroOgImage = getHeroBackgroundOgUrl(siteUrl)
 
 const homeDescription =
-  "Дистрибуция музыки на Яндекс Музыку, VK, Spotify, Apple Music и 50+ площадок. 100% роялти, треки не удаляем, лояльная модерация нейросетевых релизов."
+  "Выпускайте музыку на Яндекс Музыке, VK, Spotify и других площадках. Продвижение релизов, мастеринг, AI-обложки, видео и смартлинки для артистов и лейблов."
 
 export const metadata: Metadata = {
-  title: "Дистрибуция и продвижение музыки | Parallax Music",
+  title: { absolute: "Дистрибуция и продвижение музыки | Parallax Music" },
   description: homeDescription,
-  keywords: [
-    "ИИ-музыка",
-    "дистрибуция ИИ-музыки",
-    "нейросетевая музыка",
-    "выпустить трек на Spotify",
-    "Яндекс Музыка дистрибуция",
-    "AI music distribution",
-    "Parallax Music",
-  ],
-  alternates: {
-    canonical: "/",
-    languages: {
-      ru: siteUrl,
-      en: siteUrl,
-      "x-default": siteUrl,
-    },
-  },
+  alternates: { canonical: "/", languages: {} },
   openGraph: {
     type: "website",
     url: siteUrl,
@@ -67,7 +40,7 @@ export default function HomePage() {
     name: "Parallax Music",
     description: homeDescription,
     url: siteUrl,
-    logo: `${siteUrl}/icon.svg`,
+    logo: `${siteUrl}${PARALLAX_MARK_SRC}`,
     image: heroOgImage,
     sameAs: ["https://t.me/parallaxmusic_rt", "https://vk.com/parallaxmusic_releaseteam"],
     contactPoint: {
@@ -88,7 +61,7 @@ export default function HomePage() {
       name: "Parallax Music",
       logo: {
         "@type": "ImageObject",
-        url: `${siteUrl}/icon.svg`,
+        url: `${siteUrl}${PARALLAX_MARK_SRC}`,
       },
     },
   }
@@ -101,15 +74,15 @@ export default function HomePage() {
     hasPart: [
       {
         "@type": "SiteNavigationElement",
-        name: "Возможности",
-        url: `${siteUrl}/#services`,
-        description: "Дистрибуция ИИ-музыки, защита релизов и продвижение",
+        name: "Дистрибуция",
+        url: `${siteUrl}/distribution`,
+        description: "Выпуск треков на 50+ площадок",
       },
       {
         "@type": "SiteNavigationElement",
-        name: "Тарифы",
-        url: `${siteUrl}/#pricing`,
-        description: "Тарифы дистрибуции музыки",
+        name: "Инструменты",
+        url: `${siteUrl}/features`,
+        description: "Мастеринг, смартлинки, обложки, видео и сниппеты",
       },
       {
         "@type": "SiteNavigationElement",
@@ -119,9 +92,9 @@ export default function HomePage() {
       },
       {
         "@type": "SiteNavigationElement",
-        name: "Контакты",
-        url: `${siteUrl}/#contact`,
-        description: "Свяжитесь с нами",
+        name: "Тарифы",
+        url: `${siteUrl}/pricing`,
+        description: "Тарифы дистрибуции музыки",
       },
     ],
   }
@@ -140,18 +113,13 @@ export default function HomePage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(navigationLd) }}
       />
-      <main id="main-content" className="min-h-screen bg-background">
-        <Hero />
-        <Advantages />
-        <Services />
-        <Process />
-        <ProofResults />
-        <Pricing />
-        <ServiceCatalog />
-        <FaqSection />
-        <Reviews />
-        <Contact />
-      </main>
+      <HomeMotion>
+        <HomeHero />
+        <HomeCatalog />
+        <HomeExamples />
+        <HomePricingSummary />
+        <HomeClosing />
+      </HomeMotion>
     </ErrorBoundary>
   )
 }

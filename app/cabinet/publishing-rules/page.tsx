@@ -1,25 +1,15 @@
 "use client"
 
-import { useEffect } from "react"
-import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { ArrowLeft, FileText } from "lucide-react"
 import Link from "next/link"
+import { RELEASE_DATE_ACCELERATED_WORKING_DAYS, RELEASE_DATE_STANDARD_FROM_CALENDAR_DAYS } from "@/lib/release-date-tiers"
 
 export default function PublishingRulesPage() {
-  const router = useRouter()
-
-  useEffect(() => {
-    fetch("/api/cabinet/tracks", { credentials: "include" }).then((res) => {
-      if (res.status === 401) {
-        router.replace("/cabinet")
-      }
-    })
-  }, [router])
 
   return (
-    <div className="min-h-screen bg-background p-4 pt-20">
+    <div className="min-h-screen bg-background p-4">
       <div className="max-w-3xl mx-auto space-y-6">
         <div className="flex items-center gap-4">
           <Button variant="ghost" size="icon" asChild>
@@ -83,7 +73,12 @@ export default function PublishingRulesPage() {
               <section>
                 <h2 className="text-lg font-semibold mb-2">5. Дата релиза</h2>
                 <ul className="list-disc list-inside space-y-1 text-muted-foreground ml-4">
-                  <li>желаемая дата выхода (не ранее чем через 7–10 дней после передачи всех материалов).</li>
+                  <li>
+                    Желаемая дата выхода. Без доплаты за срок - от {RELEASE_DATE_STANDARD_FROM_CALENDAR_DAYS} календарных дней,
+                    с ускоренной загрузкой - от {RELEASE_DATE_ACCELERATED_WORKING_DAYS.from} рабочих дней.
+                    Площадки могут опубликовать релиз позже выбранной даты.{" "}
+                    <Link href="/distribution#release-timing" className="underline underline-offset-4">Сроки и доплаты</Link>
+                  </li>
                 </ul>
               </section>
             </div>

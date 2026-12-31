@@ -1,8 +1,11 @@
 import { query } from "./database"
-import type { Track } from "./tracks"
+import { getTracksByReleaseId, type Track } from "./tracks"
+import { getCabinetUserByEmail } from "./cabinet-users"
+import { getReleaseById } from "./releases"
+import { getReleasePricing } from "./release-pricing-server"
 import type { UploadDraftPayload } from "./upload-drafts"
 import type { UploadAddonBundleItem } from "./orders"
-import { addonBundleItemsFromUploadDraftPayload } from "./cabinet-upload-draft-addons"
+import { addonBundleItemsFromUploadDraftPayload } from "./upload-addon-pricing"
 
 function norm(s: string): string {
   return s.trim().toLowerCase()
@@ -42,13 +45,19 @@ export function uploadAddonBundleItemsApplyingToTrack(
     }
     if (a?.yandexVideoshot?.enabled) items.push({ type: "yandex_videoshot", quantity: 1 })
     if (a?.yandexVideoshotCreation?.enabled) items.push({ type: "yandex_videoshot_creation", quantity: 1 })
-    if (a?.yandexVideoavatar?.enabled) items.push({ type: "yandex_videoavatar", quantity: 1 })
     if (a?.spotifyVideoshot?.enabled) items.push({ type: "spotify_videoshot", quantity: 1 })
+    if (a?.lyricsSync?.enabled) {
+      const n = Math.max(1, Number(a.lyricsSync.tracksCount ?? 1))
+      const albumTracks = Array.isArray(payload.albumTracks) ? payload.albumTracks : []
+      const idx = albumTracks.findIndex((t) => norm(`${t.trackName ?? ""}`) === norm(track.trackName))
+      if (idx >= 0 && idx < n) items.push({ type: "lyrics_sync", quantity: 1 })
+      else if (albumTracks.length === 0) items.push({ type: "lyrics_sync", quantity: 1 })
+    }
     return items
   }
 
-  if (norm(`${payload.sourceTrackId ?? ""}`) === norm(track.id)) {
-    return addonBundleItemsFromUploadDraftPayload(payload)
+  if (payload.sourceTrackId) {
+    return payload.sourceTrackId === track.id ? addonBundleItemsFromUploadDraftPayload(payload) : []
   }
   if (norm(track.trackName) !== norm(`${payload.trackName ?? ""}`)) return []
   if (norm(track.artistName) !== norm(`${payload.artistName ?? ""}`)) return []
@@ -61,12 +70,33 @@ export function uploadAddonBundleItemsApplyingToTrack(
  */
 export async function getPaidBundleAddonItemsForTrack(track: Track): Promise<UploadAddonBundleItem[]> {
   const user = track.userId.trim()
+  if (track.releaseId) {
+    // У одного релиза может быть несколько доплат. Модератор видит все оплаченные позиции.
+    const release = await getReleaseById(track.releaseId)
+    if (!release || norm(release.userId) !== norm(user)) return []
+    const owner = await getCabinetUserByEmail(user, { includeDisabled: true })
+    if (!owner) return []
+    const verified = await getReleasePricing(release, owner.id, undefined, {})
+    if (!verified.ok) return []
+    const items = verified.snapshot.items
+    if (release.kind === "single") return items
+    const tracks = await getTracksByReleaseId(release.id)
+    const index = tracks.findIndex(t => t.id === track.id)
+    if (index < 0) return []
+    return items.flatMap(item => {
+      if (item.type !== "ai_mastering" && item.type !== "lyrics_sync") return [item]
+      return index < item.quantity ? [{ ...item, quantity: 1 }] : []
+    })
+  }
   const rows = await query<{ kind: string; album_id: string | null; payload_json: string }>(
-    `SELECT ud.kind, ud.album_id, ud.payload_json
+    `SELECT ud.kind, ud.album_id, COALESCE(o.upload_addon_bundle_payload_json, ud.payload_json) AS payload_json
      FROM orders o
      INNER JOIN upload_drafts ud ON ud.id = o.draft_id
+     INNER JOIN cabinet_users u ON LOWER(u.email) = LOWER(ud.user_id)
+       AND (u.id = o.user_id OR LOWER(u.email) = LOWER(o.user_id))
      WHERE o.order_type = 'upload_addon_bundle' AND o.status = 'paid'
-       AND LOWER(TRIM(COALESCE(o.user_id, ''))) = LOWER(TRIM(?))
+       AND LOWER(TRIM(u.email)) = LOWER(TRIM(?))
+       AND NOT EXISTS (SELECT 1 FROM wallet_order_fulfillments w WHERE w.order_id = o.id AND w.state <> 'completed')
      ORDER BY COALESCE(o.paid_at, o.created_at)::timestamptz DESC`,
     [user]
   )

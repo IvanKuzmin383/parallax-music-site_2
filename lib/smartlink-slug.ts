@@ -1,43 +1,33 @@
 import { nanoid } from "nanoid"
-import { query, queryOne } from "@/lib/database"
+import type { PoolClient } from "pg"
+import { queryOne } from "./database"
 
-/** Уникальный slug среди tracks и albums. */
-export async function generateUniqueSmartlinkSlug(): Promise<string> {
-  const trackRows = await query<{ smartlink_slug: string }>(
-    "SELECT smartlink_slug FROM tracks WHERE smartlink_slug IS NOT NULL"
-  )
-  const albumRows = await query<{ smartlink_slug: string }>(
-    "SELECT smartlink_slug FROM albums WHERE smartlink_slug IS NOT NULL"
-  )
-  const set = new Set([
-    ...trackRows.map((r) => r.smartlink_slug),
-    ...albumRows.map((r) => r.smartlink_slug),
-  ])
-  for (let i = 0; i < 100; i++) {
-    const slug = nanoid(10)
-    if (!set.has(slug)) return slug
-  }
-  return nanoid(10)
-}
-
-export async function isSmartlinkSlugTaken(
+/** У standalone поиск без учёта регистра. Резервируем также закрытые и старые адреса. */
+export async function isAnySmartlinkSlugTaken(
   slug: string,
-  opts?: { excludeTrackId?: string; excludeAlbumId?: string }
+  opts?: { excludeTrackId?: string; excludeSmartlinkId?: string },
+  client?: PoolClient,
 ): Promise<boolean> {
   const trimmed = slug.trim()
   if (!trimmed) return false
-
-  const track = await queryOne<{ id: string }>(
-    "SELECT id FROM tracks WHERE smartlink_slug = ?",
-    [trimmed]
+  const row = await queryOne<{ taken: boolean }>(
+    `SELECT EXISTS (
+       SELECT 1 FROM tracks WHERE LOWER(smartlink_slug) = LOWER(?) AND id IS DISTINCT FROM ?
+       UNION ALL
+       SELECT 1 FROM smartlinks WHERE LOWER(slug) = LOWER(?) AND id IS DISTINCT FROM ?
+       UNION ALL
+       SELECT 1 FROM albums WHERE LOWER(smartlink_slug) = LOWER(?)
+     ) AS taken`,
+    [trimmed, opts?.excludeTrackId ?? null, trimmed, opts?.excludeSmartlinkId ?? null, trimmed],
+    client,
   )
-  if (track && track.id !== opts?.excludeTrackId) return true
+  return row!.taken
+}
 
-  const album = await queryOne<{ id: string }>(
-    "SELECT id FROM albums WHERE smartlink_slug = ?",
-    [trimmed]
-  )
-  if (album && album.id !== opts?.excludeAlbumId) return true
-
-  return false
+export async function generateUniqueSmartlinkSlug(client?: PoolClient): Promise<string> {
+  for (let i = 0; i < 100; i++) {
+    const slug = nanoid(10)
+    if (!(await isAnySmartlinkSlugTaken(slug, undefined, client))) return slug
+  }
+  throw new Error("Не удалось подобрать свободный адрес смартлинка")
 }

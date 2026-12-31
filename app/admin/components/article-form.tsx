@@ -53,7 +53,7 @@ interface ArticleFormProps {
 export function ArticleForm({ article, onSubmit, onCancel }: ArticleFormProps) {
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  const form = useForm<ArticleFormValues>({
+  const form = useForm<z.input<typeof articleFormSchema>, unknown, ArticleFormValues>({
     resolver: zodResolver(articleFormSchema),
     defaultValues: {
       title: article?.title || "",

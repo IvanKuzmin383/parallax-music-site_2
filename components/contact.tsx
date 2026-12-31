@@ -15,7 +15,7 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form"
-import { Checkbox } from "@/components/ui/checkbox"
+import { ContactConsent } from "@/components/contact-consent"
 import { toast } from "sonner"
 import { useI18n } from "@/lib/i18n-context"
 import { Turnstile } from "@marsidev/react-turnstile"
@@ -72,11 +72,7 @@ export function Contact() {
           .string()
           .min(10, t.validation.messageMin)
           .max(1000, t.validation.messageMax),
-        consent: z.literal(true, {
-          errorMap: () => ({
-            message: "Необходимо дать согласие на обработку персональных данных",
-          }),
-        }),
+        consent: z.boolean().refine(value => value, "Необходимо дать согласие на обработку персональных данных"),
       }),
     [t]
   )
@@ -130,8 +126,8 @@ export function Contact() {
   }
 
   return (
-    <section id="contact" className="py-24 bg-card">
-      <div className="container mx-auto px-4">
+    <section id="contact" className="py-24 bg-card/30 backdrop-blur-sm">
+      <div data-page-width>
         <div className="max-w-4xl mx-auto">
           <div className="text-center mb-12">
             <h2 className="text-4xl md:text-6xl font-bold mb-4">
@@ -244,39 +240,11 @@ export function Contact() {
                 control={form.control}
                 name="consent"
                 render={({ field }) => (
-                  <FormItem className="flex items-start space-x-3 space-y-0">
-                    <FormControl>
-                      <Checkbox
-                        checked={field.value}
-                        onCheckedChange={field.onChange}
-                        disabled={isSubmitting}
-                      />
-                    </FormControl>
-                    <div className="space-y-1 leading-none text-sm text-muted-foreground text-left">
-                      <FormLabel className="font-normal">
-                        Я даю согласие на обработку моих персональных данных в соответствии с{" "}
-                        <a
-                          href="/privacy"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="underline hover:no-underline"
-                        >
-                          Политикой конфиденциальности
-                        </a>{" "}
-                        и{" "}
-                        <a
-                          href="/terms-of-use"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="underline hover:no-underline"
-                        >
-                          Условиями использования сайта
-                        </a>
-                        .
-                      </FormLabel>
-                      <FormMessage />
-                    </div>
-                  </FormItem>
+                  <ContactConsent
+                    checked={field.value}
+                    onCheckedChange={field.onChange}
+                    disabled={isSubmitting}
+                  />
                 )}
               />
               {turnstileEnabled && turnstileSiteKey ? (

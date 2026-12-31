@@ -1,38 +1,46 @@
 "use client"
 
-import { Suspense, useEffect, useRef, useState } from "react"
-import { useRouter, useSearchParams } from "next/navigation"
+import { walletRequest } from "@/lib/cabinet/wallet-request"
+import { useServicePrices } from "@/lib/cabinet/hooks/use-service-prices"
+import { Suspense, useCallback, useEffect, useRef, useState } from "react"
+import { usePathname } from "next/navigation"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { ArrowLeft } from "lucide-react"
 import Link from "next/link"
 import { useI18n } from "@/lib/i18n-context"
+import {
+  getCabinetServiceHubBackLabel,
+  getCabinetServiceHubHref,
+} from "@/lib/cabinet/service-back"
+import { CabinetAudioPlayer } from "@/components/cabinet/shared/cabinet-audio-player"
 import { AI_MASTERING_PRICE_RUB, MAX_AI_MASTERING_TRACKS } from "@/lib/ai-mastering-pricing"
 import { MAX_CABINET_WAV_BYTES } from "@/lib/cabinet-wav-upload-limits"
 import { checkWavFileIsStereo } from "@/lib/wav-parse-stereo"
 import { toast } from "sonner"
+import {
+  CabinetApplyCouponControl,
+  type ApplicableCouponPreview,
+} from "@/components/cabinet/shared/cabinet-apply-coupon"
+import {
+  CabinetOnly,
+  PublicOrderGate,
+  useIsPublicLanding,
+} from "@/components/cabinet/shared/service-landing-mode"
 
 const TRACKS_MIN = 1
 const MAX_WAV_BYTES = MAX_CABINET_WAV_BYTES
 
 function AiMasteringPageInner() {
-  const router = useRouter()
-  const searchParams = useSearchParams()
+  const pathname = usePathname()
+  const backHref = getCabinetServiceHubHref(pathname)
   const { t } = useI18n()
+  const backLabel = getCabinetServiceHubBackLabel(backHref, t.cabinet.promotion.backToServices)
   const am = t.cabinet.promotion.aiMastering
+  const isPublic = useIsPublicLanding()
 
-  const [orderOpen, setOrderOpen] = useState(false)
   const [tracksCount, setTracksCount] = useState(1)
   const [audioFiles, setAudioFiles] = useState<(File | null)[]>([])
   const [audioSlotErrors, setAudioSlotErrors] = useState<(string | null)[]>([])
@@ -41,8 +49,17 @@ function AiMasteringPageInner() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [consentOfferLicense, setConsentOfferLicense] = useState(false)
-  const [paymentSuccessOpen, setPaymentSuccessOpen] = useState(false)
-  const paymentSuccessHandledRef = useRef(false)
+  const { byKey } = useServicePrices()
+  const servicePriceRub = byKey("ai_mastering")?.priceRub ?? AI_MASTERING_PRICE_RUB
+  const [applyCoupon, setApplyCoupon] = useState(false)
+  const [couponPreview, setCouponPreview] = useState<ApplicableCouponPreview | null>(null)
+  const onCouponAppliedChange = useCallback(
+    (next: boolean, preview: ApplicableCouponPreview | null) => {
+      setApplyCoupon(next)
+      setCouponPreview(preview)
+    },
+    []
+  )
   const masteringAudioRefs = useRef<Record<string, HTMLAudioElement | null>>({})
 
   useEffect(() => {
@@ -58,44 +75,17 @@ function AiMasteringPageInner() {
     })
   }, [tracksCount])
 
-  useEffect(() => {
-    const paymentState = searchParams.get("payment")
-    const orderId = searchParams.get("orderId")
-    if (paymentState !== "return" || !orderId || paymentSuccessHandledRef.current) return
-    paymentSuccessHandledRef.current = true
-    void (async () => {
-      try {
-        const res = await fetch(`/api/cabinet/payments/order-status?orderId=${encodeURIComponent(orderId)}`, {
-          credentials: "include",
-        })
-        const data = (await res.json().catch(() => ({}))) as { paid?: boolean }
-        if (res.ok && data.paid) {
-          setPaymentSuccessOpen(true)
-        } else {
-          toast.error("Оплата не завершена, заказ не оформлен")
-        }
-      } finally {
-        router.replace("/cabinet/promotion/ai-mastering", { scroll: false })
-      }
-    })()
-  }, [searchParams, router])
-
-  useEffect(() => {
-    if (!orderOpen) {
-      setError(null)
-    }
-  }, [orderOpen])
-
   const validCount =
     Number.isInteger(tracksCount) && tracksCount >= TRACKS_MIN && tracksCount <= MAX_AI_MASTERING_TRACKS
   const slotsOk =
     audioFiles.slice(0, tracksCount).every((f) => f !== null && f.size > 0) &&
     !audioSlotErrors.slice(0, tracksCount).some(Boolean)
   const hasContact = Boolean(contactEmail.trim() || contactTelegram.trim())
-  const total = tracksCount * AI_MASTERING_PRICE_RUB
+  const total = tracksCount * servicePriceRub
+  const dueTotal = applyCoupon && couponPreview ? couponPreview.finalAmountRub : total
   const masteringExampleAudios = [
-    { src: "/aimastering/before.wav", title: "AI мастеринг: До", label: "До" },
-    { src: "/aimastering/after.wav", title: "AI мастеринг: После", label: "После" },
+    { src: "/aimastering/before.mp3", title: "AI мастеринг: До", label: "До" },
+    { src: "/aimastering/after.mp3", title: "AI мастеринг: После", label: "После" },
   ] as const
 
   const handleMasteringAudioPlay = (currentSrc: string) => {
@@ -190,22 +180,27 @@ function AiMasteringPageInner() {
       fd.append("contactEmail", contactEmail.trim())
       fd.append("contactTelegram", contactTelegram.trim())
       fd.append("consentOfferLicense", "true")
+      fd.append("expectedAmountRub", String(dueTotal))
+      if (applyCoupon) {
+        fd.append("applyCoupon", "true")
+        fd.append("couponCode", couponPreview?.code ?? "")
+      }
       for (let i = 0; i < tracksCount; i++) {
         const f = audioFiles[i]
         if (f) fd.append(`audio_${i}`, f, f.name)
       }
-      const res = await fetch("/api/cabinet/payments/ai-mastering/create", {
+      const res = await walletRequest("/api/cabinet/payments/ai-mastering/create", {
         method: "POST",
         credentials: "include",
         body: fd,
       })
-      const data = (await res.json().catch(() => ({}))) as { confirmationUrl?: string; error?: string }
+      const data = (await res.json().catch(() => ({}))) as { paid?: boolean; error?: string }
       if (!res.ok) {
         setError(data.error || am.errorCreate)
         return
       }
-      if (data.confirmationUrl) {
-        window.location.href = data.confirmationUrl
+      if (data.paid) {
+        toast.success("Оплата с баланса прошла успешно. Заказ принят в работу.")
         return
       }
       setError(am.errorCreate)
@@ -217,77 +212,62 @@ function AiMasteringPageInner() {
   }
 
   return (
-    <div className="min-h-screen bg-background p-4 pt-20">
-      <div className="max-w-4xl mx-auto space-y-6">
-        <div className="flex items-center gap-4">
+    <div className="w-full min-w-0 max-w-none space-y-6">
+      <div className="flex items-center gap-4">
+        <CabinetOnly>
           <Button variant="ghost" size="icon" asChild>
-            <Link href="/cabinet/promotion">
+            <Link href={backHref}>
               <ArrowLeft className="h-4 w-4" />
             </Link>
           </Button>
-          <div>
-            <h1 className="text-2xl font-bold">{am.title}</h1>
-            <p className="text-muted-foreground">{am.description}</p>
-          </div>
-        </div>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-xl">{am.serviceDescriptionTitle}</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            <p className="text-muted-foreground">{am.serviceDescription}</p>
-            <div className="space-y-3">
-              <p className="font-medium">Пример AI мастеринга</p>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {masteringExampleAudios.map((audio) => (
-                  <div key={audio.src} className="rounded-md border border-border bg-muted p-3 space-y-2">
-                    <p className="text-sm font-medium">{audio.label}</p>
-                    <audio
-                      controls
-                      preload="metadata"
-                      className="w-full"
-                      title={audio.title}
-                      ref={(node) => {
-                        masteringAudioRefs.current[audio.src] = node
-                      }}
-                      onPlay={() => handleMasteringAudioPlay(audio.src)}
-                    >
-                      <source src={audio.src} />
-                      Ваш браузер не поддерживает воспроизведение аудио.
-                    </audio>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <h2 className="text-lg font-semibold mb-2">{am.priceTitle}</h2>
-              <p className="text-primary text-xl font-bold">{am.price}</p>
-            </div>
-
-            <div className="flex justify-start">
-              <Button type="button" onClick={() => setOrderOpen(true)}>
-                {am.orderButton}
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-
-        <div className="flex justify-end gap-2">
-          <Button variant="outline" asChild>
-            <Link href="/cabinet/promotion">{t.cabinet.promotion.backToServices}</Link>
-          </Button>
+        </CabinetOnly>
+        <div>
+          <h1 className="text-2xl font-bold">{am.title}</h1>
+          <p className="text-muted-foreground">{am.description}</p>
         </div>
       </div>
 
-      <Dialog open={orderOpen} onOpenChange={setOrderOpen}>
-        <DialogContent className="w-[95vw] sm:max-w-[84rem] max-h-[95vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>{am.orderDialogTitle}</DialogTitle>
-            <DialogDescription>{am.orderDialogDescription}</DialogDescription>
-          </DialogHeader>
-          <form onSubmit={handleSubmit} className="space-y-4">
+      <div className="grid w-full min-w-0 grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(18rem,0.8fr)] lg:items-start lg:gap-8">
+        <div className="min-w-0 space-y-6 bg-transparent">
+          <div className="space-y-2">
+            <h2 className="text-xl font-semibold leading-none">{am.serviceDescriptionTitle}</h2>
+            <p className="text-muted-foreground">{am.serviceDescription}</p>
+          </div>
+          <div className="space-y-3">
+            <p className="font-medium">Пример AI мастеринга</p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {masteringExampleAudios.map((audio) => (
+                <div
+                  key={audio.src}
+                  className="space-y-2 rounded-lg border border-border/80 bg-muted/40 p-3"
+                >
+                  <p className="text-sm font-medium">{audio.label}</p>
+                  <CabinetAudioPlayer
+                    src={audio.src}
+                    title={audio.title}
+                    onPlay={handleMasteringAudioPlay}
+                    audioRef={(node) => {
+                      masteringAudioRefs.current[audio.src] = node
+                    }}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+          <div>
+            <h2 className="mb-2 text-lg font-semibold">{am.priceTitle}</h2>
+            <p className="text-xl font-bold text-primary">{am.price}</p>
+          </div>
+        </div>
+
+        <div className="min-w-0 space-y-4 bg-transparent lg:sticky lg:top-4">
+          <div className="space-y-1">
+            <h3 className="text-base font-semibold leading-none">{am.orderDialogTitle}</h3>
+            <p className="text-xs text-muted-foreground">{am.orderDialogDescription}</p>
+          </div>
+
+          {isPublic ? <PublicOrderGate /> : (
+          <form onSubmit={handleSubmit} className="space-y-3.5">
             <div className="space-y-2">
               <Label htmlFor="ai-mastering-tracks">{am.tracksCountLabel}</Label>
               <Input
@@ -299,13 +279,13 @@ function AiMasteringPageInner() {
                 onChange={(e) => setTracksCount(Number(e.target.value) || 0)}
                 disabled={loading}
               />
-              <p className="text-sm text-muted-foreground">{am.tracksCountHint}</p>
+              <p className="text-xs text-muted-foreground">{am.tracksCountHint}</p>
             </div>
 
             <div className="space-y-3">
               <div>
                 <p className="text-sm font-medium leading-none">{am.tracksPickLabel}</p>
-                <p className="text-sm text-muted-foreground mt-1.5">{am.tracksPickHint}</p>
+                <p className="mt-1.5 text-xs text-muted-foreground">{am.tracksPickHint}</p>
               </div>
               {Array.from({ length: tracksCount }, (_, i) => (
                 <div key={i} className="space-y-2">
@@ -359,14 +339,29 @@ function AiMasteringPageInner() {
                 onChange={(e) => setContactTelegram(e.target.value)}
                 disabled={loading}
               />
-              <p className="text-sm text-muted-foreground">{am.contactHint}</p>
+              <p className="text-xs text-muted-foreground">{am.contactHint}</p>
             </div>
 
-            <p className="text-sm font-medium">
-              {am.totalLabel}: {AI_MASTERING_PRICE_RUB} {am.currencySuffix} × {tracksCount} = {total} {am.currencySuffix}
+            {validCount && total > 0 ? (
+              <CabinetApplyCouponControl
+                orderType="ai_mastering"
+                amountRub={total}
+                applied={applyCoupon}
+                onAppliedChange={onCouponAppliedChange}
+              />
+            ) : null}
+
+            <p className="text-sm font-semibold">
+              {am.totalLabel}: {servicePriceRub} {am.currencySuffix} × {tracksCount} = {dueTotal}{" "}
+              {am.currencySuffix}
+              {applyCoupon && couponPreview ? (
+                <span className="ml-1 text-xs font-normal text-muted-foreground">
+                  (было {total} {am.currencySuffix})
+                </span>
+              ) : null}
             </p>
 
-            <div className="flex flex-row items-start gap-3 rounded-md border border-border p-4">
+            <div className="flex flex-row items-start gap-3 rounded-md border border-border p-3">
               <Checkbox
                 id="ai-mastering-consent-offer-license"
                 checked={consentOfferLicense}
@@ -375,7 +370,7 @@ function AiMasteringPageInner() {
               />
               <label
                 htmlFor="ai-mastering-consent-offer-license"
-                className="text-sm font-normal leading-snug cursor-pointer space-y-1"
+                className="cursor-pointer space-y-1 text-sm font-normal leading-snug"
               >
                 {t.pay.consentOfferLicenseIntro}{" "}
                 <Link href="/offer" className="text-primary hover:underline" target="_blank" rel="noopener noreferrer">
@@ -385,61 +380,36 @@ function AiMasteringPageInner() {
               </label>
             </div>
 
-            {error && <p className="text-sm text-destructive">{error}</p>}
+            {error ? <p className="text-sm text-destructive">{error}</p> : null}
 
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setOrderOpen(false)} disabled={loading}>
-                {am.cancel}
-              </Button>
-              <Button
-                type="submit"
-                disabled={
-                  !validCount ||
-                  !slotsOk ||
-                  loading ||
-                  !consentOfferLicense ||
-                  !hasContact
-                }
-              >
-                {loading ? am.payLoading : am.pay}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog
-        open={paymentSuccessOpen}
-        onOpenChange={(open) => {
-          if (open) setPaymentSuccessOpen(true)
-        }}
-      >
-        <DialogContent
-          className="sm:max-w-md"
-          onPointerDownOutside={(e) => e.preventDefault()}
-          onEscapeKeyDown={(e) => e.preventDefault()}
-          showCloseButton={false}
-        >
-          <DialogHeader className="text-center sm:text-center">
-            <DialogTitle>{am.paymentSuccessTitle}</DialogTitle>
-            <DialogDescription className="text-base text-foreground pt-2">
-              {am.paymentSuccessToast}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="sm:justify-center">
-            <Button type="button" className="min-w-[120px]" onClick={() => setPaymentSuccessOpen(false)}>
-              {am.paymentSuccessOk}
+            <Button
+              type="submit"
+              className="w-full"
+              disabled={!validCount || !slotsOk || loading || !consentOfferLicense || !hasContact}
+            >
+              {loading ? am.payLoading : am.pay}
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </form>
+          )}
+        </div>
+      </div>
+
+      <CabinetOnly>
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" asChild>
+            <Link href={backHref}>{backLabel}</Link>
+          </Button>
+        </div>
+      </CabinetOnly>
     </div>
   )
 }
 
 export default function AiMasteringPage() {
+  if (useIsPublicLanding()) return <AiMasteringPageInner />
+
   return (
-    <Suspense fallback={<div className="min-h-screen bg-background p-4 pt-20" />}>
+    <Suspense fallback={<div className="min-h-screen bg-background p-4" />}>
       <AiMasteringPageInner />
     </Suspense>
   )

@@ -2,6 +2,7 @@ import Link from "next/link"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import { CopyProtected } from "@/components/copy-protected"
+import styles from "@/components/marketing/public-site.module.css"
 
 type LegalDocumentPageProps = {
   content: string
@@ -9,13 +10,13 @@ type LegalDocumentPageProps = {
 
 export function LegalDocumentPage({ content }: LegalDocumentPageProps) {
   return (
-    <main className="min-h-screen bg-background pt-20">
-      <article className="container mx-auto px-4 py-12">
-        <div className="max-w-4xl mx-auto">
-          <div className="mb-6">
+    <main id="main-content" data-page-width data-page-start="nav" className="min-h-screen">
+      <article className={`pb-20 ${styles.legalDocument}`}>
+        <div className="max-w-[860px]">
+          <div className="mb-(--page-nav-gap) flex min-h-(--page-nav-height) items-center">
             <Link
               href="/"
-              className="inline-flex items-center gap-2 text-sm text-primary hover:text-primary/80 transition-colors"
+              className="inline-flex min-h-(--page-nav-height) items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-primary"
             >
               <span aria-hidden="true">←</span>
               <span>На главную</span>
@@ -23,7 +24,7 @@ export function LegalDocumentPage({ content }: LegalDocumentPageProps) {
           </div>
 
           <CopyProtected className="prose prose-lg dark:prose-invert max-w-none [&_ul]:list-disc [&_ol]:list-decimal [&_li]:my-1">
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>{content}</ReactMarkdown>
+            <ReactMarkdown remarkPlugins={[remarkGfm]}>{content.replace(/^## /, "# ")}</ReactMarkdown>
           </CopyProtected>
         </div>
       </article>

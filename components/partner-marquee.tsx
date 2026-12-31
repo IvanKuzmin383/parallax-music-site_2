@@ -72,7 +72,7 @@ export function PartnerMarquee() {
   const doubled = [...PARTNER_LOGOS, ...PARTNER_LOGOS]
 
   return (
-    <div className="mt-20 px-2 overflow-hidden">
+    <div className="mt-20 px-2 overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_10%,black_90%,transparent)]">
       <div ref={marqueeRef} className="flex items-center gap-12 md:gap-16 will-change-transform">
         {doubled.map((src, index) => (
           <div key={`${src}-${index}`} className="flex-shrink-0">

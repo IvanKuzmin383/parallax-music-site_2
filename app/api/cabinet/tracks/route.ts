@@ -4,20 +4,16 @@ import path from "node:path"
 import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
 import { checkProfileCompleteForUpload } from "@/lib/cabinet-upload-profile-gate"
+import { checkKycVerifiedForDistribution } from "@/lib/cabinet-kyc-gate"
 import { getEffectiveTrackLimit } from "@/lib/subscription-plans"
-import { listActiveCabinetArtistSubscriptionsByUserId } from "@/lib/cabinet-artist-subscriptions"
-import { getUploadArtistPolicyViolationWithSlots } from "@/lib/cabinet-upload-artist-policy"
-import {
-  isTrackUploadWithinLimit,
-  subscriptionTrackLimitError,
-} from "@/lib/subscription-track-limits"
+import { checkDirectTrackUpload, saveDirectTracks } from "@/lib/direct-track-limit"
 import { getTracksByUserId } from "@/lib/tracks"
-import { createTrack, getAudioDir, getCoversDir, GENRES, TRACK_MOODS } from "@/lib/tracks"
+import { getAudioDir, getCoversDir, GENRES, TRACK_MOODS } from "@/lib/tracks"
 import { normalizeStreamingScope, STREAMING_SCOPES } from "@/lib/track-constants"
 import { musicRightsRequiresAiService } from "@/lib/track-constants"
 import { withTransaction } from "@/lib/database"
 import { getClientIp, getUserAgent, tryRecordLicenseAcceptanceForTrack } from "@/lib/legal-acceptance"
-import { copyFileToPathAtomic } from "@/lib/node-atomic-upload"
+import type { NewTrackFile } from "@/lib/new-track-files"
 import {
   MultipartRequestError,
   parseMultipartRequestStream,
@@ -81,6 +77,10 @@ export async function POST(request: NextRequest) {
     const profileGate = checkProfileCompleteForUpload(user)
     if (profileGate) {
       return NextResponse.json(profileGate.body, { status: profileGate.status })
+    }
+    const kycGate = checkKycVerifiedForDistribution(user)
+    if (kycGate) {
+      return NextResponse.json(kycGate.body, { status: kycGate.status })
     }
 
     const multipart = await parseMultipartRequestStream(request, {
@@ -163,34 +163,12 @@ export async function POST(request: NextRequest) {
 
       if (!requestAiCover && (!coverFile || coverFile.size === 0)) {
         return NextResponse.json(
-          { error: "Загрузите обложку или отметьте «Сделать ИИ обложку»" },
+          { error: "Загрузите обложку или отметьте 'Сделать ИИ обложку'" },
           { status: 400 }
         )
       }
-      const artistPolicyError = await getUploadArtistPolicyViolationWithSlots(user, artistName)
-      if (artistPolicyError) {
-        return NextResponse.json({ error: artistPolicyError }, { status: 400 })
-      }
-
-      const existingTracks = await getTracksByUserId(session.email)
-      const activeSlots = await listActiveCabinetArtistSubscriptionsByUserId(user.id)
-      const trackLimitCheck = isTrackUploadWithinLimit(
-        user,
-        artistName,
-        existingTracks,
-        activeSlots
-      )
-      if (!trackLimitCheck.allowed) {
-        return NextResponse.json(
-          {
-            error:
-              trackLimitCheck.limit != null
-                ? subscriptionTrackLimitError(trackLimitCheck.limit)
-                : "Для загрузки треков необходима активная подписка. Обратитесь к администратору для подключения тарифа.",
-          },
-          { status: 403 }
-        )
-      }
+      const gate = await checkDirectTrackUpload(user, artistName, 1)
+      if (gate) return NextResponse.json(gate, { status: gate.status })
       if (!TRACK_MOODS.includes(mood as (typeof TRACK_MOODS)[number])) {
         return NextResponse.json(
           { error: "Поле \"Настроение трека\" обязательно для заполнения" },
@@ -302,7 +280,7 @@ export async function POST(request: NextRequest) {
 
       if (!STREAMING_SCOPES.includes(streamingScope)) {
         return NextResponse.json(
-          { error: "Неверное значение поля «Стриминг-сервисы»" },
+          { error: "Неверное значение поля 'Стриминг-сервисы'" },
           { status: 400 }
         )
       }
@@ -352,12 +330,12 @@ export async function POST(request: NextRequest) {
         }
       }
 
-      await copyFileToPathAtomic(audioFile.tempFilePath, audioPath)
+      const files: NewTrackFile[] = [{ source: audioFile.tempFilePath, destination: audioPath }]
       if (!requestAiCover && coverPath && coverFile) {
-        await copyFileToPathAtomic(coverFile.tempFilePath, coverPath)
+        files.push({ source: coverFile.tempFilePath, destination: coverPath })
       }
 
-      const track = await createTrack({
+      const result = await saveDirectTracks(user, [{
         userId: session.email,
         trackName,
         artistName,
@@ -381,7 +359,9 @@ export async function POST(request: NextRequest) {
         status: "on_moderation",
         releaseDate,
         streamingScope,
-      })
+      }], files)
+      if (!result.ok) return NextResponse.json(result, { status: result.status })
+      const [track] = result.tracks
 
       try {
         await withTransaction(async (client) => {
@@ -405,7 +385,7 @@ export async function POST(request: NextRequest) {
     if (error instanceof MultipartRequestError) {
       return NextResponse.json({ error: error.message }, { status: error.status })
     }
-    console.error("Error uploading track:", error)
+    console.error("[cabinet/tracks POST]", { code: (error as NodeJS.ErrnoException)?.code })
     return NextResponse.json(
       { error: "Не удалось загрузить трек" },
       { status: 500 }

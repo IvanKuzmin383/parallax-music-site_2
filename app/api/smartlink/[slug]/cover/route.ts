@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import {
-  renderSmartlinkOgCoverBuffer,
+  renderSmartlinkOgCover,
   SMARTLINK_COVER_CACHE_CONTROL,
 } from "@/lib/smartlink-cover"
 import { SMARTLINK_SLUG_REGEX } from "@/lib/smartlink"
@@ -15,16 +15,17 @@ export async function GET(
     return NextResponse.json({ error: "Not found" }, { status: 404 })
   }
 
-  const buffer = await renderSmartlinkOgCoverBuffer(slug)
-  if (!buffer) {
+  const image = await renderSmartlinkOgCover(slug)
+  if (!image) {
     return NextResponse.json({ error: "Not found" }, { status: 404 })
   }
 
-  return new NextResponse(new Uint8Array(buffer), {
+  return new NextResponse(new Uint8Array(image.buffer), {
     headers: {
       "Content-Type": "image/jpeg",
-      "Content-Length": String(buffer.byteLength),
-      "Cache-Control": SMARTLINK_COVER_CACHE_CONTROL,
+      "Content-Length": String(image.buffer.byteLength),
+      "Cache-Control": image.placeholder ? "no-store" : SMARTLINK_COVER_CACHE_CONTROL,
+      ...(image.placeholder ? { "X-Smartlink-Artwork": "placeholder" } : {}),
     },
   })
 }

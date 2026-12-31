@@ -1,7 +1,10 @@
 "use client"
 
-import { Suspense, useEffect, useRef, useState } from "react"
-import { useRouter, useSearchParams } from "next/navigation"
+import { walletRequest } from "@/lib/cabinet/wallet-request"
+import { useServicePrices } from "@/lib/cabinet/hooks/use-service-prices"
+import { useCabinetTrackOptions } from "@/lib/cabinet/hooks/use-cabinet-releases"
+import { Suspense, useCallback, useEffect, useRef, useState } from "react"
+import { usePathname } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
@@ -19,18 +22,27 @@ import { Textarea } from "@/components/ui/textarea"
 import { ArrowLeft } from "lucide-react"
 import Link from "next/link"
 import { useI18n } from "@/lib/i18n-context"
+import {
+  getCabinetServiceHubBackLabel,
+  getCabinetServiceHubHref,
+} from "@/lib/cabinet/service-back"
 import { TRACK_COVER_PRICE_RUB } from "@/lib/track-cover-pricing"
 import { toast } from "sonner"
+import {
+  CabinetApplyCouponControl,
+  couponPaymentPayload,
+  type ApplicableCouponPreview,
+} from "@/components/cabinet/shared/cabinet-apply-coupon"
 
 function TrackCoverPageInner() {
-  const router = useRouter()
-  const searchParams = useSearchParams()
+  const pathname = usePathname()
+  const backHref = getCabinetServiceHubHref(pathname)
   const { t } = useI18n()
+  const backLabel = getCabinetServiceHubBackLabel(backHref, t.cabinet.promotion.backToServices)
   const tc = t.cabinet.promotion.trackCover
 
   const [orderOpen, setOrderOpen] = useState(false)
-  const [tracks, setTracks] = useState<Array<{ id: string; trackName: string }>>([])
-  const [tracksLoading, setTracksLoading] = useState(true)
+  const { tracks, tracksLoading } = useCabinetTrackOptions()
   const [trackTitle, setTrackTitle] = useState("")
   const [orderWithoutTrackSelection, setOrderWithoutTrackSelection] = useState(false)
   const [comment, setComment] = useState("")
@@ -38,58 +50,24 @@ function TrackCoverPageInner() {
   const [contactValue, setContactValue] = useState("")
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [paymentSuccessOpen, setPaymentSuccessOpen] = useState(false)
-  const paymentSuccessHandledRef = useRef(false)
+  const { byKey } = useServicePrices()
+  const servicePriceRub = byKey("track_cover")?.priceRub ?? TRACK_COVER_PRICE_RUB
+  const [applyCoupon, setApplyCoupon] = useState(false)
+  const [couponPreview, setCouponPreview] = useState<ApplicableCouponPreview | null>(null)
+  const onCouponAppliedChange = useCallback(
+    (next: boolean, preview: ApplicableCouponPreview | null) => {
+      setApplyCoupon(next)
+      setCouponPreview(preview)
+    },
+    []
+  )
   const initialTrackPickedRef = useRef(false)
 
   useEffect(() => {
-    fetch("/api/cabinet/tracks", { credentials: "include" })
-      .then(async (res) => {
-        if (res.status === 401) {
-          router.replace("/cabinet")
-          return
-        }
-        const data = (await res.json().catch(() => ({}))) as {
-          tracks?: Array<{ id: string; trackName?: string }>
-        }
-        const nextTracks = Array.isArray(data.tracks)
-          ? data.tracks
-              .map((track) => ({
-                id: String(track.id),
-                trackName: String(track.trackName ?? "").trim(),
-              }))
-              .filter((track) => track.trackName.length > 0)
-          : []
-        setTracks(nextTracks)
-        if (!initialTrackPickedRef.current && nextTracks.length > 0) {
-          initialTrackPickedRef.current = true
-          setTrackTitle(nextTracks[0].trackName)
-        }
-      })
-      .finally(() => setTracksLoading(false))
-  }, [router])
-
-  useEffect(() => {
-    const paymentState = searchParams.get("payment")
-    const orderId = searchParams.get("orderId")
-    if (paymentState !== "return" || !orderId || paymentSuccessHandledRef.current) return
-    paymentSuccessHandledRef.current = true
-    void (async () => {
-      try {
-        const res = await fetch(`/api/cabinet/payments/order-status?orderId=${encodeURIComponent(orderId)}`, {
-          credentials: "include",
-        })
-        const data = (await res.json().catch(() => ({}))) as { paid?: boolean }
-        if (res.ok && data.paid) {
-          setPaymentSuccessOpen(true)
-        } else {
-          toast.error("Оплата не завершена, заказ не оформлен")
-        }
-      } finally {
-        router.replace("/cabinet/promotion/track-cover", { scroll: false })
-      }
-    })()
-  }, [searchParams, router])
+    if (initialTrackPickedRef.current || !tracks.length) return
+    initialTrackPickedRef.current = true
+    setTrackTitle(tracks[0].trackName)
+  }, [tracks])
 
   useEffect(() => {
     if (!orderOpen) setError(null)
@@ -117,7 +95,7 @@ function TrackCoverPageInner() {
     setError(null)
     setLoading(true)
     try {
-      const res = await fetch("/api/cabinet/payments/track-cover/create", {
+      const res = await walletRequest("/api/cabinet/payments/track-cover/create", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
@@ -126,15 +104,16 @@ function TrackCoverPageInner() {
           comment: comment.trim(),
           contactType,
           contactValue: contactValue.trim(),
+          ...couponPaymentPayload(applyCoupon, couponPreview, servicePriceRub),
         }),
       })
-      const data = (await res.json().catch(() => ({}))) as { confirmationUrl?: string; error?: string }
+      const data = (await res.json().catch(() => ({}))) as { paid?: boolean; error?: string }
       if (!res.ok) {
         setError(data.error || tc.errorCreate)
         return
       }
-      if (data.confirmationUrl) {
-        window.location.href = data.confirmationUrl
+      if (data.paid) {
+        toast.success("Оплата с баланса прошла успешно. Заказ принят в работу.")
         return
       }
       setError(tc.errorCreate)
@@ -146,11 +125,10 @@ function TrackCoverPageInner() {
   }
 
   return (
-    <div className="min-h-screen bg-background p-4 pt-20">
-      <div className="max-w-4xl mx-auto space-y-6">
+    <div className="w-full min-w-0 max-w-none space-y-6">
         <div className="flex items-center gap-4">
           <Button variant="ghost" size="icon" asChild>
-            <Link href="/cabinet/promotion">
+            <Link href={backHref}>
               <ArrowLeft className="h-4 w-4" />
             </Link>
           </Button>
@@ -160,8 +138,8 @@ function TrackCoverPageInner() {
           </div>
         </div>
 
-        <Card>
-          <CardHeader>
+        <Card className="w-full min-w-0 max-w-none">
+        <CardHeader>
             <CardTitle className="text-xl">{tc.serviceDescriptionTitle}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-6">
@@ -174,18 +152,32 @@ function TrackCoverPageInner() {
 
             <div>
               <h2 className="text-lg font-semibold mb-4">Примеры работ</h2>
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              <div className="flex flex-wrap gap-3">
                 {[
-                  { src: "/aicover/example1.png", alt: "Пример обложки 1" },
-                  { src: "/aicover/example2.png", alt: "Пример обложки 2" },
-                  { src: "/aicover/example3.png", alt: "Пример обложки 3" },
+                  { src: "/aicover/example-01.webp", alt: "Пример обложки 1" },
+                  { src: "/aicover/example-02.webp", alt: "Пример обложки 2" },
+                  { src: "/aicover/example-03.webp", alt: "Пример обложки 3" },
+                  { src: "/aicover/example-04.webp", alt: "Пример обложки 4" },
+                  { src: "/aicover/example-05.webp", alt: "Пример обложки 5" },
+                  { src: "/aicover/example-06.webp", alt: "Пример обложки 6" },
+                  { src: "/aicover/example-07.webp", alt: "Пример обложки 7" },
+                  { src: "/aicover/example-08.webp", alt: "Пример обложки 8" },
+                  { src: "/aicover/example-09.webp", alt: "Пример обложки 9" },
+                  { src: "/aicover/example-10.webp", alt: "Пример обложки 10" },
+                  { src: "/aicover/example-11.webp", alt: "Пример обложки 11" },
                 ].map((image) => (
-                  <div key={image.src} className="overflow-hidden rounded-lg border border-border bg-muted">
+                  <div
+                    key={image.src}
+                    className="h-[150px] w-[150px] shrink-0 overflow-hidden rounded-lg border border-border bg-muted sm:h-[180px] sm:w-[180px]"
+                  >
                     <img
                       src={image.src}
                       alt={image.alt}
-                      className="aspect-square w-full object-cover"
+                      width={300}
+                      height={300}
+                      className="h-full w-full object-cover"
                       loading="lazy"
+                      decoding="async"
                     />
                   </div>
                 ))}
@@ -202,11 +194,9 @@ function TrackCoverPageInner() {
 
         <div className="flex justify-end gap-2">
           <Button variant="outline" asChild>
-            <Link href="/cabinet/promotion">{t.cabinet.promotion.backToServices}</Link>
+            <Link href={backHref}>{backLabel}</Link>
           </Button>
         </div>
-      </div>
-
       <Dialog open={orderOpen} onOpenChange={setOrderOpen}>
         <DialogContent className="w-[95vw] sm:max-w-[84rem] max-h-[95vh] overflow-y-auto">
           <DialogHeader>
@@ -294,8 +284,18 @@ function TrackCoverPageInner() {
               />
             </div>
 
+            <CabinetApplyCouponControl
+              orderType="track_cover"
+              amountRub={servicePriceRub}
+              applied={applyCoupon}
+              onAppliedChange={onCouponAppliedChange}
+              compact
+            />
+
             <p className="text-sm font-medium">
-              {tc.totalLabel}: {TRACK_COVER_PRICE_RUB} {tc.currencySuffix}
+              {tc.totalLabel}:{" "}
+              {applyCoupon && couponPreview ? couponPreview.finalAmountRub : servicePriceRub}{" "}
+              {tc.currencySuffix}
             </p>
 
             {error && <p className="text-sm text-destructive">{error}</p>}
@@ -314,39 +314,13 @@ function TrackCoverPageInner() {
           </form>
         </DialogContent>
       </Dialog>
-
-      <Dialog
-        open={paymentSuccessOpen}
-        onOpenChange={(open) => {
-          if (open) setPaymentSuccessOpen(true)
-        }}
-      >
-        <DialogContent
-          className="sm:max-w-md"
-          onPointerDownOutside={(e) => e.preventDefault()}
-          onEscapeKeyDown={(e) => e.preventDefault()}
-          showCloseButton={false}
-        >
-          <DialogHeader className="text-center sm:text-center">
-            <DialogTitle>{tc.paymentSuccessTitle}</DialogTitle>
-            <DialogDescription className="text-base text-foreground pt-2">
-              {tc.paymentSuccessToast}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="sm:justify-center">
-            <Button type="button" className="min-w-[120px]" onClick={() => setPaymentSuccessOpen(false)}>
-              {tc.paymentSuccessOk}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   )
 }
 
 export default function TrackCoverPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-background p-4 pt-20" />}>
+    <Suspense fallback={<div className="min-h-screen bg-background p-4" />}>
       <TrackCoverPageInner />
     </Suspense>
   )

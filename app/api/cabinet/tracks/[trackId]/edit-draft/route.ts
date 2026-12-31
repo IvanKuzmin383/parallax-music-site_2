@@ -1,15 +1,10 @@
 import { NextRequest, NextResponse } from "next/server"
 import path from "node:path"
-import { promises as fs } from "node:fs"
 import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
 import { getTrackById } from "@/lib/tracks"
-import {
-  createUploadDraft,
-  deleteUploadDraft,
-  getUploadDraftsDir,
-  type UploadDraftPayload,
-  updateUploadDraft,
-} from "@/lib/upload-drafts"
+import { getReleaseById } from "@/lib/releases"
+import type { UploadDraftPayload } from "@/lib/upload-drafts"
+import { UploadDraftMedia } from "@/lib/upload-draft-media"
 
 export async function POST(
   request: NextRequest,
@@ -29,9 +24,23 @@ export async function POST(
     }
     if (track.status !== "upload_pending" && track.status !== "rejected") {
       return NextResponse.json(
-        { error: "Редактирование доступно только для статуса «Требуется доработка» или «Отклонено»" },
+        { error: "Редактирование доступно только для статуса 'Требуется доработка' или 'Отклонено'" },
         { status: 400 }
       )
+    }
+
+    if (track.releaseId) {
+      const release = await getReleaseById(track.releaseId)
+      if (!release || release.userId.toLowerCase() !== session.email.toLowerCase()) {
+        return NextResponse.json({ error: "Релиз не найден" }, { status: 404 })
+      }
+      if (release.status !== "upload_pending" && release.status !== "rejected") {
+        return NextResponse.json({ error: "Релиз уже изменился. Обновите страницу." }, { status: 409 })
+      }
+      return NextResponse.json({
+        releaseId: release.id,
+        continueHref: `/cabinet/upload/${encodeURIComponent(release.id)}?step=6`,
+      })
     }
 
     const payload: UploadDraftPayload = {
@@ -57,39 +66,26 @@ export async function POST(
       addons: {},
     }
 
-    const draft = await createUploadDraft({
+    const media = new UploadDraftMedia()
+    const audioRelPath = media.add(track.audioPath, "wav")
+    let coverRelPath: string | undefined
+    if (!track.needsAiCover && track.coverPath?.trim()) {
+      const ext = path.extname(track.coverPath).slice(1).toLowerCase() || "jpg"
+      coverRelPath = media.add(track.coverPath, ext)
+    }
+    const draft = await media.create({
       userId: session.email,
       kind: "single",
       status: "collecting",
       payload,
+      audioRelPath,
+      coverRelPath,
     })
 
-    try {
-      const draftsDir = await getUploadDraftsDir()
-      const audioRelPath = `${draft.id}.wav`
-      await fs.copyFile(track.audioPath, path.join(draftsDir, audioRelPath))
-
-      let coverRelPath: string | undefined
-      if (!track.needsAiCover && track.coverPath?.trim()) {
-        const ext = path.extname(track.coverPath).replace(".", "").toLowerCase() || "jpg"
-        coverRelPath = `${draft.id}.${ext}`
-        await fs.copyFile(track.coverPath, path.join(draftsDir, coverRelPath))
-      }
-
-      const updated = await updateUploadDraft(draft.id, {
-        audioRelPath,
-        coverRelPath: coverRelPath ?? null,
-      })
-      const draftId = updated?.id ?? draft.id
-      return NextResponse.json({
-        draft: updated ?? draft,
-        continueHref: `/cabinet/upload?draftId=${encodeURIComponent(draftId)}`,
-      })
-    } catch (copyError) {
-      await deleteUploadDraft(draft.id)
-      console.error("track edit draft create/copy failed:", copyError)
-      return NextResponse.json({ error: "Не удалось подготовить черновик для редактирования" }, { status: 500 })
-    }
+    return NextResponse.json({
+      draft,
+      continueHref: `/cabinet/upload?draftId=${encodeURIComponent(draft.id)}`,
+    })
   } catch (error) {
     console.error("track edit draft error:", error)
     return NextResponse.json({ error: "Не удалось подготовить черновик для редактирования" }, { status: 500 })

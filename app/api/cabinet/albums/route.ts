@@ -4,19 +4,15 @@ import path from "node:path"
 import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
 import { checkProfileCompleteForUpload } from "@/lib/cabinet-upload-profile-gate"
+import { checkKycVerifiedForDistribution } from "@/lib/cabinet-kyc-gate"
 import { getEffectiveTrackLimit } from "@/lib/subscription-plans"
-import { listActiveCabinetArtistSubscriptionsByUserId } from "@/lib/cabinet-artist-subscriptions"
-import { getUploadArtistPolicyViolationWithSlots } from "@/lib/cabinet-upload-artist-policy"
-import {
-  isTrackUploadWithinLimit,
-  subscriptionTrackLimitError,
-} from "@/lib/subscription-track-limits"
-import { createTrack, getAudioDir, getCoversDir, GENRES, TRACK_MOODS, getTracksByUserId, type Track } from "@/lib/tracks"
+import { checkDirectTrackUpload, saveDirectTracks } from "@/lib/direct-track-limit"
+import { getAudioDir, getCoversDir, GENRES, TRACK_MOODS, type CreateTrackInput } from "@/lib/tracks"
 import { musicRightsRequiresAiService } from "@/lib/track-constants"
-import { createAlbum, getAlbumsByUserId } from "@/lib/albums"
+import { getAlbumsByUserId } from "@/lib/albums"
 import { withTransaction } from "@/lib/database"
 import { getClientIp, getUserAgent, tryRecordLicenseAcceptanceForTrack } from "@/lib/legal-acceptance"
-import { copyFileToPathAtomic } from "@/lib/node-atomic-upload"
+import type { NewTrackFile } from "@/lib/new-track-files"
 import { isYyyyMmDdReleaseWeekend } from "@/lib/release-date-validation"
 import {
   MultipartRequestError,
@@ -99,6 +95,10 @@ export async function POST(request: NextRequest) {
     if (profileGate) {
       return NextResponse.json(profileGate.body, { status: profileGate.status })
     }
+    const kycGate = checkKycVerifiedForDistribution(user)
+    if (kycGate) {
+      return NextResponse.json(kycGate.body, { status: kycGate.status })
+    }
 
     const multipart = await parseMultipartRequestStream(request, {
       maxFiles: 64,
@@ -152,31 +152,8 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const albumArtistPolicyError = await getUploadArtistPolicyViolationWithSlots(user, albumArtistName)
-    if (albumArtistPolicyError) {
-      return NextResponse.json({ error: albumArtistPolicyError }, { status: 400 })
-    }
-
-    const existingTracks = await getTracksByUserId(session.email)
-    const activeSlots = await listActiveCabinetArtistSubscriptionsByUserId(user.id)
-    const trackLimitCheck = isTrackUploadWithinLimit(
-      user,
-      albumArtistName,
-      existingTracks,
-      activeSlots,
-      tracksMeta.length
-    )
-    if (!trackLimitCheck.allowed) {
-      return NextResponse.json(
-        {
-          error:
-            trackLimitCheck.limit != null
-              ? subscriptionTrackLimitError(trackLimitCheck.limit)
-              : "Для загрузки треков необходима активная подписка. Обратитесь к администратору для подключения тарифа.",
-        },
-        { status: 403 }
-      )
-    }
+    const gate = await checkDirectTrackUpload(user, albumArtistName, tracksMeta.length)
+    if (gate) return NextResponse.json(gate, { status: gate.status })
 
     const labelName = getEffectiveReleaseLabelName(labelNameRaw, user.subscriptionName)
 
@@ -344,29 +321,19 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: coverValidationError }, { status: 400 })
     }
 
-    await copyFileToPathAtomic(coverFile.tempFilePath, coverPath)
+    const files: NewTrackFile[] = [{ source: coverFile.tempFilePath, destination: coverPath }]
 
-    const album = await createAlbum({
-      userId: session.email,
-      title: albumTitle,
-      artistName: albumArtistName,
-      labelName,
-      coverPath,
-      releaseDate,
-    })
-
-    const createdTracks: Track[] = []
+    const inputs: CreateTrackInput[] = []
     for (const meta of tracksMeta) {
       const audioFile = multipart.getFile(`audio_${meta.tempId}`)
-      if (!audioFile) continue
+      if (!audioFile) throw new Error("Аудиофайл не найден после проверки")
 
       const trackId = crypto.randomUUID()
       const audioPath = path.join(audioDir, `${trackId}.wav`)
-      await copyFileToPathAtomic(audioFile.tempFilePath, audioPath)
+      files.push({ source: audioFile.tempFilePath, destination: audioPath })
 
-      const track = await createTrack({
+      inputs.push({
         userId: session.email,
-        albumId: album.id,
         trackName: meta.trackName,
         artistName: albumArtistName,
         labelName,
@@ -391,9 +358,18 @@ export async function POST(request: NextRequest) {
         status: "on_moderation",
         releaseDate,
       })
-
-      createdTracks.push(track)
     }
+
+    const result = await saveDirectTracks(user, inputs, files, {
+      userId: session.email,
+      title: albumTitle,
+      artistName: albumArtistName,
+      labelName,
+      coverPath,
+      releaseDate,
+    })
+    if (!result.ok) return NextResponse.json(result, { status: result.status })
+    const { album, tracks: createdTracks } = result
 
     try {
       const clientIp = getClientIp(request)
@@ -427,7 +403,7 @@ export async function POST(request: NextRequest) {
     if (error instanceof MultipartRequestError) {
       return NextResponse.json({ error: error.message }, { status: error.status })
     }
-    console.error("Error uploading album:", error)
+    console.error("[cabinet/albums POST]", { code: (error as NodeJS.ErrnoException)?.code })
     return NextResponse.json(
       { error: "Не удалось загрузить альбом" },
       { status: 500 }

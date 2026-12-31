@@ -1,9 +1,9 @@
+import { MAX_REPORT_BYTES } from "@/lib/report-workbook"
 import { readFile } from "node:fs/promises"
 import { NextRequest, NextResponse } from "next/server"
 import { getAdminToken, verifySession } from "@/lib/auth"
-import { matchStreamingReport } from "@/lib/streaming-report-match"
+import { inspectReport, loadReportRecipients } from "@/lib/streaming-report-match"
 import { saveStreamingReportPreview } from "@/lib/streaming-report-bulk-preview"
-import { parseStreamingReportBuffer } from "@/lib/streaming-report-parse"
 import {
   MultipartRequestError,
   parseMultipartRequestStream,
@@ -20,8 +20,9 @@ export async function POST(request: NextRequest) {
   try {
     const multipart = await parseMultipartRequestStream(request, {
       maxFiles: 50,
+      strictFileWrites: true,
       maxFields: 4,
-      maxFileSizeBytes: 50 * 1024 * 1024,
+      maxFileSizeBytes: MAX_REPORT_BYTES,
       maxFieldSizeBytes: 8 * 1024,
     })
 
@@ -32,104 +33,49 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: "Файлы не предоставлены" }, { status: 400 })
       }
 
-      const items: Array<{
-        tempFileId: string
-        fileName: string
-        artistFromFile: string
-        amountRub: number | null
-        amountUsd: number | null
-        amountEur: number | null
-        rowCount: number
-        suggestedUserId: string | null
-        requiresManual: boolean
-        matchConfidence: string
-        candidateUserIds: string[]
-        warnings: string[]
-        ok: boolean
-        error?: string
-      }> = []
-
+      const recipients = await loadReportRecipients()
+      const items = []
       for (const file of files) {
-        const ext = (file.originalFilename.split(".").pop() ?? "").toLowerCase()
-        if (!ALLOWED_EXT.has(ext)) {
-          items.push({
-            tempFileId: "",
-            fileName: file.originalFilename,
-            artistFromFile: "",
-            amountRub: null,
-            amountUsd: null,
-            amountEur: null,
-            rowCount: 0,
-            suggestedUserId: null,
-            requiresManual: true,
-            matchConfidence: "none",
-            candidateUserIds: [],
-            warnings: ["Допустимы только .csv и .xlsx"],
-            ok: false,
-            error: "Неподдерживаемый формат",
-          })
-          continue
-        }
-
+        const fileName = file.originalFilename
         try {
-          const buffer = await readFile(file.tempFilePath)
-          const parsed = await parseStreamingReportBuffer(buffer, file.originalFilename)
-          const match = await matchStreamingReport({
-            fileName: file.originalFilename,
-            artistsFromContent: parsed.artistsFromContent,
-            primaryArtistFromContent: parsed.primaryArtist,
-          })
-
-          const warnings = [...match.warnings]
-          if (parsed.amountRub == null) {
-            warnings.push("Не найдена итоговая сумма RUR в файле")
+          if (!ALLOWED_EXT.has((fileName.split(".").pop() ?? "").toLowerCase())) {
+            throw new Error("Допустимы только .csv и .xlsx")
           }
-
-          const meta = await saveStreamingReportPreview(file.tempFilePath, file.originalFilename, {
+          const buffer = await readFile(file.tempFilePath)
+          const { parsed, match } = await inspectReport(buffer, fileName, recipients)
+          const warnings = [...match.warnings]
+          if (match.matchStatus !== "conflict" && parsed.amountRub == null) {
+            warnings.push("Не удалось однозначно определить итог RUB или RUR. Сверьте сумму с файлом и введите её вручную.")
+          }
+          const details = {
             amountRub: parsed.amountRub,
             amountUsd: parsed.amountUsd,
             amountEur: parsed.amountEur,
             rowCount: parsed.rowCount,
             artistFromFile: match.artistFromFile,
-            requiresManual: match.requiresManual,
+            matchStatus: match.matchStatus,
             suggestedUserId: match.suggestedUserId,
-            matchConfidence: match.matchConfidence,
             candidateUserIds: match.candidateUserIds,
             warnings,
-          })
-
+          }
+          // Файл с конфликтом не получает идентификатор для начисления.
+          const meta = match.matchStatus === "conflict" ? null
+            : await saveStreamingReportPreview(file.tempFilePath, fileName, details)
           items.push({
-            tempFileId: meta.tempFileId,
-            fileName: file.originalFilename,
-            artistFromFile: match.artistFromFile,
-            amountRub: parsed.amountRub,
-            amountUsd: parsed.amountUsd,
-            amountEur: parsed.amountEur,
-            rowCount: parsed.rowCount,
-            suggestedUserId: match.suggestedUserId,
-            requiresManual: match.requiresManual,
-            matchConfidence: match.matchConfidence,
-            candidateUserIds: match.candidateUserIds,
-            warnings,
+            ...details,
+            tempFileId: meta?.tempFileId ?? "",
+            fileName,
+            artistsFromContent: match.artistsFromContent,
+            requiresManual: match.matchStatus !== "match",
             ok: true,
           })
         } catch (e) {
           const message = e instanceof Error ? e.message : "Ошибка обработки файла"
           items.push({
-            tempFileId: "",
-            fileName: file.originalFilename,
-            artistFromFile: "",
-            amountRub: null,
-            amountUsd: null,
-            amountEur: null,
-            rowCount: 0,
-            suggestedUserId: null,
-            requiresManual: true,
-            matchConfidence: "none",
-            candidateUserIds: [],
-            warnings: [message],
-            ok: false,
-            error: message,
+            tempFileId: "", fileName, artistFromFile: "", artistsFromContent: [],
+            amountRub: null, amountUsd: null, amountEur: null, rowCount: 0,
+            suggestedUserId: null, requiresManual: true, candidateUserIds: [],
+            warnings: [message], ok: false, error: message,
           })
         }
       }

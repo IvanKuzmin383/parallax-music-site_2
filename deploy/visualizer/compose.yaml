@@ -1,0 +1,30 @@
+name: parallax-render
+services:
+  visualizer-worker:
+    image: parallax-visualizer-worker:${VISUALIZER_IMAGE_TAG:-local}
+    build:
+      context: ../..
+      dockerfile: deploy/visualizer/Dockerfile
+    user: "${VISUALIZER_UID:?Set the web server UID}:${VISUALIZER_GID:?Set the web server GID}"
+    environment:
+      VISUALIZER_QUEUE_LIMIT: "${VISUALIZER_QUEUE_LIMIT:-3}"
+      VISUALIZER_MIN_FREE_BYTES: "${VISUALIZER_MIN_FREE_BYTES:-2147483648}"
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 60s
+    cgroup: private
+    cpus: 2.0
+    mem_limit: 3g
+    memswap_limit: 3g
+    shm_size: 256m
+    network_mode: none
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /app/node_modules/.cache:mode=1777,size=256m
+    volumes:
+      - type: bind
+        source: /var/lib/parallax/visualizer
+        target: /var/lib/parallax/visualizer
+        bind:
+          create_host_path: false

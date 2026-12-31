@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
+import { beginWalletCheckout } from "@/lib/wallet-checkout"
 import { createOrder } from "@/lib/orders"
-import { TRACK_COVER_PRICE_RUB } from "@/lib/track-cover-pricing"
+import { getServicePriceRub } from "@/lib/service-prices"
 import {
-  assertTbankConfigured,
-  createCabinetTbankPayment,
-  getSiteBaseUrl,
-} from "@/lib/tbank-cabinet-payment"
+  couponServiceDetailsFromPricing,
+  resolveCouponPricingFromBody,
+} from "@/lib/cabinet-coupon-apply"
 
 const CONTACT_TYPE_VALUES = new Set(["telegram", "vk", "max"])
 
@@ -21,13 +21,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Необходима авторизация" }, { status: 401 })
   }
 
-  const tbankCfg = assertTbankConfigured()
-  if (!tbankCfg.ok) {
-    console.error("[payments/track-cover/create] Missing TBANK env")
-    return NextResponse.json({ error: tbankCfg.error }, { status: 500 })
-  }
 
-  const siteBase = getSiteBaseUrl()
 
   const user = await getCabinetUserByEmail(session.email)
   if (!user) {
@@ -48,7 +42,7 @@ export async function POST(request: NextRequest) {
   const contactValue = typeof raw.contactValue === "string" ? raw.contactValue.trim() : ""
 
   if (comment.length < 2) {
-    return NextResponse.json({ error: "Поле «Пожелания / комментарии» обязательно" }, { status: 400 })
+    return NextResponse.json({ error: "Поле 'Пожелания / комментарии' обязательно" }, { status: 400 })
   }
 
   if (!CONTACT_TYPE_VALUES.has(contactType)) {
@@ -59,13 +53,22 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Укажите контакт для связи" }, { status: 400 })
   }
 
-  const totalAmount = TRACK_COVER_PRICE_RUB.toFixed(2)
+  const priceRub = await getServicePriceRub("track_cover")
+  const priced = await resolveCouponPricingFromBody({
+    userId: user.id,
+    orderType: "track_cover",
+    amountRub: priceRub,
+    body: raw,
+  })
+  const checkout = await beginWalletCheckout(user.id, "track_cover", raw, priced)
+  if ("response" in checkout) return checkout.response
+
   const isTelegram = contactType === "telegram"
   const order = await createOrder({
     orderType: "track_cover",
     userId: user.id,
     tracksCount: 1,
-    totalAmount,
+    totalAmount: priced.amountRub.toFixed(2),
     contactEmail: isTelegram ? undefined : `${contactType}: ${contactValue}`,
     contactTelegram: isTelegram ? contactValue : undefined,
     serviceDetails: {
@@ -73,26 +76,8 @@ export async function POST(request: NextRequest) {
       comment,
       contactType,
       contactValue,
+      ...couponServiceDetailsFromPricing(priced),
     },
   })
-  const returnUrl = `${siteBase}/cabinet/promotion/track-cover?payment=return&orderId=${encodeURIComponent(order.id)}`
-  const failUrl = `${siteBase}/cabinet/promotion/track-cover?payment=fail&orderId=${encodeURIComponent(order.id)}`
-
-  const pay = await createCabinetTbankPayment({
-    orderId: order.id,
-    totalAmount,
-    description: YOOKASSA_PAYMENT_DESCRIPTION,
-    successUrl: returnUrl,
-    failUrl,
-    orderType: "track_cover",
-    receiptEmail: user.email,
-    receiptItemName: YOOKASSA_PAYMENT_DESCRIPTION,
-    logPrefix: "payments/track-cover/create",
-  })
-
-  if (!pay.ok) {
-    return NextResponse.json({ error: pay.error }, { status: 500 })
-  }
-
-  return NextResponse.json({ confirmationUrl: pay.confirmationUrl, paymentId: pay.paymentId })
+  return checkout.pay(order)
 }

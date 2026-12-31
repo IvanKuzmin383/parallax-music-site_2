@@ -1,167 +1,209 @@
- "use client"
- 
- import Link from "next/link"
- import { usePathname } from "next/navigation"
- import { useState, useEffect } from "react"
- import { Button } from "@/components/ui/button"
- import { Menu, X } from "lucide-react"
+"use client"
+
+import Link from "next/link"
+import { usePathname } from "next/navigation"
+import { useState, useEffect, useCallback, useRef } from "react"
+import * as MobileMenu from "@radix-ui/react-dialog"
+import { toast } from "sonner"
+import { Button } from "@/components/ui/button"
+import { Mail, Menu, Send, X } from "lucide-react"
 import { LanguageSwitcher } from "@/components/language-switcher"
- import { useI18n } from "@/lib/i18n-context"
- 
- export function Header() {
+import { useI18n } from "@/lib/i18n-context"
+import { readReferralCodeFromCookie } from "@/components/referral-capture"
+import { PARALLAX_EMAIL, PARALLAX_TELEGRAM_URL } from "@/lib/parallax-contacts"
+import { ParallaxLogo } from "@/components/parallax-logo"
+import homeStyles from "@/components/home/home-showcase.module.css"
+
+export function Header() {
   const pathname = usePathname()
-  const hideLogin = pathname === "/stihi" || pathname?.startsWith("/promotion")
+  const hideLogin = pathname === "/stihi"
   const [isScrolled, setIsScrolled] = useState(false)
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
-  const { t } = useI18n()
+  const mobileMenuRef = useRef<HTMLDivElement>(null)
+  const [cabinetHref, setCabinetHref] = useState("/cabinet")
+  const { t, locale } = useI18n()
+
+  const copyEmail = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(PARALLAX_EMAIL)
+      toast.success("Почта скопирована")
+    } catch {
+      toast.error("Не удалось скопировать почту")
+    }
+  }, [])
+
+  useEffect(() => {
+    const fromUrl = new URLSearchParams(window.location.search).get("ref")?.trim()
+    const fromCookie = readReferralCodeFromCookie()
+    const ref = fromUrl || fromCookie
+    setCabinetHref(ref ? `/cabinet?tab=register&ref=${encodeURIComponent(ref)}` : "/cabinet")
+  }, [pathname])
 
   useEffect(() => {
     const handleScroll = () => {
       setIsScrolled(window.scrollY > 20)
     }
+    // A direct link to an article section can scroll before hydration.
+    handleScroll()
     window.addEventListener("scroll", handleScroll)
     return () => window.removeEventListener("scroll", handleScroll)
   }, [])
 
+  useEffect(() => {
+    setIsMobileMenuOpen(false)
+  }, [pathname])
+
+  useEffect(() => {
+    if (!isMobileMenuOpen) return
+    const desktop = window.matchMedia("(min-width: 80rem)")
+    const closeOnDesktop = () => {
+      if (desktop.matches) setIsMobileMenuOpen(false)
+    }
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = "hidden"
+    desktop.addEventListener("change", closeOnDesktop)
+    return () => {
+      document.body.style.overflow = previousOverflow
+      desktop.removeEventListener("change", closeOnDesktop)
+    }
+  }, [isMobileMenuOpen])
+
+  const nav = [
+    { href: "/distribution", label: t.header.distribution },
+    { href: "/promotion", label: t.header.promotion },
+    { href: "/features", label: locale === "ru" ? "Инструменты" : "Tools" },
+    { href: "/pricing", label: t.header.pricing },
+    { href: "/cases", label: t.header.cases },
+    { href: "/blog", label: t.header.blog },
+  ]
+
   return (
     <header
       className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
-        isScrolled ? "bg-background/95 backdrop-blur-sm border-b border-border" : "bg-transparent"
-      }`}
+        isScrolled ? "bg-background/90 backdrop-blur-md border-b border-border/60" : "bg-transparent"
+      } ${homeStyles.header}`}
     >
-      <div className="container mx-auto px-4 py-4 flex items-center justify-between md:grid md:grid-cols-[auto_minmax(0,1fr)_auto] md:items-center md:gap-4 lg:gap-6">
-        <Link
-          href="/"
-          className="text-xl md:text-2xl font-bold tracking-tighter flex-shrink-0"
-        >
-          <span className="text-foreground">PARALLAX</span>
-          <span className="text-primary ml-1">MUSIC</span>
+      <div className={`${homeStyles.width} flex items-center justify-between py-4 xl:grid xl:grid-cols-[auto_minmax(0,1fr)_auto] xl:items-center xl:gap-4 2xl:gap-6`}>
+        <Link href="/" className="shrink-0" aria-label="Parallax Music">
+          <ParallaxLogo alt="" className="h-7 xl:h-8" />
         </Link>
 
-        {/* Desktop Navigation - средняя колонка растягивается (не 1/3 экрана), иначе пункты наезжают на блок справа и теряют клики */}
-        <nav className="hidden md:flex min-w-0 items-center justify-center gap-x-4 gap-y-2 lg:gap-x-8 flex-wrap">
-          <Link href="/#advantages" className="text-sm uppercase tracking-wider hover:text-primary transition-colors">
-            {t.header.services}
-          </Link>
-          <Link href="/#process" className="text-sm uppercase tracking-wider hover:text-primary transition-colors whitespace-nowrap">
-            {t.header.process}
-          </Link>
-          <Link href="/#pricing" className="text-sm uppercase tracking-wider hover:text-primary transition-colors">
-            {t.header.pricing}
-          </Link>
-          <Link href="/#extras" className="text-sm uppercase tracking-wider hover:text-primary transition-colors">
-            {t.header.extras}
-          </Link>
-          <Link href="/promotion" prefetch={false} className="text-sm uppercase tracking-wider hover:text-primary transition-colors whitespace-nowrap">
-            {t.header.promotion}
-          </Link>
-          <Link href="/blog" prefetch={false} className="text-sm uppercase tracking-wider hover:text-primary transition-colors">
-            {t.header.blog}
-          </Link>
-          <Link href="/#contact" className="text-sm uppercase tracking-wider hover:text-primary transition-colors">
-            {t.header.contact}
-          </Link>
+        <nav className="hidden min-w-0 items-center justify-center gap-x-5 xl:flex 2xl:gap-x-6">
+          {nav.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              prefetch={false}
+              className="whitespace-nowrap text-[13px] uppercase tracking-wider transition-colors hover:text-primary 2xl:text-sm"
+            >
+              {item.label}
+            </Link>
+          ))}
         </nav>
 
-        <div className="hidden md:flex items-center gap-4 justify-end flex-shrink-0">
+        <div className="hidden flex-shrink-0 items-center justify-end gap-3 xl:flex">
+          <a
+            href={PARALLAX_TELEGRAM_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-muted-foreground transition-colors hover:text-primary"
+            aria-label="Telegram"
+          >
+            <Send className="h-4 w-4" />
+          </a>
+          <button
+            type="button"
+            onClick={() => void copyEmail()}
+            className="text-muted-foreground transition-colors hover:text-primary"
+            aria-label="Скопировать почту"
+            title={PARALLAX_EMAIL}
+          >
+            <Mail className="h-4 w-4" />
+          </button>
           <LanguageSwitcher />
           {!hideLogin && (
-            <Button
-              size="sm"
-              className="uppercase tracking-wider bg-primary text-primary-foreground hover:bg-primary/90"
-              asChild
-            >
-              <Link href="/cabinet" prefetch={false}>{t.header.login}</Link>
+            <Button size="sm" className={`uppercase tracking-wider ${homeStyles.primaryAction}`} asChild>
+              <Link href={cabinetHref} prefetch={false}>
+                {t.header.login}
+              </Link>
             </Button>
           )}
         </div>
 
-        {/* Mobile Menu Button */}
-        <button
-          type="button"
-          className="md:hidden text-foreground flex-shrink-0 ml-2 inline-flex h-11 w-11 items-center justify-center rounded-md hover:bg-muted/50"
-          onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-          aria-label="Toggle menu"
-          aria-expanded={isMobileMenuOpen}
-          aria-controls="mobile-menu"
-        >
-          {isMobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
-        </button>
-      </div>
-
-      {/* Mobile Navigation */}
-      {isMobileMenuOpen && (
-        <div id="mobile-menu" className="md:hidden bg-card border-t border-border" role="menu">
-          <nav className="container mx-auto px-4 py-6 flex flex-col gap-4">
-            <Link
-              href="/#advantages"
-              className="text-sm uppercase tracking-wider hover:text-primary transition-colors"
-              onClick={() => setIsMobileMenuOpen(false)}
-            >
-              {t.header.services}
-            </Link>
-            <Link
-              href="/#process"
-              className="text-sm uppercase tracking-wider hover:text-primary transition-colors"
-              onClick={() => setIsMobileMenuOpen(false)}
-            >
-              {t.header.process}
-            </Link>
-            <Link
-              href="/#pricing"
-              className="text-sm uppercase tracking-wider hover:text-primary transition-colors"
-              onClick={() => setIsMobileMenuOpen(false)}
-            >
-              {t.header.pricing}
-            </Link>
-            <Link
-              href="/#extras"
-              className="text-sm uppercase tracking-wider hover:text-primary transition-colors"
-              onClick={() => setIsMobileMenuOpen(false)}
-            >
-              {t.header.extras}
-            </Link>
-            <Link
-              href="/promotion"
-              prefetch={false}
-              className="text-sm uppercase tracking-wider hover:text-primary transition-colors whitespace-nowrap"
-              onClick={() => setIsMobileMenuOpen(false)}
-            >
-              {t.header.promotion}
-            </Link>
-            <Link
-              href="/blog"
-              prefetch={false}
-              className="text-sm uppercase tracking-wider hover:text-primary transition-colors"
-              onClick={() => setIsMobileMenuOpen(false)}
-            >
-              {t.header.blog}
-            </Link>
-            <Link
-              href="/#contact"
-              className="text-sm uppercase tracking-wider hover:text-primary transition-colors"
-              onClick={() => setIsMobileMenuOpen(false)}
-            >
-              {t.header.contact}
-            </Link>
-            <div className="flex items-center gap-4">
-              <LanguageSwitcher />
-              {!hideLogin && (
-                <Button
-                  size="sm"
-                  className="uppercase tracking-wider bg-primary text-primary-foreground flex-1"
-                  asChild
+        <MobileMenu.Root modal={false} open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
+          <MobileMenu.Trigger
+            className="ml-2 inline-flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-md text-foreground hover:bg-muted/50 xl:hidden"
+            aria-label={locale === "ru" ? "Меню сайта" : "Site menu"}
+            aria-controls="mobile-menu"
+          >
+            {isMobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
+          </MobileMenu.Trigger>
+          <MobileMenu.Content
+            id="mobile-menu"
+            ref={mobileMenuRef}
+            aria-describedby={undefined}
+            className="absolute inset-x-0 top-full max-h-[calc(100dvh-4.75rem)] overflow-y-auto overscroll-contain scroll-py-2 border-t border-border bg-card/95 backdrop-blur-md xl:hidden"
+            onFocusCapture={({ currentTarget, target }) => {
+              if (currentTarget.contains(target) && currentTarget.scrollHeight > currentTarget.clientHeight) {
+                target.scrollIntoView({ block: "nearest" })
+              }
+            }}
+            onOpenAutoFocus={(event) => {
+              const firstLink = mobileMenuRef.current?.querySelector("a")
+              if (!firstLink) return
+              event.preventDefault()
+              firstLink.focus()
+            }}
+          >
+            <MobileMenu.Title className="sr-only">{locale === "ru" ? "Меню сайта" : "Site menu"}</MobileMenu.Title>
+            <nav className={`${homeStyles.width} flex flex-col gap-4 py-6`}>
+              {nav.map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  prefetch={false}
+                  className="text-sm uppercase tracking-wider transition-colors hover:text-primary"
+                  onClick={() => setIsMobileMenuOpen(false)}
                 >
-                  <Link href="/cabinet" prefetch={false} onClick={() => setIsMobileMenuOpen(false)}>
-                    {t.header.login}
-                  </Link>
-                </Button>
-              )}
-            </div>
-          </nav>
-        </div>
-      )}
-
+                  {item.label}
+                </Link>
+              ))}
+              <div className="flex items-center gap-3">
+                <a
+                  href={PARALLAX_TELEGRAM_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-muted-foreground transition-colors hover:text-primary"
+                  aria-label="Telegram"
+                >
+                  <Send className="h-5 w-5" />
+                </a>
+                <button
+                  type="button"
+                  onClick={() => void copyEmail()}
+                  className="text-muted-foreground transition-colors hover:text-primary"
+                  aria-label="Скопировать почту"
+                  title={PARALLAX_EMAIL}
+                >
+                  <Mail className="h-5 w-5" />
+                </button>
+                <LanguageSwitcher />
+                {!hideLogin && (
+                  <Button size="sm" className={`ml-auto uppercase tracking-wider ${homeStyles.primaryAction}`} asChild>
+                    <Link
+                      href={cabinetHref}
+                      prefetch={false}
+                      onClick={() => setIsMobileMenuOpen(false)}
+                    >
+                      {t.header.login}
+                    </Link>
+                  </Button>
+                )}
+              </div>
+            </nav>
+          </MobileMenu.Content>
+        </MobileMenu.Root>
+      </div>
     </header>
   )
 }

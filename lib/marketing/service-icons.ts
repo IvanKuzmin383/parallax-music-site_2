@@ -1,0 +1,25 @@
+import { freeTools } from "./public-tools"
+
+export const serviceIcons: Partial<Record<string, string>> = {
+  ...Object.fromEntries(freeTools.map(({ slug, icon }) => ["/tools/" + slug, icon])),
+  "/features/online-mastering": "mastering",
+  "/features/ai-mastering": "mastering",
+  "/features/snippets": "snippet",
+  "/features/music-generation": "music-generation",
+  "/features/music-video": "music-videos",
+  "/features/ai-covers": "ai-covers",
+  "/features/vertical-videos": "vertical-video",
+  "/features/video-shots": "videoshots",
+  "/features/lyrics-sync": "lyrics-sync",
+  "/features/business-music": "business-music",
+  "/tools/slowed-reverb": "audio-effects",
+  "/promotion/vk-ads": "vk-music",
+  "/promotion/yandex-playlists": "yandex-music",
+  "/promotion/yandex-direct": "yandex-direct",
+  "/promotion/radio": "radio-promotion",
+  "/promotion/tiktok-shorts": "influencer-promotion",
+  "/promotion/first-listeners": "analytics-royalties",
+  "/stihi": "lyrics-sync",
+  "/pricing": "pricing",
+  "/cases": "analytics-royalties",
+}

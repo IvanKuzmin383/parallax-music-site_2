@@ -1,10 +1,11 @@
 import { promises as fs } from "fs"
 import path from "path"
 import crypto from "crypto"
-import { getCoversDir } from "./tracks"
-import { query, queryOne, execute } from "./database"
-import type { PlatformLinks } from "./smartlink-platforms"
-import { generateUniqueSmartlinkSlug } from "./smartlink-slug"
+import { getCoversDir, parsePlatformLinks } from "./tracks"
+import { normalizePlatformLinks, type PlatformLinks } from "./smartlink-platforms"
+import { SMARTLINK_SLUG_REGEX } from "./smartlink-track-visibility"
+import type { PoolClient } from "pg"
+import { query, queryOne, execute, clientExecute } from "./database"
 
 export interface Album {
   id: string
@@ -14,13 +15,11 @@ export interface Album {
   labelName: string
   coverPath: string
   releaseDate?: string
-  smartlinkSlug?: string
-  platformLinks?: PlatformLinks
   createdAt: string
   updatedAt: string
 }
 
-interface AlbumRow {
+export interface AlbumRow {
   id: string
   user_id: string
   title: string
@@ -28,27 +27,11 @@ interface AlbumRow {
   label_name: string | null
   cover_path: string
   release_date: string | null
-  smartlink_slug?: string | null
-  platform_links?: string | null
   created_at: string
   updated_at: string
 }
 
-function parsePlatformLinks(raw: string | null | undefined): PlatformLinks | undefined {
-  if (!raw || !raw.trim()) return undefined
-  try {
-    return JSON.parse(raw) as PlatformLinks
-  } catch {
-    return undefined
-  }
-}
-
-function hasAnyPlatformLink(links?: PlatformLinks): boolean {
-  if (!links) return false
-  return Object.values(links).some((v) => typeof v === "string" && v.trim().length > 0)
-}
-
-function rowToAlbum(row: AlbumRow): Album {
+export function rowToAlbum(row: AlbumRow): Album {
   return {
     id: row.id,
     userId: row.user_id,
@@ -57,16 +40,40 @@ function rowToAlbum(row: AlbumRow): Album {
     labelName: row.label_name ?? "Parallax Music",
     coverPath: row.cover_path,
     releaseDate: row.release_date ?? undefined,
-    smartlinkSlug: row.smartlink_slug ?? undefined,
-    platformLinks: parsePlatformLinks(row.platform_links),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }
 }
 
-export async function getAllAlbums(): Promise<Album[]> {
-  const rows = await query<AlbumRow>("SELECT * FROM albums")
-  return rows.map(rowToAlbum)
+export type AlbumLink = { slug: string; platformLinks: PlatformLinks }
+type AlbumLinkRow = { smartlink_slug: string | null; platform_links: string | null }
+
+function albumLink(row?: AlbumLinkRow): AlbumLink | undefined {
+  if (!row?.smartlink_slug || !SMARTLINK_SLUG_REGEX.test(row.smartlink_slug)) return
+  return { slug: row.smartlink_slug, platformLinks: normalizePlatformLinks(parsePlatformLinks(row.platform_links)) }
+}
+
+// В админке ссылки редактируют и до выпуска. В кабинет передаём только публичные.
+export async function getAllAlbums() {
+  const rows = await query<AlbumRow & AlbumLinkRow>("SELECT * FROM albums")
+  return rows.map(row => ({ ...rowToAlbum(row), albumLink: albumLink(row) }))
+}
+
+const RELEASED_ALBUM = `NULLIF(trim(a.cover_path), '') IS NOT NULL AND EXISTS (
+  SELECT 1 FROM tracks t
+  WHERE t.album_id = a.id AND t.status = 'released' AND LOWER(t.user_id) = LOWER(a.user_id)
+)`
+
+// При конфликте адресов не предлагать ссылку на чужую страницу под видом альбома.
+export const CABINET_ALBUM_LINK = `a.smartlink_slug IS NOT NULL AND ${RELEASED_ALBUM}
+  AND NOT EXISTS (SELECT 1 FROM tracks other WHERE other.smartlink_slug = a.smartlink_slug)
+  AND NOT EXISTS (SELECT 1 FROM smartlinks s WHERE LOWER(s.slug) = LOWER(a.smartlink_slug))`
+
+export async function getCabinetAlbumLink(id: string, owner: string) {
+  return albumLink(await queryOne<AlbumLinkRow>(
+    `SELECT a.smartlink_slug, a.platform_links FROM albums a
+     WHERE a.id = ? AND LOWER(a.user_id) = LOWER(?) AND ${CABINET_ALBUM_LINK}`, [id, owner],
+  ))
 }
 
 export async function getAlbumById(id: string): Promise<Album | null> {
@@ -74,9 +81,25 @@ export async function getAlbumById(id: string): Promise<Album | null> {
   return row ? rowToAlbum(row) : null
 }
 
-export async function getAlbumBySmartlinkSlug(slug: string): Promise<Album | null> {
-  const row = await queryOne<AlbumRow>("SELECT * FROM albums WHERE smartlink_slug = ?", [slug])
-  return row ? rowToAlbum(row) : null
+/** Исторический адрес альбома. Промо отдельного трека не открывает альбом. */
+export async function getReleasedAlbumBySmartlinkSlug(slug: string) {
+  const row = await queryOne<Pick<AlbumRow, "id" | "title" | "artist_name" | "cover_path"> & {
+    platform_links: string | null
+  }>(
+    `SELECT a.id, a.title, a.artist_name, a.cover_path, a.platform_links
+     FROM albums a
+     WHERE a.smartlink_slug = ?
+       AND ${RELEASED_ALBUM}`,
+    [slug],
+  )
+  if (!row?.cover_path?.trim()) return null
+  return {
+    id: row.id,
+    title: row.title,
+    artistName: row.artist_name,
+    coverPath: row.cover_path,
+    platformLinks: normalizePlatformLinks(parsePlatformLinks(row.platform_links)),
+  }
 }
 
 export async function getAlbumsByUserId(userId: string): Promise<Album[]> {
@@ -85,7 +108,8 @@ export async function getAlbumsByUserId(userId: string): Promise<Album[]> {
 }
 
 export async function createAlbum(
-  data: Omit<Album, "id" | "createdAt" | "updatedAt">
+  data: Omit<Album, "id" | "createdAt" | "updatedAt">,
+  client?: PoolClient
 ): Promise<Album> {
   const now = new Date().toISOString()
   const album: Album = {
@@ -95,10 +119,11 @@ export async function createAlbum(
     updatedAt: now,
   }
 
-  await execute(
+  const insert = client ? clientExecute.bind(null, client) : execute
+  await insert(
     `
-    INSERT INTO albums (id, user_id, title, artist_name, label_name, cover_path, release_date, smartlink_slug, platform_links, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO albums (id, user_id, title, artist_name, label_name, cover_path, release_date, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `,
     [
       album.id,
@@ -108,8 +133,6 @@ export async function createAlbum(
       album.labelName,
       album.coverPath,
       album.releaseDate ?? null,
-      album.smartlinkSlug ?? null,
-      album.platformLinks ? JSON.stringify(album.platformLinks) : null,
       album.createdAt,
       album.updatedAt,
     ]
@@ -122,6 +145,22 @@ export async function createAlbum(
   return album
 }
 
+/** При повторной отправке альбом уже заблокирован. Адрес, ссылки площадок и файлы сохраняются. */
+export async function saveSubmittedAlbum(
+  client: PoolClient,
+  albumId: string | undefined,
+  data: Omit<Album, "id" | "createdAt" | "updatedAt">
+): Promise<string> {
+  if (!albumId) return (await createAlbum(data, client)).id
+  const changed = await clientExecute(client,
+    `UPDATE albums SET title = ?, artist_name = ?, label_name = ?, cover_path = ?,
+       release_date = ?, updated_at = NOW()
+     WHERE id = ? AND LOWER(user_id) = LOWER(?)`,
+    [data.title, data.artistName, data.labelName, data.coverPath, data.releaseDate ?? null, albumId, data.userId])
+  if (changed !== 1) throw new Error("Не удалось обновить альбом")
+  return albumId
+}
+
 export async function updateAlbum(
   id: string,
   partial: Partial<Omit<Album, "id" | "userId" | "createdAt">>
@@ -129,36 +168,16 @@ export async function updateAlbum(
   const current = await getAlbumById(id)
   if (!current) return null
 
-  const hasIncomingSmartlinkSlug = Object.prototype.hasOwnProperty.call(partial, "smartlinkSlug")
-  const incomingSmartlinkSlug = hasIncomingSmartlinkSlug
-    ? typeof partial.smartlinkSlug === "string"
-      ? partial.smartlinkSlug.trim()
-      : ""
-    : undefined
-
-  let smartlinkSlug =
-    hasIncomingSmartlinkSlug && incomingSmartlinkSlug !== undefined
-      ? incomingSmartlinkSlug || undefined
-      : current.smartlinkSlug
-
-  const nextPlatformLinks = partial.platformLinks ?? current.platformLinks
-  const shouldAutoGenerateSmartlink =
-    !smartlinkSlug && hasAnyPlatformLink(nextPlatformLinks)
-
-  if (shouldAutoGenerateSmartlink) {
-    smartlinkSlug = await generateUniqueSmartlinkSlug()
-  }
-
   const updated: Album = {
     ...current,
     ...partial,
-    smartlinkSlug,
     updatedAt: new Date().toISOString(),
   }
 
   await execute(
     `
-    UPDATE albums SET title = ?, artist_name = ?, label_name = ?, cover_path = ?, release_date = ?, smartlink_slug = ?, platform_links = ?, updated_at = ?
+    UPDATE albums SET title = ?, artist_name = ?, label_name = ?, cover_path = ?,
+      release_date = CASE WHEN ?::boolean THEN ? ELSE release_date END, updated_at = ?
     WHERE id = ?
   `,
     [
@@ -166,9 +185,8 @@ export async function updateAlbum(
       updated.artistName,
       updated.labelName,
       updated.coverPath,
+      partial.releaseDate !== undefined,
       updated.releaseDate ?? null,
-      updated.smartlinkSlug ?? null,
-      updated.platformLinks ? JSON.stringify(updated.platformLinks) : null,
       updated.updatedAt,
       id,
     ]

@@ -1,0 +1,62 @@
+.wrap {
+  padding-bottom: 1rem;
+}
+.back {
+  display: flex;
+  width: fit-content;
+  gap: .55rem;
+  align-items: center;
+  font-size: .875rem;
+  color: var(--home-muted);
+  min-height: var(--page-nav-height);
+}
+.back:hover { color: #ff8296; }
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: clamp(2rem, 5vw, 5rem);
+  align-items: start;
+  padding-block: var(--page-nav-gap) clamp(2rem, 5vw, 4.5rem);
+}
+.hero h1 span { color: #ff526d; }
+.wrap p { line-height: 1.6; color: var(--home-muted); text-wrap: pretty; }
+.lead { margin-top: 1.25rem; font-size: clamp(1rem, 1.25vw, 1.125rem); max-width: 34rem; }
+.price { margin-block: 1.5rem 1rem; font-size: 1.125rem; font-weight: 600; }
+.wrap h2 { font-size: 1.25rem; font-weight: 650; letter-spacing: -.02em; line-height: 1.25; }
+.demo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+  padding: clamp(1.25rem, 2.5vw, 2rem);
+  border-radius: var(--home-radius);
+  background: linear-gradient(125deg,#2c1b27db,#17151eea 65%);
+  border: 1px solid var(--home-line);
+  backdrop-filter: blur(12px);
+}
+.demo h2 { font-size: 1.45rem; }
+.demo p { font-size: .9375rem; }
+.demo .idea { color: var(--home-ink); padding: 1rem; border-radius: .75rem; background: #07060c66; }
+.toggle { display: flex; padding: .25rem; border-radius: .85rem; background: #07060c66; }
+.toggle button { flex: 1; cursor: pointer; min-height: 2.5rem; border-radius: .65rem; font-size: .875rem; }
+.toggle [aria-pressed=true] { background: #ff315528; color: #ff9aab; }
+.snippet { display: grid; grid-template-columns: 41% 1fr; gap: 1.5rem; align-items: center; }
+.story { position: relative; overflow: hidden; aspect-ratio: 9/16; border-radius: .95rem; display: grid; align-content: center; justify-items: center; gap: 1rem; background: #09070e; }
+.details { border-top: 1px solid var(--home-line); padding-top: 2rem; display: grid; grid-template-columns: 1fr 1fr; gap: 2rem 5vw; }
+.details h2 { margin-bottom: .65rem; }
+@media (prefers-reduced-motion: no-preference) {
+  .demo { animation: reveal .5s ease-out backwards; }
+  .demo button { transition: background .24s, border-color .24s; }
+}
+@keyframes reveal { from { opacity: .4; transform: translateY(10px); } }
+@media (max-width: 62rem) {
+  .hero { grid-template-columns: minmax(0,1fr); }
+  .hero h1 { max-width: 19em; }
+  .story { width: min(100%, 12rem); justify-self: center; }
+}
+@media (max-width: 40rem) {
+  .details, .snippet { grid-template-columns: minmax(0,1fr); }
+  .demo { gap: 1rem; padding: 1rem; }
+  .demo h2 { font-size: 1.2rem; }
+  .story { width: 9rem; }
+  .toggle button { font-size: .8rem; }
+}

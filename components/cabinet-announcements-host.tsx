@@ -1,6 +1,7 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useRef, useState } from "react"
+import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { AnnouncementBody } from "@/components/announcement-body"
 import {
@@ -12,61 +13,68 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 
-type Announcement = {
-  id: string
-  title: string
-  body: string
-}
+import type { CabinetAnnouncement } from "@/lib/cabinet-announcements"
 
-export function CabinetAnnouncementsHost() {
-  const [queue, setQueue] = useState<Announcement[]>([])
-  const [open, setOpen] = useState(false)
-  const [loading, setLoading] = useState(true)
-  const [dismissing, setDismissing] = useState(false)
+/** Колокольчик и окно при входе используют один список. Поздние новости не прерывают работу. */
+export function usePendingNews() {
+  const [news, setNews] = useState<CabinetAnnouncement[]>([])
+  const [initialIds, setInitialIds] = useState<Set<string> | null>(null)
+  const pending = useRef<Promise<void> | null>(null)
+  const dismissed = useRef(new Set<string>())
 
-  const loadPending = useCallback(async () => {
-    const res = await fetch("/api/cabinet/announcements", { credentials: "include" })
-    if (res.status === 401 || res.status === 404) {
-      setQueue([])
-      return
-    }
-    if (!res.ok) {
-      setQueue([])
-      return
-    }
-    const data = await res.json()
-    const list = (data.announcements || []) as Announcement[]
-    setQueue(list)
+  const loadPending = useCallback(() => {
+    if (pending.current) return pending.current
+    pending.current = fetch("/api/cabinet/announcements", { credentials: "include" })
+      .then(async res => {
+        if (res.status === 401 || res.status === 404) setNews([])
+        if (!res.ok) {
+          setInitialIds(ids => ids ?? new Set<string>())
+          return
+        }
+        const data = await res.json() as { announcements: CabinetAnnouncement[] }
+        const list = data.announcements.filter(item => !dismissed.current.has(item.id))
+        setNews(list)
+        setInitialIds(ids => ids ?? new Set(list.map(item => item.id)))
+      })
+      .catch(() => {
+        // При следующем опросе обновим список, уже загруженные новости сохраняем.
+        setInitialIds(ids => ids ?? new Set<string>())
+      })
+      .finally(() => { pending.current = null })
+    return pending.current
   }, [])
 
-  useEffect(() => {
-    void loadPending().finally(() => setLoading(false))
-  }, [loadPending])
-
-  useEffect(() => {
-    if (!loading && queue.length > 0) {
-      setOpen(true)
-    }
-    if (queue.length === 0) {
-      setOpen(false)
-    }
-  }, [loading, queue.length])
-
-  const current = queue[0]
-
-  const handleOk = async () => {
-    if (!current || dismissing) return
-    setDismissing(true)
+  const dismissNews = useCallback(async (announcementId: string) => {
     try {
       const res = await fetch("/api/cabinet/announcements/dismiss", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ announcementId: current.id }),
+        body: JSON.stringify({ announcementId }),
       })
-      if (res.ok) {
-        setQueue((q) => q.slice(1))
-      }
+      if (!res.ok && res.status !== 404) throw new Error()
+      dismissed.current.add(announcementId)
+      setNews(items => items.filter(item => item.id !== announcementId))
+    } catch {
+      toast.error("Не удалось отметить новость прочитанной. Попробуйте ещё раз.")
+    }
+  }, [])
+
+  return { news, loadPending, dismissNews, current: news.find(item => initialIds?.has(item.id)) }
+}
+
+export function CabinetAnnouncementsHost({
+  current, dismissNews,
+}: {
+  current?: CabinetAnnouncement
+  dismissNews: (id: string) => Promise<void>
+}) {
+  const [dismissing, setDismissing] = useState(false)
+  const handleOk = async () => {
+    if (!current || dismissing) return
+    setDismissing(true)
+    try {
+      await dismissNews(current.id)
     } finally {
       setDismissing(false)
     }
@@ -75,7 +83,7 @@ export function CabinetAnnouncementsHost() {
   if (!current) return null
 
   return (
-    <Dialog open={open} onOpenChange={() => {}}>
+    <Dialog open onOpenChange={() => {}}>
       <DialogContent
         key={current.id}
         showCloseButton={false}

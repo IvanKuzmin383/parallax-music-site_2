@@ -5,61 +5,43 @@ import { getCabinetUserByEmail } from "@/lib/cabinet-users"
 import {
   assertFixPackCreditsAvailable,
 } from "@/lib/fix-pack-credits"
-import { deductAndMarkFixPackCreditsForTracks } from "@/lib/fix-pack-moderation-credits"
-import { getUploadArtistPolicyViolationWithSlots } from "@/lib/cabinet-upload-artist-policy"
-import { assertUploadDraftBundlePayment } from "@/lib/cabinet-upload-draft-addons"
+import { getLegacyDraftPricing, legacyDateError } from "@/lib/legacy-draft-pricing"
 import {
   getUploadDraftById,
   getUploadDraftsDir,
-  markUploadDraftFinalized,
   removeUploadDraftFiles,
-  updateUploadDraft,
   type UploadDraft,
 } from "@/lib/upload-drafts"
 import { validateCabinetCoverImageFromFilePath } from "@/lib/cabinet-cover-validation"
-import { createTrack, getAudioDir, getCoversDir, getTrackById, getTracksByAlbumId, updateTrack, type Track } from "@/lib/tracks"
+import { getAudioDir, getCoversDir, type CreateTrackInput, type Track } from "@/lib/tracks"
+import type { NewTrackFile } from "@/lib/new-track-files"
 import { GENRES, TRACK_MOODS, normalizeStreamingScope } from "@/lib/track-constants"
-import { createAlbum, getAlbumById, updateAlbum, type Album } from "@/lib/albums"
-import { applySharedAlbumCover, buildAlbumCoverAbsolutePath } from "@/lib/album-cover-sync"
-import { applySharedAlbumReleaseDate } from "@/lib/album-release-date-sync"
+import type { Album } from "@/lib/albums"
 import { validateWavFormatFromFilePath } from "@/lib/node-wav-validation"
 import { getEffectiveReleaseLabelName } from "@/lib/release-label"
 import { parseTiktokSoundStartSec } from "@/lib/tiktok-sound-start"
-import {
-  resolveAlbumReleaseDateYyyyMmDd,
-  validateReleaseDateYyyyMmDd,
-} from "@/lib/release-date-validation"
+import { validateReleaseDateYyyyMmDd } from "@/lib/release-date-validation"
 import { withTransaction } from "@/lib/database"
+import { tryRecordLicenseAcceptanceForTrack } from "@/lib/legal-acceptance"
 import {
-  backfillMissingTrackAcceptancesForUser,
-  tryRecordLicenseAcceptanceForTrack,
-} from "@/lib/legal-acceptance"
+  checkLegacyDraftArtists, isPendingLegacyTrack, resubmitLegacyTrackFiles, resubmitLegacyTracks, submitNewLegacyTracks,
+} from "@/lib/legacy-track-submission"
 
 export type FinalizeUploadDraftContext = {
   clientIp?: string | null
   userAgent?: string | null
 }
 
-async function countFixPackCreditsNeededForDraft(draft: UploadDraft): Promise<number> {
+function countFixPackCreditsNeededForDraft(draft: UploadDraft, source: Track | null, tracks?: Track[]): number {
   const payload = draft.payload
   if (draft.kind === "album") {
-    if (draft.albumId) {
-      const tracks = await getTracksByAlbumId(draft.albumId)
-      return tracks.filter((t) => t.status === "upload_pending" && !t.fixPackCreditsCharged).length
+    if (tracks) {
+      return tracks.filter((t) => isPendingLegacyTrack(t) && !t.fixPackCreditsCharged).length
     }
     const tracksRaw = Array.isArray(payload.albumTracks) ? payload.albumTracks : []
     return tracksRaw.length
   }
-  const sourceTrackId =
-    typeof payload.sourceTrackId === "string" && payload.sourceTrackId.trim().length > 0
-      ? payload.sourceTrackId.trim()
-      : null
-  if (sourceTrackId) {
-    const source = await getTrackById(sourceTrackId)
-    if (!source || source.fixPackCreditsCharged) return 0
-    return 1
-  }
-  return 1
+  return source?.fixPackCreditsCharged ? 0 : 1
 }
 
 async function logLicenseAcceptancesForTracks(
@@ -85,21 +67,12 @@ async function logLicenseAcceptancesForTracks(
   }
 }
 
-async function ensureUserTrackAcceptancesInJournal(ownerEmail: string): Promise<void> {
-  try {
-    await withTransaction(async (client) => {
-      await backfillMissingTrackAcceptancesForUser(client, ownerEmail)
-    })
-  } catch (legalErr) {
-    console.error("[upload-draft-finalize] legal acceptance backfill failed:", legalErr)
-  }
-}
-
 function readSingleTrackTransferFromPayload(payload: {
   transferFromOtherDistributor?: unknown
   transferUpc?: unknown
   transferIsrc?: unknown
   previousDistributor?: unknown
+  originalReleaseDate?: unknown
 }):
   | {
       ok: true
@@ -107,12 +80,14 @@ function readSingleTrackTransferFromPayload(payload: {
       upc: string | null
       isrc: string | null
       previousDistributor: string | null
+      originalReleaseDate: string | null
     }
   | { ok: false; error: string } {
   const transfer = Boolean(payload.transferFromOtherDistributor)
   const upc = `${payload.transferUpc ?? ""}`.trim()
   const isrc = `${payload.transferIsrc ?? ""}`.trim()
   const previousDistributor = `${payload.previousDistributor ?? ""}`.trim()
+  const originalReleaseDateRaw = `${payload.originalReleaseDate ?? ""}`.trim().slice(0, 10)
   if (upc.length > 32) return { ok: false, error: "UPC не длиннее 32 символов" }
   if (isrc.length > 32) return { ok: false, error: "ISRC не длиннее 32 символов" }
   if (previousDistributor.length > 100) {
@@ -121,12 +96,16 @@ function readSingleTrackTransferFromPayload(payload: {
   if (transfer && previousDistributor.length < 2) {
     return { ok: false, error: "Укажите предыдущего дистрибьютора" }
   }
+  if (transfer && !/^\d{4}-\d{2}-\d{2}$/.test(originalReleaseDateRaw)) {
+    return { ok: false, error: "Укажите оригинальную дату релиза" }
+  }
   return {
     ok: true,
     transfer,
     upc: upc || null,
     isrc: isrc || null,
     previousDistributor: transfer ? previousDistributor : null,
+    originalReleaseDate: transfer ? originalReleaseDateRaw : null,
   }
 }
 
@@ -177,20 +156,26 @@ export async function finalizeUploadDraftCore(
 
   const ownerEmail = draft.userId
 
-  const paymentGate = await assertUploadDraftBundlePayment(draft.payload, draft.bundleOrderId)
-  if (!paymentGate.ok) {
-    return { ok: false, error: paymentGate.error, status: 400 }
-  }
-
-  const creditsNeeded = await countFixPackCreditsNeededForDraft(draft)
   const cabinetUser = await getCabinetUserByEmail(ownerEmail)
   if (!cabinetUser) {
     return { ok: false, error: "Пользователь не найден", status: 404 }
   }
+  const pricing = await getLegacyDraftPricing(draft, cabinetUser.id)
+  if (!pricing.ok) return pricing
+  if (pricing.quote.amountRub > 0) {
+    return { ok: false, error: "Сначала оплатите выбранные услуги", status: 400 }
+  }
+  if (pricing.source || pricing.album?.tracks.some(isPendingLegacyTrack)) {
+    const error = legacyDateError(pricing.releaseDate, pricing.quote.dateRetained)
+    if (error) return { ok: false, error, status: 400 }
+  }
+  const creditsNeeded = countFixPackCreditsNeededForDraft(draft, pricing.source, pricing.album?.tracks)
   const creditsGate = assertFixPackCreditsAvailable(cabinetUser, creditsNeeded)
   if (!creditsGate.ok) {
     return { ok: false, error: creditsGate.error, status: 403 }
   }
+  const blocked = await checkLegacyDraftArtists(cabinetUser, draft, pricing.source, pricing.album?.tracks)
+  if (blocked) return blocked
 
   const audioDir = await getAudioDir()
   const coversDir = await getCoversDir()
@@ -212,61 +197,15 @@ export async function finalizeUploadDraftCore(
   }
 
   if (draft.kind === "album") {
-    if (draft.albumId) {
-      const album = await getAlbumById(draft.albumId)
-      if (!album) {
-        return { ok: false, error: "Альбом не найден", status: 404 }
-      }
-
-      const tracks = await getTracksByAlbumId(draft.albumId)
-      const pendingTracks = tracks.filter((t) => t.status === "upload_pending")
-
-      const payloadReleaseDate =
-        typeof payload.releaseDate === "string" && payload.releaseDate.trim().length > 0
-          ? payload.releaseDate.trim()
-          : undefined
-
-      if (pendingTracks.length > 0) {
-        const releaseDateToValidate = resolveAlbumReleaseDateYyyyMmDd({
-          payloadReleaseDate,
-          albumReleaseDate: album.releaseDate,
-          trackReleaseDates: tracks.map((t) => t.releaseDate),
-        })
-        const releaseDateError = validateReleaseDateYyyyMmDd(releaseDateToValidate)
-        if (releaseDateError) {
-          return { ok: false, error: releaseDateError, status: 400 }
-        }
-
-        if (releaseDateToValidate) {
-          try {
-            await applySharedAlbumReleaseDate({
-              albumId: draft.albumId,
-              releaseDate: releaseDateToValidate,
-            })
-          } catch (error) {
-            console.error("[finalize] album release date sync failed:", error)
-            return {
-              ok: false,
-              error: "Не удалось обновить дату релиза альбома у всех треков",
-              status: 500,
-            }
-          }
-        }
-      }
-
-      const toCharge = pendingTracks.filter((t) => !t.fixPackCreditsCharged)
-      for (const t of tracks) {
-        if (t.status === "upload_pending") {
-          await updateTrack(t.id, { status: "on_moderation" })
-        }
-      }
-      await logLicenseAcceptancesForTracks(tracks, context, { occurredAtIso: new Date().toISOString() })
-      await ensureUserTrackAcceptancesInJournal(ownerEmail)
+    if (draft.albumId && pricing.album) {
+      const { tracks } = pricing.album
+      const submitted = await resubmitLegacyTracks(cabinetUser, {
+        albumId: draft.albumId, tracks, draft, releaseDate: pricing.releaseDate ?? undefined,
+      })
+      if (!submitted.ok) return submitted
+      await logLicenseAcceptancesForTracks(submitted.tracks, context, { occurredAtIso: new Date().toISOString() })
       await removeUploadDraftFiles(draft)
-      const updated = await markUploadDraftFinalized(draft.id)
-      if (!updated) return { ok: false, error: "Не удалось обновить черновик", status: 500 }
-      await deductAndMarkFixPackCreditsForTracks(cabinetUser, toCharge)
-      return { ok: true, draft: updated, albumId: draft.albumId }
+      return { ok: true, draft: submitted.draft!, albumId: draft.albumId }
     }
 
     const albumTitle = `${payload.albumTitle ?? ""}`.trim()
@@ -292,6 +231,7 @@ export async function finalizeUploadDraftCore(
     const albumUpc = `${payload.transferUpc ?? ""}`.trim()
     const albumTransfer = Boolean(payload.transferFromOtherDistributor)
     const previousDistributor = `${payload.previousDistributor ?? ""}`.trim()
+    const originalReleaseDateRaw = `${payload.originalReleaseDate ?? ""}`.trim().slice(0, 10)
     if (albumUpc.length > 32) {
       return { ok: false, error: "UPC не длиннее 32 символов", status: 400 }
     }
@@ -301,6 +241,9 @@ export async function finalizeUploadDraftCore(
     if (albumTransfer && previousDistributor.length < 2) {
       return { ok: false, error: "Укажите предыдущего дистрибьютора", status: 400 }
     }
+    if (albumTransfer && !/^\d{4}-\d{2}-\d{2}$/.test(originalReleaseDateRaw)) {
+      return { ok: false, error: "Укажите оригинальную дату релиза", status: 400 }
+    }
     for (const t of tracksRaw) {
       const isrc = `${t.isrc ?? ""}`.trim()
       if (isrc.length > 32) {
@@ -308,12 +251,7 @@ export async function finalizeUploadDraftCore(
       }
     }
 
-    const user = await getCabinetUserByEmail(ownerEmail)
-    if (!user) return { ok: false, error: "Пользователь не найден", status: 404 }
-    const releaseLabelName = getEffectiveReleaseLabelName(payload.labelName, user.subscriptionName)
-
-    const artistPolicyErr = await getUploadArtistPolicyViolationWithSlots(user, albumArtistName)
-    if (artistPolicyErr) return { ok: false, error: artistPolicyErr, status: 400 }
+    const releaseLabelName = getEffectiveReleaseLabelName(payload.labelName, cabinetUser.subscriptionName)
 
     const musicRightsAllowed = [
       "Музыка написана мной. Есть проект",
@@ -370,11 +308,12 @@ export async function finalizeUploadDraftCore(
     if (!draft.coverRelPath && !Boolean(payload.addons?.trackCover?.enabled)) {
       return {
         ok: false,
-        error: "Загрузите обложку альбома или включите услугу «Обложка для релиза»",
+        error: "Загрузите обложку альбома или включите услугу 'Обложка для релиза'",
         status: 400,
       }
     }
 
+    const files: NewTrackFile[] = []
     let coverPath = ""
     if (draft.coverRelPath) {
       const coverSrc = path.join(draftsDir, draft.coverRelPath)
@@ -389,7 +328,7 @@ export async function finalizeUploadDraftCore(
       if (coverError) return { ok: false, error: coverError, status: 400 }
       const albumCoverId = crypto.randomUUID()
       coverPath = path.join(coversDir, `album-${albumCoverId}.${coverExt}`)
-      await fs.copyFile(coverSrc, coverPath)
+      files.push({ source: coverSrc, destination: coverPath })
     }
 
     const preparedTracks: {
@@ -419,30 +358,29 @@ export async function finalizeUploadDraftCore(
       preparedTracks.push({ meta: t, draftAudioAbs })
     }
 
-    const album = await createAlbum({
+    const albumInput = {
       userId: ownerEmail,
       title: albumTitle,
       artistName: albumArtistName,
       labelName: releaseLabelName,
       coverPath,
       releaseDate,
-    })
+    }
 
-    const createdTracks: Track[] = []
+    const inputs: CreateTrackInput[] = []
     for (const prepared of preparedTracks) {
       const t = prepared.meta
 
       const trackId = crypto.randomUUID()
       const audioPath = path.join(audioDir, `${trackId}.wav`)
-      await fs.copyFile(prepared.draftAudioAbs, audioPath)
+      files.push({ source: prepared.draftAudioAbs, destination: audioPath })
 
       const safeMood = TRACK_MOODS.includes((`${t.mood ?? ""}`.trim() as (typeof TRACK_MOODS)[number]))
         ? (`${t.mood ?? ""}`.trim() as (typeof TRACK_MOODS)[number])
         : TRACK_MOODS[0]
 
-      const track = await createTrack({
+      inputs.push({
         userId: ownerEmail,
-        albumId: album.id,
         trackName: `${t.trackName ?? ""}`.trim(),
         artistName: albumArtistName,
         labelName: releaseLabelName,
@@ -468,17 +406,15 @@ export async function finalizeUploadDraftCore(
         isrc: `${t.isrc ?? ""}`.trim() || undefined,
         transferFromOtherDistributor: albumTransfer,
         previousDistributor: albumTransfer ? previousDistributor : undefined,
+        originalReleaseDate: albumTransfer ? originalReleaseDateRaw : undefined,
       })
-      createdTracks.push(track)
     }
 
-    await logLicenseAcceptancesForTracks(createdTracks, context)
-    await ensureUserTrackAcceptancesInJournal(ownerEmail)
+    const submitted = await submitNewLegacyTracks(cabinetUser, draft, inputs, albumInput, files)
+    if (!submitted.ok) return submitted
+    await logLicenseAcceptancesForTracks(submitted.tracks, context)
     await removeUploadDraftFiles(draft)
-    const updated = await updateUploadDraft(draft.id, { status: "finalized", albumId: album.id })
-    if (!updated) return { ok: false, error: "Не удалось обновить черновик", status: 500 }
-    await deductAndMarkFixPackCreditsForTracks(cabinetUser, createdTracks)
-    return { ok: true, draft: updated, album, tracks: createdTracks }
+    return submitted
   }
 
   const trackName = `${payload.trackName ?? ""}`.trim()
@@ -488,11 +424,8 @@ export async function finalizeUploadDraftCore(
   if (!trackName || !artistName || !GENRES.includes(genre as (typeof GENRES)[number])) {
     return { ok: false, error: "Черновик содержит неполные данные трека", status: 400 }
   }
-  const user = await getCabinetUserByEmail(ownerEmail)
-  if (!user) return { ok: false, error: "Пользователь не найден", status: 404 }
+  const user = cabinetUser
   const releaseLabelName = getEffectiveReleaseLabelName(payload.labelName, user.subscriptionName)
-  const artistPolicyErr = await getUploadArtistPolicyViolationWithSlots(user, artistName)
-  if (artistPolicyErr) return { ok: false, error: artistPolicyErr, status: 400 }
 
   if (!draft.coverRelPath && !Boolean(payload.requestAiCover)) {
     return {
@@ -505,24 +438,8 @@ export async function finalizeUploadDraftCore(
   const safeMood = TRACK_MOODS.includes(mood as (typeof TRACK_MOODS)[number]) ? mood : TRACK_MOODS[0]
   if (!draft.audioRelPath) return { ok: false, error: "В черновике отсутствует аудио", status: 400 }
 
-  const sourceTrackId =
-    typeof payload.sourceTrackId === "string" && payload.sourceTrackId.trim().length > 0
-      ? payload.sourceTrackId.trim()
-      : null
-
-  if (sourceTrackId) {
-    const sourceTrack = await getTrackById(sourceTrackId)
-    if (!sourceTrack || sourceTrack.userId.toLowerCase() !== ownerEmail.toLowerCase()) {
-      return { ok: false, error: "Исходный трек для редактирования не найден", status: 404 }
-    }
-    if (sourceTrack.status !== "upload_pending" && sourceTrack.status !== "rejected") {
-      return {
-        ok: false,
-        error: "Редактирование доступно только для треков в статусе «Требуется доработка» или «Отклонён»",
-        status: 400,
-      }
-    }
-
+  if (pricing.source) {
+    const sourceTrack = pricing.source
     let draftAudio: { absPath: string }
     try {
       draftAudio = await readAndValidateSingleDraftAudio()
@@ -533,9 +450,7 @@ export async function finalizeUploadDraftCore(
         status: 400,
       }
     }
-    await fs.copyFile(draftAudio.absPath, sourceTrack.audioPath)
-
-    let coverPath: string | undefined
+    let singleCover: { source: string; dir: string; ext: string } | undefined
     if (draft.coverRelPath) {
       const coverSrc = path.join(draftsDir, draft.coverRelPath)
       let coverStat: { size: number }
@@ -548,22 +463,7 @@ export async function finalizeUploadDraftCore(
       const coverError = await validateCabinetCoverImageFromFilePath(coverSrc, coverExt, coverStat.size)
       if (coverError) return { ok: false, error: coverError, status: 400 }
 
-      if (sourceTrack.albumId) {
-        coverPath = buildAlbumCoverAbsolutePath(coversDir, sourceTrack.albumId, coverExt)
-        await fs.copyFile(coverSrc, coverPath)
-        try {
-          await applySharedAlbumCover({
-            albumId: sourceTrack.albumId,
-            newCoverPath: coverPath,
-          })
-        } catch (error) {
-          console.error("[finalize] album cover sync failed:", error)
-          return { ok: false, error: "Не удалось обновить обложку альбома у всех треков", status: 500 }
-        }
-      } else {
-        coverPath = path.join(coversDir, `${sourceTrack.id}.${coverExt}`)
-        await fs.copyFile(coverSrc, coverPath)
-      }
+      singleCover = { source: coverSrc, dir: coversDir, ext: coverExt }
     }
 
     const xfer = readSingleTrackTransferFromPayload(payload)
@@ -571,32 +471,8 @@ export async function finalizeUploadDraftCore(
       return { ok: false, error: xfer.error, status: 400 }
     }
 
-    const nextReleaseDate =
-      typeof payload.releaseDate === "string" && payload.releaseDate.trim().length > 0
-        ? payload.releaseDate.trim()
-        : sourceTrack.releaseDate
-    const releaseDateError = validateReleaseDateYyyyMmDd(nextReleaseDate)
-    if (releaseDateError) {
-      return { ok: false, error: releaseDateError, status: 400 }
-    }
-
-    if (sourceTrack.albumId && nextReleaseDate) {
-      try {
-        await applySharedAlbumReleaseDate({
-          albumId: sourceTrack.albumId,
-          releaseDate: nextReleaseDate,
-        })
-      } catch (error) {
-        console.error("[finalize] album release date sync failed:", error)
-        return {
-          ok: false,
-          error: "Не удалось обновить дату релиза альбома у всех треков",
-          status: 500,
-        }
-      }
-    }
-
-    const track = await updateTrack(sourceTrack.id, {
+    const nextReleaseDate = pricing.releaseDate
+    const changes = {
       trackName,
       artistName,
       labelName: releaseLabelName,
@@ -614,25 +490,19 @@ export async function finalizeUploadDraftCore(
       backingAuthor: `${payload.backingAuthor ?? ""}`,
       tiktokSoundStartSec: parseTiktokSoundStartSec(payload.tiktokSoundStartSec),
       streamingScope: normalizeStreamingScope(payload.streamingScope),
-      ...(coverPath !== undefined
-        ? { coverPath, needsAiCover: false }
-        : {}),
-      status: "on_moderation",
       releaseDate: nextReleaseDate,
       upc: xfer.upc,
       isrc: xfer.isrc,
       transferFromOtherDistributor: xfer.transfer,
       previousDistributor: xfer.previousDistributor,
-    })
-
-    if (!track) return { ok: false, error: "Не удалось обновить трек", status: 500 }
-
+      originalReleaseDate: xfer.originalReleaseDate,
+    }
+    const submitted = await resubmitLegacyTrackFiles(
+      user, { sourceTrack, changes, draft }, { source: draftAudio.absPath, dir: audioDir }, singleCover
+    )
+    if (!submitted.ok) return submitted
     await removeUploadDraftFiles(draft)
-    const updated = await markUploadDraftFinalized(draft.id)
-    if (!updated) return { ok: false, error: "Не удалось обновить черновик", status: 500 }
-    // Берём актуальный трек: если charged уже true (доработка), повторно не списываем.
-    await deductAndMarkFixPackCreditsForTracks(cabinetUser, [track])
-    return { ok: true, draft: updated, track }
+    return { ok: true, draft: submitted.draft!, track: submitted.tracks[0] }
   }
 
   const trackId = crypto.randomUUID()
@@ -647,7 +517,7 @@ export async function finalizeUploadDraftCore(
       status: 400,
     }
   }
-  await fs.copyFile(draftAudio.absPath, audioPath)
+  const files: NewTrackFile[] = [{ source: draftAudio.absPath, destination: audioPath }]
 
   let coverPath = ""
   if (draft.coverRelPath) {
@@ -662,7 +532,7 @@ export async function finalizeUploadDraftCore(
     const coverError = await validateCabinetCoverImageFromFilePath(coverSrc, coverExt, coverStat.size)
     if (coverError) return { ok: false, error: coverError, status: 400 }
     coverPath = path.join(coversDir, `${trackId}.${coverExt}`)
-    await fs.copyFile(coverSrc, coverPath)
+    files.push({ source: coverSrc, destination: coverPath })
   }
 
   const xferNew = readSingleTrackTransferFromPayload(payload)
@@ -670,7 +540,7 @@ export async function finalizeUploadDraftCore(
     return { ok: false, error: xferNew.error, status: 400 }
   }
 
-  const track = await createTrack({
+  const submitted = await submitNewLegacyTracks(cabinetUser, draft, [{
     userId: ownerEmail,
     trackName,
     artistName,
@@ -698,13 +568,10 @@ export async function finalizeUploadDraftCore(
     isrc: xferNew.isrc ?? undefined,
     transferFromOtherDistributor: xferNew.transfer,
     previousDistributor: xferNew.previousDistributor ?? undefined,
-  })
-
-  await logLicenseAcceptancesForTracks([track], context)
-  await ensureUserTrackAcceptancesInJournal(ownerEmail)
+    originalReleaseDate: xferNew.originalReleaseDate ?? undefined,
+  }], undefined, files)
+  if (!submitted.ok) return submitted
+  await logLicenseAcceptancesForTracks(submitted.tracks, context)
   await removeUploadDraftFiles(draft)
-  const updated = await markUploadDraftFinalized(draft.id)
-  if (!updated) return { ok: false, error: "Не удалось обновить черновик", status: 500 }
-  await deductAndMarkFixPackCreditsForTracks(cabinetUser, [track])
-  return { ok: true, draft: updated, track }
+  return { ok: true, draft: submitted.draft, track: submitted.tracks[0] }
 }

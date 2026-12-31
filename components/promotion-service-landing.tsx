@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useEffect, useState } from "react"
+import { useState } from "react"
 import Link from "next/link"
 import {
   Zap,
@@ -71,40 +71,26 @@ type PageContent = {
 }
 
 export function PromotionServiceLanding({ slug }: { slug: PromotionSlug }) {
-  const { t } = useI18n()
-  const containerRef = useRef<HTMLDivElement>(null)
+  const { t, locale } = useI18n()
   const [orderOpen, setOrderOpen] = useState(false)
 
   const page = t.promotionLanding.pages[slug] as PageContent
   const shared = t.promotionLanding
   const externalCtaUrl = page.ctaUrl?.trim() || ""
 
-  useEffect(() => {
-    const handleScroll = () => {
-      if (!containerRef.current) return
-      const scrolled = window.scrollY
-      containerRef.current.querySelectorAll(".parallax-layer").forEach((element, index) => {
-        const speed = (index + 1) * 0.15
-        ;(element as HTMLElement).style.transform = `translateY(${-(scrolled * speed)}px)`
-      })
-    }
-    window.addEventListener("scroll", handleScroll, { passive: true })
-    return () => window.removeEventListener("scroll", handleScroll)
-  }, [])
-
   return (
     <>
-      <section className="relative min-h-screen flex items-center overflow-hidden">
+      <section data-page-start className="relative">
         <div className="absolute inset-0 z-0">
           <HeroBackgroundImage alt={shared.hero.imageAlt} />
           <div className="absolute inset-0 bg-gradient-to-b from-background/90 via-background/70 to-background" />
         </div>
 
-        <div className="container mx-auto px-4 z-10 py-28 md:py-32">
-          <div className="grid lg:grid-cols-2 gap-12 lg:gap-16 items-center">
+        <div data-page-width className="relative z-10 pb-16">
+          <div className="grid items-start gap-8 lg:grid-cols-2 lg:gap-12">
             <div className="space-y-8">
-              <div ref={containerRef} className="relative">
-                <h1 className="parallax-layer text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight leading-tight">
+              <div className="relative">
+                <h1>
                   <span className="text-foreground">{page.title}</span>
                   {page.titleHighlight ? (
                     <>
@@ -162,9 +148,12 @@ export function PromotionServiceLanding({ slug }: { slug: PromotionSlug }) {
               </div>
             </div>
 
-            <div className="flex justify-center lg:justify-end">
+            <figure className="mx-auto w-full max-w-[300px]">
               <PromotionAnalyticsMockup type={page.mockupType} />
-            </div>
+              <figcaption className="mt-4 text-center text-sm text-muted-foreground">
+                {locale === "ru" ? "Пример отчёта с условными данными" : "Sample report with illustrative data"}
+              </figcaption>
+            </figure>
           </div>
 
           <div className="mt-16">
@@ -174,7 +163,7 @@ export function PromotionServiceLanding({ slug }: { slug: PromotionSlug }) {
       </section>
 
       <section className="py-24 bg-background border-t border-border">
-        <div className="container mx-auto px-4">
+        <div data-page-width>
           <div className="max-w-3xl mb-16">
             <h2 className="text-4xl md:text-6xl font-bold mb-6 text-foreground">{page.steps.title}</h2>
             <p className="text-lg text-muted-foreground text-pretty">{page.steps.description}</p>
@@ -193,7 +182,7 @@ export function PromotionServiceLanding({ slug }: { slug: PromotionSlug }) {
 
 
       <section className="py-20 bg-background border-t border-border">
-        <div className="container mx-auto px-4 max-w-5xl">
+        <div data-page-width>
           <h2 className="text-3xl md:text-5xl font-bold mb-6 text-foreground">{page.faq.title}</h2>
           <p className="text-lg text-muted-foreground mb-8 max-w-3xl">{page.faq.description}</p>
           <AccordionPrimitive.Root type="single" collapsible className="space-y-3">
@@ -222,7 +211,7 @@ export function PromotionServiceLanding({ slug }: { slug: PromotionSlug }) {
       </section>
 
       <section className="py-24 bg-background border-t border-border">
-        <div className="container mx-auto px-4">
+        <div data-page-width>
           <div className="max-w-2xl mx-auto text-center space-y-6">
             <h2 className="text-4xl md:text-5xl font-bold text-foreground">{page.finalCta.title}</h2>
             <p className="text-lg text-muted-foreground">{page.finalCta.description}</p>

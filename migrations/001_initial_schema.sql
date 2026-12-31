@@ -83,6 +83,9 @@ CREATE TABLE IF NOT EXISTS tracks (
   lyrics_rights TEXT,
   performance_rights TEXT,
   is_instrumental BOOLEAN NOT NULL DEFAULT FALSE,
+  has_explicit_language BOOLEAN,
+  lyrics_language TEXT,
+  ai_labeling_json TEXT,
   backing_author TEXT,
   cover_path TEXT NOT NULL,
   audio_path TEXT NOT NULL,
@@ -132,9 +135,7 @@ CREATE TABLE IF NOT EXISTS albums (
   release_date TEXT,
   created_at TIMESTAMPTZ NOT NULL,
   updated_at TIMESTAMPTZ NOT NULL,
-  label_name TEXT NOT NULL DEFAULT 'Parallax Music',
-  smartlink_slug TEXT UNIQUE,
-  platform_links TEXT
+  label_name TEXT NOT NULL DEFAULT 'Parallax Music'
 );
 CREATE INDEX IF NOT EXISTS idx_albums_user_id ON albums(user_id);
 

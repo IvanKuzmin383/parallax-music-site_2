@@ -19,50 +19,39 @@ export function sha256Buffer(buf: Buffer): string {
   return crypto.createHash("sha256").update(buf).digest("hex")
 }
 
-/** Дата из строки «Последняя редакция: …» в шапке md, если есть */
+/** Дата из строки "Последняя редакция: …" в шапке md, если есть */
 export function extractRevisionLabelFromMarkdown(content: string): string | null {
   const m = content.match(/Последняя редакция:\s*(.+)/i)
   return m ? m[1].trim() : null
 }
 
-function isUniqueViolation(e: unknown): boolean {
-  if (e && typeof e === "object" && "code" in e && (e as { code: string }).code === "23505") {
-    return true
-  }
-  const msg = e instanceof Error ? e.message : String(e)
-  return msg.includes("UNIQUE") || msg.includes("unique") || msg.includes("duplicate key")
+export function currentOffer() {
+  const bytes = fs.readFileSync(getPublicOfferAbsolutePath())
+  const hash = sha256Buffer(bytes)
+  return { hash, revision: extractRevisionLabelFromMarkdown(bytes.toString("utf8")) || hash.slice(0, 16) }
 }
 
-/**
- * Возвращает id строки в legal_document_versions для текущего файла оферты.
- * При новом хэше содержимого создаёт новую версию.
- */
-export async function getOrCreateDocumentVersionId(client: PoolClient): Promise<string> {
-  const fullPath = getPublicOfferAbsolutePath()
-  if (!fs.existsSync(fullPath)) {
-    throw new Error(`Legal document not found: ${OFFER_FILE}`)
-  }
-  const buf = fs.readFileSync(fullPath)
-  const contentSha256 = sha256Buffer(buf)
-  const rows = await clientQuery<{ id: string }>(
-    client,
-    `SELECT id FROM legal_document_versions WHERE document_key = ? AND content_sha256 = ?`,
-    [DOCUMENT_KEY_PUBLIC_OFFER, contentSha256]
-  )
-  const row = rows[0]
-  if (row) return row.id
+export function acceptsCurrentOffer(consent: unknown, hash: unknown): boolean {
+  return consent === true && typeof hash === "string" && currentOffer().hash === hash
+}
 
-  const id = crypto.randomUUID()
-  const revisionLabel =
-    extractRevisionLabelFromMarkdown(buf.toString("utf-8")) ?? contentSha256.slice(0, 16)
-  const now = new Date().toISOString()
+export async function getOrCreateDocumentVersionId(
+  client: PoolClient,
+  offer = currentOffer()
+): Promise<string> {
+  const args = [DOCUMENT_KEY_PUBLIC_OFFER, offer.hash]
+  const lookup = "SELECT id FROM legal_document_versions WHERE document_key = ? AND content_sha256 = ?"
+  const [existing] = await clientQuery<{ id: string }>(client, lookup, args)
+  if (existing) return existing.id
   await clientExecute(
     client,
     `INSERT INTO legal_document_versions (id, document_key, revision_label, content_sha256, source_path, created_at)
-     VALUES (?, ?, ?, ?, ?, ?)`,
-    [id, DOCUMENT_KEY_PUBLIC_OFFER, revisionLabel, contentSha256, OFFER_FILE, now]
+     VALUES (?, ?, ?, ?, ?, NOW()) ON CONFLICT (document_key, content_sha256) DO NOTHING`,
+    [crypto.randomUUID(), DOCUMENT_KEY_PUBLIC_OFFER, offer.revision, offer.hash, OFFER_FILE]
   )
-  return id
+  const [row] = await clientQuery<{ id: string }>(client, lookup, args)
+  if (!row) throw new Error("Не удалось сохранить редакцию оферты")
+  return row.id
 }
 
 export function getClientIp(request: NextRequest): string | null {
@@ -87,27 +76,37 @@ export type RecordLicenseTrackParams = {
   clientIp: string | null
   userAgent: string | null
   backfilled?: boolean
+  acceptedOfferHash?: string
 }
 
 export async function recordLicenseAcceptanceForTrack(
   client: PoolClient,
   params: RecordLicenseTrackParams
 ): Promise<void> {
-  const documentVersionId = await getOrCreateDocumentVersionId(client)
-  const eventId = crypto.randomUUID()
-  const metadataJson =
-    params.backfilled === true ? JSON.stringify({ backfilled: true }) : null
+  const offer = currentOffer()
+  const explicit = params.acceptedOfferHash !== undefined
+  if (explicit && (params.acceptedOfferHash !== offer.hash || params.backfilled)) {
+    throw new Error("Изменилась редакция оферты. Подтвердите её заново.")
+  }
+  const documentVersionId = await getOrCreateDocumentVersionId(client, offer)
+  // Ключ журнала - (resource_type, resource_id, event_type). Исторические записи
+  // остаются отдельными, повтор явного согласия с той же редакцией идемпотентен.
+  const eventType = explicit ? `license_track_submit:${documentVersionId}` : EVENT_LICENSE_TRACK_UPLOAD
+  const metadataJson = explicit
+    ? JSON.stringify({ source: "release_submit", consentOffer: true })
+    : params.backfilled ? JSON.stringify({ backfilled: true }) : null
   await clientExecute(
     client,
     `INSERT INTO legal_acceptance_events (
       id, user_email, document_version_id, event_type, resource_type, resource_id,
       occurred_at, client_ip, user_agent, metadata_json
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (resource_type, resource_id, event_type) DO NOTHING`,
     [
-      eventId,
+      crypto.randomUUID(),
       params.userEmail,
       documentVersionId,
-      EVENT_LICENSE_TRACK_UPLOAD,
+      eventType,
       RESOURCE_TYPE_TRACK,
       params.trackId,
       params.occurredAtIso,
@@ -118,22 +117,7 @@ export async function recordLicenseAcceptanceForTrack(
   )
 }
 
-/**
- * Одна попытка записи; при дубликате (UNIQUE) - игнорировать (идемпотентность).
- */
-export async function tryRecordLicenseAcceptanceForTrack(
-  client: PoolClient,
-  params: RecordLicenseTrackParams
-): Promise<void> {
-  try {
-    await recordLicenseAcceptanceForTrack(client, params)
-  } catch (e: unknown) {
-    if (isUniqueViolation(e)) {
-      return
-    }
-    throw e
-  }
-}
+export const tryRecordLicenseAcceptanceForTrack = recordLicenseAcceptanceForTrack
 
 export type TrackLicenseAcceptanceInput = {
   id: string
@@ -157,78 +141,6 @@ export async function recordLicenseAcceptancesForTracks(
       userAgent: options?.userAgent ?? null,
     })
   }
-}
-
-type TrackRow = { id: string; user_id: string; created_at: string }
-
-/**
- * Для треков, созданных до внедрения журнала: событие с текущей редакцией оферты,
- * occurred_at = дата создания трека, metadata backfilled.
- */
-async function insertBackfilledAcceptanceIfMissing(
-  client: PoolClient,
-  versionId: string,
-  track: TrackRow
-): Promise<boolean> {
-  const exists = await clientQuery(
-    client,
-    `SELECT 1 FROM legal_acceptance_events
-     WHERE resource_type = ? AND resource_id = ? AND event_type = ? LIMIT 1`,
-    [RESOURCE_TYPE_TRACK, track.id, EVENT_LICENSE_TRACK_UPLOAD]
-  )
-  if (exists.length > 0) return false
-
-  const meta = JSON.stringify({ backfilled: true })
-  await clientExecute(
-    client,
-    `INSERT INTO legal_acceptance_events (
-      id, user_email, document_version_id, event_type, resource_type, resource_id,
-      occurred_at, client_ip, user_agent, metadata_json
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
-      crypto.randomUUID(),
-      track.user_id,
-      versionId,
-      EVENT_LICENSE_TRACK_UPLOAD,
-      RESOURCE_TYPE_TRACK,
-      track.id,
-      track.created_at,
-      null,
-      null,
-      meta,
-    ]
-  )
-  return true
-}
-
-/** Догнать журнал акцептов для треков пользователя без события. */
-export async function backfillMissingTrackAcceptancesForUser(
-  client: PoolClient,
-  userEmail: string
-): Promise<number> {
-  const versionId = await getOrCreateDocumentVersionId(client)
-  const tracks = await clientQuery<TrackRow>(
-    client,
-    `SELECT id, user_id, created_at FROM tracks WHERE LOWER(user_id) = LOWER(?)`,
-    [userEmail.trim()]
-  )
-
-  let n = 0
-  for (const t of tracks) {
-    if (await insertBackfilledAcceptanceIfMissing(client, versionId, t)) n += 1
-  }
-  return n
-}
-
-export async function backfillTrackAcceptancesWithCurrentOffer(client: PoolClient): Promise<number> {
-  const versionId = await getOrCreateDocumentVersionId(client)
-  const tracks = await clientQuery<TrackRow>(client, `SELECT id, user_id, created_at FROM tracks`)
-
-  let n = 0
-  for (const t of tracks) {
-    if (await insertBackfilledAcceptanceIfMissing(client, versionId, t)) n += 1
-  }
-  return n
 }
 
 export type LegalAcceptanceRow = {
