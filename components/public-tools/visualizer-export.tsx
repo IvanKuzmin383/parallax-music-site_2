@@ -35,6 +35,8 @@ export function ExportPanel({
   const [upload, setUpload] = useState<number>()
   const active = job && ["queued", "preparing", "rendering"].includes(job.status)
   const ready = job?.status === "ready"
+  const jobId = job?.id
+  const expiresAt = job?.expiresAt
   const xhr = useRef<XMLHttpRequest | null>(null)
   const retry = useRef<{ key: string; settings: string; audio?: File; cover?: File; logo?: File } | null>(null)
 
@@ -45,33 +47,36 @@ export function ExportPanel({
     const controller = new AbortController()
     fetch(url, { cache: "no-store", signal: controller.signal })
       .then(async (r) => {
-        if (r.ok) setJob((await r.json()) || undefined)
-        else setError("Не удалось восстановить историю экспорта.")
+        if (r.ok) {
+          const current = await r.json()
+          if (!controller.signal.aborted) setJob(current || undefined)
+        } else if (!controller.signal.aborted) setError("Не удалось восстановить историю экспорта.")
       })
       .catch(() => {
         if (!controller.signal.aborted) setError(offline)
       })
-      .finally(() => setChecking(false))
+      .finally(() => {
+        if (!controller.signal.aborted) setChecking(false)
+      })
     return () => controller.abort()
   }, [])
   useEffect(() => {
-    if (ready && job?.expiresAt) {
+    if (ready && expiresAt) {
       const t = setTimeout(
         () => {
           setJob(undefined)
           setError("Срок хранения видео истёк. Создайте новое видео.")
         },
-        Math.max(0, job.expiresAt - Date.now())
+        Math.max(0, expiresAt - Date.now())
       )
       return () => clearTimeout(t)
     }
-    if (!active || !job) return
-    const id = job.id
+    if (!active || !jobId) return
     let disposed = false
     let timer: ReturnType<typeof setTimeout>
     async function update() {
       try {
-        const r = await fetch(url + "/" + id, { cache: "no-store" })
+        const r = await fetch(url + "/" + jobId, { cache: "no-store" })
         const value = await r.json()
         if (disposed) return
         if (!r.ok) {
@@ -91,7 +96,7 @@ export function ExportPanel({
       disposed = true
       clearTimeout(timer)
     }
-  }, [active, ready, job?.id, job?.expiresAt])
+  }, [active, ready, jobId, expiresAt])
 
   function submit() {
     if (xhr.current || disabled || active || !files.audio || checking) return

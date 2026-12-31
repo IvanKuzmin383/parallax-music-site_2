@@ -341,6 +341,8 @@ export function StoryVideoClient({ draftId }: { draftId: string }) {
     return () => {
       if (localCoverObjectUrl.current) URL.revokeObjectURL(localCoverObjectUrl.current)
       if (localAudioObjectUrl.current) URL.revokeObjectURL(localAudioObjectUrl.current)
+      audioRef.current?.pause()
+      audioRef.current = null
       if (rafRef.current) cancelAnimationFrame(rafRef.current)
       abortRef.current?.abort()
     }
@@ -426,7 +428,7 @@ export function StoryVideoClient({ draftId }: { draftId: string }) {
     }
   }, [audioUrl])
 
-  const tick = useCallback(() => {
+  const tick = useCallback(function updatePreview() {
     const audio = audioRef.current
     if (!audio || audio.paused) {
       setPlaying(false)
@@ -441,7 +443,7 @@ export function StoryVideoClient({ draftId }: { draftId: string }) {
       return
     }
     setTimeSec(local)
-    rafRef.current = requestAnimationFrame(tick)
+    rafRef.current = requestAnimationFrame(updatePreview)
   }, [project.startSec, project.durationSec])
 
   const togglePlay = useCallback(async () => {
@@ -449,25 +451,22 @@ export function StoryVideoClient({ draftId }: { draftId: string }) {
       toast.error("Сначала выберите трек или загрузите аудио")
       return
     }
-    let audio = audioRef.current
-    if (!audio) {
-      audio = new Audio()
-      audioRef.current = audio
-    }
+    audioRef.current?.pause()
+    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current)
     if (playing) {
-      audio.pause()
       setPlaying(false)
-      if (rafRef.current) cancelAnimationFrame(rafRef.current)
       return
     }
-    audio.src = audioUrl
+    const audio = new Audio(audioUrl)
+    audioRef.current = audio
     audio.currentTime = project.startSec + timeSec
     try {
       await audio.play()
+      if (audioRef.current !== audio || audio.paused) return
       setPlaying(true)
       rafRef.current = requestAnimationFrame(tick)
     } catch {
-      toast.error("Не удалось начать воспроизведение")
+      if (audioRef.current === audio) toast.error("Не удалось начать воспроизведение")
     }
   }, [audioUrl, playing, project.startSec, timeSec, tick])
 
@@ -498,6 +497,7 @@ export function StoryVideoClient({ draftId }: { draftId: string }) {
     setTimeSec(0)
     setPlaying(false)
     audioRef.current?.pause()
+    audioRef.current = null
   }, [project.startSec, project.durationSec, audioUrl])
 
   const clearLocalMediaRefs = useCallback(() => {

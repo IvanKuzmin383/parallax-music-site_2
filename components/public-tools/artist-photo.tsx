@@ -84,7 +84,16 @@ export default function ArtistPhoto() {
     } finally { if (id === sequence.current) setBusy("") }
   }
 
-  useEffect(() => { void load(); return () => { sequence.current++ } }, [])
+  useEffect(() => {
+    let active = true
+    const initialRequest = sequence.current
+    void decode().then(photo => {
+      if (active && sequence.current === initialRequest) setImg(photo)
+    }).catch(() => {
+      // Пример необязателен. Пользователь по-прежнему может выбрать своё фото.
+    })
+    return () => { active = false }
+  }, [])
   useEffect(() => {
     const paste = (e: ClipboardEvent) => {
       const file = e.clipboardData?.files[0]

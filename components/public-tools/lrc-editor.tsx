@@ -86,7 +86,7 @@ export default function LrcEditor() {
   const [drag, setDrag] = useState(false)
   const player = useRef<HTMLAudioElement>(null)
   const list = useRef<HTMLDivElement>(null)
-  const history = useRef<Session[]>([])
+  const [history, setHistory] = useState<Session[]>([])
   const lastEdit = useRef("")
   const live = useRef(true)
   const { song, selected } = session
@@ -139,7 +139,7 @@ export default function LrcEditor() {
 
   function commit(next: Session, field = "") {
     if (rows.length && (!field || field !== lastEdit.current)) {
-      history.current = [...history.current.slice(-49), session]
+      setHistory(previous => [...previous.slice(-49), session])
     }
     lastEdit.current = field
     setSession(next)
@@ -149,8 +149,9 @@ export default function LrcEditor() {
     commit({ ...session, selected: index, song: { ...song, rows } }, field)
   }
   function undo() {
-    const saved = history.current.pop()
+    const saved = history.at(-1)
     if (!saved) return
+    setHistory(previous => previous.slice(0, -1))
     lastEdit.current = ""
     setSession(saved)
     setNotice("")
@@ -272,7 +273,7 @@ export default function LrcEditor() {
           </>}
           {nudge(selected)}
           {nudge()}
-          <button type="button" className="pm-btn" onClick={undo} disabled={!history.current.length}><Undo2 />Отменить действие</button>
+          <button type="button" className="pm-btn" onClick={undo} disabled={!history.length}><Undo2 />Отменить действие</button>
         </>}
       </section>
       <section className="pm-stack pm-box">

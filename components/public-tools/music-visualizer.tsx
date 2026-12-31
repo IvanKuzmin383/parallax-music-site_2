@@ -141,7 +141,7 @@ export default function MusicVisualizer() {
   const [track, setTrack] = useState<VisualizerSource>()
   const [cover, setCover] = useState<Picture>()
   const [logo, setLogo] = useState<Picture>()
-  const files = useRef<Partial<Record<"audio" | "cover" | "logo", File>>>({})
+  const [files, setFiles] = useState<Partial<Record<"audio" | "cover" | "logo", File>>>({})
   const [focus, setFocus] = useState(0.5)
   const [segment, setSegment] = useState(["0", "0"])
   const [cursor, setCursor] = useState(0)
@@ -291,7 +291,7 @@ export default function MusicVisualizer() {
         setFocus(0.5)
         setTint("")
       } else setLogo(await readPicture(file, 600))
-      files.current[kind === "track" ? "audio" : kind] = file
+      setFiles(previous => ({ ...previous, [kind === "track" ? "audio" : kind]: file }))
     } catch (e) {
       setError(e instanceof Error ? e.message : "Не удалось открыть файл.")
     } finally {
@@ -467,7 +467,7 @@ export default function MusicVisualizer() {
                   onFile={(file) => void load("cover", file)}
                   reset={() => {
                     setCover(undefined)
-                    delete files.current.cover
+                    setFiles(previous => ({ ...previous, cover: undefined }))
                   }}
                 />
               </div>
@@ -478,7 +478,7 @@ export default function MusicVisualizer() {
                 onFile={(file) => void load("logo", file)}
                 reset={() => {
                   setLogo(undefined)
-                  delete files.current.logo
+                  setFiles(previous => ({ ...previous, logo: undefined }))
                 }}
               />
             </fieldset>
@@ -657,7 +657,7 @@ export default function MusicVisualizer() {
             }}
           />
         </div>
-        <ExportPanel config={config} files={files.current} disabled={!editable || !valid} onReady={setReady} />
+        <ExportPanel config={config} files={files} disabled={!editable || !valid} onReady={setReady} />
       </div>
       {ready && (
         <nav aria-label="После экспорта" className={styles.next}>

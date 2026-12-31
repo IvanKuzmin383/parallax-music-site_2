@@ -5,6 +5,8 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useEffectEvent,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -525,7 +527,9 @@ function ToolsMasteringInner() {
   const cleanAbortRef = useRef<AbortController | null>(null)
   const cleanedCacheRef = useRef<{ gen: number; buffer: AudioBuffer } | null>(null)
   const paramsRef = useRef(params)
-  paramsRef.current = params
+  useLayoutEffect(() => {
+    paramsRef.current = params
+  }, [params])
 
   const walletBalance = user?.walletBalance ?? 0
 
@@ -767,8 +771,7 @@ function ToolsMasteringInner() {
     }
   }
 
-  const togglePlayRef = useRef(togglePlay)
-  togglePlayRef.current = togglePlay
+  const toggleFromKeyboard = useEffectEvent(togglePlay)
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -787,7 +790,7 @@ function ToolsMasteringInner() {
         }
       }
       e.preventDefault()
-      void togglePlayRef.current()
+      if (!e.repeat) void toggleFromKeyboard()
     }
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)

@@ -43,7 +43,7 @@ async function prepare(canvas: HTMLCanvasElement, { config, base, cover, logo }:
   )
 }
 
-function Video(props: Props) {
+function Video({ config, base, cover, logo }: Props) {
   const ref = useRef<HTMLCanvasElement>(null)
   const { width, height } = useVideoConfig()
   const frame = useCurrentFrame()
@@ -51,13 +51,15 @@ function Video(props: Props) {
   const [render, setRender] = useState<Awaited<ReturnType<typeof prepare>>>()
   useEffect(() => {
     let active = true
-    prepare(ref.current!, props).then((draw) => {
+    prepare(ref.current!, { config, base, cover, logo }).then((draw) => {
       if (active) setRender(() => draw)
-    }, cancelRender)
+    }, (error) => {
+      if (active) cancelRender(error)
+    })
     return () => {
       active = false
     }
-  }, [])
+  }, [config, base, cover, logo])
   useLayoutEffect(() => {
     if (!render) return
     render(frame / 30, 0)
