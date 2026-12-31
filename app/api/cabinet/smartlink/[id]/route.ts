@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from "next/server"
 import { z } from "zod"
 import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
 import {
+  canUseReleaseSmartlink,
   ensureSmartlinkSlugOnTrack,
+  existingImportedSmartlink,
   isTrackSmartlinkPubliclyVisible,
   resolveCabinetSmartlinkContext,
 } from "@/lib/cabinet-smartlink"
@@ -21,7 +23,7 @@ import {
   parseSmartlinkTheme,
 } from "@/lib/smartlink-theme"
 import { isAnySmartlinkSlugTaken } from "@/lib/cabinet-smartlinks"
-import { setTrackSmartlinkPublic, updateTrack } from "@/lib/tracks"
+import { updateTrack } from "@/lib/tracks"
 import {
   ensureSmartlinkPreviewAudio, findSmartlinkPreview, previewErrorMessage, PreviewError,
 } from "@/lib/smartlink-preview-audio"
@@ -53,7 +55,7 @@ async function toResponse(ctx: NonNullable<Awaited<ReturnType<typeof resolveCabi
     typeof ctx.track.tiktokSoundStartSec === "number" && Number.isFinite(ctx.track.tiktokSoundStartSec)
       ? Math.max(0, Math.trunc(ctx.track.tiktokSoundStartSec))
       : 0
-  const isPublic = isTrackSmartlinkPubliclyVisible(ctx.track) && Boolean(ctx.coverUrl)
+  const isPublic = canUseReleaseSmartlink(ctx) && isTrackSmartlinkPubliclyVisible(ctx.track) && Boolean(ctx.coverUrl)
   return {
     releaseId: ctx.releaseId,
     trackId: ctx.track.id,
@@ -88,7 +90,9 @@ export async function GET(
   const ctx = await resolveCabinetSmartlinkContext(id, session.email)
   if (!ctx) return NextResponse.json({ error: "Релиз не найден" }, { status: 404 })
 
-  return NextResponse.json(await toResponse(ctx, id))
+  // Оставляем владельцу чтение старых данных для аналитики при смене статуса.
+  const importedId = canUseReleaseSmartlink(ctx) ? await existingImportedSmartlink(ctx) : null
+  return NextResponse.json({ ...await toResponse(ctx, id), importedId, eligible: canUseReleaseSmartlink(ctx) })
 }
 
 export async function PATCH(
@@ -102,6 +106,13 @@ export async function PATCH(
   const { id } = await params
   const ctx = await resolveCabinetSmartlinkContext(id, session.email)
   if (!ctx) return NextResponse.json({ error: "Релиз не найден" }, { status: 404 })
+
+  if (!canUseReleaseSmartlink(ctx)) {
+    return NextResponse.json({ error: "Смартлинк доступен с момента отправки релиза на модерацию" }, { status: 403 })
+  }
+  if (await existingImportedSmartlink(ctx)) {
+    return NextResponse.json({ error: "У релиза уже есть смартлинк. Откройте его в Инструментах" }, { status: 409 })
+  }
 
   let body: unknown
   try {
@@ -186,25 +197,11 @@ export async function PATCH(
     smartlinkSlug: nextSlug ?? undefined,
     smartlinkTheme: nextTheme,
     ...(nextPlatformLinks !== undefined ? { platformLinks: nextPlatformLinks } : {}),
-  })
+    ...(ctx.canEnablePromo && payload.smartlinkPublic !== undefined
+      ? { smartlinkPublic: payload.smartlinkPublic } : {}),
+  }, ctx.track.updatedAt)
   if (!updated) {
-    return NextResponse.json({ error: "Не удалось сохранить" }, { status: 500 })
-  }
-
-  if (payload.smartlinkPublic !== undefined) {
-    if (payload.smartlinkPublic && !ctx.canEnablePromo && ctx.track.status !== "released") {
-      return NextResponse.json(
-        {
-          error:
-            "Промо-смартлинк доступен на модерации, после отправки агрегатору или на площадках",
-        },
-        { status: 400 }
-      )
-    }
-    // Для released флаг не нужен - страница и так публичная
-    if (ctx.track.status !== "released") {
-      await setTrackSmartlinkPublic(ctx.track.id, payload.smartlinkPublic)
-    }
+    return NextResponse.json({ error: "Релиз изменился. Обновите страницу" }, { status: 409 })
   }
 
   const refreshed = await resolveCabinetSmartlinkContext(id, session.email)

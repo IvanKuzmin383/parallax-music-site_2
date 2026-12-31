@@ -1,5 +1,6 @@
 import { getReleasedAlbumBySmartlinkSlug } from "@/lib/albums"
-import { getSmartlinkBySlug, isSmartlinkPubliclyActive } from "@/lib/cabinet-smartlinks"
+import { getReleaseById } from "@/lib/releases"
+import { getSmartlinkBySlug, isToolsSmartlinkPublished } from "@/lib/cabinet-smartlinks"
 import type { PlatformLinks } from "@/lib/smartlink-platforms"
 import {
   DEFAULT_SMARTLINK_THEME,
@@ -8,7 +9,7 @@ import {
 } from "@/lib/smartlink-theme"
 import { getTrackBySmartlinkSlug, type Track } from "@/lib/tracks"
 import { standalonePreviewInput, type PreviewInput } from "@/lib/smartlink-preview-audio"
-import { isTrackSmartlinkPublic, SMARTLINK_SLUG_REGEX } from "@/lib/smartlink-track-visibility"
+import { isReleaseSmartlinkEligible, isTrackSmartlinkPublic, SMARTLINK_SLUG_REGEX } from "@/lib/smartlink-track-visibility"
 
 export { SMARTLINK_PROMO_TRACK_STATUSES, SMARTLINK_SLUG_REGEX } from "@/lib/smartlink-track-visibility"
 
@@ -38,6 +39,17 @@ export async function getReleasedSmartlinkTrack(slug: string): Promise<Track | n
   try {
     const track = await getTrackBySmartlinkSlug(slug)
     if (!track || !isTrackSmartlinkPublic(track)) return null
+    if (track.releaseId) {
+      const release = await getReleaseById(track.releaseId)
+      if (!release || release.userId.toLowerCase() !== track.userId.toLowerCase() ||
+          !isReleaseSmartlinkEligible(release.status)) return null
+      // У альбома адрес и MP3 хранятся на треке, заголовок совпадает с редактором релиза.
+      return {
+        ...track,
+        trackName: release.title.trim() || track.trackName,
+        artistName: release.artistName.trim() || track.artistName,
+      }
+    }
     return track
   } catch (error) {
     console.error("[smartlink] getReleasedSmartlinkTrack error:", error)
@@ -51,7 +63,7 @@ export async function getPublicSmartlink(slug: string): Promise<PublicSmartlink 
 
   try {
     const standalone = await getSmartlinkBySlug(slug)
-    if (standalone && isSmartlinkPubliclyActive(standalone) && standalone.coverPath?.trim()) {
+    if (standalone?.coverPath?.trim() && await isToolsSmartlinkPublished(standalone)) {
       return {
         source: "standalone",
         id: standalone.id,

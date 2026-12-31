@@ -6,7 +6,8 @@ import {
   coverUrlForSmartlink,
   deleteSmartlink,
   getSmartlinkById,
-  isSmartlinkPubliclyActive,
+  isReleaseBoundSmartlink,
+  isToolsSmartlinkPublished,
   previewAudioUrlForSmartlink,
   updateSmartlink,
 } from "@/lib/cabinet-smartlinks"
@@ -50,7 +51,9 @@ const patchSchema = z.object({
 })
 
 async function toResponse(link: NonNullable<Awaited<ReturnType<typeof getSmartlinkById>>>) {
-  const priceRub = await getServicePriceRub("tools_smartlink")
+  const isReleaseBound = isReleaseBoundSmartlink(link)
+  const isPublic = await isToolsSmartlinkPublished(link)
+  const priceRub = isReleaseBound ? null : await getServicePriceRub("tools_smartlink").catch(() => null)
   const clip = await findSmartlinkPreview(standalonePreviewInput(link)).catch(() => null)
   return {
     id: link.id,
@@ -68,9 +71,10 @@ async function toResponse(link: NonNullable<Awaited<ReturnType<typeof getSmartli
     paidUntil: link.paidUntil,
     publicPath: smartlinkPublicPath(link.slug),
     publicUrl: smartlinkPublicUrl(link.slug),
-    isPublic: isSmartlinkPubliclyActive(link),
+    isPublic,
+    isReleaseBound,
     priceRub,
-    needsPayment: link.status !== "active" || !isSmartlinkPubliclyActive(link),
+    needsPayment: !isReleaseBound && !isPublic,
   }
 }
 
@@ -122,6 +126,12 @@ export async function PATCH(
   }
 
   const payload = parsed.data
+  if (isReleaseBoundSmartlink(owned.link!) && (
+    (payload.title !== undefined && payload.title !== owned.link!.title) ||
+    (payload.artistName !== undefined && payload.artistName !== owned.link!.artistName)
+  )) {
+    return NextResponse.json({ error: "Название и артист привязаны к релизу" }, { status: 403 })
+  }
   let theme = owned.link!.theme
   if (payload.theme !== undefined) {
     theme = parseSmartlinkTheme(payload.theme)

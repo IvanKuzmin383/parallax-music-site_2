@@ -7,6 +7,13 @@ import { PGlite } from "@electric-sql/pglite"
 import { citext } from "@electric-sql/pglite/contrib/citext"
 import { NextRequest } from "next/server"
 import { POST as mastering } from "../app/api/cabinet/payments/ai-mastering/create/route"
+import { GET as getTools, POST as choose } from "../app/api/cabinet/tools/smartlinks/route"
+import { GET as getTool, PATCH as patchTool } from "../app/api/cabinet/tools/smartlinks/[id]/route"
+import { POST as changeCover } from "../app/api/cabinet/tools/smartlinks/[id]/cover/route"
+import { POST as changeAudio } from "../app/api/cabinet/tools/smartlinks/[id]/audio/route"
+import { PATCH as saveRelease } from "../app/api/cabinet/smartlink/[id]/route"
+import { getPublicSmartlink } from "./smartlink"
+import { TOOLS_SMARTLINK_ACTIVE_DAYS } from "./tools-smartlink-pricing"
 import { POST as smartlink } from "../app/api/cabinet/payments/tools-smartlink/create/route"
 import { CABINET_SESSION_COOKIE, createCabinetSession } from "./cabinet-auth"
 import { getSmartlinkById, isSmartlinkPubliclyActive, updateSmartlink } from "./cabinet-smartlinks"
@@ -82,6 +89,91 @@ test("Оплата смартлинка и пакета WAV в изолиров�
     LEFT JOIN orders o ON o.id = r.order_id LEFT JOIN wallet_order_fulfillments w ON w.order_id = o.id
     WHERE r.request_id = ?`, [key])
 
+  const target = (id: string) => ({ params: Promise.resolve({ id }) })
+  const request = (method = "GET", payload?: unknown) => new NextRequest("https://example.invalid/", {
+    method, headers: { cookie }, body: JSON.stringify(payload),
+  })
+  const pick = (fromReleaseId: string) => choose(request("POST", { fromReleaseId }))
+  await t.test("свой альбом с этапа модерации, без подписки и повторных ссылок", async () => {
+    await db.exec(`
+      INSERT INTO releases(id,user_id,kind,title,artist_name,status,created_at,updated_at)
+        VALUES ('own','owner@example.invalid','album','Album','Artist','on_moderation',NOW(),NOW());
+      INSERT INTO tracks(id,user_id,release_id,track_name,artist_name,genre,cover_path,audio_path,status,created_at,updated_at)
+        VALUES ('part1','owner@example.invalid','own','Part 1','Artist','rock','cover.jpg','','on_moderation',NOW(),NOW()),
+               ('part2','owner@example.invalid','own','Part 2','Artist','rock','cover.jpg','','on_moderation',NOW(),NOW()),
+               ('foreign','other@example.invalid',NULL,'Song','Other','rock','cover.jpg','','released',NOW(),NOW())`)
+    assert.equal((await pick("foreign")).status, 404)
+    assert.equal((await pick(" ")).status, 400)
+    assert.equal((await choose(request("POST", { mode: "promo", status: "active" }))).status, 400)
+    const save = (id: string) => saveRelease(request("PATCH", { ensureSlug: true, smartlinkPublic: true }), target(id))
+    for (const status of ["draft", "awaiting_payment", "upload_pending", "rejected", "postponed"]) {
+      await execute("UPDATE releases SET status = ? WHERE id = 'own'", [status])
+      assert.equal((await pick("own")).status, 403)
+      assert.equal((await save("part2")).status, 403)
+    }
+    const count = () => queryOne("SELECT count(*)::int AS n FROM tracks WHERE smartlink_slug IS NOT NULL")
+    assert.deepEqual(await count(), { n: 0 })
+    let slug: string | undefined
+    for (const status of ["on_moderation", "sent_to_platforms", "approved_by_platforms", "released"]) {
+      await execute("UPDATE releases SET status = ? WHERE id = 'own'", [status])
+      await execute("UPDATE tracks SET status = ? WHERE release_id = 'own'", [status])
+      for (const id of ["own", "part2"]) {
+        assert.deepEqual(await (await pick(id)).json(), { editorPath: "/cabinet/distribution/music/own/smartlink" })
+        const response = await save(id)
+        const data = await response.json()
+        assert.equal(response.status, 200, JSON.stringify(data))
+        assert.equal(data.isPublic, true)
+        assert.ok(data.smartlinkSlug)
+        slug ??= data.smartlinkSlug
+        assert.equal(data.smartlinkSlug, slug)
+        const page = await getPublicSmartlink(data.smartlinkSlug)
+        assert.equal(page?.id, "part1")
+        assert.equal(page?.title, "Album")
+      }
+    }
+    assert.deepEqual(await count(), { n: 1 })
+    await execute("UPDATE releases SET status = 'postponed' WHERE id = 'own'")
+    assert.equal(await getPublicSmartlink(slug!), null)
+    await execute("UPDATE releases SET status = 'released' WHERE id = 'own'")
+    assert.equal((await getPublicSmartlink(slug!))?.slug, slug)
+    assert.deepEqual(await queryOne("SELECT COUNT(*)::int AS n FROM smartlinks WHERE track_id IS NOT NULL"), { n: 0 })
+    assert.deepEqual(await balance(), { wallet_balance: 10000, movements: 0 })
+  })
+
+  await t.test("старый импорт сохраняет адрес, не допускает замены релиза и списания", async () => {
+    await db.exec(`
+      INSERT INTO tracks(id,user_id,track_name,artist_name,genre,cover_path,audio_path,status,created_at,updated_at)
+        VALUES ('source','owner@example.invalid','Song','Artist','rock','cover.jpg','','released',NOW(),NOW());
+      INSERT INTO smartlinks(id,user_id,slug,title,cover_path,mode,track_id,status)
+        VALUES ('old','owner','Old_Link','Song','cover.jpg','promo','source','active')`)
+    assert.deepEqual(await (await pick("source")).json(), { editorPath: "/cabinet/tools/smartlinks/old" })
+    assert.equal((await getPublicSmartlink("Old_Link"))?.id, "old")
+    const info = await (await getTool(request(), target("old"))).json()
+    assert.equal(info.needsPayment, false)
+    assert.equal(info.isReleaseBound, true)
+    assert.equal((await saveRelease(request("PATCH", { ensureSlug: true }), target("source"))).status, 409)
+    assert.equal((await patchTool(request("PATCH", { title: "Other" }), target("old"))).status, 403)
+    assert.equal((await changeAudio(request("POST"), target("old"))).status, 403)
+    assert.equal((await changeCover(request("POST"), target("old"))).status, 403)
+    await execute("UPDATE tracks SET status = 'rejected' WHERE id = 'source'")
+    assert.equal(await getPublicSmartlink("Old_Link"), null)
+    assert.equal((await payLink("old")).status, 400)
+    assert.deepEqual(await balance(), { wallet_balance: 10000, movements: 0 })
+  })
+
+  await t.test("внешний релиз того же владельца требует оплаты по цене из админки", async () => {
+    const draft = await choose(request("POST", { title: "Other", artistName: "Artist" }))
+    assert.equal(draft.status, 201)
+    const { id, slug } = await draft.json()
+    await updateSmartlink(id, { coverPath: "other.jpg" })
+    const info = await (await patchTool(request("PATCH", { status: "active", mode: "promo", trackId: "part1" }), target(id))).json()
+    assert.equal(info.isReleaseBound, false)
+    assert.equal(info.needsPayment, true)
+    assert.equal(info.priceRub, 200)
+    assert.equal((await (await getTools(request())).json()).priceRub, 200)
+    assert.equal(await getPublicSmartlink(slug), null)
+  })
+
   await t.test("две вкладки и повтор ответа дают одну активацию и одно списание", async () => {
     const first = randomUUID()
     const second = randomUUID()
@@ -96,6 +188,7 @@ test("Оплата смартлинка и пакета WAV в изолиров�
     assert.equal((await state(second))?.state, null)
     const active = (await getSmartlinkById("link"))!
     assert.ok(isSmartlinkPubliclyActive(active))
+    assert.equal(Math.round((Date.parse(active.paidUntil!) - Date.now()) / 86400000), TOOLS_SMARTLINK_ACTIVE_DAYS)
     assert.equal((await (await payLink("link", first)).json()).orderId, (await receipt.json()).orderId)
     assert.equal((await payLink("link")).status, 400)
     assert.deepEqual((await updateSmartlink("link", { title: "Новый заголовок" }))?.paidUntil, active.paidUntil)

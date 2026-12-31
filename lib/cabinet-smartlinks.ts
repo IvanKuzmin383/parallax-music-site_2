@@ -4,7 +4,7 @@ import path from "path"
 import type { PoolClient } from "pg"
 import { execute, query, queryOne } from "@/lib/database"
 import { normalizePlatformLinks, type PlatformLinks } from "@/lib/smartlink-platforms"
-import { SMARTLINK_SLUG_REGEX } from "@/lib/smartlink-track-visibility"
+import { isReleaseSmartlinkEligible, SMARTLINK_SLUG_REGEX } from "@/lib/smartlink-track-visibility"
 import { generateUniqueSmartlinkSlug, isAnySmartlinkSlugTaken } from "@/lib/smartlink-slug"
 import {
   DEFAULT_SMARTLINK_THEME,
@@ -106,6 +106,29 @@ export function isSmartlinkPubliclyActive(link: CabinetSmartlink): boolean {
   return true
 }
 
+export function isReleaseBoundSmartlink(link: CabinetSmartlink): boolean {
+  return link.mode !== "standalone" || link.trackId != null || link.releaseId != null
+}
+
+/** Старые импорты живут по прежним адресам, пока исходный релиз доступен владельцу. */
+export async function isToolsSmartlinkPublished(link: CabinetSmartlink): Promise<boolean> {
+  if (!isSmartlinkPubliclyActive(link)) return false
+  if (!isReleaseBoundSmartlink(link)) return true
+  if (!link.trackId && !link.releaseId) return false
+  const source = await queryOne<{ status: string; release_status: string | null }>(
+    `SELECT t.status, r.status AS release_status
+     FROM tracks t JOIN cabinet_users u ON LOWER(u.email) = LOWER(t.user_id)
+     LEFT JOIN releases r ON r.id = t.release_id AND LOWER(r.user_id) = LOWER(u.email)
+     WHERE u.id = ? AND (t.release_id IS NULL OR r.id IS NOT NULL)
+       AND ${link.trackId ? "t.id = ?" : "t.release_id = ?"}
+       AND (t.release_id = ? OR ?::text IS NULL)
+     ORDER BY t.track_order, t.id LIMIT 1`,
+    [link.userId, link.trackId ?? link.releaseId, link.releaseId, link.releaseId],
+  )
+  return !!source && isReleaseSmartlinkEligible(source.status) &&
+    (source.release_status === null || isReleaseSmartlinkEligible(source.release_status))
+}
+
 export { isAnySmartlinkSlugTaken }
 
 export async function listSmartlinksByUserId(userId: string): Promise<CabinetSmartlink[]> {
@@ -135,40 +158,22 @@ export async function createSmartlink(input: {
   userId: string
   title?: string
   artistName?: string
-  mode?: SmartlinkMode
-  releaseId?: string | null
-  trackId?: string | null
-  coverPath?: string | null
-  previewAudioPath?: string | null
-  platformLinks?: PlatformLinks
-  theme?: SmartlinkTheme
 }): Promise<CabinetSmartlink> {
   const id = crypto.randomUUID()
   const slug = await generateUniqueSmartlinkSlug()
   const now = new Date().toISOString()
-  const theme = input.theme ?? DEFAULT_SMARTLINK_THEME
-  const links = normalizePlatformLinks(input.platformLinks ?? {})
   await execute(
     `
-    INSERT INTO smartlinks (
-      id, user_id, slug, title, artist_name, cover_path, preview_audio_path,
-      platform_links, theme_json, mode, status, release_id, track_id, paid_until,
-      created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, NULL, ?, ?)
+    INSERT INTO smartlinks (id, user_id, slug, title, artist_name, theme_json, mode, status, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, 'standalone', 'draft', ?, ?)
     `,
     [
       id,
       input.userId,
       slug,
       (input.title ?? "").trim(),
-      (input.artistName ?? "").trim() || "",
-      input.coverPath?.trim() || null,
-      input.previewAudioPath?.trim() || null,
-      JSON.stringify(links),
-      serializeSmartlinkTheme(theme),
-      input.mode ?? "standalone",
-      input.releaseId ?? null,
-      input.trackId ?? null,
+      (input.artistName ?? "").trim(),
+      serializeSmartlinkTheme(DEFAULT_SMARTLINK_THEME),
       now,
       now,
     ]
@@ -188,11 +193,6 @@ export async function updateSmartlink(
     previewAudioPath: string | null
     platformLinks: PlatformLinks
     theme: SmartlinkTheme
-    mode: SmartlinkMode
-    status: SmartlinkStatus
-    releaseId: string | null
-    trackId: string | null
-    paidUntil: string | null
   }>
 ): Promise<CabinetSmartlink | null> {
   const current = await getSmartlinkById(id)
@@ -224,11 +224,6 @@ export async function updateSmartlink(
         ? normalizePlatformLinks(patch.platformLinks)
         : current.platformLinks,
     theme: patch.theme ?? current.theme,
-    mode: patch.mode ?? current.mode,
-    status: patch.status ?? current.status,
-    releaseId: patch.releaseId !== undefined ? patch.releaseId : current.releaseId,
-    trackId: patch.trackId !== undefined ? patch.trackId : current.trackId,
-    paidUntil: patch.paidUntil !== undefined ? patch.paidUntil : current.paidUntil,
     updatedAt: new Date().toISOString(),
   }
 
@@ -236,8 +231,7 @@ export async function updateSmartlink(
     `
     UPDATE smartlinks SET
       slug = ?, title = ?, artist_name = ?, cover_path = ?, preview_audio_path = ?,
-      platform_links = ?, theme_json = ?, mode = ?, status = COALESCE(?, status), release_id = ?, track_id = ?,
-      paid_until = CASE WHEN ?::boolean THEN ? ELSE paid_until END, updated_at = ?
+      platform_links = ?, theme_json = ?, updated_at = ?
     WHERE id = ?
     `,
     [
@@ -248,12 +242,6 @@ export async function updateSmartlink(
       next.previewAudioPath,
       JSON.stringify(next.platformLinks),
       serializeSmartlinkTheme(next.theme),
-      next.mode,
-      patch.status ?? null,
-      next.releaseId,
-      next.trackId,
-      patch.paidUntil !== undefined,
-      next.paidUntil,
       next.updatedAt,
       id,
     ]
@@ -266,7 +254,8 @@ export async function activateSmartlinkPaid(id: string, userId: string): Promise
   until.setDate(until.getDate() + TOOLS_SMARTLINK_ACTIVE_DAYS)
   const changed = await execute(
     `UPDATE smartlinks SET status = 'active', paid_until = ?, updated_at = NOW()
-     WHERE id = ? AND user_id = ? AND NULLIF(BTRIM(cover_path), '') IS NOT NULL
+     WHERE id = ? AND user_id = ? AND mode = 'standalone' AND release_id IS NULL AND track_id IS NULL
+       AND NULLIF(BTRIM(cover_path), '') IS NOT NULL
        AND (status <> 'active' OR paid_until < clock_timestamp())`,
     [until.toISOString(), id, userId])
   return changed === 1

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { z } from "zod"
 import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
-import { getSmartlinkById, isSmartlinkPubliclyActive } from "@/lib/cabinet-smartlinks"
+import { getSmartlinkById, isReleaseBoundSmartlink, isSmartlinkPubliclyActive } from "@/lib/cabinet-smartlinks"
 import { beginWalletCheckout } from "@/lib/wallet-checkout"
 import { createOrder } from "@/lib/orders"
 import { getServicePriceRub } from "@/lib/service-prices"
@@ -43,6 +43,9 @@ export async function POST(request: NextRequest) {
   const link = await getSmartlinkById(parsed.data.smartlinkId)
   if (!link || link.userId !== user.id) {
     return NextResponse.json({ error: "Смартлинк не найден" }, { status: 404 })
+  }
+  if (isReleaseBoundSmartlink(link)) {
+    return NextResponse.json({ error: "Смартлинк этого релиза не требует оплаты" }, { status: 400 })
   }
   if (!link.coverPath?.trim()) {
     return NextResponse.json({ error: "Сначала загрузите обложку" }, { status: 400 })

@@ -16,7 +16,7 @@ import { POST as create } from "../app/api/cabinet/tools/smartlinks/route"
 import { POST as upload, GET as toolsPreview } from "../app/api/cabinet/tools/smartlinks/[id]/audio/route"
 import { GET as publicPreview } from "../app/api/smartlink/[slug]/audio/route"
 import { CABINET_SESSION_COOKIE, createCabinetSession, destroyCabinetSession } from "./cabinet-auth"
-import { getSmartlinkById } from "./cabinet-smartlinks"
+import { activateSmartlinkPaid, getSmartlinkById, updateSmartlink } from "./cabinet-smartlinks"
 import { closePool, execute, getPool } from "./database"
 import { applyMigrations } from "./db"
 import { ADMIN_SESSION_COOKIE, createSession, destroySession } from "./auth"
@@ -112,8 +112,8 @@ test("MP3 смартлинков независимы от оригинала р
     assert.equal(album.status, 200)
     const tracks = [(await one.json()).track, ...(await album.json()).tracks]
     assert.equal(tracks.length, 3)
-    for (const track of tracks) {
-      assert.ok(track.smartlinkSlug)
+    assert.equal(tracks.filter(track => track.smartlinkSlug).length, 2, "Один адрес сингла и один у всего альбома")
+    for (const track of tracks.filter(track => track.smartlinkSlug)) {
       assert.ok(await findSmartlinkPreview({ trackId: "tr-" + track.id, startSec: 0 }))
       assert.equal((await listen(track.smartlinkSlug)).status, 404)
     }
@@ -128,9 +128,12 @@ test("MP3 смартлинков независимы от оригинала р
   assert.ok(duration > 39 && duration <= 40, String(duration))
   const imported = await create(new NextRequest(url, { headers: auth, method: "POST",
     body: JSON.stringify({ fromReleaseId: "t" }) }))
-  assert.equal(imported.status, 201)
-  const { id, slug } = await imported.json()
-  assert.equal((await getSmartlinkById(id))?.previewAudioPath, file)
+  assert.equal(imported.status, 200)
+  assert.equal((await imported.json()).editorPath, "/cabinet/distribution/music/t/smartlink")
+  const slug = "Imported"
+  await execute(`INSERT INTO smartlinks(id,user_id,slug,title,track_id,mode,cover_path,preview_audio_path,theme_json,status)
+    VALUES ('linked','owner',?,'Song','t','promo','cover.jpg',?,?,'active')`,
+    [slug, file, JSON.stringify({ previewAudioEnabled: true, previewAudioStartSec: 5 })])
   assert.equal((await check()).ready, true)
   await t.test("Повреждённый MP3 блокирует подтверждение, проверка оставляет файлы как есть", async () => {
     const savedClip = await readFile(file)
@@ -181,6 +184,12 @@ test("MP3 смартлинков независимы от оригинала р
   assert.equal((await save(5)).status, 200)
 
   await t.test("У ручной загрузки сохраняется только выбранный MP3, повторной нарезки нет", async () => {
+    const draft = await create(new NextRequest(url, { headers: auth, method: "POST", body: "{}" }))
+    assert.equal(draft.status, 201)
+    const { id, slug } = await draft.json()
+    await updateSmartlink(id, { coverPath: "external.jpg", theme: (await getSmartlinkById("linked"))!.theme })
+    assert.equal((await listen(slug)).status, 404)
+    assert.equal(await activateSmartlinkPaid(id, "owner"), true)
     const local = path.join(root, "sample.mp3")
     silence(local, 12)
     const form = new FormData()

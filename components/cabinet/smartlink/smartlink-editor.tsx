@@ -94,7 +94,7 @@ import {
   type SmartlinkSocialKey,
   type SmartlinkSocialPosition,
 } from "@/lib/smartlink-socials"
-import { TOOLS_SMARTLINK_PRICE_RUB } from "@/lib/tools-smartlink-pricing"
+import { TOOLS_SMARTLINK_ACTIVE_DAYS } from "@/lib/tools-smartlink-pricing"
 import { useCabinetSession } from "@/lib/cabinet/hooks/cabinet-session-provider"
 import { cn } from "@/lib/utils"
 
@@ -114,7 +114,8 @@ type SmartlinkApiPayload = {
   smartlinkPublic?: boolean
   canEnablePromo?: boolean
   defaultPreviewStartSec?: number
-  /** Tools standalone */
+  isReleaseBound?: boolean
+  eligible?: boolean
   needsPayment?: boolean
   priceRub?: number
   hasPreviewAudio?: boolean
@@ -139,8 +140,9 @@ type ToolsSmartlinkApiRaw = {
   publicPath: string
   publicUrl?: string | null
   isPublic: boolean
+  isReleaseBound: boolean
   needsPayment: boolean
-  priceRub: number
+  priceRub?: number | null
 }
 
 function mapToolsPayload(json: ToolsSmartlinkApiRaw): SmartlinkApiPayload {
@@ -157,8 +159,11 @@ function mapToolsPayload(json: ToolsSmartlinkApiRaw): SmartlinkApiPayload {
     publicPath: json.publicPath,
     publicUrl: json.publicUrl ?? null,
     isPublic: json.isPublic,
+    isReleaseBound: json.isReleaseBound,
     needsPayment: json.needsPayment,
-    priceRub: json.priceRub,
+    priceRub: typeof json.priceRub === "number" && Number.isFinite(json.priceRub) && json.priceRub >= 0
+      ? json.priceRub
+      : undefined,
     hasPreviewAudio: json.hasPreviewAudio,
     uploadedClip: json.uploadedClip,
     previewAudioUrl: json.previewAudioUrl ?? null,
@@ -583,6 +588,7 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
     []
   )
   const [data, setData] = useState<SmartlinkApiPayload | null>(null)
+  const isExternal = isTools && data?.isReleaseBound === false
   const [theme, setTheme] = useState<SmartlinkTheme>(DEFAULT_SMARTLINK_THEME)
   const [platformLinks, setPlatformLinks] = useState<PlatformLinks>({})
   const [slug, setSlug] = useState("")
@@ -631,7 +637,11 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
         setData(null)
         return
       }
-      const json = (await res.json()) as SmartlinkApiPayload
+      const json = (await res.json()) as SmartlinkApiPayload & { importedId?: string }
+      if (json.importedId) {
+        window.location.replace(`/cabinet/tools/smartlinks/${encodeURIComponent(json.importedId)}`)
+        return
+      }
       setData(json)
       setTitle(json.title)
       setArtist(json.artist)
@@ -860,8 +870,7 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
           credentials: "include",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            title: title.trim(),
-            artistName: artist.trim(),
+            ...(isExternal ? { title: title.trim(), artistName: artist.trim() } : {}),
             slug: slug.trim() || undefined,
             platformLinks: cleanedLinks,
             theme: themePayload,
@@ -920,7 +929,7 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
   }
 
   const uploadToolsCover = async (file: File | null) => {
-    if (!file || !isTools || coverUploading) return
+    if (!file || !isExternal || coverUploading) return
     setCoverUploading(true)
     try {
       const { compressImageForToolCover, compressedCoverToFile } = await import(
@@ -950,7 +959,7 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
   }
 
   const uploadToolsAudio = async (file: File | null) => {
-    if (!file || !isTools || audioUploading || saving) return
+    if (!file || !isExternal || audioUploading || saving) return
     const startSec = theme.previewAudioStartSec
     setAudioUploading(true)
     setAudioUploadPercent(0)
@@ -1007,7 +1016,7 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
   }
 
   const payToolsSmartlink = async () => {
-    if (!isTools) return
+    if (!isExternal || !data?.needsPayment || price == null || paying || !data.coverUrl) return
     setPaying(true)
     try {
       const res = await walletRequest("/api/cabinet/payments/tools-smartlink/create", {
@@ -1016,7 +1025,7 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           smartlinkId,
-          ...couponPaymentPayload(applyCoupon, couponPreview, price),
+          ...couponPaymentPayload(price > 0 && applyCoupon, couponPreview, price),
         }),
       })
       const json = (await res.json().catch(() => ({}))) as { error?: string }
@@ -1067,7 +1076,28 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
     )
   }
 
-  const price = data.priceRub || TOOLS_SMARTLINK_PRICE_RUB
+  if (!isTools && data.eligible === false) {
+    return (
+      <div className="space-y-4">
+        <Button asChild variant="ghost" size="sm">
+          <Link href={`/cabinet/distribution/music/${releaseKey}`}>
+            <ArrowLeft aria-hidden className="size-4" />К релизу
+          </Link>
+        </Button>
+        <p className="text-sm text-muted-foreground">
+          Смартлинк доступен для релизов на модерации, отправленных на площадки или уже выпущенных.
+        </p>
+        {data.smartlinkSlug && (
+          <Link href={`/cabinet/distribution/music/${releaseKey}/smartlink/analytics`} className="text-sm underline">
+            Статистика смартлинка
+          </Link>
+        )}
+      </div>
+    )
+  }
+
+  const price = data.priceRub
+  const amountDue = price && applyCoupon && couponPreview ? couponPreview.finalAmountRub : price
   const balance = user?.walletBalance ?? 0
   const previewCoverUrl = data.coverUrl
     ? `${data.coverUrl}${data.coverUrl.includes("?") ? "&" : "?"}t=${coverTick}`
@@ -1102,20 +1132,17 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
       />
     </div>
   )
+  const canSetReleaseStart = !isExternal && !data.uploadedClip
   const changedStart = theme.previewAudioStartSec !== data.theme.previewAudioStartSec
   const previewAudioSrc =
     !changedStart && data.hasPreviewAudio && data.previewAudioUrl && theme.previewAudioEnabled
       ? `${data.previewAudioUrl}${data.previewAudioUrl.includes("?") ? "&" : "?"}start=${data.theme.previewAudioStartSec}&t=${audioTick}`
       : null
-  const publicActiveLabel = isTools
-    ? !data.needsPayment
-      ? "Активна"
-      : null
-    : data.isPublic
-      ? data.smartlinkPublic && data.status !== "released"
-        ? "Активна · промо"
-        : "Активна"
-      : null
+  const publicActiveLabel = data.isPublic
+    ? data.smartlinkPublic && data.status !== "released"
+      ? "Активна · промо"
+      : "Активна"
+    : null
 
   return (
     <div className="flex w-full max-w-none flex-col gap-3 lg:h-full lg:min-h-0 lg:overflow-hidden">
@@ -1148,9 +1175,9 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
           </Button>
         </div>
 
-        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-          <div className="min-w-0 flex-1">
-            {isTools ? (
+        <div className="flex min-w-0 flex-wrap items-center gap-2 sm:flex-nowrap sm:gap-3">
+          <div className="min-w-0 basis-full sm:flex-1">
+            {isExternal ? (
               <div className="grid gap-1.5 sm:grid-cols-2">
                 <Input
                   value={title}
@@ -1168,11 +1195,14 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
                 />
               </div>
             ) : (
-              <p className="truncate text-sm text-muted-foreground">
-                <span className="font-medium text-foreground">{artist}</span>
-                <span className="mx-1.5 text-muted-foreground/50">·</span>
-                <span className="font-semibold text-foreground">{title}</span>
-              </p>
+              <>
+                <p className="truncate text-sm text-muted-foreground">
+                  <span className="font-medium text-foreground">{artist}</span>
+                  <span className="mx-1.5 text-muted-foreground/50">·</span>
+                  <span className="font-semibold text-foreground">{title}</span>
+                </p>
+                <p className="text-xs text-muted-foreground">Бесплатно для этого релиза</p>
+              </>
             )}
           </div>
 
@@ -1219,43 +1249,44 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
         </div>
       </div>
 
-      {isTools && data.needsPayment ? (
-        <div className="flex shrink-0 flex-col gap-3 rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-amber-950 dark:text-amber-100">
-              Чтобы страница стала публичной, оплатите{" "}
-              {(applyCoupon && couponPreview
-                ? couponPreview.finalAmountRub
-                : price
-              ).toLocaleString("ru-RU")}{" "}
-              ₽ с баланса (год). Баланс: {balance.toLocaleString("ru-RU")} ₽.
-            </p>
-            <Button
-              type="button"
-              onClick={() => void payToolsSmartlink()}
-              disabled={
-                paying ||
-                balance <
-                  (applyCoupon && couponPreview ? couponPreview.finalAmountRub : price)
-              }
-            >
-              {paying ? <Spinner className="mr-2 h-4 w-4" /> : null}
-              Оплатить{" "}
-              {(applyCoupon && couponPreview
-                ? couponPreview.finalAmountRub
-                : price
-              ).toLocaleString("ru-RU")}{" "}
-              ₽
-            </Button>
+      {isExternal && data.needsPayment ? (
+        price == null || amountDue == null ? (
+          <p role="alert" className="shrink-0 text-sm text-muted-foreground">
+            Цена публикации сейчас недоступна. Вы можете сохранить черновик бесплатно.
+          </p>
+        ) : (
+          <div className="flex shrink-0 flex-col gap-3 rounded-xl border border-border/70 bg-card/40 px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <p className="text-sm font-medium">
+                  Публикация на {TOOLS_SMARTLINK_ACTIVE_DAYS} дней
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Черновик сохраняется бесплатно.
+                  {amountDue > 0 ? ` На балансе ${balance.toLocaleString("ru-RU")} ₽.` : null}
+                  {!data.coverUrl ? " Для публикации загрузите обложку." : null}
+                </p>
+              </div>
+              <Button
+                type="button"
+                onClick={() => void payToolsSmartlink()}
+                disabled={paying || saving || coverUploading || audioUploading || !data.coverUrl || balance < amountDue}
+              >
+                {paying ? <Spinner className="mr-2 h-4 w-4" /> : null}
+                {amountDue === 0 ? "Опубликовать бесплатно" : `Опубликовать за ${amountDue.toLocaleString("ru-RU")} ₽`}
+              </Button>
+            </div>
+            {price > 0 ? (
+              <CabinetApplyCouponControl
+                orderType="tools_smartlink"
+                amountRub={price}
+                applied={applyCoupon}
+                onAppliedChange={onCouponAppliedChange}
+                compact
+              />
+            ) : null}
           </div>
-          <CabinetApplyCouponControl
-            orderType="tools_smartlink"
-            amountRub={price}
-            applied={applyCoupon}
-            onAppliedChange={onCouponAppliedChange}
-            compact
-          />
-        </div>
+        )
       ) : null}
 
       {!isTools && data.canEnablePromo ? (
@@ -1297,7 +1328,7 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
 
       <div className="grid min-h-0 flex-1 gap-5 lg:grid-cols-[minmax(0,1fr)_360px] lg:overflow-hidden">
         <div className="min-h-0 space-y-4 lg:overflow-y-auto lg:overscroll-contain lg:pr-1">
-          {isTools ? (
+          {isExternal ? (
             <EditorSection title="Обложка и отрывок">
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-2">
@@ -1545,13 +1576,13 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
             />
             {theme.previewAudioEnabled ? (
               <div className="space-y-2">
-                {!isTools && previewStartField}
+                {canSetReleaseStart && previewStartField}
                 <p className="text-sm text-muted-foreground">
                   На странице звучит только отрывок до {SMARTLINK_PREVIEW_AUDIO_DURATION_SEC} секунд.
                   {" "}MP3 сохранится отдельно и останется доступным после переноса оригинала в архив.
-                  {!isTools && changedStart ? " Сохраните изменения, чтобы прослушать новый отрывок." : null}
+                  {canSetReleaseStart && changedStart ? " Сохраните изменения, чтобы прослушать новый отрывок." : null}
                 </p>
-                {isTools && data && !data.hasPreviewAudio ? (
+                {isExternal && !data.hasPreviewAudio ? (
                   <p className="text-sm text-amber-700 dark:text-amber-200">
                     Выберите начало отрывка и загрузите файл выше.
                   </p>

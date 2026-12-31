@@ -6,6 +6,7 @@ import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
 import {
   getSmartlinkById,
+  isReleaseBoundSmartlink,
   smartlinkUploadsDir,
   updateSmartlink,
 } from "@/lib/cabinet-smartlinks"
@@ -59,6 +60,9 @@ export async function POST(
     return NextResponse.json({ error: "Смартлинк не найден" }, { status: 404 })
   }
 
+  if (isReleaseBoundSmartlink(link)) {
+    return NextResponse.json({ error: "Отрывок привязан к релизу" }, { status: 403 })
+  }
   const form = await request.formData()
   const file = form.get("file")
   if (!(file instanceof File)) {

@@ -51,6 +51,7 @@ import { UPLOAD_ACTIVE_SUBSCRIPTION_REQUIRED } from "@/lib/cabinet-upload-subscr
 import { useCabinetSubscription } from "@/components/cabinet/subscription/cabinet-subscription-provider"
 import { cn } from "@/lib/utils"
 import { smartlinkPublicUrl } from "@/lib/smartlink-public-origin"
+import { isReleaseSmartlinkEligible } from "@/lib/smartlink-track-visibility"
 import { ReleaseRecallDialog } from "@/components/cabinet/releases/release-recall-dialog"
 
 export type ReleaseListLayout = "list" | "grid"
@@ -174,7 +175,7 @@ export function ReleaseListCard({
   const router = useRouter()
   const { handleUploadBlock } = useCabinetSubscription()
   const canPromote = isPromoteEligible(release)
-  const canShowSmartlink = isReleasedRelease(release) || isPromoSmartlinkEligible(release)
+  const canShowSmartlink = isReleaseSmartlinkEligible(release.releaseStatus ?? "")
   const smartlinkEditHref = `/cabinet/distribution/music/${release.id}/smartlink`
   const aiAnalysis = release.aiAnalysisText?.trim() || ""
   const showAiAnalysis = hasAiAnalysisText(aiAnalysis)

@@ -8,11 +8,16 @@ export const SMARTLINK_PROMO_TRACK_STATUSES = [
   "approved_by_platforms",
 ] as const
 
+/** Тариф владельца не влияет на смартлинк конкретного релиза. */
+export function isReleaseSmartlinkEligible(status: string): boolean {
+  return status === "released" ||
+    (SMARTLINK_PROMO_TRACK_STATUSES as readonly string[]).includes(status)
+}
+
 export function isTrackSmartlinkPublic(
   track: Pick<Track, "coverPath" | "status" | "smartlinkPublic">,
 ): boolean {
   if (!track.coverPath?.trim()) return false
   if (track.status === "released") return true
-  return track.smartlinkPublic === true &&
-    (SMARTLINK_PROMO_TRACK_STATUSES as readonly string[]).includes(track.status)
+  return track.smartlinkPublic === true && isReleaseSmartlinkEligible(track.status)
 }

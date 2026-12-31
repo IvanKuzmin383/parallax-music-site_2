@@ -44,6 +44,7 @@ import {
 import { streamingScopeShortLabel } from "@/components/streaming-services-field"
 import type { PlatformLinks } from "@/lib/smartlink-platforms"
 import { PLATFORM_LINK_KEYS } from "@/lib/smartlink-platforms"
+import { isReleaseSmartlinkEligible } from "@/lib/smartlink-track-visibility"
 
 const RELEASE_TABS = [
   { value: "overview", label: "Обзор" },
@@ -256,11 +257,7 @@ function ReleaseDetail({ id }: { id: string }) {
     ? streamingScopeShortLabel(tracks[0].streamingScope)
     : null
   const smartlinkSlug = tracks.map((t) => t.smartlinkSlug?.trim()).find(Boolean) || null
-  const promoStatuses = new Set(["on_moderation", "sent_to_platforms", "approved_by_platforms"])
-  const canPromoSmartlink =
-    Boolean(pipelineStatus) &&
-    promoStatuses.has(pipelineStatus!) &&
-    pipelineStatus !== "released"
+  const canUseSmartlink = isReleaseSmartlinkEligible(pipelineStatus ?? "")
   const platformLinks = (() => {
     const merged: PlatformLinks = { ...detail?.albumLink?.platformLinks }
     for (const track of tracks) {
@@ -316,12 +313,14 @@ function ReleaseDetail({ id }: { id: string }) {
               {hasAiAnalysisText(aiAnalysisText) ? <AiAnalysisBadge onClick={() => setAiOpen(true)} /> : null}
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <ReleaseSmartlinkAction
-                smartlinkSlug={smartlinkSlug}
-                albumSlug={detail?.albumLink?.slug}
-                smartlinkEditHref={`/cabinet/distribution/music/${id}/smartlink`}
-                smartlinkLabel={canPromoSmartlink ? "Создать промо-смартлинк" : "Создать смартлинк"}
-              />
+              {canUseSmartlink && (
+                <ReleaseSmartlinkAction
+                  smartlinkSlug={smartlinkSlug}
+                  albumSlug={detail?.albumLink?.slug}
+                  smartlinkEditHref={`/cabinet/distribution/music/${id}/smartlink`}
+                  smartlinkLabel={pipelineStatus === "released" ? "Создать смартлинк" : "Создать промо-смартлинк"}
+                />
+              )}
               {entityRelease?.status === "on_moderation" ? (
                 <ReleaseRecallDialog
                   releaseId={entityRelease.id}
