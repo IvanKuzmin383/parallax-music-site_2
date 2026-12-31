@@ -36,6 +36,7 @@ test("verify читает только журнал, а миграции и по
   await db.exec(`INSERT INTO schema_migrations(id) VALUES ('013_album_smartlink');
     DELETE FROM schema_migrations WHERE id='013_has_explicit_language';
     CREATE ROLE parallax_rehearsal NOLOGIN;
+    CREATE ROLE parallax_runtime LOGIN;
     REVOKE CREATE ON SCHEMA public FROM PUBLIC`)
   const grants = await readFile("docs/runtime-grants.example.sql", "utf8")
   await db.exec(grants)
@@ -51,7 +52,40 @@ test("verify читает только журнал, а миграции и по
   await applyMigrations()
   assert.deepEqual(await history(), upgraded)
   await db.exec(grants)
-  await db.exec("SET ROLE parallax_rehearsal")
+  const production = await readFile("deploy/production/runtime-grants.sql", "utf8")
+  const rejectGrants = async (script: string, reason: RegExp) => {
+    await assert.rejects(db.exec(script), reason)
+    await db.exec("ROLLBACK")
+  }
+  // PGlite lives in memory and names its database postgres. Keep the target guard in the shipped SQL.
+  await rejectGrants(production, /Unexpected database/)
+  const local = production.replaceAll("parallax_prod", "postgres")
+  for (const [access, reason] of [
+    ["CREATE ON SCHEMA public", /restricted runtime login/],
+    ["parallax_rehearsal", /restricted runtime login/],
+    ["UPDATE (id) ON schema_migrations", /migration journal/],
+    ["SELECT ON stage_conversion_candidates", /stage conversion/],
+    ["UPDATE (reason) ON tbank_payment_reviews", /payment review/],
+  ] as const) {
+    await db.exec(`GRANT ${access} TO parallax_runtime`)
+    await rejectGrants(local, reason)
+    await db.exec(`REVOKE ${access} FROM parallax_runtime`)
+  }
+  await db.exec(local)
+  await db.exec(local)
+  // Compare tables, sequences and per-column grants to the independent rehearsal allowlist.
+  const permissions = async (role: string) => (await db.query(`
+    SELECT c.relname, a.attname, p.privilege_type, p.is_grantable
+    FROM pg_class c JOIN pg_attribute a ON c.oid = a.attrelid AND a.attacl IS NOT NULL
+    CROSS JOIN LATERAL aclexplode(a.attacl) p
+    WHERE c.relnamespace = 'public'::regnamespace AND p.grantee = $1::regrole
+    UNION ALL
+    SELECT c.relname, NULL, p.privilege_type, p.is_grantable
+    FROM pg_class c CROSS JOIN LATERAL aclexplode(c.relacl) p
+    WHERE c.relnamespace = 'public'::regnamespace AND p.grantee = $1::regrole
+    ORDER BY 1, 2, 3, 4`, [role])).rows
+  assert.deepEqual(await permissions("parallax_runtime"), await permissions("parallax_rehearsal"))
+  await db.exec("SET ROLE parallax_runtime")
   const connections = transactions.mock.callCount()
   await Promise.all([initDatabase(), initDatabase()])
   assert.equal(transactions.mock.callCount(), connections)
@@ -62,6 +96,8 @@ test("verify читает только журнал, а миграции и по
   await assert.rejects(db.exec("UPDATE schema_migrations SET id=id"), { code: "42501" })
   await assert.rejects(db.exec("DELETE FROM schema_migrations"), { code: "42501" })
   await assert.rejects(db.exec("UPDATE tbank_payment_reviews SET reason='other'"), { code: "42501" })
+  await assert.rejects(db.exec("SELECT * FROM stage_conversion_candidates"), { code: "42501" })
+  await assert.rejects(db.exec("DELETE FROM cabinet_balance_transactions"), { code: "42501" })
 
   await db.exec(`INSERT INTO cabinet_users(id,email,password_hash,created_at,primary_artist_slot_id)
       VALUES ('fixture','artist@example.invalid','-',NOW(),'slot');
