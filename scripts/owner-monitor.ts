@@ -1,7 +1,12 @@
-import { runObserver } from "../lib/monitoring/observer"
+import { runObserver, testOwnerChannel } from "../lib/monitoring/observer"
 
 async function main() {
   const args = process.argv.slice(2)
+  if (args.length === 1 && args[0] === "--test-telegram") {
+    await testOwnerChannel(process.env)
+    console.log("[owner-monitor] Telegram принял тестовое сообщение.")
+    return
+  }
   if (args.some(arg => arg !== "--dry-run")) throw new Error("usage")
   const dryRun = args.includes("--dry-run")
   const result = await runObserver(process.env, dryRun)

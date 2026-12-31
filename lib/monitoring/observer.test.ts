@@ -3,7 +3,7 @@ import test from "node:test"
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { runObserver } from "./observer"
+import { runObserver, testOwnerChannel } from "./observer"
 import { stateSchema } from "./watch"
 
 const env = {
@@ -34,6 +34,39 @@ test("без адреса владельца, при совпадении с о�
     await assert.rejects(runObserver({ ...env, MONITOR_STATE_FILE: join(tmpdir(), "state.json"), ...invalid }, false))
   }
   assert.equal(net.mock.callCount(), 0)
+})
+
+test("существующий админский чат требует явного выбора, тест отправляет ровно одно сообщение", async t => {
+  const admin = {
+    TELEGRAM_BOT_TOKEN: env.TELEGRAM_BOT_TOKEN,
+    TELEGRAM_CHAT_ID: env.TELEGRAM_CHAT_ID,
+    MONITOR_SITE_URL: env.MONITOR_SITE_URL,
+  }
+  const net = t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    assert.equal(url, "https://api.telegram.org/botstaff-token/sendMessage")
+    assert.equal(init.redirect, "error")
+    const body = JSON.parse(String(init.body))
+    assert.equal(body.chat_id, admin.TELEGRAM_CHAT_ID)
+    assert.match(body.text, /example\.invalid/)
+    assert.match(body.text, /тестовое сообщение/)
+    assert.ok(!body.text.includes(admin.TELEGRAM_BOT_TOKEN))
+    return Response.json({ ok: true })
+  })
+  const configured = { ...admin, MONITOR_USE_ADMIN_CHAT: "1" }
+  for (const invalid of [
+    admin, { ...admin, MONITOR_USE_ADMIN_CHAT: "yes" }, { ...env, MONITOR_USE_ADMIN_CHAT: "1" },
+    { ...configured, TELEGRAM_CHAT_ID: "" }, { ...configured, TELEGRAM_CHAT_ID: "@public" },
+    { ...configured, TELEGRAM_BOT_TOKEN: "" }, { ...configured, MONITOR_SITE_URL: "https://example.invalid/?key=xx" },
+  ]) await assert.rejects(testOwnerChannel(invalid))
+  assert.equal(net.mock.callCount(), 0)
+  await testOwnerChannel(configured)
+  assert.equal(net.mock.callCount(), 1)
+})
+
+test("отказ Telegram при проверке доставки не приводит к повторам", async t => {
+  const net = t.mock.method(globalThis, "fetch", async () => Response.json({ ok: false }))
+  await assert.rejects(testOwnerChannel(env), /Telegram/)
+  assert.equal(net.mock.callCount(), 1)
 })
 
 test("повтор после отказа Telegram, сохранение состояния и одно сообщение о восстановлении", async t => {

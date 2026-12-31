@@ -92,6 +92,30 @@ test("не теряет платежи при быстрых проверках,
   assert.deepEqual(Object.keys(state.issues), ["paymentErrors"])
 })
 
+for (const name of ["notifications", "ai-mastering-cleanup", "upload-drafts-cleanup", "kyc-cleanup"] as const) {
+  test(`Контроль ${name} - ожидание, один сигнал и восстановление`, () => {
+    const state = create()
+    const deadline = now + 2 * defaultIntervals[name] * 60_000
+    const timestamp = new Date(deadline).toISOString()
+    const rows = cronNames.map(other => ({
+      name: other, lastRun: timestamp, lastSuccess: timestamp, failed: false,
+    }))
+    const missing = normal({ crons: rows.filter(row => row.name !== name) })
+    observe(state, missing, deadline - 1)
+    assert.equal(pendingMessage(state, deadline - 1), null)
+    observe(state, missing, deadline)
+    assert.deepEqual(Object.keys(state.issues), [name])
+    assert.match(pendingMessage(state, deadline)!, /пропущены два интервала/)
+    acknowledge(state)
+    observe(state, missing, deadline + 1000)
+    assert.equal(pendingMessage(state, deadline + 1000), null)
+    observe(state, normal({ crons: rows }), deadline + 2000)
+    assert.match(pendingMessage(state, deadline + 2000)!, /В норме/)
+    acknowledge(state)
+    assert.deepEqual(state.issues, {})
+  })
+}
+
 test("пропуск двух интервалов с первого наблюдения и ошибка задачи без задержки", () => {
   const state = create()
   observe(state, normal({ crons: [] }), now + 119999)
