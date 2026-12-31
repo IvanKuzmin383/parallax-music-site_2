@@ -127,7 +127,7 @@ export async function PUT(
       return NextResponse.json(
         {
           error: 'Validation failed',
-          errors: error.errors,
+          errors: error.issues,
         },
         { status: 400 }
       )

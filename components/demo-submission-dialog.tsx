@@ -93,15 +93,11 @@ export function DemoSubmissionDialog({ open, onOpenChange }: DemoSubmissionDialo
           .min(2, t.validation.trackNameMin)
           .max(100, t.validation.trackNameMax),
         genre: z.enum(['Hip-Hop', 'R&B', 'Pop', 'Electronic', 'Indie Rock', 'Alternative Rock', 'Other'], {
-          errorMap: () => ({ message: t.validation.genreInvalid }),
+          error: () => ({ message: t.validation.genreInvalid }),
         }),
         demoLink: z.string().url(t.validation.urlInvalid),
         description: z.string().max(500, t.validation.descriptionMax).optional(),
-        consent: z.literal(true, {
-          errorMap: () => ({
-            message: "Необходимо дать согласие на обработку персональных данных",
-          }),
-        }),
+        consent: z.boolean().refine(value => value, "Необходимо дать согласие на обработку персональных данных"),
       }),
     [t]
   )

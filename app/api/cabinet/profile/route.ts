@@ -69,7 +69,7 @@ export async function PATCH(request: NextRequest) {
   const counterpartyType = resolveCounterpartyType(u)
   const parsed = parseCabinetProfilePatchBody(body, counterpartyType)
   if (!parsed.success) {
-    const first = parsed.error.errors[0]
+    const first = parsed.error.issues[0]
     return NextResponse.json(
       {
         error: first?.message ?? "Ошибка валидации",

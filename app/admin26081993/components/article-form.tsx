@@ -85,7 +85,7 @@ export function ArticleForm({ article, onSubmit, onCancel }: ArticleFormProps) {
   const listCoverInputRef = useRef<HTMLInputElement>(null)
   const heroCoverInputRef = useRef<HTMLInputElement>(null)
 
-  const form = useForm<ArticleFormValues>({
+  const form = useForm<z.input<typeof articleFormSchema>, unknown, ArticleFormValues>({
     resolver: zodResolver(articleFormSchema),
     defaultValues: {
       title: article?.title || "",

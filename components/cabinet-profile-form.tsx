@@ -62,13 +62,13 @@ export function CabinetProfileForm({
     const payload = profileFormValuesToPatch(values, counterpartyType)
     const parsed = profilePatchSchema.safeParse(payload)
     if (!parsed.success) {
-      for (const issue of parsed.error.errors) {
+      for (const issue of parsed.error.issues) {
         const key = issue.path[0]
         if (typeof key === "string") {
           form.setError(key as keyof ProfileFormValues, { message: issue.message })
         }
       }
-      toast.error(parsed.error.errors[0]?.message ?? "Проверьте заполнение полей")
+      toast.error(parsed.error.issues[0]?.message ?? "Проверьте заполнение полей")
       onSavingChange(false)
       return
     }

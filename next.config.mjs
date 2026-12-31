@@ -84,7 +84,8 @@ const nextConfig = {
   reactStrictMode: true,
   // Правила проекта ведём вручную в AGENTS.md.
   agentRules: false,
-  serverExternalPackages: ['pg'],
+  // Отправляем готовый HTML. Не включаем необязательный React-рендерер Resend в серверную сборку.
+  serverExternalPackages: ['pg', 'resend'],
   htmlLimitedBots,
   experimental: {
     agentUpgrade: false,

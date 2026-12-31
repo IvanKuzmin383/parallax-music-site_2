@@ -119,7 +119,7 @@ export async function POST(request: NextRequest) {
         { 
           success: false,
           error: "Ошибка валидации данных",
-          errors: error.errors 
+          errors: error.issues
         },
         { status: 400 }
       )

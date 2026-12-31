@@ -72,11 +72,7 @@ export function Contact() {
           .string()
           .min(10, t.validation.messageMin)
           .max(1000, t.validation.messageMax),
-        consent: z.literal(true, {
-          errorMap: () => ({
-            message: "Необходимо дать согласие на обработку персональных данных",
-          }),
-        }),
+        consent: z.boolean().refine(value => value, "Необходимо дать согласие на обработку персональных данных"),
       }),
     [t]
   )

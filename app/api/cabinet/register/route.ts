@@ -18,13 +18,13 @@ const registerSchema = z.object({
   /** Код из ?ref= / cookie партнёрки */
   referralCode: z.string().max(40).optional(),
   consentPersonalData: z.literal(true, {
-    errorMap: () => ({ message: "Необходимо согласие на обработку персональных данных" }),
+    error: () => ({ message: "Необходимо согласие на обработку персональных данных" }),
   }),
   consentPrivacyPolicy: z.literal(true, {
-    errorMap: () => ({ message: "Необходимо подтвердить ознакомление с политикой конфиденциальности" }),
+    error: () => ({ message: "Необходимо подтвердить ознакомление с политикой конфиденциальности" }),
   }),
   consentTermsOfUse: z.literal(true, {
-    errorMap: () => ({ message: "Необходимо согласие с условиями использования сервиса" }),
+    error: () => ({ message: "Необходимо согласие с условиями использования сервиса" }),
   }),
 })
 

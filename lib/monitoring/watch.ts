@@ -48,7 +48,7 @@ export const stateSchema = z.object({
   since: z.number().nonnegative(),
   lastDeep: z.number().nonnegative().nullable(),
   lastReady: z.number().int().nonnegative().optional(),
-  issues: z.record(z.enum(Object.keys(labels) as [Signal, ...Signal[]]), incident),
+  issues: z.partialRecord(z.enum(Object.keys(labels) as [Signal, ...Signal[]]), incident),
 })
 export type WatchState = z.infer<typeof stateSchema>
 

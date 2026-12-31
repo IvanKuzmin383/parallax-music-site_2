@@ -36,7 +36,7 @@ export async function PATCH(
     if (error instanceof RoyaltyConflict) return NextResponse.json({ error: error.message }, { status: 409 })
     if (error instanceof z.ZodError) {
       return NextResponse.json(
-        { error: "Ошибка валидации данных", errors: error.errors },
+        { error: "Ошибка валидации данных", errors: error.issues },
         { status: 400 }
       )
     }

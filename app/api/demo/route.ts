@@ -30,7 +30,7 @@ function getDemoSubmissionSchema(t: Messages) {
     email: z.string().email(t.validation.emailInvalid),
     trackName: z.string().min(2, t.validation.trackNameMin).max(100, t.validation.trackNameMax),
     genre: z.enum(['Hip-Hop', 'R&B', 'Pop', 'Electronic', 'Indie Rock', 'Alternative Rock', 'Other'], {
-      errorMap: () => ({ message: t.validation.genreInvalid }),
+      error: () => ({ message: t.validation.genreInvalid }),
     }),
     demoLink: z.string().url(t.validation.urlInvalid),
     description: z.string().max(500, t.validation.descriptionMax).optional(),
@@ -147,7 +147,7 @@ export async function POST(request: NextRequest) {
         {
           success: false,
           error: t.errors.validationFailed,
-          errors: error.errors,
+          errors: error.issues,
         },
         { status: 400 },
       )

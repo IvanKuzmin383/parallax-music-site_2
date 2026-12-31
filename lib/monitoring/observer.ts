@@ -25,7 +25,7 @@ function readSettings(env: Env) {
   const origin = siteOrigin(env)
   const secret = env.MONITOR_SECRET?.trim()
   if (!secret || secret.length < 32 || secret === env.CRON_SECRET?.trim()) throw new Error("MONITOR_SECRET")
-  const overrides = z.record(z.enum(cronNames), z.number().int().min(1).max(43200))
+  const overrides = z.partialRecord(z.enum(cronNames), z.number().int().min(1).max(43200))
     .parse(JSON.parse(env.MONITOR_CRON_MINUTES || "{}"))
   const minFreeBytes = z.coerce.number().int().nonnegative().safe().parse(env.MONITOR_MIN_FREE_BYTES || 0)
   return { origin, secret, intervals: { ...defaultIntervals, ...overrides }, minFreeBytes }

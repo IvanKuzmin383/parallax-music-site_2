@@ -11,6 +11,7 @@
       "browserslist@4": "4.28.7",
       "js-yaml@4": "4.3.3",
       "lodash@4": "4.18.1",
+      "resend>@react-email/render": "-",
       "semver@7": "7.8.6",
       "@remotion/renderer>ws": "8.23.4"
     }
@@ -39,7 +40,7 @@
     "generate-hero-webp": "tsx scripts/generate-hero-webp.ts"
   },
   "dependencies": {
-    "@hookform/resolvers": "^3.10.0",
+    "@hookform/resolvers": "5.2.2",
     "@marsidev/react-turnstile": "^1.4.2",
     "@radix-ui/react-accordion": "1.2.2",
     "@radix-ui/react-alert-dialog": "1.1.4",
@@ -95,14 +96,15 @@
     "recharts": "2.15.4",
     "remark-gfm": "^4.0.1",
     "remotion": "4.0.551",
-    "resend": "^4.0.0",
+    "resend": "6.51.3",
     "sharp": "0.35.6",
     "sonner": "^1.7.4",
     "tailwind-merge": "^3.3.1",
     "tailwindcss-animate": "^1.0.7",
     "vaul": "^1.1.2",
-    "xlsx": "^0.18.5",
-    "zod": "3.25.76"
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
+    "yauzl": "3.4.0",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.4",
@@ -115,6 +117,7 @@
     "@types/pg": "^8.15.4",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/yauzl": "3.4.0",
     "better-sqlite3": "^11.6.0",
     "eslint": "9.39.4",
     "eslint-config-next": "16.5.3",
