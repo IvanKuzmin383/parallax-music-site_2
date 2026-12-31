@@ -17,27 +17,21 @@ pool.query = async (sql) => {
   checks++
   return { rows }
 }
-let transactions = 0
-const statements = []
-pool.connect = async () => {
-  transactions++
-  return {
-    async query(sql) {
-      statements.push(sql.split(" ")[0])
-      return { rows: sql.includes("legal_document_versions") ? [{ id: "test" }] : [] }
-    },
-    release() {},
-  }
-}
-await assert.rejects(initDatabase(), /Run db:migrate/)
-assert.equal(transactions, 0)
-process.env.DB_MIGRATION_MODE = "unknown"
-await assert.rejects(initDatabase(), /Invalid DB_MIGRATION_MODE/)
+pool.connect = async () => assert.fail("Rollback startup must not start transactions")
+await assert.rejects(initDatabase(), /pre-upgrade snapshot/)
+delete process.env.DB_MIGRATION_MODE
+await assert.rejects(initDatabase(), /requires DB_MIGRATION_MODE=verify/)
+process.env.DB_MIGRATION_MODE = "apply"
+await assert.rejects(initDatabase(), /requires DB_MIGRATION_MODE=verify/)
+assert.equal(checks, 1)
 process.env.DB_MIGRATION_MODE = "verify"
-rows = files.map((file) => ({ id: file.slice(0, -4) }))
+rows.push({ id: "013_has_explicit_language" })
+await assert.rejects(initDatabase(), /pre-upgrade snapshot/)
+rows = files.map(file => ({ id: file.slice(0, -4) }))
+rows.push({ id: "084_tbank_payment_reviews" })
+await assert.rejects(initDatabase(), /pre-upgrade snapshot/)
+rows.pop()
 await Promise.all([initDatabase(), initDatabase()])
-assert.equal(checks, 2)
-assert.equal(transactions, 1)
-assert.deepEqual(statements, ["BEGIN", "SELECT", "SELECT", "COMMIT"])
+assert.equal(checks, 4)
 await pool.end()
-console.log("Passed: incomplete schema, invalid mode, complete schema, concurrent startup")
+console.log("Passed: rollback mode, missing/replaced/extra migrations, concurrent read-only startup")
