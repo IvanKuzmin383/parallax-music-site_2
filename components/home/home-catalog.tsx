@@ -33,7 +33,7 @@ const tools = [
   { title: "AI-обложки", href: PUBLIC_LANDINGS["ai-covers"].path, icon: "/marketing/home-icons/ai-covers.webp", description: "Создайте обложку для сингла или альбома" },
   { title: "Вертикальные видео", href: PUBLIC_LANDINGS["vertical-videos"].path, icon: "/marketing/home-icons/vertical-video.webp", description: "Закажите монтаж ролика для соцсетей" },
   { title: "Видеошоты", href: PUBLIC_LANDINGS["video-shots"].path, icon: "/marketing/home-icons/videoshots.webp", description: "Добавьте анимацию в плеер Яндекс Музыки" },
-  { title: "Смартлинки", href: "/prllx", icon: "/marketing/home-icons/smartlinks.webp", description: "Соберите ссылки на релиз на одной странице" },
+  { title: "Смартлинки", href: "/prllx", icon: "/marketing/home-icons/smartlinks.webp", description: "Бесплатно для релизов через Parallax Music с начала модерации" },
   { title: "Синхронизация текста", href: PUBLIC_LANDINGS["lyrics-sync"].path, icon: "/marketing/home-icons/lyrics-sync.webp", description: "Синхронизируйте строки с музыкой в VK и Apple Music" },
   { title: "Сниппеты", href: "/features/snippets", icon: "/marketing/home-icons/snippet.webp", description: "Соберите короткое видео с обложкой и фрагментом трека" },
 ] satisfies Service[]

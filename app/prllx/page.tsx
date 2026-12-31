@@ -1,14 +1,17 @@
 import { HERO_BACKGROUND } from "@/lib/hero-background"
 import type { Metadata } from "next"
 import { PrllxLanding } from "@/components/prllx/prllx-landing"
+import { formatRub, getServicePriceRub } from "@/lib/service-prices"
 import { getConfiguredSmartlinkOrigin } from "@/lib/smartlink-public-origin"
+
+export const dynamic = "force-dynamic"
 
 const smartlinkOrigin = getConfiguredSmartlinkOrigin() || "https://prllx.link"
 
 export const metadata: Metadata = {
   title: "prllx.link - смартлинки для музыки",
   description:
-    "Короткий линк на все площадки. 30+ оформлений из конструктора Parallax Music: чернила, кассета, граффити, голо и другие.",
+    "Соберите ссылки на музыкальные площадки на одной странице. Для релизов через Parallax Music смартлинк бесплатный с начала модерации. Для остальных релизов публикация платная.",
   alternates: {
     canonical: smartlinkOrigin,
   },
@@ -33,6 +36,10 @@ export const metadata: Metadata = {
   },
 }
 
-export default function PrllxLandingPage() {
-  return <PrllxLanding />
+export default async function PrllxLandingPage() {
+  const price = await getServicePriceRub("tools_smartlink").then(formatRub).catch((error) => {
+    console.error("[prllx] Не удалось загрузить цену смартлинка", error)
+    return null
+  })
+  return <PrllxLanding price={price} />
 }
