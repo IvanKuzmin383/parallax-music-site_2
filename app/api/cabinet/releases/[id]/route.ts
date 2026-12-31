@@ -36,7 +36,7 @@ export async function GET(
       pricingError: pricing.ok ? undefined : pricing.error }, { headers: { "Cache-Control": "private, no-store" } })
   }
   const stageDates = await getReleaseStageDates(release, tracks)
-  const audio = includeLegacy ? await inspectReleaseAudio(release, tracks, stageDates.released) : undefined
+  const audio = await inspectReleaseAudio(release, tracks, stageDates.released)
   return NextResponse.json({ ...detail, stageDates, audio }, { headers: { "Cache-Control": "private, no-store" } })
 }
 

@@ -7,6 +7,8 @@ import { PGlite } from "@electric-sql/pglite"
 import { citext } from "@electric-sql/pglite/contrib/citext"
 import { NextRequest } from "next/server"
 import { GET as adminCheck } from "../app/api/admin/tracks/[id]/audio-readiness/route"
+import { PATCH as editTrack } from "../app/api/admin/tracks/[id]/route"
+import { PATCH as editAlbum } from "../app/api/admin/albums/[albumId]/tracks-bulk/route"
 import { GET as detail } from "../app/api/cabinet/releases/[id]/route"
 import { PATCH as edit } from "../app/api/cabinet/smartlink/[id]/route"
 import { GET as ownerPreview } from "../app/api/cabinet/smartlink/[id]/audio/route"
@@ -92,6 +94,31 @@ test("MP3 смартлинков независимы от оригинала р
   assert.equal(unprepared.ready, false)
   assert.equal(unprepared.missing, 1)
   assert.deepEqual(await readdir(root), ["audio"], "Проверка ничего не создаёт")
+  await t.test("Сохранение площадок администратором готовит MP3 у трека и альбома без включения звука", async () => {
+    const headers = { cookie: ADMIN_SESSION_COOKIE + "=" + admin }
+    const request = () => new NextRequest(url, {
+      method: "PATCH", headers, body: JSON.stringify({ platformLinks: { spotify: url } }),
+    })
+    await execute(`INSERT INTO albums(id,user_id,title,artist_name,cover_path,created_at,updated_at)
+      VALUES ('album',?,'Album','Artist','cover.jpg',NOW(),NOW())`, [email])
+    for (const id of ["single", "part1", "part2"]) {
+      await execute(`INSERT INTO tracks(id,user_id,album_id,track_name,artist_name,genre,cover_path,audio_path,status,created_at,updated_at)
+        VALUES (?,?,?,'Track','Artist','rock','cover.jpg',?,'released',NOW(),NOW())`,
+        [id, email, id === "single" ? null : "album", original])
+    }
+    const one = await editTrack(request(), target("single"))
+    assert.equal(one.status, 200)
+    const album = await editAlbum(request(), { params: Promise.resolve({ albumId: "album" }) })
+    assert.equal(album.status, 200)
+    const tracks = [(await one.json()).track, ...(await album.json()).tracks]
+    assert.equal(tracks.length, 3)
+    for (const track of tracks) {
+      assert.ok(track.smartlinkSlug)
+      assert.ok(await findSmartlinkPreview({ trackId: "tr-" + track.id, startSec: 0 }))
+      assert.equal((await listen(track.smartlinkSlug)).status, 404)
+    }
+    await db.exec("DELETE FROM tracks WHERE id IN ('single','part1','part2')")
+  })
   const response = await save(5)
   assert.equal(response.status, 200, await response.text())
   const file = await findSmartlinkPreview(input)

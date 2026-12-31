@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { z } from "zod"
 import { getAdminToken, verifySession } from "@/lib/auth"
 import { isAnySmartlinkSlugTaken } from "@/lib/cabinet-smartlinks"
+import { prepareReleasedSmartlinkPreviews } from "@/lib/smartlink-preview-audio"
 import {
   getTrackById,
   updateTrack,
@@ -377,6 +378,7 @@ export async function PATCH(
         note: `track ${id}`,
       })
     }
+    await prepareReleasedSmartlinkPreviews(synced.tracks)
     return NextResponse.json({
       track: { ...syncedTrack, aiAnalysisText },
       release: releaseFromAi ?? synced.release,
@@ -396,6 +398,7 @@ export async function PATCH(
     })
   }
 
+  if (hadMetaEdit) await prepareReleasedSmartlinkPreviews(savedModeration?.tracks ?? [updated])
   return NextResponse.json({
     track: updated,
     ...(releaseFromAi || savedModeration ? { release: releaseFromAi ?? savedModeration?.release } : {}),

@@ -6,7 +6,7 @@ import path from "node:path"
 import { pipeline } from "node:stream/promises"
 import { promisify } from "node:util"
 import { createFileRangeResponse } from "@/lib/node-file-range-response"
-import { getUploadsBasePath } from "@/lib/tracks"
+import { getUploadsBasePath, type Track } from "@/lib/tracks"
 import type { CabinetSmartlink } from "@/lib/cabinet-smartlinks"
 import { hasWholePcmFrames, isReleaseWavDepth, parseWavFmtBody, type ParsedWavFmt } from "@/lib/wav-parse-stereo"
 import {
@@ -291,6 +291,20 @@ export async function publishedPreview(input: PreviewInput | null) {
   } catch (error) {
     if (!(error instanceof PreviewError)) console.error("[smartlink] MP3 unavailable", input.trackId)
     return null
+  }
+}
+
+/** Ссылки площадок могут создать адрес автоматически, в обход редактора
+ * смартлинка. Готовим запасной MP3 после транзакции, не включая звук.
+ * Сбой подготовки не отменяет публикацию, его покажет проверка готовности. */
+export async function prepareReleasedSmartlinkPreviews(tracks: Track[]) {
+  for (const track of tracks) {
+    if (track.status !== "released" || !track.smartlinkSlug?.trim()) continue
+    await publishedPreview({
+      trackId: "tr-" + track.id,
+      sourceWavPath: track.audioPath,
+      startSec: track.smartlinkTheme?.previewAudioStartSec ?? 0,
+    })
   }
 }
 
