@@ -1,10 +1,11 @@
 import { execFile } from "node:child_process"
-import { randomUUID } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import { createReadStream, createWriteStream } from "node:fs"
 import { lstat, appendFile, mkdir, open, rename, stat, unlink } from "node:fs/promises"
 import path from "node:path"
 import { pipeline } from "node:stream/promises"
 import { promisify } from "node:util"
+import { queryOne } from "@/lib/database"
 import { createFileRangeResponse } from "@/lib/node-file-range-response"
 import { getUploadsBasePath, type Track } from "@/lib/tracks"
 import type { CabinetSmartlink } from "@/lib/cabinet-smartlinks"
@@ -157,6 +158,29 @@ export async function sliceWavPreview(params: {
   }
 }
 
+// Отпечаток версии, без исходного пути и пользовательских тегов.
+// Храним его внутри MP3, чтобы замена файла и отметки была атомарной.
+async function sourceVersion(file: string) {
+  const info = await lstat(file, { bigint: true }).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return null
+    throw error
+  })
+  if (!info?.isFile()) return null
+  const key = [path.basename(file), info.size, info.ino, info.mtimeNs, info.ctimeNs].join(":")
+  return "pm-v1-" + createHash("sha256").update(key).digest("hex")
+}
+
+async function hasVersion(file: string, version: string) {
+  // Наш кодировщик пишет единственный ASCII-комментарий в начале ID3v2.
+  const handle = await open(file, "r")
+  try {
+    const { buffer, bytesRead } = await handle.read(Buffer.alloc(512), 0, 512, 0)
+    return buffer.subarray(0, bytesRead).includes(version)
+  } finally {
+    await handle.close()
+  }
+}
+
 /** Декодируем только запрошенное окно с небольшим запасом. Не доверяем заголовку загрузки.
  * На коротком треке от нулевой секунды оставляем за пределами отрывка последнюю пятую часть. */
 export async function transcodeSmartlinkUploadToMp3(params: {
@@ -164,6 +188,7 @@ export async function transcodeSmartlinkUploadToMp3(params: {
   destPath: string
   startSec: number
   legacyStartSec?: number
+  version?: string
 }): Promise<void> {
   const { sourcePath, destPath, startSec } = params
   validateStart(startSec)
@@ -181,18 +206,22 @@ export async function transcodeSmartlinkUploadToMp3(params: {
   // Запас на задержку кодека и служебный кадр, чтобы даже контейнер укладывался в лимит.
   const limit = params.legacyStartSec == null ? seconds : 25
   const fromBeginning = (params.legacyStartSec ?? startSec) === 0
-  const length = Math.min(limit - 0.08, fromBeginning && duration < limit ? duration * 0.8 : duration)
+  const length = Math.min(limit - 0.12, fromBeginning && duration < limit ? duration * 0.8 : duration)
   const samples = stdout.subarray(0, Math.floor(length * 44100) * 4)
   const tmp = destPath + "." + randomUUID() + ".tmp.mp3"
   try {
     const job = execFileAsync("ffmpeg", [
       ...common, "-f", "s16le", "-ac", "2", "-ar", "44100", "-i", "pipe:0",
-      "-map_metadata", "-1", "-c:a", "libmp3lame", "-b:a", "128k", "-n", tmp,
+      "-map_metadata", "-1", ...(params.version ? ["-metadata", "comment=" + params.version] : []),
+      "-c:a", "libmp3lame", "-b:a", "128k", "-n", tmp,
     ], options)
     // При раннем завершении кодека ошибку возвращает сам execFile.
     job.child.stdin?.on("error", () => {}).end(samples)
     await job
     if (!(await isClip(tmp))) throw new Error("Invalid encoded preview")
+    if (params.version && (!await hasVersion(tmp, params.version) || await sourceVersion(sourcePath) !== params.version)) {
+      throw new PreviewError("Файл трека изменился. Подготовьте отрывок ещё раз.")
+    }
     await rename(tmp, destPath)
   } finally {
     await unlink(tmp).catch(() => undefined)
@@ -219,16 +248,29 @@ export function isUploadedClip(file: string | null | undefined) {
   return Boolean(file && /^clip-s\d+-[a-f0-9-]{36}\.mp3$/.test(path.basename(file)))
 }
 
-export function standalonePreviewInput(link: CabinetSmartlink): PreviewInput {
+export async function standalonePreviewInput(link: CabinetSmartlink): Promise<PreviewInput> {
   // Импорт из релиза использует уже готовый отрывок трека. У прежних ссылок
   // с путём к WAV ключ sl- сохраняем, чтобы найти их собственный старый кэш.
   const file = link.previewAudioPath
   const shared = link.trackId && (!file || path.basename(file).startsWith("tr-" + link.trackId + "-s"))
+  const track = shared ? await queryOne<{ audio_path: string }>(
+    `SELECT t.audio_path FROM tracks t JOIN cabinet_users u ON LOWER(t.user_id) = LOWER(u.email)
+      WHERE t.id = ? AND u.id = ?`, [link.trackId, link.userId],
+  ) : undefined
   return {
     trackId: shared ? "tr-" + link.trackId : "sl-" + link.id,
-    sourceWavPath: file,
+    sourceWavPath: track?.audio_path || file,
     startSec: link.theme.previewAudioStartSec,
   }
+}
+
+async function currentVersion(root: string, input: PreviewInput) {
+  const source = input.sourceWavPath
+  if (!source) return null
+  const dir = path.dirname(source)
+  if (dir !== path.join(root, "audio") &&
+      !(input.trackId.startsWith("sl-") && dir === path.join(root, "smartlinks", input.trackId.slice(3)))) return null
+  return sourceVersion(source)
 }
 
 /** Загруженный вручную MP3 уже нарезан. Повторно смещать начало нельзя. */
@@ -242,7 +284,10 @@ export async function findSmartlinkPreview(input: PreviewInput): Promise<string 
       !path.basename(src).startsWith("clip-s" + input.startSec + "-")) return null
     return await isClip(src) ? src : null
   }
-  return await isClip(file) ? file : null
+  if (!await isClip(file)) return null
+  const version = await currentVersion(root, input)
+  // После переноса оригинала сохраняем доступ и к старым MP3 без отметки.
+  return !version || await hasVersion(file, version) ? file : null
 }
 
 async function makeClip(input: PreviewInput) {
@@ -254,10 +299,8 @@ async function makeClip(input: PreviewInput) {
   let startSec = input.startSec
   let legacyStartSec: number | undefined
   // Не отдаём ранее загруженный полный MP3 и не режем уже подготовленный MP3 второй раз.
-  const originalDir = source ? path.dirname(source) : null
-  const allowed = originalDir === path.join(root, "audio") ||
-    (input.trackId.startsWith("sl-") && originalDir === path.join(root, "smartlinks", input.trackId.slice(3)))
-  if (!source || !allowed || !(await lstat(source).catch(() => null))?.isFile()) {
+  const version = await currentVersion(root, input)
+  if (!source || !version) {
     // Старый кэш мог пережить оригинал. Он уже начинается с выбранной секунды.
     const old = path.join(dir, input.trackId + "-s" + input.startSec + "-d25")
     const mp3 = old + ".mp3"
@@ -268,7 +311,7 @@ async function makeClip(input: PreviewInput) {
     legacyStartSec = input.startSec
   }
   await mkdir(dir, { recursive: true })
-  await transcodeSmartlinkUploadToMp3({ sourcePath: source, destPath: file, startSec, legacyStartSec })
+  await transcodeSmartlinkUploadToMp3({ sourcePath: source, destPath: file, startSec, legacyStartSec, version: version ?? undefined })
   return file
 }
 
@@ -277,7 +320,11 @@ export async function ensureSmartlinkPreviewAudio(input: PreviewInput): Promise<
   if (ready) return ready
   const key = input.trackId + ":" + input.startSec
   const pending = inflight.get(key)
-  if (pending) return pending
+  if (pending) {
+    // Параллельный запрос мог прийти уже с другим оригиналом.
+    await pending
+    return ensureSmartlinkPreviewAudio(input)
+  }
   const job = makeClip(input).finally(() => inflight.delete(key))
   inflight.set(key, job)
   return job
@@ -315,5 +362,6 @@ export async function previewResponse(file: string, request: Request) {
     contentDisposition: 'inline; filename="preview.mp3"',
   })
   result.headers.set("X-Content-Type-Options", "nosniff")
+  result.headers.set("Cache-Control", "private, no-store")
   return result
 }

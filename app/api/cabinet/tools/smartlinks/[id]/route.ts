@@ -54,7 +54,7 @@ async function toResponse(link: NonNullable<Awaited<ReturnType<typeof getSmartli
   const isReleaseBound = isReleaseBoundSmartlink(link)
   const isPublic = await isToolsSmartlinkPublished(link)
   const priceRub = isReleaseBound ? null : await getServicePriceRub("tools_smartlink").catch(() => null)
-  const clip = await findSmartlinkPreview(standalonePreviewInput(link)).catch(() => null)
+  const clip = await findSmartlinkPreview(await standalonePreviewInput(link)).catch(() => null)
   return {
     id: link.id,
     slug: link.slug,
@@ -166,7 +166,7 @@ export async function PATCH(
   let previewAudioPath: string | undefined
   if (theme.previewAudioEnabled || (changedStart && link.previewAudioPath)) {
     try {
-      let input = standalonePreviewInput({ ...link, theme })
+      let input = await standalonePreviewInput({ ...link, theme })
       if (link.trackId && !isUploadedClip(link.previewAudioPath) && !(await findSmartlinkPreview(input))) {
         const track = await getTrackById(link.trackId)
         if (track && track.userId.toLowerCase() === session.email.toLowerCase()) {

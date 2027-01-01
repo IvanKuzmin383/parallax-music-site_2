@@ -71,7 +71,7 @@ export async function getPublicSmartlink(slug: string): Promise<PublicSmartlink 
         title: standalone.title,
         artistName: standalone.artistName,
         coverPath: standalone.coverPath,
-        preview: standalone.theme.previewAudioEnabled ? standalonePreviewInput(standalone) : null,
+        preview: standalone.theme.previewAudioEnabled ? await standalonePreviewInput(standalone) : null,
         platformLinks: standalone.platformLinks,
         theme: standalone.theme,
         cacheKey: `sl-${standalone.id}`,

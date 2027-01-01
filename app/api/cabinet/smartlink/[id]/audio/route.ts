@@ -10,7 +10,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const ctx = await resolveCabinetSmartlinkContext(id, session.email)
   if (ctx) {
     const file = await findSmartlinkPreview({
-      trackId: "tr-" + ctx.track.id, startSec: ctx.theme.previewAudioStartSec,
+      trackId: "tr-" + ctx.track.id, sourceWavPath: ctx.track.audioPath, startSec: ctx.theme.previewAudioStartSec,
     }).catch(() => null)
     if (file) return previewResponse(file, request)
   }

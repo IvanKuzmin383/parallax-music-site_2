@@ -38,7 +38,7 @@ export async function GET(
 
   const { id } = await params
   const link = await requireOwned(id, session.email)
-  const file = link && await publishedPreview(standalonePreviewInput(link))
+  const file = link && await publishedPreview(await standalonePreviewInput(link))
   if (!file) return NextResponse.json({ error: "Not found" }, { status: 404 })
   return previewResponse(file, request)
 }

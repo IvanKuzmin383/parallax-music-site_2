@@ -58,7 +58,7 @@ export async function checkSmartlinkPreviews(prepare: boolean, trackId?: string)
   for (const { id } of ids) {
     const link = await getSmartlinkById(id)
     if (!link || (!link.previewAudioPath && !link.theme.previewAudioEnabled)) continue
-    const input = standalonePreviewInput(link)
+    const input = await standalonePreviewInput(link)
     await check(input, async file => {
       if (link.previewAudioPath === file) return
       // Параллельное редактирование не должно потерять выбранную секунду или новый файл.

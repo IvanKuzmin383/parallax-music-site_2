@@ -49,7 +49,7 @@ const patchSchema = z.object({
 
 async function toResponse(ctx: NonNullable<Awaited<ReturnType<typeof resolveCabinetSmartlinkContext>>>, id: string) {
   const clip = await findSmartlinkPreview({
-    trackId: "tr-" + ctx.track.id, startSec: ctx.theme.previewAudioStartSec,
+    trackId: "tr-" + ctx.track.id, sourceWavPath: ctx.track.audioPath, startSec: ctx.theme.previewAudioStartSec,
   }).catch(() => null)
   const tiktokStart =
     typeof ctx.track.tiktokSoundStartSec === "number" && Number.isFinite(ctx.track.tiktokSoundStartSec)

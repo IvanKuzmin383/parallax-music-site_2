@@ -94,6 +94,27 @@ test("MP3 смартлинков независимы от оригинала р
   assert.equal(unprepared.ready, false)
   assert.equal(unprepared.missing, 1)
   assert.deepEqual(await readdir(root), ["audio"], "Проверка ничего не создаёт")
+  await t.test("Замена трека обновляет MP3 по тому же адресу, архивирование сохраняет его", async () => {
+    const source = path.join(root, "audio", "replace.wav")
+    const key = { trackId: "tr-replaced", startSec: 0, sourceWavPath: original }
+    const first = await ensureSmartlinkPreviewAudio(key)
+    assert.ok(probe(first) > 39)
+    silence(source, 8)
+    const next = { ...key, sourceWavPath: source }
+    assert.equal(await findSmartlinkPreview(next), null)
+    const updated = await ensureSmartlinkPreviewAudio(next)
+    assert.equal(updated, first)
+    assert.ok(probe(updated) > 6 && probe(updated) < 8)
+    await unlink(source)
+    silence(source, 15)
+    assert.equal(await findSmartlinkPreview(next), null)
+    const last = await ensureSmartlinkPreviewAudio(next)
+    assert.ok(probe(last) > 11 && probe(last) < 13)
+    assert.equal(await findSmartlinkPreview(next), last)
+    await unlink(source)
+    assert.equal(await findSmartlinkPreview(next), last)
+  })
+
   await t.test("Сохранение площадок администратором готовит MP3 у трека и альбома без включения звука", async () => {
     const headers = { cookie: ADMIN_SESSION_COOKIE + "=" + admin }
     const request = () => new NextRequest(url, {
