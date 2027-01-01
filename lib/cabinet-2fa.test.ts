@@ -40,7 +40,7 @@ test("2FA кабинета: локальный QR, подтверждение, �
   const uri = new URL(body.otpauthUrl)
   assert.equal(uri.protocol, "otpauth:")
   assert.equal(uri.searchParams.get("secret"), body.secret)
-  assert.equal((await db.query("SELECT totp_pending_secret FROM cabinet_users WHERE id='qa'")).rows[0].totp_pending_secret, body.secret)
+  assert.equal((await db.query<{ totp_pending_secret: string }>("SELECT totp_pending_secret FROM cabinet_users WHERE id='qa'")).rows[0].totp_pending_secret, body.secret)
   await db.exec("UPDATE cabinet_users SET totp_pending_secret='GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'")
   const code = "287082"
   assert.equal((await setup(req({ action: "confirm", code: "000000" }))).status, 400)
