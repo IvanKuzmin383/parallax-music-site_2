@@ -4,6 +4,7 @@ import { getAdminToken, verifySession } from "@/lib/auth"
 import { getTracksByAlbumId, updateTracksByAlbumId, type TrackStatus } from "@/lib/tracks"
 import { getReleaseByAlbumId } from "@/lib/releases"
 import { applyReleaseModerationStatus } from "@/lib/admin-release-moderation"
+import { prepareReleasedSmartlinkPreviews } from "@/lib/smartlink-preview-audio"
 import { PLATFORM_LINK_KEYS, type PlatformLinks } from "@/lib/smartlink-platforms"
 
 const optionalUrl = z.union([z.string().url(), z.literal("")]).optional()
@@ -134,6 +135,7 @@ export async function PATCH(
         note: "album bulk",
       })
     }
+    await prepareReleasedSmartlinkPreviews(synced.tracks)
     return NextResponse.json({
       updated: synced.tracks.length,
       tracks: synced.tracks,
@@ -151,5 +153,6 @@ export async function PATCH(
     })
   }
 
+  await prepareReleasedSmartlinkPreviews(updated)
   return NextResponse.json({ updated: updated.length, tracks: updated })
 }

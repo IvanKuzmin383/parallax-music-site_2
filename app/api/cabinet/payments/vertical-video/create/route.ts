@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server"
 import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
 import { beginWalletCheckout } from "@/lib/wallet-checkout"
-import { createOrder } from "@/lib/orders"
 import {
   getVerticalVideoUnitPrice,
   VERTICAL_VIDEO_MAX_COUNT,
@@ -79,7 +78,7 @@ export async function POST(request: NextRequest) {
   if ("response" in checkout) return checkout.response
 
   const isTelegram = contactType === "telegram"
-  const order = await createOrder({
+  return checkout.createAndPay({
     orderType: "vertical_video",
     userId: user.id,
     tracksCount: videosCount,
@@ -95,5 +94,4 @@ export async function POST(request: NextRequest) {
       ...couponServiceDetailsFromPricing(priced),
     },
   })
-  return checkout.pay(order)
 }

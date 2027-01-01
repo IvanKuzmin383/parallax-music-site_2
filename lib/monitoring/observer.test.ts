@@ -160,3 +160,23 @@ test("устаревший, ошибочный или неполный отве�
     assert.deepEqual(result.signals, ["probe"])
   }
 })
+
+test("журнал стейджа хранит состояние без отправки сообщений и недоступен на другом домене", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "stage-observer-"))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const file = join(dir, "state.json")
+  const config = { ...env, MONITOR_STATE_FILE: file }
+  const net = t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    assert.equal(new URL(url).origin, "https://radioy.ru")
+    return init.method === "HEAD" ? new Response(null) : Response.json(healthy())
+  })
+  await assert.rejects(runObserver(config, false, true), /stage only/)
+  config.MONITOR_SITE_URL = "https://radioy.ru"
+  await runObserver(config, false, true)
+  const first = stateSchema.parse(JSON.parse(await readFile(file, "utf8")))
+  first.since -= 3 * 60_000
+  await writeFile(file, JSON.stringify(first))
+  const result = await runObserver(config, false, true)
+  assert.ok(result.signals.includes("notifications"))
+  assert.equal(net.mock.callCount(), 4)
+})

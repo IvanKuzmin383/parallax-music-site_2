@@ -17,12 +17,14 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Пользователь не найден" }, { status: 404 })
   }
 
-  const walletBalance = Math.max(0, Number(user.walletBalance ?? 0) || 0)
+  let walletBalance = Math.max(0, Number(user.walletBalance ?? 0) || 0)
 
   try {
     let activeJobs = await listActiveAiTracksJobs(user.id)
     if (activeJobs.length > 0) {
-      await syncAiTracksJobsWithProvider(activeJobs.map((j) => j.id))
+      await syncAiTracksJobsWithProvider(activeJobs.map((j) => j.id), user.id)
+      const current = await getCabinetUserByEmail(session.email)
+      walletBalance = Math.max(0, Number(current?.walletBalance ?? walletBalance))
       activeJobs = await listActiveAiTracksJobs(user.id)
     }
 

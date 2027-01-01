@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
-import { beginWalletCheckout } from "@/lib/wallet-checkout"
+import { beginUploadCheckout } from "@/lib/wallet-checkout"
 import { createOrder } from "@/lib/orders"
 import { MAX_AI_MASTERING_TRACKS } from "@/lib/ai-mastering-pricing"
 import { getServicePriceRub } from "@/lib/service-prices"
@@ -146,7 +146,7 @@ export async function POST(request: NextRequest) {
         amountRub: baseAmount,
         body: raw,
       })
-      const checkout = await beginWalletCheckout(user.id, "ai_mastering", raw, priced)
+      const checkout = await beginUploadCheckout(user.id, "ai_mastering", raw, priced)
       if ("response" in checkout) return checkout.response
       const displayNames = wavFiles.map((f) => f.originalFilename.trim() || "track.wav")
 

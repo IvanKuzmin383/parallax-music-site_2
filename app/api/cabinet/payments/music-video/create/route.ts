@@ -5,7 +5,6 @@ import { getCatalogOrderContact } from "@/lib/cabinet/catalog-order-contact"
 import { checkKycVerifiedForDistribution } from "@/lib/cabinet-kyc-gate"
 import { beginWalletCheckout } from "@/lib/wallet-checkout"
 import { getServicePriceRub } from "@/lib/service-prices"
-import { createOrder } from "@/lib/orders"
 import {
   couponServiceDetailsFromPricing,
   resolveCouponPricingFromBody,
@@ -98,7 +97,7 @@ export async function POST(request: NextRequest) {
 
   const totalAmount = priced.amountRub.toFixed(2)
   const { contactEmail, contactTelegram, contactType, contactValue } = getCatalogOrderContact(user)
-  const order = await createOrder({
+  return checkout.createAndPay({
     orderType: "music_video",
     userId: user.id,
     tracksCount: 1,
@@ -116,6 +115,4 @@ export async function POST(request: NextRequest) {
       ...couponServiceDetailsFromPricing(priced),
     },
   })
-
-  return checkout.pay(order)
 }

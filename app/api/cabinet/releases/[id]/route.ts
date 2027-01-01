@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
 import { getCabinetReleaseDetail } from "@/lib/cabinet/release-detail"
 import { getReleaseStageDates } from "@/lib/cabinet/release-stage-dates"
+import { inspectReleaseAudio } from "@/lib/cabinet/release-audio"
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
 import { getReleasePricing } from "@/lib/release-pricing-server"
 import { checkUploadArtistSlots } from "@/lib/cabinet-upload-artist-policy"
@@ -35,7 +36,8 @@ export async function GET(
       pricingError: pricing.ok ? undefined : pricing.error }, { headers: { "Cache-Control": "private, no-store" } })
   }
   const stageDates = await getReleaseStageDates(release, tracks)
-  return NextResponse.json({ ...detail, stageDates }, { headers: { "Cache-Control": "private, no-store" } })
+  const audio = await inspectReleaseAudio(release, tracks, stageDates.released)
+  return NextResponse.json({ ...detail, stageDates, audio }, { headers: { "Cache-Control": "private, no-store" } })
 }
 
 export async function DELETE(

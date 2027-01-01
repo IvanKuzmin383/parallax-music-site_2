@@ -44,6 +44,7 @@ import {
 import { streamingScopeShortLabel } from "@/components/streaming-services-field"
 import type { PlatformLinks } from "@/lib/smartlink-platforms"
 import { PLATFORM_LINK_KEYS } from "@/lib/smartlink-platforms"
+import { isReleaseSmartlinkEligible } from "@/lib/smartlink-track-visibility"
 
 const RELEASE_TABS = [
   { value: "overview", label: "Обзор" },
@@ -86,7 +87,10 @@ export default function ReleaseDetailPage({ params }: { params: Promise<{ id: st
   return <ReleaseDetail key={id} id={id} />
 }
 
-type Detail = NonNullable<Awaited<ReturnType<typeof getCabinetReleaseDetail>>> & { stageDates?: ReleaseStageDates }
+type Detail = NonNullable<Awaited<ReturnType<typeof getCabinetReleaseDetail>>> & {
+  stageDates?: ReleaseStageDates
+  audio?: Record<string, import("@/lib/cabinet/release-audio").ReleaseAudioState>
+}
 
 function ReleaseDetail({ id }: { id: string }) {
   const searchParams = useSearchParams()
@@ -253,11 +257,7 @@ function ReleaseDetail({ id }: { id: string }) {
     ? streamingScopeShortLabel(tracks[0].streamingScope)
     : null
   const smartlinkSlug = tracks.map((t) => t.smartlinkSlug?.trim()).find(Boolean) || null
-  const promoStatuses = new Set(["on_moderation", "sent_to_platforms", "approved_by_platforms"])
-  const canPromoSmartlink =
-    Boolean(pipelineStatus) &&
-    promoStatuses.has(pipelineStatus!) &&
-    pipelineStatus !== "released"
+  const canUseSmartlink = isReleaseSmartlinkEligible(pipelineStatus ?? "")
   const platformLinks = (() => {
     const merged: PlatformLinks = { ...detail?.albumLink?.platformLinks }
     for (const track of tracks) {
@@ -313,12 +313,14 @@ function ReleaseDetail({ id }: { id: string }) {
               {hasAiAnalysisText(aiAnalysisText) ? <AiAnalysisBadge onClick={() => setAiOpen(true)} /> : null}
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <ReleaseSmartlinkAction
-                smartlinkSlug={smartlinkSlug}
-                albumSlug={detail?.albumLink?.slug}
-                smartlinkEditHref={`/cabinet/distribution/music/${id}/smartlink`}
-                smartlinkLabel={canPromoSmartlink ? "Создать промо-смартлинк" : "Создать смартлинк"}
-              />
+              {canUseSmartlink && (
+                <ReleaseSmartlinkAction
+                  smartlinkSlug={smartlinkSlug}
+                  albumSlug={detail?.albumLink?.slug}
+                  smartlinkEditHref={`/cabinet/distribution/music/${id}/smartlink`}
+                  smartlinkLabel={pipelineStatus === "released" ? "Создать смартлинк" : "Создать промо-смартлинк"}
+                />
+              )}
               {entityRelease?.status === "on_moderation" ? (
                 <ReleaseRecallDialog
                   releaseId={entityRelease.id}
@@ -378,7 +380,13 @@ function ReleaseDetail({ id }: { id: string }) {
                 <span className="text-sm text-muted-foreground">{trackCountLabel}</span>
               </div>
               {tracks.length > 0 ? (
-                <ReleaseTrackListPlayer releaseId={audioReleaseId} tracks={tracks} isAlbum={isAlbum} />
+                <ReleaseTrackListPlayer
+                  key={tracks.map(t => t.id + detail.audio?.[t.id]?.state).join("|")}
+                  releaseId={audioReleaseId}
+                  tracks={tracks}
+                  isAlbum={isAlbum}
+                  availability={detail.audio}
+                />
               ) : (
                 <p className="text-sm text-muted-foreground">Треки пока недоступны</p>
               )}

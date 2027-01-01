@@ -1,17 +1,22 @@
 import { promises as fs } from "node:fs"
+import { randomUUID } from "node:crypto"
 import path from "node:path"
 import { NextRequest, NextResponse } from "next/server"
 import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
 import {
   getSmartlinkById,
+  isReleaseBoundSmartlink,
   smartlinkUploadsDir,
   updateSmartlink,
 } from "@/lib/cabinet-smartlinks"
 import { MAX_CABINET_WAV_BYTES, cabinetWavMaxSizeError } from "@/lib/cabinet-wav-upload-limits"
-import { createFileRangeResponse } from "@/lib/node-file-range-response"
-import { transcodeSmartlinkUploadToMp3 } from "@/lib/smartlink-preview-audio"
+import {
+  isUploadedClip, previewErrorMessage, PreviewError, previewResponse,
+  publishedPreview, standalonePreviewInput, transcodeSmartlinkUploadToMp3,
+} from "@/lib/smartlink-preview-audio"
 import { parseSmartlinkTheme } from "@/lib/smartlink-theme"
+import { writeMultipartFileToPathAtomic } from "@/lib/node-atomic-upload"
 
 export const runtime = "nodejs"
 
@@ -33,24 +38,9 @@ export async function GET(
 
   const { id } = await params
   const link = await requireOwned(id, session.email)
-  if (!link?.previewAudioPath) {
-    return NextResponse.json({ error: "Not found" }, { status: 404 })
-  }
-
-  try {
-    const info = await fs.stat(link.previewAudioPath)
-    const ext = path.extname(link.previewAudioPath).toLowerCase()
-    const contentType = ext === ".mp3" ? "audio/mpeg" : "audio/wav"
-    return createFileRangeResponse({
-      contentType,
-      fileSize: info.size,
-      absPath: link.previewAudioPath,
-      rangeHeader: request.headers.get("range"),
-      contentDisposition: `inline; filename="preview${ext || ".wav"}"`,
-    })
-  } catch {
-    return NextResponse.json({ error: "Not found" }, { status: 404 })
-  }
+  const file = link && await publishedPreview(await standalonePreviewInput(link))
+  if (!file) return NextResponse.json({ error: "Not found" }, { status: 404 })
+  return previewResponse(file, request)
 }
 
 export async function POST(
@@ -70,6 +60,9 @@ export async function POST(
     return NextResponse.json({ error: "Смартлинк не найден" }, { status: 404 })
   }
 
+  if (isReleaseBoundSmartlink(link)) {
+    return NextResponse.json({ error: "Отрывок привязан к релизу" }, { status: 403 })
+  }
   const form = await request.formData()
   const file = form.get("file")
   if (!(file instanceof File)) {
@@ -89,47 +82,31 @@ export async function POST(
     return NextResponse.json({ error: "Нужен WAV или MP3" }, { status: 400 })
   }
 
+  const startSec = Number(form.get("startSec") ?? 0)
   const dir = await smartlinkUploadsDir(id)
   const srcExt = name.endsWith(".mp3") || file.type === "audio/mpeg" ? "mp3" : "wav"
-  const uploadTmp = path.join(dir, `preview.upload.${process.pid}.${Date.now()}.${srcExt}`)
-  const dest = path.join(dir, "preview.mp3")
-  const legacyWav = path.join(dir, "preview.wav")
-  const buf = Buffer.from(await file.arrayBuffer())
-  await fs.writeFile(uploadTmp, buf)
+  const uploadTmp = path.join(dir, `preview.upload.${randomUUID()}.${srcExt}`)
+  const dest = path.join(dir, `clip-s${startSec}-${randomUUID()}.mp3`)
 
   try {
-    await transcodeSmartlinkUploadToMp3({ sourcePath: uploadTmp, destPath: dest })
-  } catch (err) {
-    console.warn("[smartlink/audio] ffmpeg mp3 failed, storing source as-is", err)
-    // Без ffmpeg: mp3 кладём как есть, wav оставляем (публичка сама нарежет при наличии ffmpeg).
-    if (srcExt === "mp3") {
-      await fs.rename(uploadTmp, dest).catch(async () => {
-        await fs.copyFile(uploadTmp, dest)
-        await fs.unlink(uploadTmp).catch(() => undefined)
-      })
-    } else {
-      await fs.rename(uploadTmp, legacyWav).catch(async () => {
-        await fs.copyFile(uploadTmp, legacyWav)
-        await fs.unlink(uploadTmp).catch(() => undefined)
-      })
-      await fs.unlink(dest).catch(() => undefined)
-      const theme = parseSmartlinkTheme(link.theme)
-      await updateSmartlink(id, {
-        previewAudioPath: legacyWav,
-        theme: { ...theme, previewAudioEnabled: true },
-      })
-      return NextResponse.json({ ok: true, format: "wav" })
-    }
+    await writeMultipartFileToPathAtomic(file, uploadTmp, { replaceExisting: false })
+    await transcodeSmartlinkUploadToMp3({ sourcePath: uploadTmp, destPath: dest, startSec })
+  } catch (error) {
+    return NextResponse.json({ error: previewErrorMessage(error) }, { status: error instanceof PreviewError ? 400 : 503 })
   } finally {
     await fs.unlink(uploadTmp).catch(() => undefined)
   }
 
-  await fs.unlink(legacyWav).catch(() => undefined)
-
   const theme = parseSmartlinkTheme(link.theme)
-  await updateSmartlink(id, {
+  const saved = await updateSmartlink(id, {
     previewAudioPath: dest,
-    theme: { ...theme, previewAudioEnabled: true },
+    theme: { ...theme, previewAudioEnabled: true, previewAudioStartSec: startSec },
   })
+  if (!saved) return NextResponse.json({ error: "Смартлинк не найден" }, { status: 404 })
+  // Удаляем только предыдущий собственный отрывок после успешной замены.
+  const old = link.previewAudioPath
+  if (old && isUploadedClip(old) && path.dirname(old) === dir && old !== dest) {
+    await fs.unlink(old).catch(() => undefined)
+  }
   return NextResponse.json({ ok: true, format: "mp3" })
 }

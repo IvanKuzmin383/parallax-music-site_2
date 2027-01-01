@@ -5,11 +5,11 @@ import { getCabinetUserByEmail } from "@/lib/cabinet-users"
 import {
   coverUrlForSmartlink,
   createSmartlink,
-  isSmartlinkPubliclyActive,
+  isReleaseBoundSmartlink,
+  isToolsSmartlinkPublished,
   listSmartlinksByUserId,
-  updateSmartlink,
 } from "@/lib/cabinet-smartlinks"
-import { resolveCabinetSmartlinkContext } from "@/lib/cabinet-smartlink"
+import { canUseReleaseSmartlink, existingImportedSmartlink, resolveCabinetSmartlinkContext } from "@/lib/cabinet-smartlink"
 import {
   getSmartlinkListStatsByKeys,
   smartlinkKeyForStandalone,
@@ -20,9 +20,8 @@ import { smartlinkPublicPath, smartlinkPublicUrl } from "@/lib/smartlink-public-
 const createSchema = z.object({
   title: z.string().trim().max(200).optional(),
   artistName: z.string().trim().max(200).optional(),
-  /** Импорт из релиза / трека кабинета */
-  fromReleaseId: z.string().trim().optional(),
-})
+  fromReleaseId: z.string().trim().min(1).max(200).optional(),
+}).strict()
 
 export async function GET(request: NextRequest) {
   const token = getCabinetToken(request)
@@ -34,14 +33,14 @@ export async function GET(request: NextRequest) {
 
   const [items, priceRub] = await Promise.all([
     listSmartlinksByUserId(user.id),
-    getServicePriceRub("tools_smartlink"),
+    getServicePriceRub("tools_smartlink").catch(() => null),
   ])
   const statsMap = await getSmartlinkListStatsByKeys(
     items.map((link) => smartlinkKeyForStandalone(link.id)),
   )
   return NextResponse.json({
     priceRub,
-    items: items.map((link) => {
+    items: await Promise.all(items.map(async (link) => {
       const stats = statsMap.get(smartlinkKeyForStandalone(link.id))
       return {
         id: link.id,
@@ -53,13 +52,14 @@ export async function GET(request: NextRequest) {
         paidUntil: link.paidUntil,
         publicPath: smartlinkPublicPath(link.slug),
         publicUrl: smartlinkPublicUrl(link.slug),
-        isPublic: isSmartlinkPubliclyActive(link),
+        isReleaseBound: isReleaseBoundSmartlink(link),
+        isPublic: await isToolsSmartlinkPublished(link),
         coverUrl: coverUrlForSmartlink(link),
         updatedAt: link.updatedAt,
         views7d: stats?.views7d ?? 0,
         clicks7d: stats?.clicks7d ?? 0,
       }
-    }),
+    })),
   })
 }
 
@@ -75,9 +75,9 @@ export async function POST(request: NextRequest) {
   try {
     body = await request.json()
   } catch {
-    body = {}
+    return NextResponse.json({ error: "Некорректный JSON" }, { status: 400 })
   }
-  const parsed = createSchema.safeParse(body ?? {})
+  const parsed = createSchema.safeParse(body)
   if (!parsed.success) {
     return NextResponse.json({ error: "Некорректные данные" }, { status: 400 })
   }
@@ -87,31 +87,22 @@ export async function POST(request: NextRequest) {
     const ctx = await resolveCabinetSmartlinkContext(fromId, session.email)
     if (!ctx) return NextResponse.json({ error: "Релиз не найден" }, { status: 404 })
 
-    // cover: physical path from track/release
-    const coverPath = ctx.track.coverPath?.trim() || null
-    const audioPath = ctx.track.audioPath?.trim() || null
-    const created = await createSmartlink({
-      userId: user.id,
-      title: ctx.title,
-      artistName: ctx.artist,
-      mode: "promo",
-      releaseId: ctx.releaseId,
-      trackId: ctx.track.id,
-      coverPath,
-      previewAudioPath: audioPath,
-      platformLinks: ctx.platformLinks,
-      theme: ctx.theme,
+    if (!canUseReleaseSmartlink(ctx)) {
+      return NextResponse.json({ error: "Смартлинк доступен с момента отправки релиза на модерацию" }, { status: 403 })
+    }
+    const importedId = await existingImportedSmartlink(ctx)
+    const key = ctx.releaseId ?? ctx.track.albumId ?? ctx.track.id
+    return NextResponse.json({
+      editorPath: importedId
+        ? `/cabinet/tools/smartlinks/${encodeURIComponent(importedId)}`
+        : `/cabinet/distribution/music/${encodeURIComponent(key)}/smartlink`,
     })
-    // Для артистов дистрибуции промо из релиза - без отдельной оплаты
-    await updateSmartlink(created.id, { status: "active", paidUntil: null })
-    return NextResponse.json({ id: created.id, slug: created.slug }, { status: 201 })
   }
 
   const created = await createSmartlink({
     userId: user.id,
     title: parsed.data.title,
     artistName: parsed.data.artistName,
-    mode: "standalone",
   })
   return NextResponse.json({ id: created.id, slug: created.slug }, { status: 201 })
 }

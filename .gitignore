@@ -91,3 +91,4 @@ data/kyc/
 *.tsbuildinfo
 next-env.d.ts
 /data/visualizer-jobs/
+/.stage-monitor/

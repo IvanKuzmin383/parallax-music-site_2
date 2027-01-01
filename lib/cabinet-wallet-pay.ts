@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import { applyWalletMovement, WalletOperationError, type WalletMovementResult } from "@/lib/cabinet-balance"
-import { getSmartlinkById, isSmartlinkPubliclyActive } from "@/lib/cabinet-smartlinks"
+import { getSmartlinkById, isReleaseBoundSmartlink, isSmartlinkPubliclyActive } from "@/lib/cabinet-smartlinks"
 import { clientExecute, clientQuery, execute, withTransaction } from "@/lib/database"
 import { fulfillWalletPaidOrder } from "@/lib/wallet-fulfillment"
 import type { Order } from "@/lib/orders"
@@ -98,6 +98,7 @@ async function claimWalletOrder(order: Order, userId: string, amount: number): P
       if (!linkId || linkId !== order.releaseId) return decline("Смартлинк не найден.")
       const link = await getSmartlinkById(linkId, client)
       if (!link || link.userId !== userId || !link.coverPath) return decline("Проверьте смартлинк и обложку.")
+      if (isReleaseBoundSmartlink(link)) return decline("Смартлинк этого релиза не требует оплаты.")
       if (isSmartlinkPubliclyActive(link)) return decline("Смартлинк уже активен.")
       const [inProgress] = await clientQuery(client,
         `SELECT 1 FROM wallet_order_fulfillments w JOIN orders o ON o.id = w.order_id

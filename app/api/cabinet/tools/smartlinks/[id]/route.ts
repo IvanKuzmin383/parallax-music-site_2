@@ -6,7 +6,8 @@ import {
   coverUrlForSmartlink,
   deleteSmartlink,
   getSmartlinkById,
-  isSmartlinkPubliclyActive,
+  isReleaseBoundSmartlink,
+  isToolsSmartlinkPublished,
   previewAudioUrlForSmartlink,
   updateSmartlink,
 } from "@/lib/cabinet-smartlinks"
@@ -25,6 +26,11 @@ import {
   parseSmartlinkTheme,
 } from "@/lib/smartlink-theme"
 import { getServicePriceRub } from "@/lib/service-prices"
+import { getTrackById } from "@/lib/tracks"
+import {
+  ensureSmartlinkPreviewAudio, findSmartlinkPreview, isUploadedClip, previewErrorMessage,
+  PreviewError, standalonePreviewInput,
+} from "@/lib/smartlink-preview-audio"
 
 const optionalUrl = z.string().trim().max(2000).optional().nullable()
 const platformLinksSchema = z
@@ -45,15 +51,19 @@ const patchSchema = z.object({
 })
 
 async function toResponse(link: NonNullable<Awaited<ReturnType<typeof getSmartlinkById>>>) {
-  const priceRub = await getServicePriceRub("tools_smartlink")
+  const isReleaseBound = isReleaseBoundSmartlink(link)
+  const isPublic = await isToolsSmartlinkPublished(link)
+  const priceRub = isReleaseBound ? null : await getServicePriceRub("tools_smartlink").catch(() => null)
+  const clip = await findSmartlinkPreview(await standalonePreviewInput(link)).catch(() => null)
   return {
     id: link.id,
     slug: link.slug,
     title: link.title,
     artistName: link.artistName,
     coverUrl: coverUrlForSmartlink(link),
-    hasPreviewAudio: Boolean(link.previewAudioPath),
-    previewAudioUrl: previewAudioUrlForSmartlink(link),
+    hasPreviewAudio: Boolean(clip),
+    previewAudioUrl: clip ? previewAudioUrlForSmartlink(link) : null,
+    uploadedClip: isUploadedClip(link.previewAudioPath),
     theme: link.theme,
     platformLinks: link.platformLinks,
     status: link.status,
@@ -61,9 +71,10 @@ async function toResponse(link: NonNullable<Awaited<ReturnType<typeof getSmartli
     paidUntil: link.paidUntil,
     publicPath: smartlinkPublicPath(link.slug),
     publicUrl: smartlinkPublicUrl(link.slug),
-    isPublic: isSmartlinkPubliclyActive(link),
+    isPublic,
+    isReleaseBound,
     priceRub,
-    needsPayment: link.status !== "active" || !isSmartlinkPubliclyActive(link),
+    needsPayment: !isReleaseBound && !isPublic,
   }
 }
 
@@ -115,6 +126,12 @@ export async function PATCH(
   }
 
   const payload = parsed.data
+  if (isReleaseBoundSmartlink(owned.link!) && (
+    (payload.title !== undefined && payload.title !== owned.link!.title) ||
+    (payload.artistName !== undefined && payload.artistName !== owned.link!.artistName)
+  )) {
+    return NextResponse.json({ error: "Название и артист привязаны к релизу" }, { status: 403 })
+  }
   let theme = owned.link!.theme
   if (payload.theme !== undefined) {
     theme = parseSmartlinkTheme(payload.theme)
@@ -144,11 +161,32 @@ export async function PATCH(
     )
   }
 
+  const link = owned.link!
+  const changedStart = theme.previewAudioStartSec !== link.theme.previewAudioStartSec
+  let previewAudioPath: string | undefined
+  if (theme.previewAudioEnabled || (changedStart && link.previewAudioPath)) {
+    try {
+      let input = await standalonePreviewInput({ ...link, theme })
+      if (link.trackId && !isUploadedClip(link.previewAudioPath) && !(await findSmartlinkPreview(input))) {
+        const track = await getTrackById(link.trackId)
+        if (track && track.userId.toLowerCase() === session.email.toLowerCase()) {
+          input = { ...input, trackId: "tr-" + track.id, sourceWavPath: track.audioPath }
+        }
+      }
+      if (!input.sourceWavPath && !link.trackId && !(await findSmartlinkPreview(input))) {
+        throw new PreviewError("Сначала выберите WAV или MP3 для отрывка.")
+      }
+      previewAudioPath = await ensureSmartlinkPreviewAudio(input)
+    } catch (error) {
+      return NextResponse.json({ error: previewErrorMessage(error) }, { status: error instanceof PreviewError ? 400 : 503 })
+    }
+  }
   try {
     const updated = await updateSmartlink(id, {
       title: payload.title,
       artistName: payload.artistName,
       slug: payload.slug,
+      previewAudioPath,
       theme,
       platformLinks,
     })

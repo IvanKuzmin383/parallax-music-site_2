@@ -1,5 +1,6 @@
 import { getReleasedAlbumBySmartlinkSlug } from "@/lib/albums"
-import { getSmartlinkBySlug, isSmartlinkPubliclyActive } from "@/lib/cabinet-smartlinks"
+import { getReleaseById } from "@/lib/releases"
+import { getSmartlinkBySlug, isToolsSmartlinkPublished } from "@/lib/cabinet-smartlinks"
 import type { PlatformLinks } from "@/lib/smartlink-platforms"
 import {
   DEFAULT_SMARTLINK_THEME,
@@ -7,7 +8,8 @@ import {
   type SmartlinkTheme,
 } from "@/lib/smartlink-theme"
 import { getTrackBySmartlinkSlug, type Track } from "@/lib/tracks"
-import { isTrackSmartlinkPublic, SMARTLINK_SLUG_REGEX } from "@/lib/smartlink-track-visibility"
+import { standalonePreviewInput, type PreviewInput } from "@/lib/smartlink-preview-audio"
+import { isReleaseSmartlinkEligible, isTrackSmartlinkPublic, SMARTLINK_SLUG_REGEX } from "@/lib/smartlink-track-visibility"
 
 export { SMARTLINK_PROMO_TRACK_STATUSES, SMARTLINK_SLUG_REGEX } from "@/lib/smartlink-track-visibility"
 
@@ -24,7 +26,7 @@ export type PublicSmartlink = {
   title: string
   artistName: string
   coverPath: string
-  audioPath: string | null
+  preview: PreviewInput | null
   platformLinks: PlatformLinks
   theme: SmartlinkTheme
   /** Для кэша OG */
@@ -37,6 +39,17 @@ export async function getReleasedSmartlinkTrack(slug: string): Promise<Track | n
   try {
     const track = await getTrackBySmartlinkSlug(slug)
     if (!track || !isTrackSmartlinkPublic(track)) return null
+    if (track.releaseId) {
+      const release = await getReleaseById(track.releaseId)
+      if (!release || release.userId.toLowerCase() !== track.userId.toLowerCase() ||
+          !isReleaseSmartlinkEligible(release.status)) return null
+      // У альбома адрес и MP3 хранятся на треке, заголовок совпадает с редактором релиза.
+      return {
+        ...track,
+        trackName: release.title.trim() || track.trackName,
+        artistName: release.artistName.trim() || track.artistName,
+      }
+    }
     return track
   } catch (error) {
     console.error("[smartlink] getReleasedSmartlinkTrack error:", error)
@@ -50,7 +63,7 @@ export async function getPublicSmartlink(slug: string): Promise<PublicSmartlink 
 
   try {
     const standalone = await getSmartlinkBySlug(slug)
-    if (standalone && isSmartlinkPubliclyActive(standalone) && standalone.coverPath?.trim()) {
+    if (standalone?.coverPath?.trim() && await isToolsSmartlinkPublished(standalone)) {
       return {
         source: "standalone",
         id: standalone.id,
@@ -58,7 +71,7 @@ export async function getPublicSmartlink(slug: string): Promise<PublicSmartlink 
         title: standalone.title,
         artistName: standalone.artistName,
         coverPath: standalone.coverPath,
-        audioPath: standalone.previewAudioPath,
+        preview: standalone.theme.previewAudioEnabled ? await standalonePreviewInput(standalone) : null,
         platformLinks: standalone.platformLinks,
         theme: standalone.theme,
         cacheKey: `sl-${standalone.id}`,
@@ -67,6 +80,7 @@ export async function getPublicSmartlink(slug: string): Promise<PublicSmartlink 
 
     const track = await getReleasedSmartlinkTrack(slug)
     if (track?.smartlinkSlug?.trim()) {
+      const theme = parseSmartlinkTheme(track.smartlinkTheme ?? DEFAULT_SMARTLINK_THEME)
       return {
         source: "track",
         id: track.id,
@@ -74,9 +88,11 @@ export async function getPublicSmartlink(slug: string): Promise<PublicSmartlink 
         title: track.trackName,
         artistName: track.artistName,
         coverPath: track.coverPath,
-        audioPath: track.audioPath?.trim() || null,
+        preview: theme.previewAudioEnabled
+          ? { trackId: "tr-" + track.id, sourceWavPath: track.audioPath, startSec: theme.previewAudioStartSec }
+          : null,
         platformLinks: track.platformLinks ?? {},
-        theme: parseSmartlinkTheme(track.smartlinkTheme ?? DEFAULT_SMARTLINK_THEME),
+        theme,
         cacheKey: `tr-${track.id}`,
       }
     }
@@ -87,7 +103,7 @@ export async function getPublicSmartlink(slug: string): Promise<PublicSmartlink 
       ...album,
       source: "album",
       slug,
-      audioPath: null,
+      preview: null,
       theme: DEFAULT_SMARTLINK_THEME,
       cacheKey: `al-${album.id}`,
     }

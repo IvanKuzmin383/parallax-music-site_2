@@ -2,7 +2,7 @@ import { promises as fs } from "fs"
 import path from "path"
 import crypto from "crypto"
 import { storageRoot } from "./storage-root"
-import { generateUniqueSmartlinkSlug } from "./smartlink-slug"
+import { findActiveImportId, generateUniqueSmartlinkSlug } from "./smartlink-slug"
 import type { TrackGenre, TrackMood, TrackStreamingScope } from "./track-constants"
 import { normalizeStreamingScope } from "./track-constants"
 import { mergePartialPlatformLinks, type PlatformLinks } from "./smartlink-platforms"
@@ -365,18 +365,6 @@ function hasAnyPlatformLink(links?: PlatformLinks): boolean {
 
 export { generateUniqueSmartlinkSlug }
 
-export async function setTrackSmartlinkPublic(
-  trackId: string,
-  smartlinkPublic: boolean
-): Promise<Track | null> {
-  await execute(`UPDATE tracks SET smartlink_public = ?, updated_at = ? WHERE id = ?`, [
-    smartlinkPublic,
-    new Date().toISOString(),
-    trackId,
-  ])
-  return getTrackById(trackId)
-}
-
 export type CreateTrackInput = Omit<
   Track,
   | "id"
@@ -539,14 +527,29 @@ export async function updateLockedTrack(
     (hasAnyPlatformLink(nextPlatformLinks) ||
       ((partial.status ?? current.status) === "released" && hasAnyPlatformLink(current.platformLinks)))
 
-  if (shouldAutoGenerateSmartlink) {
+  // Сериализуем выдачу первого адреса для разных треков одного альбома.
+  // Отдельные адреса, выданные до объединения, остаются рабочими.
+  const firstExplicitSlug = incomingSmartlinkSlug && !current.smartlinkSlug
+  const group = current.releaseId || current.albumId
+  let linkedTrack = false
+  if (group && (firstExplicitSlug || shouldAutoGenerateSmartlink)) {
+    await queryOne("SELECT pg_advisory_xact_lock(706156, hashtext(?))", [group], client)
+    linkedTrack = !!await queryOne(
+      `SELECT 1 FROM tracks WHERE ${current.releaseId ? "release_id" : "album_id"} = ?
+       AND id <> ? AND LOWER(user_id) = LOWER(?) AND NULLIF(trim(smartlink_slug), '') IS NOT NULL LIMIT 1`,
+      [group, current.id, current.userId], client,
+    )
+    if (firstExplicitSlug && linkedTrack && expectedUpdatedAt) return null
+  }
+
+  if (shouldAutoGenerateSmartlink && !linkedTrack) {
     // Обычное обновление метаданных не должно создавать конкурирующий адрес
     // у каждого трека старого альбома. Явно заданный адрес трека сохраняется.
     const linkedAlbum = hasAlbumLink ?? (current.albumId && await queryOne(
       `SELECT 1 FROM albums WHERE id = ? AND LOWER(user_id) = LOWER(?)
        AND NULLIF(trim(smartlink_slug), '') IS NOT NULL`, [current.albumId, current.userId], client,
     ))
-    if (!linkedAlbum) smartlinkSlug = await generateUniqueSmartlinkSlug(client)
+    if (!linkedAlbum && !await findActiveImportId(current, client)) smartlinkSlug = await generateUniqueSmartlinkSlug(client)
   }
 
   const lyricsChanged =
@@ -569,7 +572,7 @@ export async function updateLockedTrack(
 
   const row = await queryOne<TrackRow>(
     `
-    UPDATE tracks SET user_id = ?, album_id = ?, release_id = ?, track_order = ?, track_name = ?, track_version = ?, artist_name = ?, label_name = ?, genre = ?, mood = ?, short_description = ?, lyrics_text = ?, lyrics_language = ?, lyrics_match_confirmed = ?, music_author = ?, lyrics_author = ?, music_rights = ?, music_ai_service = ?, lyrics_rights = ?, performance_rights = ?, is_instrumental = ?, has_explicit_language = ?, backing_author = ?, tiktok_sound_start_sec = ?, cover_path = ?, audio_path = ?, status = ?, release_date = ?, moderation_note = ?, moderation_notes_json = ?, catalog_number = ?, upc = ?, isrc = ?, transfer_from_other_distributor = ?, previous_distributor = ?, original_release_date = ?, streaming_scope = ?, smartlink_slug = ?, platform_links = ?, smartlink_theme = ?, needs_ai_cover = ?, fix_pack_credits_charged = ?, ai_labeling_json = ?, ai_analysis_text = ?, updated_at = ?
+    UPDATE tracks SET user_id = ?, album_id = ?, release_id = ?, track_order = ?, track_name = ?, track_version = ?, artist_name = ?, label_name = ?, genre = ?, mood = ?, short_description = ?, lyrics_text = ?, lyrics_language = ?, lyrics_match_confirmed = ?, music_author = ?, lyrics_author = ?, music_rights = ?, music_ai_service = ?, lyrics_rights = ?, performance_rights = ?, is_instrumental = ?, has_explicit_language = ?, backing_author = ?, tiktok_sound_start_sec = ?, cover_path = ?, audio_path = ?, status = ?, release_date = ?, moderation_note = ?, moderation_notes_json = ?, catalog_number = ?, upc = ?, isrc = ?, transfer_from_other_distributor = ?, previous_distributor = ?, original_release_date = ?, streaming_scope = ?, smartlink_slug = ?, platform_links = ?, smartlink_theme = ?, smartlink_public = COALESCE(?, smartlink_public), needs_ai_cover = ?, fix_pack_credits_charged = ?, ai_labeling_json = ?, ai_analysis_text = ?, updated_at = ?
     WHERE id = ?${expectedUpdatedAt ? " AND date_trunc('milliseconds', updated_at) = ?::timestamptz" : ""}
     RETURNING *
   `,
@@ -614,6 +617,7 @@ export async function updateLockedTrack(
       updated.smartlinkSlug ?? null,
       updated.platformLinks ? JSON.stringify(updated.platformLinks) : null,
       updated.smartlinkTheme ? serializeSmartlinkTheme(updated.smartlinkTheme) : null,
+      partial.smartlinkPublic ?? null,
       updated.needsAiCover,
       updated.fixPackCreditsCharged,
       updated.aiLabeling ? JSON.stringify(updated.aiLabeling) : null,

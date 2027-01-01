@@ -23,6 +23,7 @@ import { cabinetAuthHref } from "@/components/cabinet/shared/service-landing-mod
 import { publicPathForCabinetPath } from "@/lib/marketing/public-landings"
 import { freeTools } from "@/lib/marketing/public-tools"
 import type { ServicePriceKey } from "@/lib/service-prices"
+import { TOOLS_SMARTLINK_ACTIVE_DAYS } from "@/lib/tools-smartlink-pricing"
 import { VERTICAL_VIDEO_PRICE_TIER_3_RUB } from "@/lib/vertical-video-pricing"
 import { cn } from "@/lib/utils"
 
@@ -89,12 +90,12 @@ const TOOL_SECTIONS: Array<{ title: string; items: ToolItem[] }> = [
         id: "smartlinks",
         label: "Смартлинки",
         href: "/cabinet/tools/smartlinks",
-        description: "Страница со ссылками на площадки: промо до релиза или без дистрибуции",
+        description: "Для релиза через Parallax Music смартлинк бесплатный с начала модерации, даже без подписки.",
         icon: Link2,
         cabinetIcon: "/marketing/home-icons/smartlinks.webp",
         priceKey: "tools_smartlink",
-        pricePrefix: "от ",
-        priceLabel: "от 490 ₽ / год",
+        pricePrefix: "Другие релизы - ",
+        priceLabel: `платная публикация на ${TOOLS_SMARTLINK_ACTIVE_DAYS} дней`,
       },
       {
         id: "snippet",
@@ -244,7 +245,6 @@ function ToolCard({ item, href }: { item: ToolItem; href: string }) {
         <p className="text-sm text-muted-foreground transition-colors group-hover:text-muted-foreground/90">
           {item.id === "vertical-videos" ? "Монтаж готовых видеофрагментов под ваш трек"
             : item.id === "slowed-reverb" ? "Скорость, басы, реверб и пресеты"
-            : item.id === "smartlinks" ? "Смартлинк в PRLLX со ссылками на музыкальные площадки"
             : item.description}
         </p>
       </div>

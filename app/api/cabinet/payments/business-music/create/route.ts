@@ -3,7 +3,6 @@ import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
 import { getServicePriceRub } from "@/lib/service-prices"
 import { beginWalletCheckout } from "@/lib/wallet-checkout"
-import { createOrder } from "@/lib/orders"
 import {
   couponServiceDetailsFromPricing,
   resolveCouponPricingFromBody,
@@ -116,7 +115,7 @@ export async function POST(request: NextRequest) {
     ? `${owned.artistName} - ${owned.trackTitle}`
     : owned.trackTitle
 
-  const order = await createOrder({
+  return checkout.createAndPay({
     orderType: "business_music",
     userId: user.id,
     tracksCount: 1,
@@ -136,6 +135,4 @@ export async function POST(request: NextRequest) {
       ...couponServiceDetailsFromPricing(priced),
     },
   })
-
-  return checkout.pay(order)
 }

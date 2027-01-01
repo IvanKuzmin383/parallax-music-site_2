@@ -54,6 +54,7 @@ export async function remoteCreateGenerateTask(
       headers: authHeaders(),
       body: JSON.stringify(body),
       cache: "no-store",
+      signal: AbortSignal.timeout(60_000),
     })
     const json = (await res.json().catch(() => ({}))) as RemoteJson
     if (json.code !== 200) {
@@ -86,6 +87,7 @@ export async function remoteGetGenerateDetails(taskId: string): Promise<
       method: "GET",
       headers: authHeaders(),
       cache: "no-store",
+      signal: AbortSignal.timeout(60_000),
     })
     const json = (await res.json().catch(() => ({}))) as RemoteJson
     if (json.code !== 200) {

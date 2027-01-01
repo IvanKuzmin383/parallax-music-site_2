@@ -94,7 +94,7 @@ import {
   type SmartlinkSocialKey,
   type SmartlinkSocialPosition,
 } from "@/lib/smartlink-socials"
-import { TOOLS_SMARTLINK_PRICE_RUB } from "@/lib/tools-smartlink-pricing"
+import { TOOLS_SMARTLINK_ACTIVE_DAYS } from "@/lib/tools-smartlink-pricing"
 import { useCabinetSession } from "@/lib/cabinet/hooks/cabinet-session-provider"
 import { cn } from "@/lib/utils"
 
@@ -114,11 +114,13 @@ type SmartlinkApiPayload = {
   smartlinkPublic?: boolean
   canEnablePromo?: boolean
   defaultPreviewStartSec?: number
-  /** Tools standalone */
+  isReleaseBound?: boolean
+  eligible?: boolean
   needsPayment?: boolean
   priceRub?: number
   hasPreviewAudio?: boolean
   previewAudioUrl?: string | null
+  uploadedClip?: boolean
 }
 
 export type SmartlinkEditorProps = { releaseKey: string } | { smartlinkId: string }
@@ -131,14 +133,16 @@ type ToolsSmartlinkApiRaw = {
   coverUrl: string | null
   hasPreviewAudio: boolean
   previewAudioUrl?: string | null
+  uploadedClip?: boolean
   theme: SmartlinkTheme
   platformLinks: PlatformLinks
   status: string
   publicPath: string
   publicUrl?: string | null
   isPublic: boolean
+  isReleaseBound: boolean
   needsPayment: boolean
-  priceRub: number
+  priceRub?: number | null
 }
 
 function mapToolsPayload(json: ToolsSmartlinkApiRaw): SmartlinkApiPayload {
@@ -155,9 +159,13 @@ function mapToolsPayload(json: ToolsSmartlinkApiRaw): SmartlinkApiPayload {
     publicPath: json.publicPath,
     publicUrl: json.publicUrl ?? null,
     isPublic: json.isPublic,
+    isReleaseBound: json.isReleaseBound,
     needsPayment: json.needsPayment,
-    priceRub: json.priceRub,
+    priceRub: typeof json.priceRub === "number" && Number.isFinite(json.priceRub) && json.priceRub >= 0
+      ? json.priceRub
+      : undefined,
     hasPreviewAudio: json.hasPreviewAudio,
+    uploadedClip: json.uploadedClip,
     previewAudioUrl: json.previewAudioUrl ?? null,
   }
 }
@@ -580,6 +588,7 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
     []
   )
   const [data, setData] = useState<SmartlinkApiPayload | null>(null)
+  const isExternal = isTools && data?.isReleaseBound === false
   const [theme, setTheme] = useState<SmartlinkTheme>(DEFAULT_SMARTLINK_THEME)
   const [platformLinks, setPlatformLinks] = useState<PlatformLinks>({})
   const [slug, setSlug] = useState("")
@@ -628,7 +637,11 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
         setData(null)
         return
       }
-      const json = (await res.json()) as SmartlinkApiPayload
+      const json = (await res.json()) as SmartlinkApiPayload & { importedId?: string }
+      if (json.importedId) {
+        window.location.replace(`/cabinet/tools/smartlinks/${encodeURIComponent(json.importedId)}`)
+        return
+      }
       setData(json)
       setTitle(json.title)
       setArtist(json.artist)
@@ -637,7 +650,7 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
         typeof json.defaultPreviewStartSec === "number" ? json.defaultPreviewStartSec : 0
       // Если хук ещё не настраивали - подставляем секунду из карточки релиза (TikTok)
       const nextTheme =
-        !parsedTheme.previewAudioEnabled &&
+        !json.hasPreviewAudio && !parsedTheme.previewAudioEnabled &&
         parsedTheme.previewAudioStartSec === 0 &&
         defaultStart > 0
           ? { ...parsedTheme, previewAudioStartSec: defaultStart }
@@ -857,8 +870,7 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
           credentials: "include",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            title: title.trim(),
-            artistName: artist.trim(),
+            ...(isExternal ? { title: title.trim(), artistName: artist.trim() } : {}),
             slug: slug.trim() || undefined,
             platformLinks: cleanedLinks,
             theme: themePayload,
@@ -917,7 +929,7 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
   }
 
   const uploadToolsCover = async (file: File | null) => {
-    if (!file || !isTools || coverUploading) return
+    if (!file || !isExternal || coverUploading) return
     setCoverUploading(true)
     try {
       const { compressImageForToolCover, compressedCoverToFile } = await import(
@@ -947,7 +959,8 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
   }
 
   const uploadToolsAudio = async (file: File | null) => {
-    if (!file || !isTools || audioUploading) return
+    if (!file || !isExternal || audioUploading || saving) return
+    const startSec = theme.previewAudioStartSec
     setAudioUploading(true)
     setAudioUploadPercent(0)
     setAudioUploadName(file.name)
@@ -957,6 +970,7 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
         const xhr = new XMLHttpRequest()
         const fd = new FormData()
         fd.set("file", file)
+        fd.set("startSec", String(startSec))
 
         xhr.upload.addEventListener("progress", (event) => {
           if (!event.lengthComputable) return
@@ -986,7 +1000,12 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
       })
       toast.success("Отрывок загружен")
       setAudioTick((n) => n + 1)
-      await load({ silent: true })
+      const audio = { previewAudioEnabled: true, previewAudioStartSec: startSec }
+      setData(prev => prev && ({
+        ...prev, hasPreviewAudio: true, uploadedClip: true, theme: { ...prev.theme, ...audio },
+        previewAudioUrl: `/api/cabinet/tools/smartlinks/${encodeURIComponent(smartlinkId)}/audio`,
+      }))
+      setTheme(prev => ({ ...prev, ...audio }))
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Не удалось загрузить аудио")
     } finally {
@@ -997,7 +1016,7 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
   }
 
   const payToolsSmartlink = async () => {
-    if (!isTools) return
+    if (!isExternal || !data?.needsPayment || price == null || paying || !data.coverUrl) return
     setPaying(true)
     try {
       const res = await walletRequest("/api/cabinet/payments/tools-smartlink/create", {
@@ -1006,7 +1025,7 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           smartlinkId,
-          ...couponPaymentPayload(applyCoupon, couponPreview, price),
+          ...couponPaymentPayload(price > 0 && applyCoupon, couponPreview, price),
         }),
       })
       const json = (await res.json().catch(() => ({}))) as { error?: string }
@@ -1057,24 +1076,73 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
     )
   }
 
-  const price = data.priceRub || TOOLS_SMARTLINK_PRICE_RUB
+  if (!isTools && data.eligible === false) {
+    return (
+      <div className="space-y-4">
+        <Button asChild variant="ghost" size="sm">
+          <Link href={`/cabinet/distribution/music/${releaseKey}`}>
+            <ArrowLeft aria-hidden className="size-4" />К релизу
+          </Link>
+        </Button>
+        <p className="text-sm text-muted-foreground">
+          Смартлинк доступен для релизов на модерации, отправленных на площадки или уже выпущенных.
+        </p>
+        {data.smartlinkSlug && (
+          <Link href={`/cabinet/distribution/music/${releaseKey}/smartlink/analytics`} className="text-sm underline">
+            Статистика смартлинка
+          </Link>
+        )}
+      </div>
+    )
+  }
+
+  const price = data.priceRub
+  const amountDue = price && applyCoupon && couponPreview ? couponPreview.finalAmountRub : price
   const balance = user?.walletBalance ?? 0
   const previewCoverUrl = data.coverUrl
     ? `${data.coverUrl}${data.coverUrl.includes("?") ? "&" : "?"}t=${coverTick}`
     : null
+  const previewStartField = (
+    <div className="flex flex-wrap items-center gap-2">
+      <Label className="text-sm" htmlFor="smartlink-preview-start">
+        Начало отрывка, сек
+      </Label>
+      <Input
+        id="smartlink-preview-start"
+        type="number"
+        min={0}
+        max={SMARTLINK_PREVIEW_AUDIO_START_MAX}
+        step={1}
+        value={theme.previewAudioStartSec}
+        onChange={(e) => {
+          const raw = e.target.value
+          if (raw === "") {
+            patchTheme("previewAudioStartSec", 0)
+            return
+          }
+          const n = Math.trunc(Number(raw))
+          if (!Number.isFinite(n)) return
+          patchTheme(
+            "previewAudioStartSec",
+            Math.min(SMARTLINK_PREVIEW_AUDIO_START_MAX, Math.max(0, n)),
+          )
+        }}
+        disabled={audioUploading || saving}
+        className="h-9 max-w-24 text-sm"
+      />
+    </div>
+  )
+  const canSetReleaseStart = !isExternal && !data.uploadedClip
+  const changedStart = theme.previewAudioStartSec !== data.theme.previewAudioStartSec
   const previewAudioSrc =
-    isTools && data.hasPreviewAudio && data.previewAudioUrl && theme.previewAudioEnabled
-      ? `${data.previewAudioUrl}${data.previewAudioUrl.includes("?") ? "&" : "?"}t=${audioTick}`
+    !changedStart && data.hasPreviewAudio && data.previewAudioUrl && theme.previewAudioEnabled
+      ? `${data.previewAudioUrl}${data.previewAudioUrl.includes("?") ? "&" : "?"}start=${data.theme.previewAudioStartSec}&t=${audioTick}`
       : null
-  const publicActiveLabel = isTools
-    ? !data.needsPayment
-      ? "Активна"
-      : null
-    : data.isPublic
-      ? data.smartlinkPublic && data.status !== "released"
-        ? "Активна · промо"
-        : "Активна"
-      : null
+  const publicActiveLabel = data.isPublic
+    ? data.smartlinkPublic && data.status !== "released"
+      ? "Активна · промо"
+      : "Активна"
+    : null
 
   return (
     <div className="flex w-full max-w-none flex-col gap-3 lg:h-full lg:min-h-0 lg:overflow-hidden">
@@ -1107,9 +1175,9 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
           </Button>
         </div>
 
-        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-          <div className="min-w-0 flex-1">
-            {isTools ? (
+        <div className="flex min-w-0 flex-wrap items-center gap-2 sm:flex-nowrap sm:gap-3">
+          <div className="min-w-0 basis-full sm:flex-1">
+            {isExternal ? (
               <div className="grid gap-1.5 sm:grid-cols-2">
                 <Input
                   value={title}
@@ -1127,11 +1195,14 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
                 />
               </div>
             ) : (
-              <p className="truncate text-sm text-muted-foreground">
-                <span className="font-medium text-foreground">{artist}</span>
-                <span className="mx-1.5 text-muted-foreground/50">·</span>
-                <span className="font-semibold text-foreground">{title}</span>
-              </p>
+              <>
+                <p className="truncate text-sm text-muted-foreground">
+                  <span className="font-medium text-foreground">{artist}</span>
+                  <span className="mx-1.5 text-muted-foreground/50">·</span>
+                  <span className="font-semibold text-foreground">{title}</span>
+                </p>
+                <p className="text-xs text-muted-foreground">Бесплатно для этого релиза</p>
+              </>
             )}
           </div>
 
@@ -1168,7 +1239,7 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
 
           <Button
             onClick={() => void onSave()}
-            disabled={saving}
+            disabled={saving || audioUploading}
             size="default"
             className="h-9 shrink-0 px-3 text-sm sm:px-4"
           >
@@ -1178,43 +1249,44 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
         </div>
       </div>
 
-      {isTools && data.needsPayment ? (
-        <div className="flex shrink-0 flex-col gap-3 rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-amber-950 dark:text-amber-100">
-              Чтобы страница стала публичной, оплатите{" "}
-              {(applyCoupon && couponPreview
-                ? couponPreview.finalAmountRub
-                : price
-              ).toLocaleString("ru-RU")}{" "}
-              ₽ с баланса (год). Баланс: {balance.toLocaleString("ru-RU")} ₽.
-            </p>
-            <Button
-              type="button"
-              onClick={() => void payToolsSmartlink()}
-              disabled={
-                paying ||
-                balance <
-                  (applyCoupon && couponPreview ? couponPreview.finalAmountRub : price)
-              }
-            >
-              {paying ? <Spinner className="mr-2 h-4 w-4" /> : null}
-              Оплатить{" "}
-              {(applyCoupon && couponPreview
-                ? couponPreview.finalAmountRub
-                : price
-              ).toLocaleString("ru-RU")}{" "}
-              ₽
-            </Button>
+      {isExternal && data.needsPayment ? (
+        price == null || amountDue == null ? (
+          <p role="alert" className="shrink-0 text-sm text-muted-foreground">
+            Цена публикации сейчас недоступна. Вы можете сохранить черновик бесплатно.
+          </p>
+        ) : (
+          <div className="flex shrink-0 flex-col gap-3 rounded-xl border border-border/70 bg-card/40 px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <p className="text-sm font-medium">
+                  Публикация на {TOOLS_SMARTLINK_ACTIVE_DAYS} дней
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Черновик сохраняется бесплатно.
+                  {amountDue > 0 ? ` На балансе ${balance.toLocaleString("ru-RU")} ₽.` : null}
+                  {!data.coverUrl ? " Для публикации загрузите обложку." : null}
+                </p>
+              </div>
+              <Button
+                type="button"
+                onClick={() => void payToolsSmartlink()}
+                disabled={paying || saving || coverUploading || audioUploading || !data.coverUrl || balance < amountDue}
+              >
+                {paying ? <Spinner className="mr-2 h-4 w-4" /> : null}
+                {amountDue === 0 ? "Опубликовать бесплатно" : `Опубликовать за ${amountDue.toLocaleString("ru-RU")} ₽`}
+              </Button>
+            </div>
+            {price > 0 ? (
+              <CabinetApplyCouponControl
+                orderType="tools_smartlink"
+                amountRub={price}
+                applied={applyCoupon}
+                onAppliedChange={onCouponAppliedChange}
+                compact
+              />
+            ) : null}
           </div>
-          <CabinetApplyCouponControl
-            orderType="tools_smartlink"
-            amountRub={price}
-            applied={applyCoupon}
-            onAppliedChange={onCouponAppliedChange}
-            compact
-          />
-        </div>
+        )
       ) : null}
 
       {!isTools && data.canEnablePromo ? (
@@ -1256,7 +1328,7 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
 
       <div className="grid min-h-0 flex-1 gap-5 lg:grid-cols-[minmax(0,1fr)_360px] lg:overflow-hidden">
         <div className="min-h-0 space-y-4 lg:overflow-y-auto lg:overscroll-contain lg:pr-1">
-          {isTools ? (
+          {isExternal ? (
             <EditorSection title="Обложка и отрывок">
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-2">
@@ -1301,7 +1373,7 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
                   </p>
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-sm">Отрывок (WAV/MP3)</Label>
+                  {previewStartField}
                   <input
                     ref={audioInputRef}
                     type="file"
@@ -1318,7 +1390,7 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
                     variant="outline"
                     size="sm"
                     className="w-full justify-start"
-                    disabled={audioUploading}
+                    disabled={audioUploading || saving}
                     onClick={() => audioInputRef.current?.click()}
                   >
                     {audioUploading ? (
@@ -1328,7 +1400,7 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
                       ? "Загрузка…"
                       : data.hasPreviewAudio
                         ? "Заменить отрывок"
-                        : "Выбрать отрывок"}
+                        : "Выбрать WAV или MP3"}
                   </Button>
                   {audioUploading ? (
                     <div className="space-y-1.5">
@@ -1346,12 +1418,14 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
                     <p
                       className={cn(
                         "text-xs",
-                        data.hasPreviewAudio ? "text-emerald-400" : "text-muted-foreground"
+                        data.hasPreviewAudio && !changedStart ? "text-emerald-400" : "text-muted-foreground"
                       )}
                     >
-                      {data.hasPreviewAudio
-                        ? "Отрывок загружен - включите хук ниже, чтобы слышать в превью"
-                        : "Опционально - хук на странице"}
+                      {changedStart && data.uploadedClip
+                        ? "Для нового отрывка выберите файл ещё раз"
+                        : data.hasPreviewAudio && !changedStart
+                          ? "MP3 сохранён отдельно от оригинала"
+                          : `Выберите начало перед загрузкой. Сохраним только MP3 до ${SMARTLINK_PREVIEW_AUDIO_DURATION_SEC} секунд`}
                     </p>
                   )}
                 </div>
@@ -1492,63 +1566,31 @@ export function SmartlinkEditor(props: SmartlinkEditorProps) {
                     ...prev,
                     previewAudioEnabled: next,
                     previewAudioStartSec:
-                      next && prev.previewAudioStartSec === 0 && defaultStart > 0
+                      next && !data.hasPreviewAudio && prev.previewAudioStartSec === 0 && defaultStart > 0
                         ? defaultStart
                         : prev.previewAudioStartSec,
                   }
                 })
               }}
-              label="Проигрывать хук при открытии"
+              label="Воспроизводить отрывок при открытии"
             />
             {theme.previewAudioEnabled ? (
               <div className="space-y-2">
-                <Label className="text-sm" htmlFor="smartlink-preview-start">
-                  Начало хука, сек
-                </Label>
-                <Input
-                  id="smartlink-preview-start"
-                  type="number"
-                  min={0}
-                  max={SMARTLINK_PREVIEW_AUDIO_START_MAX}
-                  step={1}
-                  value={theme.previewAudioStartSec}
-                  onChange={(e) => {
-                    const raw = e.target.value
-                    if (raw === "") {
-                      patchTheme("previewAudioStartSec", 0)
-                      return
-                    }
-                    const n = Math.trunc(Number(raw))
-                    if (!Number.isFinite(n)) return
-                    patchTheme(
-                      "previewAudioStartSec",
-                      Math.min(SMARTLINK_PREVIEW_AUDIO_START_MAX, Math.max(0, n)),
-                    )
-                  }}
-                  className="h-11 max-w-[160px] text-base"
-                />
+                {canSetReleaseStart && previewStartField}
                 <p className="text-sm text-muted-foreground">
-                  На странице крутится короткий фрагмент ~{SMARTLINK_PREVIEW_AUDIO_DURATION_SEC} сек с
-                  этой секунды (не весь трек). Звук включается сразу; если браузер запретит - кнопка
-                  "Вкл. звук".
-                  {typeof data?.defaultPreviewStartSec === "number" && data.defaultPreviewStartSec > 0
-                    ? ` В релизе для TikTok указано: ${data.defaultPreviewStartSec} сек.`
-                    : null}
+                  На странице звучит только отрывок до {SMARTLINK_PREVIEW_AUDIO_DURATION_SEC} секунд.
+                  {" "}MP3 сохранится отдельно и останется доступным после переноса оригинала в архив.
+                  {canSetReleaseStart && changedStart ? " Сохраните изменения, чтобы прослушать новый отрывок." : null}
                 </p>
-                {data && !data.isPublic && !isTools ? (
+                {isExternal && !data.hasPreviewAudio ? (
                   <p className="text-sm text-amber-700 dark:text-amber-200">
-                    Хук заработает на публичной странице после релиза.
-                  </p>
-                ) : null}
-                {isTools && data && !data.hasPreviewAudio ? (
-                  <p className="text-sm text-amber-700 dark:text-amber-200">
-                    Загрузите отрывок выше - иначе на странице не будет звука.
+                    Выберите начало отрывка и загрузите файл выше.
                   </p>
                 ) : null}
               </div>
             ) : (
               <p className="text-sm text-muted-foreground">
-                По умолчанию выключено - страница без автозвука и без нагрузки на сервер.
+                Смартлинк откроется без звука
               </p>
             )}
           </EditorSection>

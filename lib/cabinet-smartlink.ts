@@ -1,5 +1,6 @@
-import { getAlbumById } from "@/lib/albums"
-import { getReleaseById } from "@/lib/releases"
+import { findActiveImportId } from "@/lib/smartlink-slug"
+import { getAlbumById, type Album } from "@/lib/albums"
+import { getReleaseById, type Release } from "@/lib/releases"
 import {
   generateUniqueSmartlinkSlug,
   getTrackById,
@@ -12,7 +13,7 @@ import {
   normalizePlatformLinks,
   type PlatformLinks,
 } from "@/lib/smartlink-platforms"
-import { SMARTLINK_PROMO_TRACK_STATUSES } from "@/lib/smartlink"
+import { isReleaseSmartlinkEligible, isTrackSmartlinkPublic } from "@/lib/smartlink-track-visibility"
 import {
   DEFAULT_SMARTLINK_THEME,
   parseSmartlinkTheme,
@@ -35,15 +36,15 @@ export type CabinetSmartlinkContext = {
 }
 
 export function isTrackSmartlinkPubliclyVisible(track: Track): boolean {
-  if (!track.smartlinkSlug?.trim() || !track.coverPath?.trim()) return false
-  if (track.status === "released") return true
-  if (!track.smartlinkPublic) return false
-  return (SMARTLINK_PROMO_TRACK_STATUSES as readonly string[]).includes(track.status)
+  return Boolean(track.smartlinkSlug?.trim()) && isTrackSmartlinkPublic(track)
+}
+
+export function canUseReleaseSmartlink(ctx: CabinetSmartlinkContext): boolean {
+  return isReleaseSmartlinkEligible(ctx.status) && isReleaseSmartlinkEligible(ctx.track.status)
 }
 
 export function canEnableTrackSmartlinkPromo(track: Track): boolean {
-  if (track.status === "released") return false
-  return (SMARTLINK_PROMO_TRACK_STATUSES as readonly string[]).includes(track.status)
+  return track.status !== "released" && isReleaseSmartlinkEligible(track.status)
 }
 
 function mergePlatformLinks(tracks: Track[]): PlatformLinks {
@@ -83,71 +84,79 @@ function coverUrlFor(track: Track, releaseId: string | null): string | null {
   return `/api/cabinet/uploads/cover/${track.id}`
 }
 
+async function fromRelease(release: Release, email: string) {
+  if (release.userId.toLowerCase() !== email) return null
+  const tracks = await getTracksByReleaseId(release.id)
+  const track = pickSmartlinkTrack(tracks, email)
+  if (!track) return null
+  return {
+    releaseId: release.id,
+    track,
+    tracks,
+    title: release.title || track.trackName,
+    artist: release.artistName || track.artistName,
+    coverUrl: release.coverPath
+      ? `/api/cabinet/releases/${release.id}/cover`
+      : coverUrlFor(track, release.id),
+    status: release.status,
+    theme: parseSmartlinkTheme(track.smartlinkTheme ?? DEFAULT_SMARTLINK_THEME),
+    platformLinks: resolveEditablePlatformLinks(track, tracks),
+    smartlinkSlug: track.smartlinkSlug?.trim() || null,
+    smartlinkPublic: track.smartlinkPublic === true,
+    canEnablePromo: canEnableTrackSmartlinkPromo(track),
+  }
+}
+
+async function fromAlbum(album: Album, email: string) {
+  if (album.userId.toLowerCase() !== email) return null
+  const albumTracks = (await getTracksByAlbumId(album.id)).sort(
+    (a, b) => (a.trackOrder ?? 0) - (b.trackOrder ?? 0) || a.id.localeCompare(b.id),
+  )
+  const track = pickSmartlinkTrack(albumTracks, email)
+  if (!track) return null
+  const releaseId = track.releaseId ?? null
+  if (releaseId) {
+    const release = await getReleaseById(releaseId)
+    if (release) return fromRelease(release, email)
+  }
+  return {
+    releaseId,
+    track,
+    tracks: albumTracks,
+    title: album.title?.trim() || track.trackName,
+    artist: album.artistName?.trim() || track.artistName,
+    coverUrl: coverUrlFor(track, releaseId),
+    status: track.status,
+    theme: parseSmartlinkTheme(track.smartlinkTheme ?? DEFAULT_SMARTLINK_THEME),
+    platformLinks: resolveEditablePlatformLinks(track, albumTracks),
+    smartlinkSlug: track.smartlinkSlug?.trim() || null,
+    smartlinkPublic: track.smartlinkPublic === true,
+    canEnablePromo: canEnableTrackSmartlinkPromo(track),
+  }
+}
+
 export async function resolveCabinetSmartlinkContext(
   id: string,
   userEmail: string,
 ): Promise<CabinetSmartlinkContext | null> {
   const email = userEmail.toLowerCase()
-
   const release = await getReleaseById(id)
-  if (release && release.userId.toLowerCase() === email) {
-    const tracks = await getTracksByReleaseId(release.id)
-    const track = pickSmartlinkTrack(tracks, email)
-    if (!track) return null
-    return {
-      releaseId: release.id,
-      track,
-      tracks,
-      title: release.title || track.trackName,
-      artist: release.artistName || track.artistName,
-      coverUrl: release.coverPath
-        ? `/api/cabinet/releases/${release.id}/cover`
-        : coverUrlFor(track, release.id),
-      status: release.status,
-      theme: parseSmartlinkTheme(track.smartlinkTheme ?? DEFAULT_SMARTLINK_THEME),
-      platformLinks: resolveEditablePlatformLinks(track, tracks),
-      smartlinkSlug: track.smartlinkSlug?.trim() || null,
-      smartlinkPublic: track.smartlinkPublic === true,
-      canEnablePromo: canEnableTrackSmartlinkPromo(track),
-    }
-  }
-
-  // Карточка альбома в списке релизов использует albumId как release.id
+  if (release) return fromRelease(release, email)
   const album = await getAlbumById(id)
-  if (album && album.userId.toLowerCase() === email) {
-    const albumTracks = (await getTracksByAlbumId(album.id)).sort(
-      (a, b) => (a.trackOrder ?? 0) - (b.trackOrder ?? 0),
-    )
-    const track = pickSmartlinkTrack(albumTracks, email)
-    if (!track) return null
-    const releaseId = track.releaseId ?? null
-    return {
-      releaseId,
-      track,
-      tracks: albumTracks,
-      title: album.title?.trim() || track.trackName,
-      artist: album.artistName?.trim() || track.artistName,
-      coverUrl: coverUrlFor(track, releaseId),
-      status: track.status,
-      theme: parseSmartlinkTheme(track.smartlinkTheme ?? DEFAULT_SMARTLINK_THEME),
-      platformLinks: resolveEditablePlatformLinks(track, albumTracks),
-      smartlinkSlug: track.smartlinkSlug?.trim() || null,
-      smartlinkPublic: track.smartlinkPublic === true,
-      canEnablePromo: canEnableTrackSmartlinkPromo(track),
-    }
-  }
-
+  if (album) return fromAlbum(album, email)
   const single = await getTrackById(id)
   if (!single || single.userId.toLowerCase() !== email) return null
 
-  let tracks: Track[] = [single]
+  // По идентификатору любого трека открывается тот же редактор всего релиза.
   if (single.releaseId) {
-    tracks = await getTracksByReleaseId(single.releaseId)
-  } else if (single.albumId) {
-    tracks = await getTracksByAlbumId(single.albumId)
-    tracks = tracks.sort((a, b) => (a.trackOrder ?? 0) - (b.trackOrder ?? 0))
+    const parent = await getReleaseById(single.releaseId)
+    if (parent) return fromRelease(parent, email)
   }
-
+  if (single.albumId) {
+    const parent = await getAlbumById(single.albumId)
+    if (parent) return fromAlbum(parent, email)
+  }
+  const tracks = single.releaseId ? await getTracksByReleaseId(single.releaseId) : [single]
   const track = pickSmartlinkTrack(tracks, email)
   if (!track) return null
   const releaseId = track.releaseId ?? single.releaseId ?? null
@@ -165,6 +174,11 @@ export async function resolveCabinetSmartlinkContext(
     smartlinkPublic: track.smartlinkPublic === true,
     canEnablePromo: canEnableTrackSmartlinkPromo(track),
   }
+}
+
+/** Старый импорт имеет свою статистику. Не создаём второй адрес вместо него. */
+export async function existingImportedSmartlink(ctx: CabinetSmartlinkContext): Promise<string | null> {
+  return ctx.smartlinkSlug ? null : findActiveImportId(ctx.track)
 }
 
 export async function ensureSmartlinkSlugOnTrack(track: Track): Promise<string> {

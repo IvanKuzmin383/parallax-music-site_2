@@ -9,7 +9,7 @@ import { RADIO_PRICE_RUB } from "@/lib/radio-pricing"
 import { SPOTIFY_VIDEOSHOT_PRICE_RUB } from "@/lib/spotify-videoshot-pricing"
 import { TIKTOK_PRICE_FROM_RUB } from "@/lib/tiktok-pricing"
 import { TOOLS_MASTERING_DOWNLOAD_PRICE_RUB } from "@/lib/tools-mastering-pricing"
-import { TOOLS_SMARTLINK_PRICE_RUB } from "@/lib/tools-smartlink-pricing"
+import { TOOLS_SMARTLINK_ACTIVE_DAYS, TOOLS_SMARTLINK_PRICE_RUB } from "@/lib/tools-smartlink-pricing"
 import { TOOLS_SLOWED_REVERB_DOWNLOAD_PRICE_RUB } from "@/lib/tools-slowed-reverb-pricing"
 import { TOOLS_STORY_VIDEO_DOWNLOAD_PRICE_RUB } from "@/lib/tools-story-video-pricing"
 import { TRACK_COVER_PRICE_RUB } from "@/lib/track-cover-pricing"
@@ -58,7 +58,7 @@ export const SERVICE_PRICE_DEFS: readonly ServicePriceDef[] = [
   {
     key: "tools_smartlink",
     title: "Смартлинк (Tools)",
-    unitHint: "/ год",
+    unitHint: `за ${TOOLS_SMARTLINK_ACTIVE_DAYS} дней`,
     defaultPriceRub: TOOLS_SMARTLINK_PRICE_RUB,
   },
   {

@@ -3,8 +3,8 @@
 import { type ReactNode } from "react"
 import { SmartlinkLivePreview } from "@/components/smartlink/smartlink-live-preview"
 import { getSiteOrigin } from "@/lib/smartlink-public-origin"
-import { SMARTLINK_ANIMATION_META, SMARTLINK_BUTTON_STYLES } from "@/lib/smartlink-theme"
-import { TOOLS_SMARTLINK_ACTIVE_DAYS, TOOLS_SMARTLINK_PRICE_RUB } from "@/lib/tools-smartlink-pricing"
+import { SMARTLINK_ANIMATION_META, SMARTLINK_BUTTON_STYLES, SMARTLINK_PREVIEW_AUDIO_DURATION_SEC } from "@/lib/smartlink-theme"
+import { TOOLS_SMARTLINK_ACTIVE_DAYS } from "@/lib/tools-smartlink-pricing"
 import { cn } from "@/lib/utils"
 
 const FEATURES = [
@@ -17,7 +17,7 @@ const FEATURES = [
     text: "Кнопки с названиями площадок или только значки. Свои ссылки и соцсети рядом.",
   },
   {
-    title: "Хук 25 секунд",
+    title: `Отрывок до ${SMARTLINK_PREVIEW_AUDIO_DURATION_SEC} секунд`,
     text: "Короткое превью прямо на странице - слушатель слышит трек до клика в стриминг.",
   },
   {
@@ -60,7 +60,7 @@ function CtaLink({
   )
 }
 
-export function PrllxLanding() {
+export function PrllxLanding({ price }: { price: string | null }) {
   const site = getSiteOrigin()
   const afterAuth = "/cabinet/tools/smartlinks"
   const loginHref = `${site}/cabinet?next=${encodeURIComponent(afterAuth)}`
@@ -102,8 +102,7 @@ export function PrllxLanding() {
             </span>
           </h1>
           <p className="max-w-md text-base leading-relaxed text-white/65 sm:text-lg">
-            Один адрес - все площадки. Стиль как у релиза: чернила, кассета, граффити, голо и ещё десятки оформлений из
-            конструктора.
+            Соберите ссылки на все площадки на одной странице. Добавьте обложку и отрывок трека, выберите оформление.
           </p>
           <div className="flex flex-wrap gap-3">
             <CtaLink href={registerHref}>Собрать свой prllx.link</CtaLink>
@@ -111,10 +110,16 @@ export function PrllxLanding() {
               Войти в кабинет
             </CtaLink>
           </div>
-          <p className="text-sm text-white/65">
-            {TOOLS_SMARTLINK_PRICE_RUB} ₽ · {TOOLS_SMARTLINK_ACTIVE_DAYS} дней публикации · ссылка вида{" "}
-            <span className="text-white/80">prllx.link/ваш-трек</span>
-          </p>
+          <div className="max-w-md space-y-2 text-sm leading-relaxed text-white/75">
+            <p>
+              Выпускаете релиз через Parallax Music? Смартлинк для него{" "}
+              <strong className="text-white">бесплатный с начала модерации</strong>. Подписка не нужна.
+            </p>
+            <p>
+              Для остальных релизов публикация на {TOOLS_SMARTLINK_ACTIVE_DAYS} дней{" "}
+              {price ? <>стоит <strong className="whitespace-nowrap text-white">{price}</strong></> : "платная"}.
+            </p>
+          </div>
         </div>
 
         <SmartlinkLivePreview />

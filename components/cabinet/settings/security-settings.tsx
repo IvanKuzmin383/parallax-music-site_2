@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react"
 import { format } from "date-fns"
 import { ru } from "date-fns/locale"
 import { KeyRound, Loader2, MonitorSmartphone, ShieldCheck } from "lucide-react"
+import { QRCodeSVG } from "qrcode.react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -273,7 +274,7 @@ export function SecuritySettings() {
                     return
                   }
                   setSetupSecret(typeof data.secret === "string" ? data.secret : null)
-                  setSetupQr(typeof data.qrUrl === "string" ? data.qrUrl : null)
+                  setSetupQr(typeof data.otpauthUrl === "string" ? data.otpauthUrl : null)
                 } catch {
                   toast.error("Ошибка сети")
                 } finally {
@@ -290,11 +291,12 @@ export function SecuritySettings() {
                 Отсканируйте QR в приложении-аутентификаторе или введите ключ вручную.
               </p>
               {setupQr ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={setupQr}
-                  alt="QR-код для 2FA"
-                  className="h-[200px] w-[200px] rounded-md border border-border bg-white p-2"
+                <QRCodeSVG
+                  value={setupQr}
+                  size={200}
+                  marginSize={4}
+                  title="QR-код для 2FA"
+                  className="rounded-md border border-border bg-white"
                 />
               ) : null}
               <div>

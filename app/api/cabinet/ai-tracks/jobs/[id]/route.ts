@@ -20,7 +20,7 @@ export async function GET(
   }
 
   const { id } = await context.params
-  await syncAiTracksJobWithProvider(id)
+  await syncAiTracksJobWithProvider(id, user.id)
   const job = await getAiTracksJobForUser(user.id, id)
   if (!job) {
     return NextResponse.json({ error: "Задача не найдена" }, { status: 404 })

@@ -2,6 +2,7 @@
 Description=Parallax Music - production web (PM2)
 After=network.target postgresql@16-main.service
 Wants=postgresql@16-main.service
+RequiresMountsFor=/data/uploads /data/kyc /data/site-reviews
 
 [Service]
 Type=simple
@@ -17,6 +18,10 @@ Environment=NEXT_TELEMETRY_DISABLED=1
 Environment=DB_MIGRATION_MODE=verify
 Environment=PARALLAX_BUILD_SLOT=green
 Environment=REVIEWS_JSON_PATH=/data/site-reviews/reviews.json
+# Resolve /. as the service user so a file or a non-traversable directory fails.
+ExecStartPre=/usr/bin/test -w /data/uploads/.
+ExecStartPre=/usr/bin/test -w /data/kyc/.
+ExecStartPre=/usr/bin/test -w /data/site-reviews/.
 ExecStart=/usr/bin/pm2-runtime start deploy/production/ecosystem.config.cjs
 Restart=always
 RestartSec=5
@@ -31,7 +36,7 @@ ProtectKernelModules=yes
 ProtectControlGroups=yes
 RestrictSUIDSGID=yes
 CapabilityBoundingSet=
-ReadWritePaths=/data/uploads /data/site-reviews /var/www/parallaxmusic/.next-green/cache
+ReadWritePaths=/data/uploads /data/kyc /data/site-reviews /var/www/parallaxmusic/.next-green/cache
 InaccessiblePaths=-/var/backups -/run/postgresql -/etc/parallax -/var/lib/parallax-pgdump
 
 [Install]

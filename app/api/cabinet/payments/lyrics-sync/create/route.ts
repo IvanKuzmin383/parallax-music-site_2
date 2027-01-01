@@ -3,7 +3,6 @@ import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
 import { beginWalletCheckout } from "@/lib/wallet-checkout"
 import { getServicePriceRub } from "@/lib/service-prices"
-import { createOrder } from "@/lib/orders"
 
 function isHttpUrl(value: string): boolean {
   try {
@@ -68,7 +67,7 @@ export async function POST(request: NextRequest) {
   const totalAmount = (await getServicePriceRub("lyrics_sync")).toFixed(2)
   const checkout = await beginWalletCheckout(user.id, "lyrics_sync", raw, { amountRub: Number(totalAmount) })
   if ("response" in checkout) return checkout.response
-  const order = await createOrder({
+  return checkout.createAndPay({
     orderType: "lyrics_sync",
     userId: user.id,
     tracksCount: 1,
@@ -80,6 +79,4 @@ export async function POST(request: NextRequest) {
       comment: comment || undefined,
     },
   })
-
-  return checkout.pay(order)
 }
