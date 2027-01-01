@@ -4,7 +4,6 @@ import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
 import { getSmartlinkById, isReleaseBoundSmartlink, isSmartlinkPubliclyActive } from "@/lib/cabinet-smartlinks"
 import { beginWalletCheckout } from "@/lib/wallet-checkout"
-import { createOrder } from "@/lib/orders"
 import { getServicePriceRub } from "@/lib/service-prices"
 import {
   couponServiceDetailsFromPricing,
@@ -63,13 +62,11 @@ export async function POST(request: NextRequest) {
   const checkout = await beginWalletCheckout(user.id, "tools_smartlink", body as Record<string, unknown>, priced)
   if ("response" in checkout) return checkout.response
 
-  const order = await createOrder({
+  return checkout.createAndPay({
     orderType: "tools_smartlink",
     userId: user.id,
     totalAmount: priced.amountRub.toFixed(2),
     releaseId: link.id,
     serviceDetails: couponServiceDetailsFromPricing(priced),
   })
-
-  return checkout.pay(order)
 }

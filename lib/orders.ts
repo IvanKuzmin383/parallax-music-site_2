@@ -1,6 +1,6 @@
 import crypto from "crypto"
 import type { PoolClient } from "pg"
-import { query, queryOne, execute, normalizePgTimestamptz, clientQuery, withTransaction } from "./database"
+import { query, queryOne, execute, normalizePgTimestamptz, clientQuery, clientExecute, withTransaction } from "./database"
 import { formatMoscowDateString } from "./moscow-time"
 import { getPrimaryArtistSlot, listCabinetArtistSubscriptionsByUserId } from "./cabinet-artist-subscriptions"
 import {
@@ -408,19 +408,21 @@ export async function createUploadAddonOrder(
   return rowToOrder(row)
 }
 
-export async function createOrder(order: CreateOrderInput): Promise<Order> {
+export async function createOrder(order: CreateOrderInput, client?: PoolClient): Promise<Order> {
+  const insert = (sql: string, params: unknown[]) =>
+    client ? clientExecute(client, sql, params) : execute(sql, params)
   const id = crypto.randomUUID()
   const createdAt = new Date().toISOString()
   const orderType = order.orderType
   const totalAmount = order.totalAmount
 
   if (orderType === "upload_addon_bundle") {
-    return createUploadAddonOrder(order as Omit<OrderUploadAddonBundle, "id" | "status" | "createdAt">)
+    return createUploadAddonOrder(order as Omit<OrderUploadAddonBundle, "id" | "status" | "createdAt">, client)
   }
   if (orderType === "subscription") {
     const o = order as Omit<OrderSubscription, "id" | "status" | "createdAt">
     if (o.isRecurringRenewal) throw new Error("Для автопродления требуется резервирование периода")
-    await execute(
+    await insert(
       `
       INSERT INTO orders (id, order_type, status, payment_id, created_at, paid_at, user_email, telegram, plan_id, period, periods_count, total_amount, user_id, tracks_count, is_recurring_renewal, service_details_json, autopay_requested)
       VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -444,11 +446,11 @@ export async function createOrder(order: CreateOrderInput): Promise<Order> {
         o.autopayRequested === true && o.serviceDetails?.subscriptionPurchaseIntent !== "extra_slot",
       ]
     )
-    return rowToOrder((await queryOne<OrderRow>("SELECT * FROM orders WHERE id = ?", [id])) as OrderRow)
+    return rowToOrder((await queryOne<OrderRow>("SELECT * FROM orders WHERE id = ?", [id], client)) as OrderRow)
   }
   if (orderType === "fix_pack") {
     const o = order as Omit<OrderFixPack, "id" | "status" | "createdAt">
-    await execute(
+    await insert(
       `
       INSERT INTO orders (id, order_type, status, payment_id, created_at, paid_at, user_email, telegram, plan_id, period, periods_count, total_amount, user_id, tracks_count)
       VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -469,11 +471,11 @@ export async function createOrder(order: CreateOrderInput): Promise<Order> {
         o.tracksCount,
       ]
     )
-    return rowToOrder((await queryOne<OrderRow>("SELECT * FROM orders WHERE id = ?", [id])) as OrderRow)
+    return rowToOrder((await queryOne<OrderRow>("SELECT * FROM orders WHERE id = ?", [id], client)) as OrderRow)
   }
   if (orderType === "tracks_topup") {
     const o = order as Omit<OrderTracksTopup, "id" | "status" | "createdAt">
-    await execute(
+    await insert(
       `
       INSERT INTO orders (id, order_type, status, payment_id, created_at, paid_at, user_email, telegram, plan_id, period, periods_count, total_amount, user_id, tracks_count)
       VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -494,11 +496,11 @@ export async function createOrder(order: CreateOrderInput): Promise<Order> {
         o.tracksCount,
       ]
     )
-    return rowToOrder((await queryOne<OrderRow>("SELECT * FROM orders WHERE id = ?", [id])) as OrderRow)
+    return rowToOrder((await queryOne<OrderRow>("SELECT * FROM orders WHERE id = ?", [id], client)) as OrderRow)
   }
   if (orderType === "wallet_topup") {
     const o = order as Omit<OrderWalletTopup, "id" | "status" | "createdAt">
-    await execute(
+    await insert(
       `
       INSERT INTO orders (id, order_type, status, payment_id, created_at, paid_at, user_email, telegram, plan_id, period, periods_count, total_amount, user_id, tracks_count)
       VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -519,11 +521,11 @@ export async function createOrder(order: CreateOrderInput): Promise<Order> {
         null,
       ]
     )
-    return rowToOrder((await queryOne<OrderRow>("SELECT * FROM orders WHERE id = ?", [id])) as OrderRow)
+    return rowToOrder((await queryOne<OrderRow>("SELECT * FROM orders WHERE id = ?", [id], client)) as OrderRow)
   }
   if (orderType === "tools_mastering_download") {
     const o = order as Omit<OrderToolsMasteringDownload, "id" | "status" | "createdAt">
-    await execute(
+    await insert(
       `
       INSERT INTO orders (id, order_type, status, payment_id, created_at, paid_at, user_email, telegram, plan_id, period, periods_count, total_amount, user_id, tracks_count, service_details_json)
       VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -545,11 +547,11 @@ export async function createOrder(order: CreateOrderInput): Promise<Order> {
         stringifyServiceDetails(o.serviceDetails) ?? null,
       ]
     )
-    return rowToOrder((await queryOne<OrderRow>("SELECT * FROM orders WHERE id = ?", [id])) as OrderRow)
+    return rowToOrder((await queryOne<OrderRow>("SELECT * FROM orders WHERE id = ?", [id], client)) as OrderRow)
   }
   if (orderType === "tools_story_video_download") {
     const o = order as Omit<OrderToolsStoryVideoDownload, "id" | "status" | "createdAt">
-    await execute(
+    await insert(
       `
       INSERT INTO orders (id, order_type, status, payment_id, created_at, paid_at, user_email, telegram, plan_id, period, periods_count, total_amount, user_id, tracks_count, service_details_json)
       VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -571,11 +573,11 @@ export async function createOrder(order: CreateOrderInput): Promise<Order> {
         stringifyServiceDetails(o.serviceDetails) ?? null,
       ]
     )
-    return rowToOrder((await queryOne<OrderRow>("SELECT * FROM orders WHERE id = ?", [id])) as OrderRow)
+    return rowToOrder((await queryOne<OrderRow>("SELECT * FROM orders WHERE id = ?", [id], client)) as OrderRow)
   }
   if (orderType === "tools_slowed_reverb_download") {
     const o = order as Omit<OrderToolsSlowedReverbDownload, "id" | "status" | "createdAt">
-    await execute(
+    await insert(
       `
       INSERT INTO orders (id, order_type, status, payment_id, created_at, paid_at, user_email, telegram, plan_id, period, periods_count, total_amount, user_id, tracks_count, service_details_json)
       VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -597,11 +599,11 @@ export async function createOrder(order: CreateOrderInput): Promise<Order> {
         stringifyServiceDetails(o.serviceDetails) ?? null,
       ]
     )
-    return rowToOrder((await queryOne<OrderRow>("SELECT * FROM orders WHERE id = ?", [id])) as OrderRow)
+    return rowToOrder((await queryOne<OrderRow>("SELECT * FROM orders WHERE id = ?", [id], client)) as OrderRow)
   }
   if (orderType === "tools_smartlink") {
     const o = order as Omit<OrderToolsSmartlink, "id" | "status" | "createdAt">
-    await execute(
+    await insert(
       `
       INSERT INTO orders (id, order_type, status, payment_id, created_at, paid_at, user_email, telegram, plan_id, period, periods_count, total_amount, user_id, tracks_count, release_id, service_details_json)
       VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -624,11 +626,11 @@ export async function createOrder(order: CreateOrderInput): Promise<Order> {
         stringifyServiceDetails(o.serviceDetails) ?? null,
       ]
     )
-    return rowToOrder((await queryOne<OrderRow>("SELECT * FROM orders WHERE id = ?", [id])) as OrderRow)
+    return rowToOrder((await queryOne<OrderRow>("SELECT * FROM orders WHERE id = ?", [id], client)) as OrderRow)
   }
   if (orderType === "vertical_video") {
     const o = order as Omit<OrderVerticalVideo, "id" | "status" | "createdAt">
-    await execute(
+    await insert(
       `
       INSERT INTO orders (id, order_type, status, payment_id, created_at, paid_at, user_email, telegram, plan_id, period, periods_count, total_amount, user_id, tracks_count, service_details_json)
       VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -650,11 +652,11 @@ export async function createOrder(order: CreateOrderInput): Promise<Order> {
         stringifyServiceDetails(o.serviceDetails),
       ]
     )
-    return rowToOrder((await queryOne<OrderRow>("SELECT * FROM orders WHERE id = ?", [id])) as OrderRow)
+    return rowToOrder((await queryOne<OrderRow>("SELECT * FROM orders WHERE id = ?", [id], client)) as OrderRow)
   }
   if (orderType === "track_cover") {
     const o = order as Omit<OrderTrackCover, "id" | "status" | "createdAt">
-    await execute(
+    await insert(
       `
       INSERT INTO orders (id, order_type, status, payment_id, created_at, paid_at, user_email, telegram, plan_id, period, periods_count, total_amount, user_id, tracks_count, service_details_json)
       VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -676,7 +678,7 @@ export async function createOrder(order: CreateOrderInput): Promise<Order> {
         stringifyServiceDetails(o.serviceDetails),
       ]
     )
-    return rowToOrder((await queryOne<OrderRow>("SELECT * FROM orders WHERE id = ?", [id])) as OrderRow)
+    return rowToOrder((await queryOne<OrderRow>("SELECT * FROM orders WHERE id = ?", [id], client)) as OrderRow)
   }
   if (
     orderType === "ai_cover" ||
@@ -689,7 +691,7 @@ export async function createOrder(order: CreateOrderInput): Promise<Order> {
     orderType === "lyrics_sync"
   ) {
     const o = order as Omit<OrderPromotionService, "id" | "status" | "createdAt">
-    await execute(
+    await insert(
       `
       INSERT INTO orders (id, order_type, status, payment_id, created_at, paid_at, user_email, telegram, plan_id, period, periods_count, total_amount, user_id, tracks_count, service_details_json)
       VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -711,10 +713,10 @@ export async function createOrder(order: CreateOrderInput): Promise<Order> {
         stringifyServiceDetails(o.serviceDetails),
       ]
     )
-    return rowToOrder((await queryOne<OrderRow>("SELECT * FROM orders WHERE id = ?", [id])) as OrderRow)
+    return rowToOrder((await queryOne<OrderRow>("SELECT * FROM orders WHERE id = ?", [id], client)) as OrderRow)
   }
   const o = order as Omit<OrderAiMastering, "id" | "status" | "createdAt">
-  await execute(
+  await insert(
     `
     INSERT INTO orders (id, order_type, status, payment_id, created_at, paid_at, user_email, telegram, plan_id, period, periods_count, total_amount, user_id, tracks_count, service_details_json)
     VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -736,7 +738,7 @@ export async function createOrder(order: CreateOrderInput): Promise<Order> {
       stringifyServiceDetails(o.serviceDetails),
     ]
   )
-  return rowToOrder((await queryOne<OrderRow>("SELECT * FROM orders WHERE id = ?", [id])) as OrderRow)
+  return rowToOrder((await queryOne<OrderRow>("SELECT * FROM orders WHERE id = ?", [id], client)) as OrderRow)
 }
 
 export async function getOrderById(id: string): Promise<Order | null> {

@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server"
 import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
 import { beginWalletCheckout } from "@/lib/wallet-checkout"
-import { createOrder } from "@/lib/orders"
 import { getServicePriceRub } from "@/lib/service-prices"
 import {
   couponServiceDetailsFromPricing,
@@ -60,7 +59,7 @@ export async function POST(request: NextRequest) {
   if ("response" in checkout) return checkout.response
 
   const isTelegram = contactType === "telegram"
-  const order = await createOrder({
+  return checkout.createAndPay({
     orderType: "spotify_videoshot",
     userId: user.id,
     tracksCount: 1,
@@ -75,5 +74,4 @@ export async function POST(request: NextRequest) {
       ...couponServiceDetailsFromPricing(priced),
     },
   })
-  return checkout.pay(order)
 }

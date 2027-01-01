@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server"
 import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
 import { beginWalletCheckout } from "@/lib/wallet-checkout"
-import { createOrder } from "@/lib/orders"
 import { getServicePriceRub } from "@/lib/service-prices"
 import { TOOLS_MASTERING_CREDITS_PER_PURCHASE } from "@/lib/tools-mastering-pricing"
 import {
@@ -40,13 +39,11 @@ export async function POST(request: NextRequest) {
   const checkout = await beginWalletCheckout(user.id, "tools_mastering_download", raw, priced)
   if ("response" in checkout) return checkout.response
 
-  const order = await createOrder({
+  return checkout.createAndPay({
     orderType: "tools_mastering_download",
     userId: user.id,
     tracksCount: TOOLS_MASTERING_CREDITS_PER_PURCHASE,
     totalAmount: priced.amountRub.toFixed(2),
     serviceDetails: couponServiceDetailsFromPricing(priced),
   })
-
-  return checkout.pay(order)
 }

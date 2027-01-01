@@ -178,6 +178,10 @@ test("Оплата смартлинка и пакета WAV в изолиров�
     const first = randomUUID()
     const second = randomUUID()
     let response: number | undefined
+    failAfterPublish = true
+    await assert.rejects(payLink("link", first), /TEST_LOST_CONNECTION/)
+    assert.equal(await state(first), undefined)
+    assert.deepEqual((await db.query("SELECT id FROM orders WHERE release_id = 'link'")).rows, [])
     beforeActivation = async () => { response = (await payLink("link", second)).status }
     const receipt = await payLink("link", first)
     assert.equal(receipt.status, 200)

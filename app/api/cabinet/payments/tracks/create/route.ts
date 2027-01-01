@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server"
 import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
 import { beginWalletCheckout } from "@/lib/wallet-checkout"
-import { createOrder } from "@/lib/orders"
 import { isLegacyFixPricing } from "@/lib/fix-pricing-legacy"
 import { getTrackPriceRubByCreatedAt, MAX_TRACKS_TOPUP } from "@/lib/track-pricing"
 export async function POST(request: NextRequest) {
@@ -78,12 +77,10 @@ export async function POST(request: NextRequest) {
   const checkout = await beginWalletCheckout(user.id, "tracks_topup", raw, { amountRub: Number(totalAmount) })
   if ("response" in checkout) return checkout.response
 
-  const order = await createOrder({
+  return checkout.createAndPay({
     orderType: "tracks_topup",
     userId: user.id,
     tracksCount,
     totalAmount,
   })
-
-  return checkout.pay(order)
 }

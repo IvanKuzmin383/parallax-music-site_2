@@ -103,16 +103,17 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  const order = await createOrder({
-    orderType: "fix_pack",
+  const input = {
+    orderType: "fix_pack" as const,
     userEmail: user.email,
     tracksCount,
     totalAmount,
     userId: user.id,
-  })
+  }
+  if (checkout) return checkout.createAndPay(input, id => recordStageVisit(request, id))
 
+  const order = await createOrder(input)
   await recordStageVisit(request, order.id)
-  if (checkout) return checkout.pay(order)
 
   // Оплата картой через T-Bank: возврат в хаб тарифов, статус проверяется на сервере.
   const siteBase = getTbankSiteUrl()

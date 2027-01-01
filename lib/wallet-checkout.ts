@@ -1,24 +1,19 @@
 import { createHash } from "node:crypto"
 import { NextResponse } from "next/server"
-import { execute, queryOne } from "@/lib/database"
+import type { PoolClient } from "pg"
+import { clientExecute, execute, queryOne, withTransaction } from "@/lib/database"
 import { respondWithWalletPayment } from "@/lib/cabinet-wallet-pay"
-import type { Order } from "@/lib/orders"
+import { createOrder, type CreateOrderInput, type Order } from "@/lib/orders"
 
-type Checkout = { response: NextResponse } | {
-  pay: (order: Order) => Promise<NextResponse>
-  cancelBeforePayment: () => Promise<void>
-}
 const reject = (error: string, status = 409) => ({ response: NextResponse.json({ error }, { status }) })
 const checking = "Проверяем предыдущую оплату. Не платите повторно, проверьте историю операций или обратитесь в поддержку."
 
-// Не держим транзакцию во время подготовки файлов или выдачи. При неопределённом
-// результате запрос остаётся зарезервирован, повтор не запускает выдачу заново.
-export async function beginWalletCheckout(
+async function validateCheckout(
   userId: string,
   type: string,
   body: Record<string, unknown>,
   price: { amountRub: number; error?: string }
-): Promise<Checkout> {
+) {
   const { requestId, expectedAmountRub } = body
   if (typeof requestId !== "string" ||
       !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId) ||
@@ -48,15 +43,53 @@ export async function beginWalletCheckout(
   if (price.error || price.amountRub !== expectedAmountRub) {
     return (await replay()) ?? reject(price.error || "Цена изменилась. Обновите страницу и проверьте новую сумму.", 400)
   }
-  const inserted = await execute(
-    "INSERT INTO wallet_checkout_requests (user_id, request_id, fingerprint) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
-    [userId, requestId, fingerprint]
-  )
-  if (!inserted) return (await replay()) ?? reject(checking)
+  const reserve = async (client?: PoolClient) => {
+    const sql = "INSERT INTO wallet_checkout_requests (user_id, request_id, fingerprint) VALUES (?, ?, ?) ON CONFLICT DO NOTHING"
+    const values = [userId, requestId, fingerprint]
+    return client ? clientExecute(client, sql, values) : execute(sql, values)
+  }
+  const link = async (order: Order, client?: PoolClient) => {
+    if (!("userId" in order) || order.userId !== userId || order.orderType !== type ||
+        Number(order.totalAmount) !== expectedAmountRub) {
+      throw new Error("WALLET_CHECKOUT_MISMATCH")
+    }
+    const sql = "UPDATE wallet_checkout_requests SET order_id = ? WHERE user_id = ? AND request_id = ? AND order_id IS NULL"
+    const values = [order.id, userId, requestId]
+    return client ? clientExecute(client, sql, values) : execute(sql, values)
+  }
+  return { requestId, fingerprint, replay, reserve, link }
+}
+
+// Резерв, заказ и привязка фиксируются вместе. До COMMIT нет списания,
+// после него повтор только читает результат, даже при потере ответа.
+export async function beginWalletCheckout(...args: Parameters<typeof validateCheckout>) {
+  const request = await validateCheckout(...args)
+  if ("response" in request) return request
+  return {
+    async createAndPay(input: CreateOrderInput, onCreated?: (id: string) => Promise<void>) {
+      const order = await withTransaction(async client => {
+        if (!await request.reserve(client)) return null
+        const created = await createOrder(input, client)
+        if (!await request.link(created, client)) throw new Error("WALLET_CHECKOUT_NOT_LINKED")
+        return created
+      })
+      if (!order) return ((await request.replay()) ?? reject(checking)).response
+      if (onCreated) await onCreated(order.id)
+      return respondWithWalletPayment(order)
+    },
+  }
+}
+
+// Публикация WAV требует файловых операций и отдельных транзакций.
+// Не держим блокировки БД во время работы с хранилищем.
+export async function beginUploadCheckout(...args: Parameters<typeof validateCheckout>) {
+  const request = await validateCheckout(...args)
+  if ("response" in request) return request
+  if (!await request.reserve()) return (await request.replay()) ?? reject(checking)
+  const [userId] = args
+  const { requestId, fingerprint } = request
   let started = false
   return {
-    // Только подтверждённый отказ подготовки заказа. С момента вызова pay
-    // исход списания может быть неизвестен, поэтому ключ сохраняется.
     async cancelBeforePayment() {
       if (started) return
       started = true
@@ -65,18 +98,10 @@ export async function beginWalletCheckout(
          WHERE user_id = ? AND request_id = ? AND fingerprint = ? AND order_id IS NULL`,
         [userId, requestId, fingerprint])
     },
-    async pay(order) {
+    async pay(order: Order) {
       if (started) return reject(checking).response
       started = true
-      if (!("userId" in order) || order.userId !== userId || order.orderType !== type ||
-          Number(order.totalAmount) !== expectedAmountRub) {
-        throw new Error("WALLET_CHECKOUT_MISMATCH")
-      }
-      const linked = await execute(
-        "UPDATE wallet_checkout_requests SET order_id = ? WHERE user_id = ? AND request_id = ? AND order_id IS NULL",
-        [order.id, userId, requestId]
-      )
-      if (!linked) return reject(checking).response
+      if (!await request.link(order)) return reject(checking).response
       return respondWithWalletPayment(order)
     },
   }

@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server"
 import { getCabinetToken, getCabinetSession } from "@/lib/cabinet-auth"
 import { getCabinetUserByEmail } from "@/lib/cabinet-users"
 import { beginWalletCheckout } from "@/lib/wallet-checkout"
-import { createOrder } from "@/lib/orders"
 import { validateAiCoverOrder } from "@/lib/ai-cover-order"
 import { getServicePriceRub } from "@/lib/service-prices"
 import {
@@ -55,7 +54,7 @@ export async function POST(request: NextRequest) {
   const checkout = await beginWalletCheckout(user.id, "ai_cover", raw, priced)
   if ("response" in checkout) return checkout.response
 
-  const order = await createOrder({
+  return checkout.createAndPay({
     orderType: "ai_cover",
     userId: user.id,
     tracksCount: 1,
@@ -67,6 +66,4 @@ export async function POST(request: NextRequest) {
       ...couponServiceDetailsFromPricing(priced),
     },
   })
-
-  return checkout.pay(order)
 }

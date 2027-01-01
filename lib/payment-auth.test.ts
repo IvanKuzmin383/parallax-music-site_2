@@ -238,6 +238,11 @@ test("Оплата подписки и Fix доступна только чер�
     const stale = await pay({ ...payload, expectedAmountRub: 900 })
     assert.equal(stale.status, 400)
     assert.deepEqual((await db.query("SELECT request_id FROM wallet_checkout_requests")).rows, [])
+    // Ошибка записи заказа не блокирует повтор с тем же ключом.
+    await db.exec("ALTER TABLE orders ADD CONSTRAINT qa_order_failure CHECK (false) NOT VALID")
+    await assert.rejects(pay(), /qa_order_failure/)
+    await db.exec("ALTER TABLE orders DROP CONSTRAINT qa_order_failure")
+    assert.deepEqual((await db.query("SELECT request_id FROM wallet_checkout_requests")).rows, [])
     const attempts = await Promise.all([pay(), pay()])
     const result = attempts.find(r => r.status === 200)
     assert.ok(result)
