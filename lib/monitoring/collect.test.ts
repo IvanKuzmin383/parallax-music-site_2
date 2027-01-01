@@ -96,6 +96,8 @@ test("доступ и показатели мониторинга на изол�
   assert.equal(statements.length, 0)
 
   const fast = await read()
+  assert.equal(fast.stageBillingOff, false)
+  assert.equal("workQueues" in fast, false)
   assert.equal(fast.missingAutopayCalendarYear, missingAutopayCalendarYear(new Date(fast.at)))
   assert.equal(fast.database, true)
   assert.equal(fast.maintenance, false)
@@ -107,7 +109,10 @@ test("доступ и показатели мониторинга на изол�
   assert.doesNotMatch(statements.join("\n"), /\borders\b|ai_mastering_uploads/i)
 
   process.env.MAINTENANCE_MODE = "1"
+  process.env.NEXT_PUBLIC_SITE_URL = "https://radioy.ru"
   const deep = await read("?payments=1")
+  assert.equal(deep.stageBillingOff, true)
+  assert.deepEqual(deep.workQueues, { stalledTracks: 0, overdueDrafts: 0 })
   assert.equal(deep.maintenance, true)
   assert.deepEqual(deep.payments, { failed: 0, pending: 1, unfulfilled: 0 })
   assert.equal(deep.cleanupReview, 2)

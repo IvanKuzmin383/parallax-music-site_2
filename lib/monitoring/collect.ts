@@ -2,6 +2,7 @@ import { getPool, queryOne } from "../database"
 import { missingAutopayCalendarYear } from "../business-days-ru"
 import { countUndeliveredForms } from "../notification-outbox"
 import { isMaintenanceModeEnabled } from "../maintenance"
+import { isTbankAutopayAllowed, tbankSiteOrigin } from "../tbank-urls"
 import { readCronHealth } from "./cron"
 import { readDiskHealth } from "./disks"
 import { readBoundedPaymentHealth } from "./payments"
@@ -53,6 +54,17 @@ const ping = probe(async () => {
   const result = await getPool().query("SELECT 1 AS alive")
   return result.rows[0]?.alive === 1
 }, 3000)
+const workQueues = probe(async () => {
+  const row = await queryOne<{ stalled: number; overdue: number }>(
+    `SELECT
+      (SELECT COUNT(*)::int FROM ai_tracks_jobs
+       WHERE status IN ('QUEUED','RUNNING','TRANSFERRING','RECONCILING')
+         AND updated_at < NOW() - INTERVAL '30 minutes') AS stalled,
+      (SELECT COUNT(*)::int FROM upload_drafts
+       WHERE status IN ('collecting','awaiting_payment') AND expires_at < NOW()) AS overdue`
+  )
+  return row ? { stalledTracks: row.stalled, overdueDrafts: row.overdue } : null
+}, 4000)
 const crons = probe(readCronHealth, 4000)
 const notifications = probe(readNotificationHealth, 4000)
 const cleanup = probe(readCleanupReview, 4000)
@@ -60,18 +72,20 @@ const payments = probe(() => readBoundedPaymentHealth(60, 10), 6000)
 
 export async function collectHealth(deep: boolean): Promise<Snapshot> {
   const [diskStats, connected] = await Promise.all([disks(), ping()])
-  const [cronStats, notificationStats, paymentStats, cleanupStats] = await Promise.all([
+  const [cronStats, notificationStats, paymentStats, cleanupStats, queues] = await Promise.all([
     connected ? crons() : null,
     connected ? notifications() : null,
     connected && deep ? payments() : null,
     connected && deep ? cleanup() : null,
+    connected && deep ? workQueues() : null,
   ])
   const now = new Date()
   return snapshotSchema.parse({
     version: 1, at: now.getTime(), database: Boolean(connected),
     missingAutopayCalendarYear: missingAutopayCalendarYear(now),
     maintenance: isMaintenanceModeEnabled(),
+    stageBillingOff: tbankSiteOrigin() === "https://radioy.ru" && !isTbankAutopayAllowed(),
     disks: diskStats, crons: cronStats, notifications: notificationStats,
-    ...(deep ? { payments: paymentStats, cleanupReview: cleanupStats } : {}),
+    ...(deep ? { payments: paymentStats, cleanupReview: cleanupStats, workQueues: queues } : {}),
   })
 }

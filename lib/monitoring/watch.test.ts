@@ -170,3 +170,19 @@ test("рост очереди сверх объёма одного запуск�
   assert.equal(size(65), null)
   assert.match(size(48)!, /В норме/)
 })
+
+test("только подтверждённое отключение на стейдже исключает автосписание из расписания", () => {
+  const later = now + 3 * 86400000
+  for (const [origin, flag, skip] of [
+    ["https://radioy.ru", true, true], ["https://radioy.ru", undefined, false],
+    ["https://example.invalid", true, false],
+  ] as const) {
+    const state = initialState(origin, now)
+    observe(state, normal({ stageBillingOff: flag, crons: [], missingAutopayCalendarYear: 2028,
+      workQueues: { stalledTracks: 2, overdueDrafts: 1 } }), later)
+    assert.equal(Boolean(state.issues["subscription-billing"]), !skip)
+    assert.equal(Boolean(state.issues.autopayCalendar), !skip)
+    assert.ok(state.issues.notifications)
+    assert.ok(state.issues.stuckGeneration)
+  }
+})

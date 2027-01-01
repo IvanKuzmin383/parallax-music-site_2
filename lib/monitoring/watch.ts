@@ -23,6 +23,8 @@ const labels = {
   "kyc-cleanup": "Очистка KYC",
   "subscription-billing": "Планировщик подписок",
   autopayCalendar: "Календарь автоплатежей",
+  stuckGeneration: "Задания генерации без изменений более 30 минут",
+  workQueueRead: "Доступность проверки генераций и черновиков",
   queueRead: "Доступ к очереди уведомлений",
   failed: "Окончательные отказы доставки за 15 мин",
   delayed: "Задания с задержкой более 5 мин",
@@ -91,7 +93,9 @@ export function observe(state: WatchState, sample: Observation, now: number,
   // При полной недоступности сайта достаточно одной тревоги.
   if (available || data) check("probe", !data, "", 2)
   if (!data) return
-  if (data.missingAutopayCalendarYear !== undefined) {
+  const billingOff = state.origin === "https://radioy.ru" && data.stageBillingOff === true
+  if (billingOff) check("autopayCalendar", false)
+  else if (data.missingAutopayCalendarYear !== undefined) {
     const year = data.missingAutopayCalendarYear
     check("autopayCalendar", year !== null, year ? `уточните переносы выходных на ${year} год` : "")
   }
@@ -116,6 +120,10 @@ export function observe(state: WatchState, sample: Observation, now: number,
   check("cronRead", !data.crons, "", 2)
   if (data.crons) {
     for (const name of cronNames) {
+      if (name === "subscription-billing" && billingOff) {
+        check(name, false)
+        continue
+      }
       const row = data.crons.find(r => r.name === name)
       const success = row?.lastSuccess ? Date.parse(row.lastSuccess) : state.since
       const late = now - success >= 2 * intervals[name] * minute
@@ -135,6 +143,10 @@ export function observe(state: WatchState, sample: Observation, now: number,
     count("forms", queue.forms)
   }
   if (!deep) return
+  if (data.workQueues !== undefined) {
+    check("workQueueRead", !data.workQueues, "", 2)
+    if (data.workQueues) count("stuckGeneration", data.workQueues.stalledTracks)
+  }
   check("paymentsRead", !data.payments, "", 2)
   check("cleanupRead", data.cleanupReview == null, "", 2)
   if (data.payments) {

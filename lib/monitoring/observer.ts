@@ -92,15 +92,23 @@ async function saveState(path: string, state: WatchState) {
 }
 
 /** Один запуск под внешней блокировкой flock. Состояние хранится на узле наблюдения. */
-export async function runObserver(env: Env, dryRun: boolean) {
+export async function runObserver(env: Env, dryRun: boolean, stageJournal = false) {
   const { origin, secret, intervals, minFreeBytes } = readSettings(env)
   const path = env.MONITOR_STATE_FILE || ""
   if (!dryRun && !isAbsolute(path)) throw new Error("MONITOR_STATE_FILE")
-  const send = dryRun ? null : ownerChannel(env)
+  if (stageJournal && (dryRun || origin !== "https://radioy.ru")) throw new Error("stage only")
+  const send = dryRun || stageJournal ? null : ownerChannel(env)
   const state = dryRun ? initialState(origin, Date.now()) : await loadState(path, origin)
   const sample = await measure(origin, secret, needsDeepCheck(state, Date.now()))
   const now = Date.now()
   observe(state, sample, now, intervals, minFreeBytes)
+  if (stageJournal) {
+    // Отдельный журнал без Telegram. Состояние нужно для учёта пропущенных интервалов.
+    const signals = Object.keys(state.issues)
+    acknowledge(state)
+    await saveState(path, state)
+    return { available: Boolean(sample.snapshot), signals, sample }
+  }
   if (!send) {
     return { available: Boolean(sample.snapshot), signals: Object.keys(state.issues), sample }
   }

@@ -14,6 +14,8 @@ export const snapshotSchema = z.object({
   version: z.literal(1),
   at: count,
   maintenance: z.boolean(),
+  stageBillingOff: z.boolean().optional(),
+  workQueues: z.object({ stalledTracks: count, overdueDrafts: count }).nullable().optional(),
   missingAutopayCalendarYear: z.number().int().min(1000).max(9999).nullable().optional(),
   database: z.boolean(),
   disks: z.array(z.object({
