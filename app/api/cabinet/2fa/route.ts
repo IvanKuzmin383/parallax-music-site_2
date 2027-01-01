@@ -78,11 +78,8 @@ export async function POST(request: NextRequest) {
     const secret = generateTotpSecret()
     await setCabinetUserTotpPending(user.id, secret)
     const otpauthUrl = buildOtpAuthUrl({ email: user.email, secret })
-    const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(otpauthUrl)}`
-    return NextResponse.json({
-      secret,
-      otpauthUrl,
-      qrUrl,
+    return NextResponse.json({ secret, otpauthUrl }, {
+      headers: { "Cache-Control": "private, no-store" },
     })
   }
 
