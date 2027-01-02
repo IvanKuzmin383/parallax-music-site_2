@@ -6,6 +6,7 @@ import { CabinetSubscriptionProvider } from "@/components/cabinet/subscription/c
 import { CabinetRouteShell } from "@/components/cabinet/shell/cabinet-route-shell"
 import { CabinetThemeRoot } from "@/components/cabinet/shell/cabinet-theme-root"
 import { CABINET_THEME_BOOTSTRAP_SCRIPT } from "@/lib/cabinet/cabinet-theme"
+import "./graphite.css"
 
 export const dynamic = "force-dynamic"
 
@@ -19,21 +20,21 @@ export default function CabinetLayout({
   children: React.ReactNode
 }) {
   return (
-    <CabinetSessionProvider>
-      <CabinetSubscriptionExpiredGuard>
-        <CabinetKycProvider>
-          <CabinetSubscriptionProvider>
-            <script
-              dangerouslySetInnerHTML={{ __html: CABINET_THEME_BOOTSTRAP_SCRIPT }}
-            />
-            <CabinetThemeRoot>
-              <div className="min-h-screen bg-background text-foreground">
-                <CabinetRouteShell>{children}</CabinetRouteShell>
-              </div>
-            </CabinetThemeRoot>
-          </CabinetSubscriptionProvider>
-        </CabinetKycProvider>
-      </CabinetSubscriptionExpiredGuard>
-    </CabinetSessionProvider>
+    <>
+      <script dangerouslySetInnerHTML={{ __html: CABINET_THEME_BOOTSTRAP_SCRIPT }} />
+      <CabinetSessionProvider>
+        <CabinetSubscriptionExpiredGuard>
+          <CabinetKycProvider>
+            <CabinetSubscriptionProvider>
+              <CabinetThemeRoot>
+                <div className="min-h-screen bg-background text-foreground">
+                  <CabinetRouteShell>{children}</CabinetRouteShell>
+                </div>
+              </CabinetThemeRoot>
+            </CabinetSubscriptionProvider>
+          </CabinetKycProvider>
+        </CabinetSubscriptionExpiredGuard>
+      </CabinetSessionProvider>
+    </>
   )
 }

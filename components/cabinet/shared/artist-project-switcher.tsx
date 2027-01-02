@@ -71,9 +71,9 @@ export function ArtistProjectSwitcher({
           aria-label="Выбор проекта"
           title={triggerLabel}
         >
-          {compact && <Layers className="size-4 lg:hidden" aria-hidden />}
+          {compact && <Layers className="size-4" aria-hidden />}
           <span className={cn("min-w-0 truncate text-sm", compact && "hidden lg:block")}>
-            <span className="text-muted-foreground">Проект · </span>
+            {!compact && <span className="text-muted-foreground">Проект · </span>}
             {triggerLabel}
             <span className="ml-1.5 tabular-nums text-muted-foreground">{triggerCount}</span>
           </span>

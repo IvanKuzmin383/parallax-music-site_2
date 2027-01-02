@@ -1,2 +1,2 @@
-/** Dashboard blocks sit on one canvas - no card chrome (border / fill / shadow). */
-export const dashboardGlassPanelClass = "rounded-2xl bg-transparent"
+/** Общая поверхность виджетов. Палитра задаётся только внутри оболочки кабинета. */
+export const dashboardGlassPanelClass = "cabinet-panel rounded-2xl"

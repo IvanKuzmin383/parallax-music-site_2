@@ -11,6 +11,7 @@ import {
   Settings,
   Sparkles,
   Wallet,
+  X,
   type LucideIcon,
 } from "lucide-react"
 import { Input } from "@/components/ui/input"
@@ -100,10 +101,29 @@ const GROUP_LABEL: Record<SearchHit["group"], string> = {
 export function CabinetGlobalSearch({ className }: { className?: string }) {
   const router = useRouter()
   const [query, setQuery] = useState("")
-  const [open, setOpen] = useState(false)
+  const [open, setSearchOpen] = useState(false)
   const { releases, loading, error, total } = useReleaseCatalog({ query, enabled: open, suggestions: true })
   const [activeId, setActiveId] = useState<string | null>(null)
+  function setOpen(value: boolean) {
+    setSearchOpen(value)
+    if (!value) setActiveId(null)
+  }
   const rootRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    function focusSearch(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.altKey || event.shiftKey || !(event.ctrlKey || event.metaKey)) return
+      if (event.code !== "KeyK" || document.querySelector('[role="dialog"][data-state="open"]')) return
+      event.preventDefault()
+      setOpen(true)
+      inputRef.current?.focus()
+      inputRef.current?.select()
+    }
+    window.addEventListener("keydown", focusSearch)
+    return () => window.removeEventListener("keydown", focusSearch)
+  }, [])
+
   const listRef = useRef<HTMLDivElement>(null)
 
   const catalog = useMemo(() => {
@@ -178,8 +198,12 @@ export function CabinetGlobalSearch({ className }: { className?: string }) {
         return false
       })
 
+    // Один адрес может быть и в навигации, и в подсказках с другими ключевыми словами.
+    const pages = filter(catalog.pages).filter(
+      (hit, index, matches) => matches.findIndex((item) => item.href === hit.href) === index,
+    )
     return [
-      ...filter(catalog.pages).slice(0, 6),
+      ...pages.slice(0, 6),
       ...releaseHits,
       ...filter(catalog.services).slice(0, 6),
     ]
@@ -198,10 +222,6 @@ export function CabinetGlobalSearch({ className }: { className?: string }) {
       }))
       .filter((g) => g.items.length > 0)
   }, [hits])
-
-  useEffect(() => {
-    setActiveId(null)
-  }, [query, open])
 
   useEffect(() => {
     if (open) listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" })
@@ -259,11 +279,14 @@ export function CabinetGlobalSearch({ className }: { className?: string }) {
 
   return (
     <div ref={rootRef} className={cn("min-w-0 sm:relative", className)}>
-      <div className="relative">
+      <div className="cabinet-search relative">
         <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <Input
+          ref={inputRef}
+          aria-keyshortcuts="Control+k Meta+k"
           value={query}
           onChange={(e) => {
+            setActiveId(null)
             setQuery(e.target.value)
             setOpen(true)
           }}
@@ -284,6 +307,22 @@ export function CabinetGlobalSearch({ className }: { className?: string }) {
           aria-activedescendant={open && hits[activeIndex] ? `cabinet-search-option-${activeIndex}` : undefined}
           autoComplete="off"
         />
+        {open && (
+          <button
+            type="button"
+            tabIndex={-1}
+            className="absolute inset-y-0 right-0 grid w-9 place-items-center text-muted-foreground sm:hidden"
+            aria-label="Закрыть поиск"
+            onPointerDown={(event) => event.preventDefault()}
+            onClick={() => {
+              inputRef.current?.blur()
+              setOpen(false)
+            }}
+          >
+            <X className="size-4" />
+          </button>
+        )}
+        <kbd aria-hidden className="pointer-events-none absolute top-1/2 right-3 hidden -translate-y-1/2 rounded-md border px-1.5 py-0.5 font-sans text-[11px] text-muted-foreground lg:block">Ctrl K</kbd>
       </div>
 
       {open ? (

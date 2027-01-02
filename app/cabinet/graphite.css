@@ -1,0 +1,227 @@
+/* Graphite Red. Область кабинета с авторизацией, включая меню в порталах Radix. */
+.cabinet-theme:has(.cabinet-shell) {
+  --cabinet-spark: var(--primary);
+  --cabinet-soft: var(--foreground);
+  --cabinet-stroke: var(--border);
+  --cabinet-wash: color-mix(in srgb, var(--foreground) 4%, transparent);
+  --cabinet-pane: var(--card);
+  --cabinet-control: var(--card);
+  --cabinet-top: 84px;
+  --cabinet-gutter: clamp(20px, 1.78vw, 32px);
+}
+
+.cabinet-theme[data-cabinet-theme="dark"]:has(.cabinet-shell) {
+  --background: #0d0d11;
+  --foreground: #f8f9ff;
+  --card: #1a171e;
+  --popover: #201b22;
+  --primary: #ff596a;
+  --primary-foreground: #1a090e;
+  --ring: var(--primary);
+  --accent: #56303b;
+  --muted: #39343e;
+  --muted-foreground: #b6acb3;
+  --secondary: #312b35;
+  --border: rgb(255 237 237 / 12%);
+  --sidebar: #110f15;
+  --sidebar-accent: rgb(255 225 225 / 7%);
+  --sidebar-border: rgb(255 228 233 / 9%);
+  --sidebar-ring: var(--ring);
+  --sidebar-primary: var(--primary);
+  --cabinet-hint: #b3abb0;
+  --cabinet-glow: rgb(255 59 78 / 22%);
+  --cabinet-field-focus: #29232c;
+  --cabinet-card-edge: var(--border);
+  --cabinet-soft: #ddd6da;
+  --cabinet-stroke: rgb(255 228 233 / 9%);
+  --cabinet-control: rgb(19 17 24 / 52%);
+  --cabinet-pane: linear-gradient(139deg, rgb(252 201 205 / 5.6%), transparent 35%),
+    linear-gradient(128deg, rgb(38 32 38 / 57%), rgb(22 21 27 / 78%) 82%, rgb(24 20 26 / 70%));
+}
+
+/* Фон остаётся на месте при прокрутке содержимого. */
+.cabinet-theme .cabinet-shell {
+  isolation: isolate;
+  position: relative;
+  background: var(--background);
+}
+
+[data-cabinet-theme="dark"] .cabinet-shell {
+  background:
+    radial-gradient(ellipse 53% 42% at 70% -9%, #ab253b78, transparent 79%),
+    radial-gradient(ellipse 43% 62% at 101% 21%, #63173066, transparent 77%),
+    radial-gradient(ellipse 55% 36% at 15% 104%, #a7213c99, transparent 77%),
+    linear-gradient(158deg, #17141c, #0d0d11 54%, #14111a);
+}
+
+[data-cabinet-theme="dark"] .cabinet-shell::before {
+  position: absolute;
+  content: "";
+  inset: -14%;
+  transform: rotate(-8deg);
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 62% 21% at 68% 2%, transparent 44%, #ff536636 62%, #ff738226 67%, transparent 86%),
+    radial-gradient(ellipse 66% 31% at 64% 0%, transparent 41%, #fa2b5326 58%, transparent 68%),
+    radial-gradient(ellipse 67% 30% at 6% 106%, transparent 54%, #ff475c42 64%, #b2204330 69%, transparent 82%);
+}
+
+.cabinet-theme .cabinet-shell-main { background: transparent; }
+.cabinet-content { padding: 12px var(--cabinet-gutter) 2rem; scrollbar-width: thin; }
+.cabinet-content[data-home="true"] { padding-block: 0 max(32px, var(--cabinet-gutter)); }
+
+[data-cabinet-theme="dark"] .cabinet-content :is(.cabinet-panel, [data-slot="card"]) {
+  background: var(--cabinet-pane);
+  box-shadow: inset 0 0 0 1px var(--cabinet-stroke), inset 0 1px 0 #ffffff06;
+}
+
+[data-cabinet-theme="dark"] .cabinet-content .cabinet-panel[data-interactive]:hover {
+  background-color: var(--cabinet-wash);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 36%, transparent);
+}
+
+.cabinet-shell :is([data-slot="button"], [data-slot="dropdown-menu-trigger"]) {
+  letter-spacing: normal;
+}
+
+.cabinet-theme .cabinet-shell :is(a, button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* Навигация */
+[data-cabinet-theme="dark"] .cabinet-shell [data-sidebar="sidebar"] {
+  background: linear-gradient(130deg, #0f0d12c7, #0f0d128a 65%, #0f0d12ba);
+  backdrop-filter: blur(34px) saturate(1.2);
+}
+
+.cabinet-theme [data-sidebar="header"] {
+  min-height: var(--cabinet-top);
+  justify-content: center;
+}
+
+.cabinet-theme [data-sidebar="group"],
+.cabinet-theme [data-sidebar="footer"] { padding-inline: 13px; }
+.cabinet-theme [data-sidebar="group-label"] { color: var(--cabinet-hint); }
+
+.cabinet-theme [data-sidebar="menu-button"] {
+  position: relative;
+  height: clamp(39px, 4.72svh, 48px);
+  gap: 12px;
+  letter-spacing: -0.012em;
+  border-radius: 12px;
+  font-weight: 465;
+  color: var(--cabinet-soft);
+}
+
+.cabinet-theme [data-sidebar="menu-button"] svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.7;
+}
+
+.cabinet-theme [data-collapsible="icon"] :is([data-sidebar="group"], [data-sidebar="footer"]) {
+  padding-inline: 20px;
+}
+
+.cabinet-theme [data-sidebar="menu-button"][data-active="true"] {
+  background: linear-gradient(105deg, color-mix(in srgb, var(--primary) 24%, transparent), color-mix(in srgb, var(--primary) 7%, transparent));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 16%, transparent);
+  color: var(--cabinet-active-fg);
+  font-weight: 550;
+}
+
+.cabinet-theme [data-sidebar="menu-button"][data-active="true"]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  width: 3px;
+  height: 20px;
+  border-radius: 2px;
+  background: var(--cabinet-spark);
+  box-shadow: 0 0 12px var(--primary);
+}
+
+.cabinet-theme [data-sidebar="menu-button"][data-active="true"] svg { color: var(--cabinet-spark); }
+
+/* Верхняя строка */
+.cabinet-topbar {
+  height: var(--cabinet-top);
+  padding-inline: var(--cabinet-gutter) calc(var(--cabinet-gutter) + 50px);
+  --control-size: 40px;
+}
+
+.cabinet-theme .cabinet-topbar :is(button[aria-haspopup], .cabinet-controls > button, input[role="combobox"]) {
+  background: var(--cabinet-control);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  height: var(--control-size);
+  min-width: var(--control-size);
+  font-weight: 475;
+}
+
+.cabinet-topbar .cabinet-controls > button:not(.cabinet-account) { width: var(--control-size); }
+.cabinet-topbar .cabinet-controls button[aria-label^="Уведомления"] { overflow: visible; }
+.cabinet-topbar .cabinet-controls > button svg { stroke-width: 1.7; }
+.cabinet-theme .cabinet-topbar :is(button[aria-haspopup], .cabinet-controls > button):is(:hover, [data-state="open"]),
+.cabinet-theme .cabinet-topbar input[role="combobox"]:focus {
+  background-color: var(--card);
+  border-color: color-mix(in srgb, var(--foreground) 23%, transparent);
+}
+
+[data-cabinet-theme="dark"] .cabinet-avatar {
+  background: linear-gradient(145deg, #ae4454, #502636);
+  box-shadow: inset 0 1px 0 #ffffff38;
+}
+
+[data-cabinet-theme="dark"] .cabinet-chat-launcher[aria-expanded="false"] {
+  background: linear-gradient(145deg, #ff6a74, #ce243f);
+  color: white;
+  border: 1px solid #ffffff30;
+}
+
+@media (min-width: 1024px) {
+  .cabinet-search input { padding-right: 64px; }
+}
+
+@media (max-height: 835px), (max-width: 1023px) {
+  .cabinet-theme:has(.cabinet-shell) { --cabinet-top: 70px; --cabinet-gutter: 20px; }
+}
+
+/* На страницах с длинными списками кнопка чата не должна перекрывать действия в строках. */
+.cabinet-shell .cabinet-support {
+  top: calc((var(--cabinet-top) - 40px) / 2);
+  bottom: auto;
+  right: var(--cabinet-gutter);
+  flex-direction: column-reverse;
+}
+.cabinet-support .cabinet-chat-launcher { width: 40px; height: 40px; }
+
+@media (min-width: 1200px) {
+  .cabinet-shell:has(.cabinet-content[data-home="true"]) .cabinet-support {
+    top: auto;
+    bottom: 8px;
+    right: 8px;
+    flex-direction: column;
+  }
+  .cabinet-topbar:has(+ .cabinet-content[data-home="true"]) { padding-right: var(--cabinet-gutter); }
+}
+
+@media (max-width: 767px) {
+  .cabinet-theme:has(.cabinet-shell) { --cabinet-gutter: 12px; --cabinet-top: 64px; }
+  .cabinet-topbar { --control-size: 36px; padding-right: calc(var(--cabinet-gutter) + 40px); }
+  .cabinet-shell .cabinet-support { top: calc((var(--cabinet-top) - 36px) / 2); }
+  .cabinet-support .cabinet-chat-launcher { width: 36px; height: 36px; }
+}
+
+@media (max-width: 639px) {
+  .cabinet-topbar:has(.cabinet-search [aria-expanded="true"]) .cabinet-controls { display: none; }
+  .cabinet-search input[aria-expanded="true"] { padding-right: 36px; font-size: 16px; }
+}
+
+@media (max-width: 355px) {
+  .cabinet-search input[aria-expanded="false"] { color: transparent; }
+  .cabinet-search input[aria-expanded="false"]::placeholder { color: transparent; }
+  .cabinet-search:has([aria-expanded="false"]) > svg { left: calc(50% - 8px); }
+}

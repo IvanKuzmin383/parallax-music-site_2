@@ -15,7 +15,7 @@ export const CABINET_CHART_PANEL_CLASS =
   "rounded-2xl border border-border/70 bg-card/30"
 
 export const cabinetChartTooltipCursor = {
-  stroke: "hsl(var(--muted-foreground))",
+  stroke: "var(--muted-foreground)",
   strokeOpacity: 0.25,
 } as const
 

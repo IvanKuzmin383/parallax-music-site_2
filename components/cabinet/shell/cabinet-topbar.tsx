@@ -7,7 +7,7 @@ import { ARTIST_ACCOUNTS_ID } from "@/lib/artist-access"
 import { useRouter } from "next/navigation"
 import { formatDistanceToNow } from "date-fns"
 import { ru } from "date-fns/locale"
-import { Bell, CreditCard, LogOut, User, Wallet } from "lucide-react"
+import { Bell, ChevronDown, CreditCard, LogOut, User, Wallet } from "lucide-react"
 import { toast } from "sonner"
 import { formatRub } from "@/lib/withdrawal-payout-calc"
 import {
@@ -192,17 +192,17 @@ export function CabinetTopbar() {
   }, [loadInbox, news, unreadEvents, dismissNews])
 
   return (
-    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-1 bg-sidebar px-3 sm:gap-2 sm:px-4 md:px-6">
+    <header className="cabinet-topbar relative z-30 flex shrink-0 items-center gap-1 sm:gap-3">
       <div className="flex shrink-0 items-center md:hidden">
         <SidebarTrigger className="size-9" aria-label="Открыть меню кабинета" />
       </div>
 
-      <div className="flex min-w-0 flex-1 items-center gap-1 sm:gap-2 max-w-2xl md:max-w-3xl">
+      <div className="flex min-w-0 flex-1 items-center gap-1 sm:gap-3">
         <CabinetProjectFilter />
-        <CabinetGlobalSearch className="min-w-0 flex-1" />
+        <CabinetGlobalSearch className="min-w-0 max-w-[405px] flex-1" />
       </div>
 
-      <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
+      <div className="cabinet-controls ml-auto flex shrink-0 items-center gap-1 sm:gap-2.5">
         <CabinetThemeToggle />
         <DropdownMenu open={inboxOpen} onOpenChange={(open) => {
           setInboxOpen(open)
@@ -213,7 +213,7 @@ export function CabinetTopbar() {
               type="button"
               variant="ghost"
               size="icon"
-              className="relative h-9 w-9 rounded-lg border-0 bg-muted/25 hover:bg-muted/40"
+              className="relative size-9 rounded-full"
               aria-label={
                 badgeCount > 0
                   ? `Уведомления, непрочитанных: ${badgeCount}`
@@ -373,7 +373,7 @@ export function CabinetTopbar() {
               type="button"
               variant="ghost"
               className={cn(
-                "size-9 rounded-full border-0 p-0 sm:w-auto sm:max-w-40 sm:pl-1 sm:pr-3 [&>span]:min-w-0",
+                "cabinet-account size-9 rounded-full border-0 p-0 sm:w-auto sm:max-w-40 sm:pl-1 sm:pr-3 [&>span]:min-w-0",
                 "bg-muted/25 text-foreground hover:bg-muted/40",
               )}
               aria-label={`Меню аккаунта, баланс ${formatRub(walletBalance)}`}
@@ -381,7 +381,7 @@ export function CabinetTopbar() {
               <span
                 className={cn(
                   "flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-semibold",
-                  "bg-primary/15 text-foreground",
+                  "cabinet-avatar bg-primary/15 text-foreground",
                 )}
               >
                 {initial}
@@ -389,6 +389,7 @@ export function CabinetTopbar() {
               <span className="hidden truncate text-sm font-medium tabular-nums sm:block">
                 {formatRub(walletBalance)}
               </span>
+              <ChevronDown aria-hidden className="hidden size-3.5 text-muted-foreground sm:block" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-64">

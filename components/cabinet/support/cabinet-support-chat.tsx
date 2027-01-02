@@ -272,7 +272,7 @@ function CabinetSupportChatInner() {
   return (
     <div
       ref={chatRef}
-      className="pointer-events-none fixed bottom-5 right-5 z-50 flex flex-col items-end gap-3"
+      className="cabinet-support pointer-events-none fixed bottom-3 right-3 z-50 flex flex-col items-end gap-3"
     >
       {open ? (
         <div
@@ -362,7 +362,7 @@ function CabinetSupportChatInner() {
         type="button"
         size="icon"
         className={cn(
-          "pointer-events-auto relative h-14 w-14 rounded-full shadow-lg shadow-primary/30",
+          "cabinet-chat-launcher pointer-events-auto relative size-11 rounded-full",
           open && "bg-muted text-foreground hover:bg-muted/80",
         )}
         ref={launcherRef}

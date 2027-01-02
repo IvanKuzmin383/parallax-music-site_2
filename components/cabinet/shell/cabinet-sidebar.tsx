@@ -48,14 +48,14 @@ export function CabinetSidebar() {
 
   return (
     <Sidebar collapsible="icon" variant="sidebar">
-      <SidebarHeader className="border-b border-sidebar-border/80 px-2 py-3">
+      <SidebarHeader className="px-3 py-3">
         <div className="flex items-center gap-0.5 group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:gap-1">
           <Link
             href="/"
             aria-label="Parallax Music"
-            className="flex h-11 min-w-0 flex-1 items-center px-2 focus-visible:outline-2 focus-visible:outline-ring group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:flex-none group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
+            className="flex h-11 min-w-0 flex-1 items-center px-1 focus-visible:outline-2 focus-visible:outline-ring group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:flex-none group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
           >
-            <ParallaxLogo alt="" className="h-8 group-data-[collapsible=icon]:hidden" />
+            <ParallaxLogo alt="" className="h-auto w-[clamp(149px,11.3vw,182px)] max-w-full group-data-[collapsible=icon]:hidden" />
             <ParallaxMark className="hidden size-7 group-data-[collapsible=icon]:block" />
           </Link>
           <SidebarTrigger className="shrink-0" />

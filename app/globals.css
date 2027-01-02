@@ -615,25 +615,6 @@
   color-scheme: light;
 }
 
-/* Кабинет: единый плоский холст как у сайдбара (без бликов/зерна) */
-.cabinet-theme .cabinet-shell-main {
-  position: relative;
-  isolation: isolate;
-  background: var(--sidebar);
-}
-
-/* Активный пункт сайдбара: полоска + мягкая заливка */
-.cabinet-theme [data-sidebar="menu-button"][data-active="true"] {
-  background: color-mix(in oklab, var(--primary) 16%, transparent) !important;
-  color: var(--cabinet-active-fg) !important;
-  font-weight: 600;
-  box-shadow: inset 3px 0 0 0 var(--primary);
-}
-
-.cabinet-theme [data-sidebar="menu-button"][data-active="true"] svg {
-  color: var(--primary);
-}
-
 /* Типографика: спокойный semibold вместо тяжёлого extrabold */
 .cabinet-theme h1,
 .cabinet-theme h2,

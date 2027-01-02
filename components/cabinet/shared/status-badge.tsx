@@ -191,7 +191,7 @@ export function StatusBadge({ status, kind = "order", className, withIcon = fals
 
   const tone = resolveStatusTone(String(status))
   return (
-    <Badge variant="outline" className={cn("font-medium gap-1", TONE_CLASS[tone], className)}>
+    <Badge variant="outline" data-tone={tone} className={cn("font-medium gap-1", TONE_CLASS[tone], className)}>
       {withIcon ? <ToneIcon tone={tone} /> : null}
       {status}
     </Badge>

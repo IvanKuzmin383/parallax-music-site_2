@@ -25,11 +25,17 @@ export function CabinetAppShell({ children }: CabinetAppShellProps) {
 
   return (
     <CabinetReleasesContext.Provider value={library}>
-      <SidebarProvider className="h-svh min-h-0 overflow-hidden">
+      <SidebarProvider
+        className="cabinet-shell h-svh min-h-0 overflow-hidden"
+        style={{
+          "--sidebar-width": "clamp(228px, 16.42vw, 252px)",
+          "--sidebar-width-icon": "4.5rem",
+        } as React.CSSProperties}
+      >
         <CabinetSidebar />
         <SidebarInset className="cabinet-shell-main max-h-svh min-h-0 overflow-hidden bg-transparent">
           <CabinetTopbar />
-          <main className="relative min-h-0 min-w-0 w-full flex-1 overflow-y-auto overflow-x-hidden px-3 py-4 sm:px-4 md:px-6 md:pt-6 md:pb-24">
+          <div className="cabinet-content relative min-h-0 min-w-0 w-full flex-1 overflow-y-auto overflow-x-hidden" data-home={pathname === "/cabinet"}>
             {library.error ? (
               <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm">
                 {library.error}
@@ -53,7 +59,7 @@ export function CabinetAppShell({ children }: CabinetAppShellProps) {
                 />
               </div>
             ) : children}
-          </main>
+          </div>
         </SidebarInset>
         <CabinetSupportChat />
       </SidebarProvider>

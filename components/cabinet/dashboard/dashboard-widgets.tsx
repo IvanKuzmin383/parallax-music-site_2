@@ -5,7 +5,6 @@ import Link from "next/link"
 import Image from "next/image"
 import { useRouter } from "next/navigation"
 import {
-  addDays,
   addMonths,
   eachDayOfInterval,
   endOfMonth,
@@ -16,23 +15,25 @@ import {
   parseISO,
   startOfMonth,
   startOfWeek,
-  subDays,
 } from "date-fns"
 import { ru } from "date-fns/locale"
 import {
+  ArrowDownRight,
   ArrowRight,
+  ArrowUpRight,
+  CalendarClock,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  MoreVertical,
+  Ellipsis,
   Music,
   Trash2,
 } from "lucide-react"
 import { toast } from "sonner"
-import { Area, AreaChart, XAxis, YAxis } from "recharts"
+import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts"
 import {
   CABINET_CHART_MARGIN,
   CabinetAreaGradient,
-  CabinetChartGrid,
   cabinetAreaSeriesProps,
   cabinetChartTooltipCursor,
 } from "@/components/cabinet/shared/cabinet-chart"
@@ -70,7 +71,12 @@ import {
   daysUntilRelease,
   releaseDetailHref,
 } from "@/lib/cabinet/release-presenters"
-import type { MusicStatsResponse } from "@/lib/music-stats-shared"
+import {
+  dashboardPeriod,
+  loadDashboardSeries,
+  type DashboardDay,
+  type DashboardPeriod,
+} from "@/lib/cabinet/dashboard-series"
 import { isReleaseDateWeekend } from "@/lib/release-date-validation"
 import { isReleaseDateSelectable } from "@/lib/release-date-tiers"
 import { cn } from "@/lib/utils"
@@ -155,160 +161,100 @@ function isDashboardTask(release: ReleaseView): boolean {
   )
 }
 
-type PeriodKey = 7 | 30 | 90
-
 const chartConfig = {
   plays: { label: "Прослушивания", color: "var(--primary)" },
 } satisfies ChartConfig
 
-export function DashboardStatsPanel() {
-  const [period, setPeriod] = useState<PeriodKey>(7)
+export function DashboardStatsPanel({ trackIds }: { trackIds?: string[] }) {
+  const [period, setPeriod] = useState<DashboardPeriod>(30)
   const [loading, setLoading] = useState(true)
-  const [series, setSeries] = useState<Array<{ date: string; label: string; plays: number }>>([])
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const [series, setSeries] = useState<DashboardDay[]>([])
 
   useEffect(() => {
-    let cancelled = false
-    ;(async () => {
+    const controller = new AbortController()
+    const { signal } = controller
+    async function load() {
       setLoading(true)
+      setFailed(false)
       try {
-        const res = await fetch("/api/cabinet/music-stats/batch?platforms=", {
-          credentials: "include",
-        })
-        if (!res.ok) {
-          if (!cancelled) setSeries([])
-          return
-        }
-        const data = (await res.json()) as { chart?: MusicStatsResponse[] }
-        const byDate = new Map<string, number>()
-        for (const platform of data.chart ?? []) {
-          for (const day of platform.dailyStats ?? []) {
-            byDate.set(day.date, (byDate.get(day.date) ?? 0) + (day.totalPlays || 0))
-          }
-        }
-        if (!cancelled) {
-          const end = subDays(new Date(), 1)
-          const start = subDays(end, 89)
-          const all: Array<{ date: string; label: string; plays: number }> = []
-          for (let d = start; d <= end; d = addDays(d, 1)) {
-            const iso = format(d, "yyyy-MM-dd")
-            all.push({
-              date: iso,
-              label: format(d, "EEE", { locale: ru }),
-              plays: byDate.get(iso) ?? 0,
-            })
-          }
-          setSeries(all)
-        }
+        const days = await loadDashboardSeries(trackIds, signal)
+        if (!signal.aborted) setSeries(days)
       } catch {
-        if (!cancelled) setSeries([])
+        if (!signal.aborted) setFailed(true)
       } finally {
-        if (!cancelled) setLoading(false)
+        if (!signal.aborted) setLoading(false)
       }
-    })()
-    return () => {
-      cancelled = true
     }
-  }, [])
+    void load()
+    return () => controller.abort()
+  }, [trackIds, attempt])
 
-  const chartData = useMemo(() => {
-    const slice = series.slice(-period)
-    if (period === 7) {
-      return slice.map((p) => ({
-        ...p,
-        label: format(parseISO(p.date), "EEEEEE", { locale: ru }),
-      }))
-    }
-    return slice.map((p, i) => ({
-      ...p,
-      label:
-        period === 30
-          ? i % 5 === 0
-            ? format(parseISO(p.date), "d MMM", { locale: ru })
-            : ""
-          : i % 14 === 0
-            ? format(parseISO(p.date), "d MMM", { locale: ru })
-            : "",
-    }))
-  }, [series, period])
-
-  const periodTotal = useMemo(
-    () => chartData.reduce((sum, point) => sum + point.plays, 0),
-    [chartData]
-  )
-
-  const periods: Array<{ key: PeriodKey; label: string }> = [
-    { key: 7, label: "7 дней" },
-    { key: 30, label: "30 дней" },
-    { key: 90, label: "90 дней" },
-  ]
+  const { chartData, total, change } = useMemo(() => dashboardPeriod(series, period), [series, period])
+  const periods = [7, 30, 90] as const
 
   return (
-    <section className={cn(dashboardGlassPanelClass, "flex h-full flex-col p-5")}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <h2 className="text-lg font-semibold">Статистика</h2>
-          <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-            <span className="h-2 w-2 shrink-0 rounded-full bg-primary animate-cabinet-dot-pulse" />
-            Прослушивания
-          </span>
-        </div>
-        <Button variant="ghost" size="sm" asChild className="text-muted-foreground">
-          <Link href="/cabinet/music-stats">
-            Перейти к статистике
-            <ArrowRight className="ml-1 h-4 w-4" />
-          </Link>
-        </Button>
+    <section className={cn(dashboardGlassPanelClass, "dash-stats")} aria-busy={loading}>
+      <div className="dash-head">
+        <h2>Статистика</h2>
+        <Link href="/cabinet/music-stats">
+          Перейти к статистике <ArrowRight />
+        </Link>
       </div>
-
-      <div className="mt-4 flex items-end justify-between gap-3 border-b border-border/60">
-        <div className="flex min-w-0 gap-1">
-          {periods.map((p) => (
-            <button
-              key={p.key}
-              type="button"
-              onClick={() => setPeriod(p.key)}
-              className={cn(
-                "px-3 py-2 text-sm transition-colors",
-                period === p.key
-                  ? "border-b-2 border-primary text-foreground font-medium -mb-px"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              {p.label}
+      <div className="dash-metrics">
+        <div aria-live="polite">
+          <div className="flex items-center gap-3">
+            <strong>{loading || failed ? "…" : total.toLocaleString("ru-RU")}</strong>
+            {!loading && !failed && change !== null && (
+              <span
+                className="dash-change"
+                data-direction={change > 0 ? "up" : change < 0 ? "down" : "same"}
+                title={`По сравнению с предыдущими ${period} днями`}
+              >
+                {change > 0 ? <ArrowUpRight /> : change < 0 ? <ArrowDownRight /> : null}
+                {change.toLocaleString("ru-RU", { style: "percent", maximumFractionDigits: 1, signDisplay: "exceptZero" })}
+                <span className="sr-only"> по сравнению с предыдущими {period} днями</span>
+              </span>
+            )}
+          </div>
+          <p className="mt-1 text-sm text-muted-foreground">Прослушивания</p>
+        </div>
+        <div className="dash-periods" role="group" aria-label="Период статистики">
+          {periods.map((key) => (
+            <button type="button" key={key} aria-pressed={period === key} onClick={() => setPeriod(key)}>
+              {key} дней
             </button>
           ))}
         </div>
-        {!loading ? (
-          <p className="shrink-0 pb-2 text-sm tabular-nums">
-            <span className="text-muted-foreground">Всего </span>
-            <span className="font-semibold text-foreground">
-              {periodTotal.toLocaleString("ru-RU")}
-            </span>
-          </p>
-        ) : null}
       </div>
 
-      <div className="mt-4 flex-1 min-h-[220px]">
-        {loading ? (
-          <div className="flex h-[220px] items-center justify-center">
-            <Spinner className="h-6 w-6" />
+      <div className="dash-plot">
+        {loading ? <Spinner className="size-6" /> : failed ? (
+          <div role="alert" className="text-center text-sm text-muted-foreground">
+            <p>Не удалось загрузить статистику</p>
+            <Button variant="ghost" size="sm" onClick={() => setAttempt((n) => n + 1)}>Повторить</Button>
           </div>
         ) : (
-          <ChartContainer
-            config={chartConfig}
-            className="h-[220px] w-full aspect-auto [&_.recharts-cartesian-axis-tick_text]:fill-foreground/75!"
-          >
+          <ChartContainer config={chartConfig} className="absolute inset-0 h-full w-full aspect-auto" aria-label={`Прослушивания за ${period} дней`}>
             <AreaChart data={chartData} margin={CABINET_CHART_MARGIN}>
               <defs>
-                <CabinetAreaGradient id="dashPlaysFill" color="var(--color-plays)" />
+                <linearGradient id="dashPlaysLine">
+                  <stop offset="0%" stopColor="#d9375f" />
+                  <stop offset="60%" stopColor="#ff5165" />
+                  <stop offset="100%" stopColor="var(--chart-end)" />
+                </linearGradient>
+                <CabinetAreaGradient id="dashPlaysFill" color="var(--color-plays)" topOpacity={0.34} bottomOpacity={0.01} />
               </defs>
-              <CabinetChartGrid />
+              <CartesianGrid vertical={false} strokeDasharray="3 5" stroke="var(--border)" />
               <XAxis
-                dataKey="label"
+                dataKey="date"
                 tickLine={false}
                 axisLine={false}
                 tickMargin={8}
-                interval={0}
+                interval="preserveStartEnd"
+                minTickGap={18}
+                tickFormatter={(date) => format(parseISO(date), period === 7 ? "EEEEEE" : "d MMM", { locale: ru })}
               />
               <YAxis
                 domain={[0, "auto"]}
@@ -325,12 +271,19 @@ export function DashboardStatsPanel() {
               />
               <ChartTooltip
                 cursor={cabinetChartTooltipCursor}
-                content={<ChartTooltipContent indicator="line" />}
+                content={<ChartTooltipContent indicator="line" labelFormatter={(date) => format(parseISO(date), "d MMMM yyyy", { locale: ru })} />}
               />
               <Area
                 dataKey="plays"
-                stroke="var(--color-plays)"
+                stroke="url(#dashPlaysLine)"
                 {...cabinetAreaSeriesProps("dashPlaysFill")}
+                isAnimationActive={false}
+                dot={({ cx, cy, index }) => index === chartData.length - 1 ? (
+                  <g key={index}>
+                    <circle cx={cx} cy={cy} r={8} fill="var(--chart-end)" opacity={0.18} />
+                    <circle cx={cx} cy={cy} r={4} fill="var(--chart-end)" />
+                  </g>
+                ) : <g key={index} />}
               />
             </AreaChart>
           </ChartContainer>
@@ -346,9 +299,9 @@ export function DashboardNextRelease({ release }: { release: ReleaseView | null 
 
   if (!release) {
     return (
-      <section className={cn(dashboardGlassPanelClass, "flex h-full min-h-[280px] flex-col p-5")}>
+      <section className={cn(dashboardGlassPanelClass, "dash-upcoming flex min-h-[260px] flex-col")}>
         <h2 className="text-lg font-semibold">Ближайший релиз</h2>
-        <div className="mt-4 flex flex-1 flex-col items-center justify-center gap-4 rounded-xl bg-muted/20 p-6 text-center">
+        <div className="mt-4 flex flex-1 flex-col items-center justify-center gap-4 rounded-xl p-6 text-center">
           <Music className="h-10 w-10 text-muted-foreground" />
           <p className="text-sm text-muted-foreground">Нет запланированных релизов</p>
           <Button
@@ -384,14 +337,14 @@ export function DashboardNextRelease({ release }: { release: ReleaseView | null 
     <section
       className={cn(
         dashboardGlassPanelClass,
-        "@container relative h-full min-h-[280px] overflow-hidden rounded-2xl p-0",
+        "dash-release @container relative flex min-h-[280px] overflow-hidden",
       )}
     >
       <button
         type="button"
         onClick={open}
         aria-label={`Ближайший релиз ${title}. ${actionLabel}`}
-        className="group relative flex h-full min-h-[280px] w-full flex-col overflow-hidden text-left text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+        className="group relative flex min-h-[280px] w-full flex-col overflow-hidden text-left text-white"
       >
         <div className="absolute inset-0 bg-muted">
           {release.coverUrl ? (
@@ -399,7 +352,8 @@ export function DashboardNextRelease({ release }: { release: ReleaseView | null 
               src={release.coverUrl}
               alt=""
               fill
-              className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+              loading="eager"
+              className="object-cover motion-safe:transition-transform motion-safe:duration-700 motion-safe:group-hover:scale-[1.04]"
               unoptimized
               sizes="(min-width: 1024px) 360px, 100vw"
             />
@@ -410,18 +364,18 @@ export function DashboardNextRelease({ release }: { release: ReleaseView | null 
           )}
         </div>
         <div
-          className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-black/20"
+          className="dash-overlay absolute inset-0"
           aria-hidden
         />
 
-        <div className="relative z-10 flex h-full flex-col justify-between gap-6 p-4 sm:p-5">
+        <div className="dash-release-info relative flex w-full flex-1 flex-col justify-between gap-6">
           <div className="flex items-start justify-between gap-3">
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-white/80">
-              Ближайший релиз
+            <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/90">
+              <CalendarClock className="size-4" /> Ближайший релиз
             </p>
             {days != null && days > 0 ? (
               <div className="text-right leading-none">
-                <p className="text-3xl font-bold tabular-nums">{days}</p>
+                <p className="dash-countdown tabular-nums">{days}</p>
                 <p className="mt-1 text-[11px] font-medium uppercase tracking-wider text-white/70">
                   {pluralDays(days)}
                 </p>
@@ -431,21 +385,20 @@ export function DashboardNextRelease({ release }: { release: ReleaseView | null 
             ) : null}
           </div>
 
-          <div className="grid gap-y-2 @min-[440px]:grid-cols-[minmax(0,1fr)_auto] @min-[440px]:items-end @min-[440px]:gap-x-5">
+          <div className="dash-release-footer">
             <div className="min-w-0 space-y-2 [overflow-wrap:anywhere]">
               {showArtist ? (
-                <p className="text-xs font-medium text-white/75 line-clamp-1">{artist}</p>
+                <p className="text-sm font-medium text-white/85 line-clamp-1">{artist}</p>
               ) : null}
-              <p className="text-xl font-semibold leading-snug line-clamp-2 drop-shadow-sm">{title}</p>
+              <p className="dash-release-title line-clamp-2">{title}</p>
             </div>
-            <div className="space-y-2 @min-[440px]:text-right">
+            <div className="space-y-2">
               <StatusBadge
                 status={release.status}
                 kind="generic"
-                withIcon
-                className="border-white/15 text-[10px] backdrop-blur-sm"
+                className="dash-badge border-white/15 bg-black/35 text-white backdrop-blur-sm"
               />
-              <p className="text-sm text-white/80">{dateLabel || "Дата выхода не указана"}</p>
+              <p className="text-sm text-white/90">{dateLabel || "Дата выхода не указана"}</p>
             </div>
           </div>
         </div>
@@ -508,79 +461,44 @@ function DashboardTaskRow({
     }
   }
 
+  const metadata = (
+    <>
+      <span className="dash-art">
+        {release.coverUrl ? (
+          <Image src={release.coverUrl} alt="" fill className="object-cover" unoptimized sizes="68px" />
+        ) : <Music className="size-5 text-muted-foreground" />}
+      </span>
+      <span className="min-w-0">
+        <span className="block truncate font-medium">{taskTitle}</span>
+        <span className="dash-task-artist block truncate text-muted-foreground">
+          {release.artist && release.artist !== "-" && `${release.artist} · `}{kindShort(release)}
+        </span>
+      </span>
+    </>
+  )
+
   return (
-    <li className="flex min-w-0 flex-col gap-3 rounded-xl bg-muted/20 p-3 sm:flex-row sm:items-center">
-      <div className="flex min-w-0 flex-1 items-center gap-3">
+    <li className="dash-task">
+      {wizard ? (
+        <button type="button" onClick={goTask} className="dash-task-info" aria-label={`${action} «${taskTitle}»`}>
+          {metadata}
+        </button>
+      ) : (
+        <Link href={href} className="dash-task-info">
+          {metadata}
+        </Link>
+      )}
+      <span className="dash-task-status" title={releaseStatusHint(release)}>
+        <StatusBadge status={release.status} kind="generic" className="dash-badge" />
+        <span className="sr-only">{releaseStatusHint(release)}</span>
+      </span>
+      <div className="dash-task-actions">
         {wizard ? (
-          <button
-            type="button"
-            onClick={goTask}
-            aria-label={`${action} «${taskTitle}»`}
-            className="relative h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-muted text-left"
-          >
-            {release.coverUrl ? (
-              <Image
-                src={release.coverUrl}
-                alt=""
-                fill
-                className="object-cover"
-                unoptimized
-                sizes="48px"
-              />
-            ) : (
-              <div className="flex h-full w-full items-center justify-center">
-                <Music className="h-5 w-5 text-muted-foreground" />
-              </div>
-            )}
-          </button>
-        ) : (
-          <Link href={href} aria-label={`Открыть релиз «${taskTitle}»`} className="relative h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-muted">
-            {release.coverUrl ? (
-              <Image
-                src={release.coverUrl}
-                alt=""
-                fill
-                className="object-cover"
-                unoptimized
-                sizes="48px"
-              />
-            ) : (
-              <div className="flex h-full w-full items-center justify-center">
-                <Music className="h-5 w-5 text-muted-foreground" />
-              </div>
-            )}
-          </Link>
-        )}
-        <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            {wizard ? (
-              <button
-                type="button"
-                onClick={goTask}
-                className="min-w-0 max-w-full text-left font-medium [overflow-wrap:anywhere] hover:underline"
-              >
-                {taskTitle}
-              </button>
-            ) : (
-              <Link href={href} className="min-w-0 max-w-full font-medium [overflow-wrap:anywhere] hover:underline">
-                {taskTitle}
-              </Link>
-            )}
-            <span className="text-xs text-foreground/75">{kindShort(release)}</span>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <StatusBadge status={release.status} kind="generic" withIcon className="text-[10px]" />
-          </div>
-          <p className="text-xs text-foreground/75 line-clamp-1">{releaseStatusHint(release)}</p>
-        </div>
-      </div>
-      <div className="flex shrink-0 items-center gap-1 self-end sm:self-center">
-        {wizard ? (
-          <Button type="button" size="sm" variant={primary ? "default" : "secondary"} onClick={goTask}>
+          <Button type="button" size="sm" variant="ghost" className="dash-action" data-primary={primary} onClick={goTask}>
             {action}
           </Button>
         ) : (
-          <Button asChild size="sm" variant={primary ? "default" : "secondary"}>
+          <Button asChild size="sm" variant="ghost" className="dash-action" data-primary={primary}>
             <Link href={href}>{action}</Link>
           </Button>
         )}
@@ -594,7 +512,7 @@ function DashboardTaskRow({
                 className="h-8 w-8 text-muted-foreground"
                 disabled={deleting}
               >
-                <MoreVertical className="h-4 w-4" />
+                <Ellipsis className="h-4 w-4" />
                 <span className="sr-only">Меню релиза «{taskTitle}»</span>
               </Button>
             </DropdownMenuTrigger>
@@ -625,7 +543,7 @@ function DashboardTaskRow({
               <AlertDialogHeader>
                 <AlertDialogTitle>Удалить черновик?</AlertDialogTitle>
                 <AlertDialogDescription className="[overflow-wrap:anywhere]">
-                  Релиз "{taskTitle}" будет удалён полностью вместе с обложкой и
+                  Релиз «{taskTitle}» будет удалён полностью вместе с обложкой и
                   аудиофайлами. Это действие нельзя отменить.
                 </AlertDialogDescription>
               </AlertDialogHeader>
@@ -658,25 +576,25 @@ export function DashboardTasks({
   onDeleted?: () => void
   allTasksHref?: string
 }) {
-  const tasks = releases.filter(isDashboardTask).slice(0, 5)
+  const tasks = releases.filter(isDashboardTask)
 
   return (
-    <section className={cn(dashboardGlassPanelClass, "flex h-full min-w-0 flex-col p-5")}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold">Задачи</h2>
-        <Button variant="ghost" size="sm" asChild className="text-muted-foreground">
-          <Link href={allTasksHref}>
-            Все задачи
-            <ArrowRight className="ml-1 h-4 w-4" />
-          </Link>
-        </Button>
+    <section className={cn(dashboardGlassPanelClass, "dash-tasks")}>
+      <div className="dash-head">
+        <h2>Задачи <span className="dash-task-count">{tasks.length}</span></h2>
+        <Link href={allTasksHref}>
+          Все задачи <ArrowRight />
+        </Link>
       </div>
 
       {tasks.length === 0 ? (
-        <p className="mt-6 text-sm text-muted-foreground">Нет задач - всё в порядке</p>
+        <p className="flex flex-1 flex-col items-center justify-center gap-3 py-8 text-sm text-muted-foreground">
+          <CheckCircle2 className="size-8" strokeWidth={1.4} />
+          Нет задач - всё в порядке
+        </p>
       ) : (
-        <ul className="mt-4 space-y-3">
-          {tasks.map((release) => (
+        <ul className="dash-task-list">
+          {tasks.slice(0, 5).map((release) => (
             <DashboardTaskRow key={release.id} release={release} onDeleted={onDeleted} />
           ))}
         </ul>
@@ -710,12 +628,7 @@ export function DashboardReleaseCalendar({ releases }: { releases: ReleaseView[]
   const days = useMemo(() => {
     const start = startOfWeek(startOfMonth(month), { weekStartsOn: 1 })
     const end = endOfWeek(endOfMonth(month), { weekStartsOn: 1 })
-    const all = eachDayOfInterval({ start, end })
-    // Ровно 4 недели: если месяц даёт 5–6 строк, берём окно по центру сетки
-    if (all.length <= 28) return all
-    const offset = Math.floor((all.length - 28) / 2)
-    const aligned = offset - (offset % 7)
-    return all.slice(aligned, aligned + 28)
+    return eachDayOfInterval({ start, end })
   }, [month])
 
   const weekdays = ["пн", "вт", "ср", "чт", "пт", "сб", "вс"]
@@ -741,9 +654,9 @@ export function DashboardReleaseCalendar({ releases }: { releases: ReleaseView[]
   }
 
   return (
-    <section className={cn(dashboardGlassPanelClass, "flex h-full min-w-0 flex-col p-5")}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold">Релизный календарь</h2>
+    <section className={cn(dashboardGlassPanelClass, "dash-calendar")}>
+      <div className="dash-head">
+        <h2>Релизный календарь</h2>
         <div className="flex items-center gap-1">
           <Button
             type="button"
@@ -755,9 +668,15 @@ export function DashboardReleaseCalendar({ releases }: { releases: ReleaseView[]
           >
             <ChevronLeft className="h-4 w-4" />
           </Button>
-          <p className="min-w-[7.5rem] text-center text-sm font-medium capitalize">
+          <button
+            type="button"
+            className="min-w-[7.25rem] text-center text-sm font-medium capitalize hover:text-primary"
+            title="Вернуться к текущему месяцу"
+            onClick={() => setMonth(startOfMonth(new Date()))}
+            aria-live="polite"
+          >
             {format(month, "LLLL yyyy", { locale: ru })}
-          </p>
+          </button>
           <Button
             type="button"
             size="icon"
@@ -771,7 +690,7 @@ export function DashboardReleaseCalendar({ releases }: { releases: ReleaseView[]
         </div>
       </div>
 
-        <div className="mt-4 grid grid-cols-7 gap-1 text-center text-[11px] uppercase tracking-wide text-foreground/75">
+      <div className="dash-weekdays">
         {weekdays.map((d) => (
           <div key={d} className="py-1">
             {d}
@@ -779,78 +698,46 @@ export function DashboardReleaseCalendar({ releases }: { releases: ReleaseView[]
         ))}
       </div>
 
-      <div className="mt-1 grid grid-cols-7 gap-1">
+      <div className="dash-days">
         {days.map((day) => {
           const key = format(day, "yyyy-MM-dd")
           const items = byDate.get(key) ?? []
           const inMonth = isSameMonth(day, month)
           const today = isSameDay(day, new Date())
           const cover = items[0]?.coverUrl
-          const href = items[0]
-            ? usesWizardAction(items[0])
-              ? releaseContinueHref(items[0])
-              : releaseDetailHref(items[0])
-            : null
-          const isFree = items.length === 0
-
-          const cell = (
-            <div
-              className={cn(
-                "relative flex aspect-square flex-col items-center justify-center overflow-hidden rounded-lg p-1 text-xs xl:aspect-auto xl:h-16",
-                inMonth ? "bg-muted/15" : "opacity-35",
-                today && "ring-1 ring-primary/50",
-                items.length > 0 && "bg-muted/30",
-                isFree && "cursor-pointer transition-colors hover:bg-muted/40 hover:ring-1 hover:ring-primary/40"
-              )}
-            >
-              <span
-                className={cn(
-                  "absolute right-1 top-0.5 z-[1] tabular-nums drop-shadow-sm",
-                  today ? "font-semibold text-primary" : "text-foreground/75"
-                )}
-              >
-                {format(day, "d")}
-              </span>
-              {cover ? (
-                <span className="relative h-[78%] w-[78%] overflow-hidden rounded-md xl:aspect-square xl:w-auto">
-                  <Image src={cover} alt="" fill className="object-cover" unoptimized sizes="72px" />
-                </span>
-              ) : items.length > 0 ? (
-                <span className="flex h-[78%] w-[78%] items-center justify-center rounded-md bg-primary/20 xl:aspect-square xl:w-auto">
-                  <Music className="h-5 w-5 text-primary" />
-                </span>
-              ) : null}
-              {items.length > 1 ? (
-                <span className="absolute bottom-0.5 right-0.5 z-[1] rounded bg-background/80 px-0.5 text-[9px] text-muted-foreground">
-                  +{items.length - 1}
-                </span>
-              ) : null}
-            </div>
-          )
-
-          if (href) {
+          const label = format(day, "d MMMM yyyy", { locale: ru })
+          const cellClass = cn("dash-day", !inMonth && "dash-adjacent", today && "dash-today")
+          const date = <time dateTime={key} aria-current={today ? "date" : undefined}>{format(day, "d")}</time>
+          if (items.length) {
+            const names = items.map((r) => r.title || "Без названия").join(", ")
             return (
-              <Link key={key} href={href} className="block hover:opacity-90">
-                {cell}
+              <Link
+                key={key}
+                href={taskHref(items[0])}
+                className={cn(cellClass, "dash-booked")}
+                title={names}
+                aria-label={`${label}, ${names}`}
+              >
+                {cover ? (
+                  <Image src={cover} alt="" fill className="object-cover" unoptimized sizes="72px" />
+                ) : <Music className="size-5 text-white/80" />}
+                {date}
+                {items.length > 1 && <span>+{items.length - 1}</span>}
               </Link>
             )
           }
 
-          if (isFree) {
-            return (
-              <button
-                key={key}
-                type="button"
-                className="block w-full text-left"
-                onClick={() => setPendingDate(day)}
-                aria-label={`Загрузить релиз на ${format(day, "d MMMM yyyy", { locale: ru })}`}
-              >
-                {cell}
-              </button>
-            )
-          }
-
-          return <div key={key}>{cell}</div>
+          return (
+            <button
+              key={key}
+              type="button"
+              className={cellClass}
+              onClick={() => setPendingDate(day)}
+              aria-label={`Загрузить релиз на ${label}`}
+            >
+              {date}
+            </button>
+          )
         })}
       </div>
 

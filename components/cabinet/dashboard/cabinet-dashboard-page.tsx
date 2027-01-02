@@ -17,13 +17,19 @@ import {
 } from "./dashboard-widgets"
 import { CabinetSubscriptionExpiredBanner } from "@/components/cabinet/subscription/cabinet-subscription-expired-banner"
 import { cn } from "@/lib/utils"
+import "./dashboard.css"
 
 function CabinetDashboardPageContent() {
   const { loading: userLoading } = useCabinetSession()
   const { releases, artistCounts, loading: releasesLoading, reload } = useCabinetReleases("index")
 
   const artistNames = useMemo(() => artistCounts.map((a) => a.name), [artistCounts])
-  const { artistFilters, filterRelease } = useArtistProjectFilter(artistNames)
+  const { artistFilters, filterRelease, filterByArtistName } = useArtistProjectFilter(artistNames)
+  const { tracks } = useCabinetReleases(artistFilters.length ? "tracks" : "projects")
+  const scopedTrackIds = useMemo(
+    () => artistFilters.length ? filterByArtistName(tracks).map((track) => track.id) : undefined,
+    [artistFilters, filterByArtistName, tracks]
+  )
   const scopedReleases = useMemo(
     () => filterRelease(releases),
     [filterRelease, releases]
@@ -49,8 +55,8 @@ function CabinetDashboardPageContent() {
     <div className="w-full max-w-none space-y-4 md:space-y-5">
       <CabinetSubscriptionExpiredBanner />
 
-      <div className="grid grid-cols-1 gap-4 md:gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-        <DashboardStatsPanel />
+      <div className="cabinet-dashboard">
+        <DashboardStatsPanel trackIds={scopedTrackIds} />
         {releasesLoading ? (
           <div
             className={cn(
@@ -63,9 +69,7 @@ function CabinetDashboardPageContent() {
         ) : (
           <DashboardNextRelease release={upcoming} />
         )}
-      </div>
 
-      <div className="grid grid-cols-1 gap-4 md:gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         {releasesLoading ? (
           <div
             className={cn(
