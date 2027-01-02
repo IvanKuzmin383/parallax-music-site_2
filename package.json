@@ -31,6 +31,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit --incremental false",
     "test": "node scripts/run-tests.mjs",
+    "legal:snapshot": "tsx scripts/archive-legal.ts",
     "admin:2fa": "tsx scripts/setup-admin-totp.ts",
     "monitor:owner": "tsx scripts/owner-monitor.ts",
     "start": "next start -H 0.0.0.0 -p 3000",

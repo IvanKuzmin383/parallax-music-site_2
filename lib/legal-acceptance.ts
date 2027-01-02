@@ -4,19 +4,18 @@ import path from "path"
 import type { NextRequest } from "next/server"
 import type { PoolClient } from "pg"
 import { clientExecute, clientQuery, query, queryOne } from "./database"
+import { archivedOfferByHash, legalDocument, sha256Buffer, snapshotPath } from "./legal-archive"
+
+export { sha256Buffer }
 
 export const DOCUMENT_KEY_PUBLIC_OFFER = "public_offer"
 export const EVENT_LICENSE_TRACK_UPLOAD = "license_track_upload"
 export const RESOURCE_TYPE_TRACK = "track"
 
-const OFFER_FILE = path.join("data", "public-offer.md")
+const OFFER_FILE = path.join("data", legalDocument("offer").file)
 
 export function getPublicOfferAbsolutePath(): string {
   return path.join(process.cwd(), OFFER_FILE)
-}
-
-export function sha256Buffer(buf: Buffer): string {
-  return crypto.createHash("sha256").update(buf).digest("hex")
 }
 
 /** Дата из строки "Последняя редакция: …" в шапке md, если есть */
@@ -43,11 +42,13 @@ export async function getOrCreateDocumentVersionId(
   const lookup = "SELECT id FROM legal_document_versions WHERE document_key = ? AND content_sha256 = ?"
   const [existing] = await clientQuery<{ id: string }>(client, lookup, args)
   if (existing) return existing.id
+  const edition = archivedOfferByHash(offer.hash)
+  if (!edition) throw new Error("Текст оферты не найден в архиве")
   await clientExecute(
     client,
     `INSERT INTO legal_document_versions (id, document_key, revision_label, content_sha256, source_path, created_at)
      VALUES (?, ?, ?, ?, ?, NOW()) ON CONFLICT (document_key, content_sha256) DO NOTHING`,
-    [crypto.randomUUID(), DOCUMENT_KEY_PUBLIC_OFFER, offer.revision, offer.hash, OFFER_FILE]
+    [crypto.randomUUID(), DOCUMENT_KEY_PUBLIC_OFFER, offer.revision, offer.hash, snapshotPath(edition.hash)]
   )
   const [row] = await clientQuery<{ id: string }>(client, lookup, args)
   if (!row) throw new Error("Не удалось сохранить редакцию оферты")
@@ -147,6 +148,7 @@ export type LegalAcceptanceRow = {
   id: string
   userEmail: string
   documentVersionId: string
+  documentKey: string
   revisionLabel: string
   contentSha256: string
   eventType: string
@@ -164,6 +166,7 @@ const LEGAL_ACCEPTANCE_LIST_SELECT = `
     e.id,
     e.user_email AS "userEmail",
     e.document_version_id AS "documentVersionId",
+    v.document_key AS "documentKey",
     v.revision_label AS "revisionLabel",
     v.content_sha256 AS "contentSha256",
     e.event_type AS "eventType",

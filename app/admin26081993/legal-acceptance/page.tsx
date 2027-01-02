@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
+import Link from "next/link"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -16,6 +17,7 @@ type LegalEvent = {
   userEmail: string
   documentVersionId: string
   revisionLabel: string
+  archiveHref: string | null
   contentSha256: string
   eventType: string
   resourceType: string
@@ -239,7 +241,22 @@ export default function AdminLegalAcceptancePage() {
                       <td className="p-2 align-top max-w-[160px] break-all">{ev.userEmail}</td>
                       <td className="p-2 align-top max-w-[180px]">{ev.trackName ?? "-"}</td>
                       <td className="p-2 align-top font-mono text-xs break-all">{ev.resourceId}</td>
-                      <td className="p-2 align-top">{ev.revisionLabel}</td>
+                      <td className="p-2 align-top">
+                        {ev.revisionLabel}
+                        {ev.archiveHref ? (
+                          <Link
+                            href={ev.archiveHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            prefetch={false}
+                            className="mt-1 block text-xs text-primary underline underline-offset-4"
+                          >
+                            Открыть редакцию
+                          </Link>
+                        ) : (
+                          <span className="mt-1 block text-xs text-muted-foreground">Текст не найден в архиве</span>
+                        )}
+                      </td>
                       <td className="p-2 align-top font-mono text-xs break-all max-w-[120px]">
                         {ev.contentSha256.slice(0, 16)}…
                       </td>

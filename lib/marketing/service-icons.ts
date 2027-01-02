@@ -21,5 +21,6 @@ export const serviceIcons: Partial<Record<string, string>> = {
   "/promotion/first-listeners": "analytics-royalties",
   "/stihi": "lyrics-sync",
   "/pricing": "pricing",
+  "/legal-archive": "copyright",
   "/cases": "analytics-royalties",
 }

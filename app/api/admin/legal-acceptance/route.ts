@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getAdminToken, verifySession } from "@/lib/auth"
+import { archivedOfferByHash } from "@/lib/legal-archive"
 import {
   countLegalAcceptances,
+  DOCUMENT_KEY_PUBLIC_OFFER,
   getLegalAcceptancesList,
   LEGAL_ACCEPTANCE_PAGE_SIZE,
   type LegalAcceptanceRow,
@@ -89,7 +91,12 @@ export async function GET(request: NextRequest) {
 
   return NextResponse.json({
     email: email ?? null,
-    events,
+    events: events.map(event => ({
+      ...event,
+      archiveHref: event.documentKey === DOCUMENT_KEY_PUBLIC_OFFER
+        ? archivedOfferByHash(event.contentSha256)?.href ?? null
+        : null,
+    })),
     total,
     limit,
     offset,
