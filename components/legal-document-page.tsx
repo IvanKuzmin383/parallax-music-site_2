@@ -19,7 +19,7 @@ export function LegalDocumentPage(props: LegalDocumentPageProps) {
   return (
     <main id="main-content" data-page-width data-page-start="nav" className="min-h-screen">
       <article className={`pb-20 ${styles.legalDocument}`}>
-        <div className="max-w-[860px]">
+        <div className="mx-auto max-w-[860px]">
           <div className="mb-(--page-nav-gap) flex min-h-(--page-nav-height) flex-wrap items-center justify-between gap-x-3">
             <Link
               href={permanent ? archiveHref : "/"}

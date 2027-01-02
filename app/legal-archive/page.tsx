@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 
 export default function LegalArchivePage() {
   return (
-    <main id="main-content" data-page-width data-page-start="nav" className="min-h-screen pb-20">
+    <main id="main-content" data-page-width data-page-start="nav" className="min-h-screen max-w-5xl pb-20">
       <Link href="/" className="mb-(--page-nav-gap) inline-flex min-h-(--page-nav-height) items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-primary">
         <span aria-hidden="true">←</span> На главную
       </Link>
@@ -22,7 +22,7 @@ export default function LegalArchivePage() {
         Название документа ведёт к действующему тексту. У каждой версии есть постоянная ссылка,
         даже если даты в документах совпадают.
       </p>
-      <div className="mt-8 max-w-5xl divide-y divide-(--home-line) border-y border-(--home-line)">
+      <div className="mt-8 divide-y divide-(--home-line) border-y border-(--home-line)">
         {LEGAL_DOCUMENTS.map(doc => (
           <section
             key={doc.key} id={doc.key}
